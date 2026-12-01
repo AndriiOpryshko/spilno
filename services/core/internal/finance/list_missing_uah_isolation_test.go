@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/finance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/finance/adapters/postgres"
@@ -19,7 +20,9 @@ import (
 // Issue #70 AC-4: contracts without an equivalent in another association are
 // never listed, and a person off that association's roster gets 403
 // identity.not_current_member. The member is on A's roster only; B holds its
-// own contract without an equivalent, stored under B's row-level security.
+// own contract without an equivalent. The listing query also filters by
+// association_id, so the last check reads without that filter to prove the
+// row-level security of contracts hides B's row on its own.
 func TestListContractsMissingUahEquivalentIsScopedToTheAssociation(t *testing.T) {
 	pool, a, b := testdb.NewTwoAssociations(t)
 	srv, _, _ := newGuardedEnvOn(t, pool, finance.Config{Rates: &fakeRates{err: domain.ErrRateUnavailable}}, a)
@@ -52,5 +55,25 @@ func TestListContractsMissingUahEquivalentIsScopedToTheAssociation(t *testing.T)
 	do(t, "GET", contractsURL(srv, b)+"?uah_equivalent=missing", "", http.StatusForbidden, &p)
 	if p.Code != "identity.not_current_member" {
 		t.Errorf("non-member of B: code = %q, want identity.not_current_member", p.Code)
+	}
+
+	var visible []uuid.UUID
+	err = db.InAssociation(context.Background(), pool, uuid.MustParse(a), "", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id FROM contracts WHERE uah_amount_kopiyky IS NULL`)
+		if err != nil {
+			return err
+		}
+		visible, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(visible) != 1 || visible[0].String() != inA {
+		t.Errorf("rows without an equivalent visible under A with no association filter = %v, want only %s (B's %s hidden by RLS)", visible, inA, inB)
 	}
 }

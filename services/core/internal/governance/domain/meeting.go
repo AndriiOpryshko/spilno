@@ -104,9 +104,10 @@ func (e *ValidationError) Error() string {
 	return "invalid meeting: " + strings.Join(parts, "; ")
 }
 
-// ErrChairNotOnBoard is the ValidationError for a головуючий who is no board member of the association.
+// ErrChairNotOnBoard is the ValidationError for a головуючий who does not sit on the association's board
+// on the meeting date.
 func ErrChairNotOnBoard() *ValidationError {
-	return &ValidationError{Fields: []FieldError{{Field: FieldChair, Detail: "is not a board member of the association"}}}
+	return &ValidationError{Fields: []FieldError{{Field: FieldChair, Detail: "is not on the association's board on the meeting date"}}}
 }
 
 func (e *ValidationError) add(field, detail string) {

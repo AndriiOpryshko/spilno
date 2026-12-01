@@ -23,11 +23,11 @@ type SettingsRecord struct {
 type SettingsRepository interface {
 	// Current returns the latest revision; false when nothing was saved.
 	Current(ctx context.Context, association uuid.UUID) (SettingsRecord, bool, error)
-	// Insert stores a new revision authored by the member.
+	// Insert stores a new revision authored by the member; call it under the register lock.
 	Insert(ctx context.Context, association, id uuid.UUID, s domain.AssociationSettings, by uuid.UUID) error
-	// LockRegister takes the register's row lock until the transaction ends and returns its next number;
-	// false when the association has no register yet.
-	LockRegister(ctx context.Context, association uuid.UUID) (int, bool, error)
+	// LockRegister takes the register's row lock until the transaction ends and returns its next number,
+	// creating the register at start when the association has none.
+	LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error)
 	// SetRegister sets the register's next number, creating the register when missing.
 	SetRegister(ctx context.Context, association uuid.UUID, next int) error
 }

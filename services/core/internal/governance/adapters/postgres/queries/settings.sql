@@ -13,9 +13,18 @@ ORDER BY s.created_at DESC, s.id DESC
 LIMIT 1;
 
 -- name: InsertSettings :exec
-INSERT INTO association_settings (id, association_id, meeting_form, signers, register_start_number, created_by_member_id)
+-- clock_timestamp(), not now(): the save runs under the register lock, so a revision written after a
+-- concurrent save that held the lock is also the later one, whichever transaction began first.
+INSERT INTO association_settings (id, association_id, meeting_form, signers, register_start_number, created_by_member_id,
+                                  created_at)
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(meeting_form), sqlc.arg(signers),
-        sqlc.arg(register_start_number), sqlc.arg(created_by_member_id));
+        sqlc.arg(register_start_number), sqlc.arg(created_by_member_id), clock_timestamp());
+
+-- name: EnsureProtocolRegister :exec
+-- Creates the register at next_number when the association has none, so that there is a row to lock.
+INSERT INTO protocol_registers (id, association_id, next_number)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(next_number))
+ON CONFLICT (association_id) DO NOTHING;
 
 -- name: LockProtocolRegister :one
 -- Takes the register's row lock for the rest of the transaction (ADR-0017). Served by uq_protocol_registers_association_id.

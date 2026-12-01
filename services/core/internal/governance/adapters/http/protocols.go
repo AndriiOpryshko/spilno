@@ -32,14 +32,12 @@ func (h *Handler) AddAgendaItemFromCase(ctx context.Context, req gen.AddAgendaIt
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
 		return gen.AddAgendaItemFromCase409ApplicationProblemPlusJSONResponse(settingsMissingProblem(fields)), nil
 	}
-	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeProtocolLocked {
-		return gen.AddAgendaItemFromCase409ApplicationProblemPlusJSONResponse{
-			Type:   "about:blank",
-			Title:  "Conflict",
-			Status: http.StatusConflict,
-			Code:   ptr(de.Code),
-			Detail: ptr("Протокол цього засідання вже підписано."),
-		}, nil
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		if detail, conflict := draftConflicts[de.Code]; conflict {
+			return gen.AddAgendaItemFromCase409ApplicationProblemPlusJSONResponse{
+				Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr(detail),
+			}, nil
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -126,6 +124,13 @@ func datePtr(v *time.Time) *openapi_types.Date {
 		return nil
 	}
 	return &openapi_types.Date{Time: *v}
+}
+
+// draftConflicts are the 409 refusals of a change to the meeting's draft, with their text.
+var draftConflicts = map[string]string{
+	domain.CodeProtocolLocked:   "Протокол цього засідання вже підписано.",
+	domain.CodeTransitionDenied: "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
+	domain.CodeRevisionConflict: "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 }
 
 func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {

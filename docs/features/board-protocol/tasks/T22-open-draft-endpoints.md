@@ -48,6 +48,7 @@ its subject with empty fragments. A справа already on the draft changes no
 commit. Handler tests: `protocol_drafts_test.go`, `meeting_chair_test.go`.
 
 Nothing of T21 was needed: `CaseRepository.Get` and `Documents` were already there. Left for later tasks: poll rounds
-and print copies are empty lists until T26 / T28; adding an item to a protocol outside `draft` errors until T26 / T28
-can close its round or void its copy (no endpoint moves a protocol out of `draft` yet). `OpenForMeeting` takes the
+and print copies are empty lists until T26 / T28; adding an item to a protocol outside `draft` answers 409 `governance.transition_not_allowed` until T26 / T28
+can close its round or void its copy (no endpoint moves a protocol out of `draft` yet). A головуючий must sit on
+the board on the meeting date. `OpenForMeeting` takes the
 meeting's row lock first, so two first requests for one meeting at once open one draft (tested).

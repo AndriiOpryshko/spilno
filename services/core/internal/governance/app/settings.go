@@ -46,7 +46,8 @@ func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in do
 		return ports.SettingsRecord{}, err
 	}
 	// The register's row lock orders this save after a concurrent first print, which moves next_number.
-	next, hasRegister, err := s.repo.LockRegister(ctx, association)
+	// The first save creates the register, so concurrent first saves queue on its lock too.
+	next, err := s.repo.LockRegister(ctx, association, in.RegisterStartNumber)
 	if err != nil {
 		return ports.SettingsRecord{}, err
 	}
@@ -54,7 +55,7 @@ func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in do
 	if err != nil {
 		return ports.SettingsRecord{}, err
 	}
-	issued := hasRegister && hasCurrent && next != current.Settings.RegisterStartNumber
+	issued := hasCurrent && next != current.Settings.RegisterStartNumber
 	switch {
 	case issued && in.RegisterStartNumber != current.Settings.RegisterStartNumber:
 		return ports.SettingsRecord{}, &domain.DomainError{Code: domain.CodeRegisterStartLocked}

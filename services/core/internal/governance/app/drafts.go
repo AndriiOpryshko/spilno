@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,7 +54,9 @@ type ProtocolView struct {
 // a draft already, adds the справа to it as a new item (AC-03c); a справа already on it changes nothing.
 // It returns domain.ErrMeetingNotFound or ErrCaseNotFound for what the association lacks,
 // *domain.CodedFieldsError governance.settings_missing while the settings are incomplete (AC-42) and
-// *domain.DomainError governance.protocol_locked when the meeting's protocol is signed.
+// *domain.DomainError governance.protocol_locked when the meeting's protocol is signed,
+// governance.transition_not_allowed while it is out of draft and governance.draft_revision_conflict when
+// another write changed it meanwhile.
 func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, caseID uuid.UUID) (ProtocolView, error) {
 	meeting, err := s.meetings.Get(ctx, association, meetingID)
 	if err != nil {
@@ -106,9 +107,9 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		}
 	}
 	if eff != (domain.Effects{}) {
-		// Unreachable until a protocol can leave draft: closing a poll round and voiding a print copy
-		// arrive with board-protocol T26 and T28.
-		return ProtocolView{}, fmt.Errorf("adding an item to a %s protocol needs effects %+v that are not built yet", rec.State, eff)
+		// Closing the poll round and voiding the print copy this would need arrive with board-protocol T26
+		// and T28; until then a protocol out of draft takes no new item.
+		return ProtocolView{}, &domain.DomainError{Code: domain.CodeTransitionDenied}
 	}
 	expected := rec.Revision
 	rec.State, rec.Revision = string(p.State()), p.Revision()

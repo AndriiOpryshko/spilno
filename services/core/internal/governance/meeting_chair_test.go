@@ -96,7 +96,14 @@ func TestCreateMeetingRefusesAChairOffTheBoard(t *testing.T) {
 	if !ok {
 		t.Fatal("no B-only member on B's roster")
 	}
-	for name, id := range map[string]string{"unknown id": uuid.NewString(), "another association's member": other.ID} {
+	prev, ok := e.list(t, "head", e.a, "").byEmail(rosterPrevEmail)
+	if !ok {
+		t.Fatal("no previous голова on A's roster")
+	}
+	for name, id := range map[string]string{
+		"unknown id": uuid.NewString(), "another association's member": other.ID,
+		"a member whose term ended before the meeting": prev.ID,
+	} {
 		status, raw := e.createMeeting(t, "head", e.a, &id)
 		if status != http.StatusUnprocessableEntity {
 			t.Fatalf("%s: status = %d, want 422; body %s", name, status, raw)

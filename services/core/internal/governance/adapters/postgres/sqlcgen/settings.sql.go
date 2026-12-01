@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ensureProtocolRegister = `-- name: EnsureProtocolRegister :exec
+INSERT INTO protocol_registers (id, association_id, next_number)
+VALUES ($1, $2, $3)
+ON CONFLICT (association_id) DO NOTHING
+`
+
+type EnsureProtocolRegisterParams struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+	NextNumber    int32
+}
+
+// Creates the register at next_number when the association has none, so that there is a row to lock.
+func (q *Queries) EnsureProtocolRegister(ctx context.Context, arg EnsureProtocolRegisterParams) error {
+	_, err := q.db.Exec(ctx, ensureProtocolRegister, arg.ID, arg.AssociationID, arg.NextNumber)
+	return err
+}
+
 const getCurrentSettings = `-- name: GetCurrentSettings :one
 
 SELECT s.id, s.meeting_form, s.signers, s.register_start_number, s.created_by_member_id, s.created_at,
@@ -52,9 +70,10 @@ func (q *Queries) GetCurrentSettings(ctx context.Context, associationID pgtype.U
 }
 
 const insertSettings = `-- name: InsertSettings :exec
-INSERT INTO association_settings (id, association_id, meeting_form, signers, register_start_number, created_by_member_id)
+INSERT INTO association_settings (id, association_id, meeting_form, signers, register_start_number, created_by_member_id,
+                                  created_at)
 VALUES ($1, $2, $3, $4,
-        $5, $6)
+        $5, $6, clock_timestamp())
 `
 
 type InsertSettingsParams struct {
@@ -66,6 +85,8 @@ type InsertSettingsParams struct {
 	CreatedByMemberID   pgtype.UUID
 }
 
+// clock_timestamp(), not now(): the save runs under the register lock, so a revision written after a
+// concurrent save that held the lock is also the later one, whichever transaction began first.
 func (q *Queries) InsertSettings(ctx context.Context, arg InsertSettingsParams) error {
 	_, err := q.db.Exec(ctx, insertSettings,
 		arg.ID,

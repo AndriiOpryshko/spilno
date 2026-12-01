@@ -385,3 +385,32 @@ func TestAddAgendaItemFromCaseOpensOneDraftUnderConcurrency(t *testing.T) {
 		t.Errorf("protocols = %d, want 1", len(page.Items))
 	}
 }
+
+// A protocol out of draft takes no new справа until the poll round and print copy rules exist (T26, T28):
+// the refusal is a 409 with its code, not a server error.
+func TestAddAgendaItemFromCaseRefusesAProtocolOutOfDraft(t *testing.T) {
+	e := newDraftEnv(t, true)
+	status, raw := e.addItem(t, e.meeting, e.roof)
+	if status != http.StatusCreated {
+		t.Fatalf("first: %d %s", status, raw)
+	}
+	id := decodeProtocol(t, raw).ID
+	aid := uuid.MustParse(e.a)
+	if err := db.InAssociation(context.Background(), e.pool, aid, "seed@example.test", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE protocols SET state = 'ready_for_vote' WHERE association_id = $1 AND id = $2`, aid, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	status, raw = e.addItem(t, e.meeting, e.lift)
+	if status != http.StatusConflict {
+		t.Fatalf("status = %d, want 409; body %s", status, raw)
+	}
+	if p := rosterProblemOf(t, raw); p.Code != "governance.transition_not_allowed" {
+		t.Errorf("code = %s, want governance.transition_not_allowed", p.Code)
+	}
+}

@@ -1,0 +1,306 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+)
+
+// Protocols stores protocol aggregates on the transaction in ctx (ADR-0009, ADR-0015).
+type Protocols struct{}
+
+var _ ports.ProtocolRepository = Protocols{}
+
+func NewProtocols() Protocols { return Protocols{} }
+
+func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.ProtocolRecord) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if err := q.InsertProtocol(ctx, sqlcgen.InsertProtocolParams{
+		ID: uuidOf(p.ID), AssociationID: uuidOf(association), MeetingID: uuidOf(p.MeetingID),
+		State: p.State, Revision: int32(p.Revision), Number: int4Of(p.Number),
+		CopiedFromProtocolID: optUUIDOf(p.CopiedFromProtocolID), CreatedByMemberID: uuidOf(p.CreatedByMemberID),
+		CreatedAt: atOf(p.CreatedAt),
+	}); err != nil {
+		return err
+	}
+	return appendRows(ctx, q, association, p)
+}
+
+func (Protocols) Save(ctx context.Context, association uuid.UUID, p ports.ProtocolRecord, expectedRevision int) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.UpdateProtocolAtRevision(ctx, sqlcgen.UpdateProtocolAtRevisionParams{
+		State: p.State, Revision: int32(p.Revision), Number: int4Of(p.Number),
+		AssociationID: uuidOf(association), ID: uuidOf(p.ID), ExpectedRevision: int32(expectedRevision),
+	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return &domain.DomainError{Code: domain.CodeRevisionConflict}
+	}
+	return appendRows(ctx, q, association, p)
+}
+
+// appendRows inserts the rows of p not stored yet (an existing id is left as it is) and sets every slot's status.
+func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, p ports.ProtocolRecord) error {
+	a := uuidOf(association)
+	for _, tr := range p.Transitions {
+		if err := q.InsertProtocolTransition(ctx, sqlcgen.InsertProtocolTransitionParams{
+			ID: uuidOf(tr.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), FromState: textOf(tr.From), ToState: tr.To,
+			Revision: int32(tr.Revision), ActorMemberID: optUUIDOf(tr.ActorMemberID), CreatedAt: atOf(tr.At),
+		}); err != nil {
+			return err
+		}
+	}
+	for _, it := range p.Items {
+		if err := q.InsertAgendaItem(ctx, sqlcgen.InsertAgendaItemParams{
+			ID: uuidOf(it.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), CaseID: optUUIDOf(it.CaseID),
+			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID),
+		}); err != nil {
+			return err
+		}
+		for _, v := range it.Versions {
+			if err := q.InsertAgendaItemVersion(ctx, sqlcgen.InsertAgendaItemVersionParams{
+				ID: uuidOf(v.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), ProtocolRevision: int32(v.ProtocolRevision),
+				Subject: textOf(v.Subject), Fragments: v.Fragments, AuthorMemberID: optUUIDOf(v.AuthorMemberID),
+				CreatedAt: atOf(v.At),
+			}); err != nil {
+				return err
+			}
+		}
+		for _, s := range it.Slots {
+			if err := appendSlot(ctx, q, a, it.ID, s); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func appendSlot(ctx context.Context, q *sqlcgen.Queries, a pgtype.UUID, item uuid.UUID, s ports.SlotRecord) error {
+	if err := q.InsertDecisionSlot(ctx, sqlcgen.InsertDecisionSlotParams{
+		ID: uuidOf(s.ID), AssociationID: a, AgendaItemID: uuidOf(item), Kind: s.Kind, Status: s.Status,
+	}); err != nil {
+		return err
+	}
+	if err := q.SetDecisionSlotStatus(ctx, sqlcgen.SetDecisionSlotStatusParams{
+		Status: s.Status, AssociationID: a, ID: uuidOf(s.ID),
+	}); err != nil {
+		return err
+	}
+	for _, v := range s.Values {
+		if err := q.InsertSlotValue(ctx, sqlcgen.InsertSlotValueParams{
+			ID: uuidOf(v.ID), AssociationID: a, SlotID: uuidOf(s.ID), Origin: v.Origin,
+			AmountKopiyky: int8Of(v.AmountKopiyky), Currency: textOf(v.Currency), TextValue: textOf(v.Text),
+			DateValue: optDateOf(v.Date), DateEndValue: optDateOf(v.DateEnd), PersonMemberID: optUUIDOf(v.PersonMemberID),
+			SourceDocumentID: optUUIDOf(v.SourceDocumentID), SourceFragment: textOf(v.SourceFragment),
+			AssistantTurnID: optUUIDOf(v.AssistantTurnID), AuthorMemberID: optUUIDOf(v.AuthorMemberID),
+			CreatedAt: atOf(v.At),
+		}); err != nil {
+			return err
+		}
+	}
+	for _, c := range s.Confirmations {
+		if err := q.InsertSlotConfirmation(ctx, sqlcgen.InsertSlotConfirmationParams{
+			ID: uuidOf(c.ID), AssociationID: a, SlotID: uuidOf(s.ID), SlotValueID: uuidOf(c.SlotValueID),
+			ProtocolRevision: int32(c.ProtocolRevision), ConfirmedByMemberID: uuidOf(c.ConfirmedByMemberID),
+			CreatedAt: atOf(c.At),
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (Protocols) Get(ctx context.Context, association, id uuid.UUID) (ports.ProtocolRecord, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	r, err := q.GetProtocol(ctx, sqlcgen.GetProtocolParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	return load(ctx, q, association, sqlcgen.GetOpenProtocolForMeetingRow(r), err)
+}
+
+func (Protocols) OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ports.ProtocolRecord, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	r, err := q.GetOpenProtocolForMeeting(ctx, sqlcgen.GetOpenProtocolForMeetingParams{
+		AssociationID: uuidOf(association), MeetingID: uuidOf(meeting),
+	})
+	return load(ctx, q, association, r, err)
+}
+
+// load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.
+func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow, rootErr error) (ports.ProtocolRecord, bool, error) {
+	if errors.Is(rootErr, pgx.ErrNoRows) {
+		return ports.ProtocolRecord{}, false, nil
+	}
+	if rootErr != nil {
+		return ports.ProtocolRecord{}, false, rootErr
+	}
+	p := ports.ProtocolRecord{
+		ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
+		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID),
+		CreatedByMemberID: uuid.UUID(r.CreatedByMemberID.Bytes), CreatedAt: r.CreatedAt.Time.UTC(),
+	}
+	a, pid := uuidOf(association), r.ID
+
+	transitions, err := q.ListProtocolTransitions(ctx, sqlcgen.ListProtocolTransitionsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	for _, t := range transitions {
+		p.Transitions = append(p.Transitions, ports.TransitionRecord{
+			ID: uuid.UUID(t.ID.Bytes), From: textPtr(t.FromState), To: t.ToState, Revision: int(t.Revision),
+			ActorMemberID: optUUIDPtr(t.ActorMemberID), At: t.CreatedAt.Time.UTC(),
+		})
+	}
+
+	items, err := q.ListAgendaItems(ctx, sqlcgen.ListAgendaItemsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	itemAt := make(map[uuid.UUID]*ports.AgendaItemRecord, len(items))
+	p.Items = make([]ports.AgendaItemRecord, len(items))
+	for i, it := range items {
+		p.Items[i] = ports.AgendaItemRecord{
+			ID: uuid.UUID(it.ID.Bytes), CaseID: optUUIDPtr(it.CaseID), Position: int(it.Position),
+			CreatedByMemberID: optUUIDPtr(it.CreatedByMemberID),
+		}
+		itemAt[p.Items[i].ID] = &p.Items[i]
+	}
+
+	versions, err := q.ListAgendaItemVersions(ctx, sqlcgen.ListAgendaItemVersionsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	for _, v := range versions {
+		it := itemAt[uuid.UUID(v.AgendaItemID.Bytes)]
+		it.Versions = append(it.Versions, ports.AgendaItemVersionRecord{
+			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
+			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
+		})
+	}
+
+	if err := loadSlots(ctx, q, a, pid, itemAt); err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	return p, true, nil
+}
+
+func loadSlots(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, itemAt map[uuid.UUID]*ports.AgendaItemRecord) error {
+	slots, err := q.ListDecisionSlots(ctx, sqlcgen.ListDecisionSlotsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return err
+	}
+	// A slot is addressed as (item, index) because appending to an item's Slots may move them.
+	type at struct {
+		item *ports.AgendaItemRecord
+		i    int
+	}
+	slotAt := make(map[uuid.UUID]at, len(slots))
+	for _, s := range slots {
+		it := itemAt[uuid.UUID(s.AgendaItemID.Bytes)]
+		it.Slots = append(it.Slots, ports.SlotRecord{ID: uuid.UUID(s.ID.Bytes), Kind: s.Kind, Status: s.Status})
+		slotAt[uuid.UUID(s.ID.Bytes)] = at{it, len(it.Slots) - 1}
+	}
+	slot := func(id pgtype.UUID) *ports.SlotRecord {
+		l := slotAt[uuid.UUID(id.Bytes)]
+		return &l.item.Slots[l.i]
+	}
+
+	values, err := q.ListSlotValues(ctx, sqlcgen.ListSlotValuesParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return err
+	}
+	for _, v := range values {
+		s := slot(v.SlotID)
+		s.Values = append(s.Values, ports.SlotValueRecord{
+			ID: uuid.UUID(v.ID.Bytes), Origin: v.Origin, AmountKopiyky: int8Ptr(v.AmountKopiyky),
+			Currency: textPtr(v.Currency), Text: textPtr(v.TextValue), Date: datePtr(v.DateValue), DateEnd: datePtr(v.DateEndValue),
+			PersonMemberID: optUUIDPtr(v.PersonMemberID), SourceDocumentID: optUUIDPtr(v.SourceDocumentID),
+			SourceFragment: textPtr(v.SourceFragment), AssistantTurnID: optUUIDPtr(v.AssistantTurnID),
+			AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
+		})
+	}
+
+	confirmations, err := q.ListSlotConfirmations(ctx, sqlcgen.ListSlotConfirmationsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return err
+	}
+	for _, c := range confirmations {
+		s := slot(c.SlotID)
+		s.Confirmations = append(s.Confirmations, ports.SlotConfirmationRecord{
+			ID: uuid.UUID(c.ID.Bytes), SlotValueID: uuid.UUID(c.SlotValueID.Bytes), ProtocolRevision: int(c.ProtocolRevision),
+			ConfirmedByMemberID: uuid.UUID(c.ConfirmedByMemberID.Bytes), At: c.CreatedAt.Time.UTC(),
+		})
+	}
+	return nil
+}
+
+// atOf is the time a row is written with; the zero time means "now" in the database.
+func atOf(t time.Time) pgtype.Timestamptz {
+	return pgtype.Timestamptz{Time: t, Valid: !t.IsZero()}
+}
+
+func optUUIDOf(v *uuid.UUID) pgtype.UUID {
+	if v == nil {
+		return pgtype.UUID{}
+	}
+	return uuidOf(*v)
+}
+
+func optUUIDPtr(v pgtype.UUID) *uuid.UUID {
+	if !v.Valid {
+		return nil
+	}
+	id := uuid.UUID(v.Bytes)
+	return &id
+}
+
+func int4Of(v *int) pgtype.Int4 {
+	if v == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*v), Valid: true}
+}
+
+func intPtr(v pgtype.Int4) *int {
+	if !v.Valid {
+		return nil
+	}
+	n := int(v.Int32)
+	return &n
+}
+
+func int8Ptr(v pgtype.Int8) *int64 {
+	if !v.Valid {
+		return nil
+	}
+	n := v.Int64
+	return &n
+}
+
+func datePtr(v pgtype.Date) *time.Time {
+	if !v.Valid {
+		return nil
+	}
+	d := v.Time
+	return &d
+}

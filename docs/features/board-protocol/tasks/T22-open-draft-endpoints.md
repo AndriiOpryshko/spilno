@@ -52,3 +52,6 @@ and print copies are empty lists until T26 / T28; adding an item to a protocol o
 can close its round or void its copy (no endpoint moves a protocol out of `draft` yet). A головуючий must sit on
 the board on the meeting date. `OpenForMeeting` takes the
 meeting's row lock first, so two first requests for one meeting at once open one draft (tested).
+
+AC coverage: AC-42 (API refusal), AC-03, AC-03c, AC-28/AC-29 (chair) are delivered here. AC-04 (refusal at готовий
+до підпису) is carried by T28; the web side of AC-03, AC-03c and AC-42 by T35, T37 and T39.

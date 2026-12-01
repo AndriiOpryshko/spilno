@@ -44,3 +44,6 @@ status: "done"
 - [x] integration tests incl. stale revision and second-association isolation
 - [x] each sqlc query is served by an index named in [data-model.md](../data-model.md)
 - [x] `mise run lint` and `mise run test` green
+
+AC coverage: this task delivers the revision guard and the transitions behind AC-05d and AC-29; the observable
+AC-05d (round closed, votes kept) is carried by T26, AC-29 rewording by T23, AC-03 reading by T22.

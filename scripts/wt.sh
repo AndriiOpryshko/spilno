@@ -100,7 +100,11 @@ cmd_new() {
   # `git worktree add` ignores .worktreeinclude (only `claude --worktree` reads it): copy its ignored files by hand.
   if [ -f "$here/.worktreeinclude" ]; then
     grep -vE '^\s*(#|$)' "$here/.worktreeinclude" | while read -r pattern; do
+      # A pathspec `*` also matches `/`, so a pattern can name a whole ignored directory or a nested repository
+      # (e.g. .claude/worktrees/<name>/ under `.claude/*.local.md`); git lists those with a trailing slash.
+      # They are never copied: only files and symlinks are, a symlink as the link itself (cp -P).
       (cd "$main" && git ls-files --others --ignored --exclude-standard -- "$pattern") | while read -r f; do
+        case "$f" in */) continue ;; esac
         mkdir -p "$dir/$(dirname "$f")" && cp -P "$main/$f" "$dir/$f"
       done
     done

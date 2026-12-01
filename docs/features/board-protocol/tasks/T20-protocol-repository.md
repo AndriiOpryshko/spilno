@@ -12,7 +12,7 @@ files_hint:
   - "services/core/internal/governance/ports/protocols.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "in_progress"
 ---
 
 # T20 — Persist the protocol aggregate with a revision guard

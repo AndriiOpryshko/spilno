@@ -52,7 +52,7 @@ type Term = domain.Term
 // read-only and why, and which problem codes a refused download answers with (no actor: the download is
 // refused); cmd/api passes it from the identity guard's actor and identity's codes.
 func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, error), access func(context.Context) Access) *Module {
-	meetings := app.NewMeetingService(postgres.NewMeetings())
+	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewRoster())

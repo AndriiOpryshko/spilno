@@ -12,19 +12,20 @@ import (
 )
 
 const createMeeting = `-- name: CreateMeeting :one
-INSERT INTO meetings (title, kind, held_at, ends_at, location, quorum_required, association_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO meetings (title, kind, held_at, ends_at, location, quorum_required, association_id, chair_board_member_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING id, title, kind, held_at, ends_at, location, quorum_required, created_at, updated_at, association_id, chair_board_member_id
 `
 
 type CreateMeetingParams struct {
-	Title          string
-	Kind           string
-	HeldAt         pgtype.Timestamptz
-	EndsAt         pgtype.Timestamptz
-	Location       pgtype.Text
-	QuorumRequired bool
-	AssociationID  pgtype.UUID
+	Title              string
+	Kind               string
+	HeldAt             pgtype.Timestamptz
+	EndsAt             pgtype.Timestamptz
+	Location           pgtype.Text
+	QuorumRequired     bool
+	AssociationID      pgtype.UUID
+	ChairBoardMemberID pgtype.UUID
 }
 
 func (q *Queries) CreateMeeting(ctx context.Context, arg CreateMeetingParams) (Meeting, error) {
@@ -36,6 +37,7 @@ func (q *Queries) CreateMeeting(ctx context.Context, arg CreateMeetingParams) (M
 		arg.Location,
 		arg.QuorumRequired,
 		arg.AssociationID,
+		arg.ChairBoardMemberID,
 	)
 	var i Meeting
 	err := row.Scan(

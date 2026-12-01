@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -386,31 +387,63 @@ func TestAddAgendaItemFromCaseOpensOneDraftUnderConcurrency(t *testing.T) {
 	}
 }
 
-// A protocol out of draft takes no new справа until the poll round and print copy rules exist (T26, T28):
-// the refusal is a 409 with its code, not a server error.
+// A protocol out of draft takes no new справа: a signed one is locked, one in ready_for_vote waits for the
+// poll round and print copy rules (T26, T28). Each refusal is a 409 with its code, not a server error.
 func TestAddAgendaItemFromCaseRefusesAProtocolOutOfDraft(t *testing.T) {
+	for state, code := range map[string]string{
+		"signed":         "governance.protocol_locked",
+		"ready_for_vote": "governance.transition_not_allowed",
+	} {
+		t.Run(state, func(t *testing.T) {
+			e := newDraftEnv(t, true)
+			status, raw := e.addItem(t, e.meeting, e.roof)
+			if status != http.StatusCreated {
+				t.Fatalf("first: %d %s", status, raw)
+			}
+			id := decodeProtocol(t, raw).ID
+			aid := uuid.MustParse(e.a)
+			if err := db.InAssociation(context.Background(), e.pool, aid, "seed@example.test", func(ctx context.Context) error {
+				tx, err := db.From(ctx)
+				if err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, `UPDATE protocols SET state = $3 WHERE association_id = $1 AND id = $2`, aid, id, state)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			status, raw = e.addItem(t, e.meeting, e.lift)
+			if status != http.StatusConflict {
+				t.Fatalf("status = %d, want 409; body %s", status, raw)
+			}
+			if p := rosterProblemOf(t, raw); p.Code != code {
+				t.Errorf("code = %s, want %s", p.Code, code)
+			}
+		})
+	}
+}
+
+// AC-03: the roster shown is the one in force on the meeting date, not today: 40 days ago the previous
+// голова sat on the board and today's голова (seated 30 days ago) did not.
+func TestGetProtocolShowsTheRosterOnTheMeetingDate(t *testing.T) {
 	e := newDraftEnv(t, true)
-	status, raw := e.addItem(t, e.meeting, e.roof)
+	held := today().AddDate(0, 0, -40).Add(12 * time.Hour).Format(time.RFC3339)
+	status, raw := e.call(t, "head", "POST", meetingsPath(e.a), map[string]any{"title": "Засідання правління", "held_at": held})
 	if status != http.StatusCreated {
-		t.Fatalf("first: %d %s", status, raw)
+		t.Fatalf("create meeting: %d %s", status, raw)
 	}
-	id := decodeProtocol(t, raw).ID
-	aid := uuid.MustParse(e.a)
-	if err := db.InAssociation(context.Background(), e.pool, aid, "seed@example.test", func(ctx context.Context) error {
-		tx, err := db.From(ctx)
-		if err != nil {
-			return err
+	status, raw = e.addItem(t, decodeChairMeeting(t, raw).ID, e.roof)
+	if status != http.StatusCreated {
+		t.Fatalf("add: %d %s", status, raw)
+	}
+	p := decodeProtocol(t, raw)
+	var emails []string
+	for _, m := range p.RosterInForce {
+		if m.SignInEmail != nil {
+			emails = append(emails, *m.SignInEmail)
 		}
-		_, err = tx.Exec(ctx, `UPDATE protocols SET state = 'ready_for_vote' WHERE association_id = $1 AND id = $2`, aid, id)
-		return err
-	}); err != nil {
-		t.Fatal(err)
 	}
-	status, raw = e.addItem(t, e.meeting, e.lift)
-	if status != http.StatusConflict {
-		t.Fatalf("status = %d, want 409; body %s", status, raw)
-	}
-	if p := rosterProblemOf(t, raw); p.Code != "governance.transition_not_allowed" {
-		t.Errorf("code = %s, want governance.transition_not_allowed", p.Code)
+	if p.Meeting.MeetingDate != rosterDay(-40) || !slices.Contains(emails, rosterPrevEmail) || slices.Contains(emails, rosterHeadEmail) {
+		t.Errorf("meeting date %s, roster %v; want %s with the previous голова and without today's", p.Meeting.MeetingDate, emails, rosterDay(-40))
 	}
 }

@@ -85,6 +85,16 @@ type SlotConfirmationRecord struct {
 	At                  time.Time
 }
 
+// ProtocolSummary is one protocol in the newest-first listing.
+type ProtocolSummary struct {
+	ID, MeetingID uuid.UUID
+	MeetingHeldAt time.Time
+	State         string
+	Revision      int
+	Number        *int
+	CreatedAt     time.Time
+}
+
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every
 // query also filters by the association explicitly (ADR-0015).
 type ProtocolRepository interface {
@@ -92,7 +102,11 @@ type ProtocolRepository interface {
 	Create(ctx context.Context, association uuid.UUID, p ProtocolRecord) error
 	// Get returns false when the association has no protocol with the id.
 	Get(ctx context.Context, association, id uuid.UUID) (ProtocolRecord, bool, error)
-	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none.
+	// List returns up to limit protocols, newest first, strictly after the key (from the top when nil);
+	// a non-nil state keeps the protocols in that state.
+	List(ctx context.Context, association uuid.UUID, state *string, after *MeetingKey, limit int) ([]ProtocolSummary, error)
+	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none. It first
+	// takes the meeting's row lock until the transaction ends, so two requests for one meeting open one draft.
 	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)
 	// Save writes p over the stored protocol last read at expectedRevision. When the stored revision
 	// differs it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).

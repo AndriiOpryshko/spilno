@@ -20,10 +20,6 @@ func (h *Handler) RetryJob(_ context.Context, _ gen.RetryJobRequestObject) (gen.
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) AddAgendaItemFromCase(_ context.Context, _ gen.AddAgendaItemFromCaseRequestObject) (gen.AddAgendaItemFromCaseResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssistantTurnRequestObject) (gen.CreateAssistantTurnResponseObject, error) {
 	connected, err := h.storage(ctx, req.AssociationId)
 	if err != nil {
@@ -32,14 +28,6 @@ func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssista
 	if !connected {
 		return gen.CreateAssistantTurn409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
 	}
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) ListProtocols(_ context.Context, _ gen.ListProtocolsRequestObject) (gen.ListProtocolsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) GetProtocol(_ context.Context, _ gen.GetProtocolRequestObject) (gen.GetProtocolResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
 

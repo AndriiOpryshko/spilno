@@ -21,7 +21,8 @@ type chairMeeting struct {
 func meetingsPath(assoc string) string { return "/governance/associations/" + assoc + "/meetings" }
 
 func meetingBody(chair *string) map[string]any {
-	b := map[string]any{"title": "Засідання правління", "held_at": time.Now().UTC().Format(time.RFC3339)}
+	// Noon UTC today: the same calendar day in Kyiv, so the meeting date is rosterDay(0).
+	b := map[string]any{"title": "Засідання правління", "held_at": today().Add(12 * time.Hour).Format(time.RFC3339)}
 	if chair != nil {
 		b["chair_board_member_id"] = *chair
 	}

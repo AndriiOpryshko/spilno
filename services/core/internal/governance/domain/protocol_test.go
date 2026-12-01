@@ -476,3 +476,24 @@ func TestProtocol_PollIsOpenOnlyInReadyForVote(t *testing.T) { // AC-32
 		})
 	}
 }
+
+func TestRestoreProtocolKeepsTheStoredLifecycle(t *testing.T) {
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	p := RestoreProtocol(ProtocolDraft, 4, 0)
+	if _, err := p.Edit(4, "m1", at); err != nil {
+		t.Fatalf("Edit at the stored revision: %v", err)
+	}
+	if p.Revision() != 5 || p.State() != ProtocolDraft || len(p.Transitions()) != 0 {
+		t.Errorf("after an edit of a draft: revision %d state %s transitions %d, want 5, draft, 0", p.Revision(), p.State(), len(p.Transitions()))
+	}
+	if _, err := RestoreProtocol(ProtocolDraft, 4, 0).Edit(3, "m1", at); domainCode(t, err) != CodeRevisionConflict {
+		t.Errorf("Edit at a stale revision = %v, want %s", err, CodeRevisionConflict)
+	}
+	signed := RestoreProtocol(ProtocolSigned, 9, 14)
+	if signed.Number() != 14 {
+		t.Errorf("number = %d, want 14", signed.Number())
+	}
+	if _, err := signed.Edit(9, "m1", at); domainCode(t, err) != CodeProtocolLocked {
+		t.Errorf("Edit of a signed protocol = %v, want %s", err, CodeProtocolLocked)
+	}
+}

@@ -207,6 +207,87 @@ func (q *Queries) ListProtocolTransitions(ctx context.Context, arg ListProtocolT
 	return items, nil
 }
 
+const listProtocols = `-- name: ListProtocols :many
+SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at
+FROM protocols p
+JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+WHERE p.association_id = $1
+  AND ($2::varchar IS NULL OR p.state = $2::varchar)
+  AND ($3::timestamptz IS NULL
+   OR (p.created_at, p.id) < ($3::timestamptz, $4::uuid))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT $5
+`
+
+type ListProtocolsParams struct {
+	AssociationID  pgtype.UUID
+	State          pgtype.Text
+	AfterCreatedAt pgtype.Timestamptz
+	AfterID        pgtype.UUID
+	RowLimit       int32
+}
+
+type ListProtocolsRow struct {
+	ID            pgtype.UUID
+	MeetingID     pgtype.UUID
+	MeetingHeldAt pgtype.Timestamptz
+	State         string
+	Revision      int32
+	Number        pgtype.Int4
+	CreatedAt     pgtype.Timestamptz
+}
+
+// Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
+// from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
+func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([]ListProtocolsRow, error) {
+	rows, err := q.db.Query(ctx, listProtocols,
+		arg.AssociationID,
+		arg.State,
+		arg.AfterCreatedAt,
+		arg.AfterID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProtocolsRow
+	for rows.Next() {
+		var i ListProtocolsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MeetingID,
+			&i.MeetingHeldAt,
+			&i.State,
+			&i.Revision,
+			&i.Number,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockMeetingForDraft = `-- name: LockMeetingForDraft :exec
+SELECT id FROM meetings WHERE association_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockMeetingForDraftParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Serialises the requests that open or extend one meeting's draft (AC-03c) until the transaction ends.
+func (q *Queries) LockMeetingForDraft(ctx context.Context, arg LockMeetingForDraftParams) error {
+	_, err := q.db.Exec(ctx, lockMeetingForDraft, arg.AssociationID, arg.ID)
+	return err
+}
+
 const updateProtocolAtRevision = `-- name: UpdateProtocolAtRevision :execrows
 UPDATE protocols
 SET state = $1, revision = $2, number = $3

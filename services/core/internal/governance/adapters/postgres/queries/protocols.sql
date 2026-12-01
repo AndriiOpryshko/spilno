@@ -19,6 +19,10 @@ SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created
 FROM protocols
 WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);
 
+-- name: LockMeetingForDraft :exec
+-- Serialises the requests that open or extend one meeting's draft (AC-03c) until the transaction ends.
+SELECT id FROM meetings WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) FOR UPDATE;
+
 -- name: GetOpenProtocolForMeeting :one
 -- Served by uq_protocols_meeting_not_withdrawn (AC-03c).
 SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
@@ -38,3 +42,16 @@ SELECT id, from_state, to_state, revision, actor_member_id, created_at
 FROM protocol_transitions
 WHERE association_id = sqlc.arg(association_id) AND protocol_id = sqlc.arg(protocol_id)
 ORDER BY created_at, id;
+
+-- name: ListProtocols :many
+-- Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
+-- from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
+SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at
+FROM protocols p
+JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+WHERE p.association_id = sqlc.arg(association_id)
+  AND (sqlc.narg(state)::varchar IS NULL OR p.state = sqlc.narg(state)::varchar)
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+   OR (p.created_at, p.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY p.created_at DESC, p.id DESC
+LIMIT sqlc.arg(row_limit);

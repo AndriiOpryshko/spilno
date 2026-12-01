@@ -20,6 +20,7 @@ type Handler struct {
 	files    *app.FileService
 	cases    *app.CaseService
 	settings *app.SettingsService
+	drafts   *app.DraftService
 	storage  StorageConnected
 	access   AccessOf
 }
@@ -32,6 +33,7 @@ type Services struct {
 	Files    *app.FileService
 	Cases    *app.CaseService
 	Settings *app.SettingsService
+	Drafts   *app.DraftService
 }
 
 // StorageConnected reports whether the association has a connected document storage.
@@ -55,7 +57,7 @@ var _ gen.StrictServerInterface = (*Handler)(nil)
 func NewHandler(s Services, storage StorageConnected, access AccessOf) *Handler {
 	return &Handler{
 		meetings: s.Meetings, roster: s.Roster, registry: s.Registry, files: s.Files, cases: s.Cases,
-		settings: s.Settings, storage: storage, access: access,
+		settings: s.Settings, drafts: s.Drafts, storage: storage, access: access,
 	}
 }
 

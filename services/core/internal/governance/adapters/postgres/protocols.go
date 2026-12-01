@@ -140,10 +140,40 @@ func (Protocols) OpenForMeeting(ctx context.Context, association, meeting uuid.U
 	if err != nil {
 		return ports.ProtocolRecord{}, false, err
 	}
+	if err := q.LockMeetingForDraft(ctx, sqlcgen.LockMeetingForDraftParams{
+		AssociationID: uuidOf(association), ID: uuidOf(meeting),
+	}); err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
 	r, err := q.GetOpenProtocolForMeeting(ctx, sqlcgen.GetOpenProtocolForMeetingParams{
 		AssociationID: uuidOf(association), MeetingID: uuidOf(meeting),
 	})
 	return load(ctx, q, association, r, err)
+}
+
+func (Protocols) List(ctx context.Context, association uuid.UUID, state *string, after *ports.MeetingKey, limit int) ([]ports.ProtocolSummary, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// limit is bounded by app.MaxPageSize, so it fits int32.
+	arg := sqlcgen.ListProtocolsParams{AssociationID: uuidOf(association), State: textOf(state), RowLimit: int32(limit)}
+	if after != nil {
+		arg.AfterCreatedAt = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
+		arg.AfterID = uuidOf(after.ID)
+	}
+	rows, err := q.ListProtocols(ctx, arg)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ports.ProtocolSummary, len(rows))
+	for i, r := range rows {
+		out[i] = ports.ProtocolSummary{
+			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
+			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
+		}
+	}
+	return out, nil
 }
 
 // load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.

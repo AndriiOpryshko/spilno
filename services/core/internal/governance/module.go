@@ -56,7 +56,11 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewRoster())
-	return &Module{handler: governancehttp.NewHandler(meetings, roster, app.NewRegistryService(postgres.NewRegistry()), files, cases, hasStorage, access), roster: roster, files: files, cases: cases}
+	handler := governancehttp.NewHandler(governancehttp.Services{
+		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
+		Cases: cases, Settings: app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster()),
+	}, hasStorage, access)
+	return &Module{handler: handler, roster: roster, files: files, cases: cases}
 }
 
 // Files is the association-owned file storage the downloads read from.

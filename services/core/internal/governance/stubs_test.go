@@ -13,7 +13,6 @@ func TestNewOperationsAreStubbed(t *testing.T) {
 	srv := newServer(t)
 
 	tests := []struct{ name, path string }{
-		{"settings", "/governance/associations/" + assocA + "/settings"},
 		{"protocol", "/governance/associations/" + assocA + "/protocols/" + uuid.NewString()},
 	}
 	for _, tc := range tests {

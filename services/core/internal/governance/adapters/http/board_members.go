@@ -55,7 +55,7 @@ func (h *Handler) ListBoardMembers(ctx context.Context, req gen.ListBoardMembers
 func (h *Handler) CreateBoardMember(ctx context.Context, req gen.CreateBoardMemberRequestObject) (gen.CreateBoardMemberResponseObject, error) {
 	e, err := h.roster.AddMember(ctx, req.AssociationId, boardMemberInput(*req.Body))
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
-		return gen.CreateBoardMember422ApplicationProblemPlusJSONResponse(rosterInvalidProblem(fields)), nil
+		return gen.CreateBoardMember422ApplicationProblemPlusJSONResponse(fieldsProblem(fields)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func (h *Handler) UpdateBoardMember(ctx context.Context, req gen.UpdateBoardMemb
 		}, nil
 	}
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
-		return gen.UpdateBoardMember422ApplicationProblemPlusJSONResponse(rosterInvalidProblem(fields)), nil
+		return gen.UpdateBoardMember422ApplicationProblemPlusJSONResponse(fieldsProblem(fields)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -96,7 +96,7 @@ func boardMemberInput(b gen.BoardMemberInput) domain.BoardMemberEntry {
 	return e
 }
 
-func rosterInvalidProblem(e *domain.CodedFieldsError) gen.Problem {
+func fieldsProblem(e *domain.CodedFieldsError) gen.Problem {
 	errs := make([]gen.FieldError, len(e.Fields))
 	for i, f := range e.Fields {
 		errs[i] = gen.FieldError{Pointer: f.Pointer, Detail: f.Detail}

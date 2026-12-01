@@ -17,6 +17,8 @@ const (
 	CodeRosterEntryInvalid = "governance.roster_entry_invalid"
 	CodeSettingsInvalid    = "governance.settings_invalid"
 	CodeSettingsMissing    = "governance.settings_missing"
+	// CodeRegisterStartLocked refuses a new start number once the first protocol number was issued (ADR-0017).
+	CodeRegisterStartLocked = "governance.register_start_locked"
 )
 
 // Problem codes raised by the protocol lifecycle; each is listed in ErrorRegistry.
@@ -101,8 +103,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeNotReadyForSigning, http.StatusConflict},
 	{CodePollNotOpen, http.StatusConflict},
 	{CodeProtocolLocked, http.StatusConflict},
-	// Registered by literal: no operation raises it yet; the settings operation that will is board-protocol T10.
-	{"governance.register_start_locked", http.StatusConflict},
+	{CodeRegisterStartLocked, http.StatusConflict},
 	{CodeTransitionDenied, http.StatusConflict},
 	{CodeStorageUnavailable, http.StatusServiceUnavailable},
 	{CodeDriveNotConnected, http.StatusConflict},

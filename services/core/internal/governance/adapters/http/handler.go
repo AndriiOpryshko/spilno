@@ -19,8 +19,19 @@ type Handler struct {
 	registry *app.RegistryService
 	files    *app.FileService
 	cases    *app.CaseService
+	settings *app.SettingsService
 	storage  StorageConnected
 	access   AccessOf
+}
+
+// Services are the use cases the handler serves.
+type Services struct {
+	Meetings *app.MeetingService
+	Roster   *app.RosterService
+	Registry *app.RegistryService
+	Files    *app.FileService
+	Cases    *app.CaseService
+	Settings *app.SettingsService
 }
 
 // StorageConnected reports whether the association has a connected document storage.
@@ -41,8 +52,11 @@ type AccessOf func(ctx context.Context) Access
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
-func NewHandler(meetings *app.MeetingService, roster *app.RosterService, registry *app.RegistryService, files *app.FileService, cases *app.CaseService, storage StorageConnected, access AccessOf) *Handler {
-	return &Handler{meetings: meetings, roster: roster, registry: registry, files: files, cases: cases, storage: storage, access: access}
+func NewHandler(s Services, storage StorageConnected, access AccessOf) *Handler {
+	return &Handler{
+		meetings: s.Meetings, roster: s.Roster, registry: s.Registry, files: s.Files, cases: s.Cases,
+		settings: s.Settings, storage: storage, access: access,
+	}
 }
 
 func (h *Handler) CreateMeeting(ctx context.Context, req gen.CreateMeetingRequestObject) (gen.CreateMeetingResponseObject, error) {

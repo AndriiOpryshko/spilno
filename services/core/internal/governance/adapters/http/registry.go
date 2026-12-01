@@ -41,7 +41,7 @@ func (h *Handler) SearchRegistry(ctx context.Context, req gen.SearchRegistryRequ
 		}), nil
 	}
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
-		return gen.SearchRegistry422ApplicationProblemPlusJSONResponse(rosterInvalidProblem(fields)), nil
+		return gen.SearchRegistry422ApplicationProblemPlusJSONResponse(fieldsProblem(fields)), nil
 	}
 	if err != nil {
 		return nil, err

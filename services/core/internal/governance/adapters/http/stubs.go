@@ -91,14 +91,6 @@ func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequ
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) GetAssociationSettings(_ context.Context, _ gen.GetAssociationSettingsRequestObject) (gen.GetAssociationSettingsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) SaveAssociationSettings(_ context.Context, _ gen.SaveAssociationSettingsRequestObject) (gen.SaveAssociationSettingsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 // driveNotConnectedProblem is the 409 for a document or assistant call while the
 // association has no storage connection (AC-28).
 func driveNotConnectedProblem() gen.Problem {

@@ -78,16 +78,18 @@ func (h *Handler) ListContracts(ctx context.Context, req gen.ListContractsReques
 	if req.Params.Cursor != nil {
 		cursor = *req.Params.Cursor
 	}
-	page, err := h.contracts.List(ctx, limit, cursor)
+	var filter ports.ContractFilter
+	if f := req.Params.UahEquivalent; f != nil {
+		// The request validator already refuses other values; an unknown one
+		// must not widen the answer to every contract if it ever gets here.
+		if !f.Valid() {
+			return queryProblem("/query/uah_equivalent", "must be one of: missing"), nil
+		}
+		filter.MissingUAHEquivalent = *f == gen.ListContractsParamsUahEquivalentMissing
+	}
+	page, err := h.contracts.List(ctx, filter, limit, cursor)
 	if errors.Is(err, app.ErrInvalidCursor) {
-		return gen.ListContracts422ApplicationProblemPlusJSONResponse{
-			UnprocessableEntityApplicationProblemPlusJSONResponse: gen.UnprocessableEntityApplicationProblemPlusJSONResponse{
-				Type:   "about:blank",
-				Title:  "Validation failed",
-				Status: http.StatusUnprocessableEntity,
-				Errors: &[]gen.FieldError{{Pointer: "/query/cursor", Detail: "is not a cursor returned by this endpoint"}},
-			},
-		}, nil
+		return queryProblem("/query/cursor", "is not a cursor returned by this endpoint"), nil
 	}
 	if err != nil {
 		return nil, err
@@ -100,6 +102,18 @@ func (h *Handler) ListContracts(ctx context.Context, req gen.ListContractsReques
 		out.NextCursor = &page.NextCursor
 	}
 	return out, nil
+}
+
+// queryProblem is the 422 answer of listContracts naming one query parameter.
+func queryProblem(pointer, detail string) gen.ListContracts422ApplicationProblemPlusJSONResponse {
+	return gen.ListContracts422ApplicationProblemPlusJSONResponse{
+		UnprocessableEntityApplicationProblemPlusJSONResponse: gen.UnprocessableEntityApplicationProblemPlusJSONResponse{
+			Type:   "about:blank",
+			Title:  "Validation failed",
+			Status: http.StatusUnprocessableEntity,
+			Errors: &[]gen.FieldError{{Pointer: pointer, Detail: detail}},
+		},
+	}
 }
 
 // ResolveContractUahEquivalent works out a missing equivalent once and answers the contract.

@@ -37,13 +37,14 @@ func (s *Meetings) Create(ctx context.Context, associationID uuid.UUID, f domain
 		return domain.Meeting{}, err
 	}
 	row, err := q.CreateMeeting(ctx, sqlcgen.CreateMeetingParams{
-		Title:          f.Title,
-		Kind:           string(f.Kind),
-		HeldAt:         pgtype.Timestamptz{Time: f.HeldAt, Valid: true},
-		EndsAt:         timestamptzOf(f.EndsAt),
-		Location:       textOf(f.Location),
-		QuorumRequired: f.QuorumRequired,
-		AssociationID:  uuidOf(associationID),
+		Title:              f.Title,
+		Kind:               string(f.Kind),
+		HeldAt:             pgtype.Timestamptz{Time: f.HeldAt, Valid: true},
+		EndsAt:             timestamptzOf(f.EndsAt),
+		Location:           textOf(f.Location),
+		QuorumRequired:     f.QuorumRequired,
+		AssociationID:      uuidOf(associationID),
+		ChairBoardMemberID: chairOf(f.ChairBoardMemberID),
 	})
 	if err != nil {
 		return domain.Meeting{}, err
@@ -95,16 +96,32 @@ func toDomain(r sqlcgen.Meeting) domain.Meeting {
 	return domain.Meeting{
 		ID: r.ID.Bytes,
 		MeetingFields: domain.MeetingFields{
-			Title:          r.Title,
-			Kind:           domain.MeetingKind(r.Kind),
-			HeldAt:         r.HeldAt.Time,
-			EndsAt:         timestamptzPtr(r.EndsAt),
-			Location:       textPtr(r.Location),
-			QuorumRequired: r.QuorumRequired,
+			Title:              r.Title,
+			Kind:               domain.MeetingKind(r.Kind),
+			HeldAt:             r.HeldAt.Time,
+			EndsAt:             timestamptzPtr(r.EndsAt),
+			Location:           textPtr(r.Location),
+			QuorumRequired:     r.QuorumRequired,
+			ChairBoardMemberID: chairPtr(r.ChairBoardMemberID),
 		},
 		CreatedAt: r.CreatedAt.Time,
 		UpdatedAt: r.UpdatedAt.Time,
 	}
+}
+
+func chairOf(v *[16]byte) pgtype.UUID {
+	if v == nil {
+		return pgtype.UUID{}
+	}
+	return pgtype.UUID{Bytes: *v, Valid: true}
+}
+
+func chairPtr(v pgtype.UUID) *[16]byte {
+	if !v.Valid {
+		return nil
+	}
+	b := v.Bytes
+	return &b
 }
 
 func timestamptzOf(v *time.Time) pgtype.Timestamptz {

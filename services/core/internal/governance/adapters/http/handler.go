@@ -19,8 +19,21 @@ type Handler struct {
 	registry *app.RegistryService
 	files    *app.FileService
 	cases    *app.CaseService
+	settings *app.SettingsService
+	drafts   *app.DraftService
 	storage  StorageConnected
 	access   AccessOf
+}
+
+// Services are the use cases the handler serves.
+type Services struct {
+	Meetings *app.MeetingService
+	Roster   *app.RosterService
+	Registry *app.RegistryService
+	Files    *app.FileService
+	Cases    *app.CaseService
+	Settings *app.SettingsService
+	Drafts   *app.DraftService
 }
 
 // StorageConnected reports whether the association has a connected document storage.
@@ -41,8 +54,11 @@ type AccessOf func(ctx context.Context) Access
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
-func NewHandler(meetings *app.MeetingService, roster *app.RosterService, registry *app.RegistryService, files *app.FileService, cases *app.CaseService, storage StorageConnected, access AccessOf) *Handler {
-	return &Handler{meetings: meetings, roster: roster, registry: registry, files: files, cases: cases, storage: storage, access: access}
+func NewHandler(s Services, storage StorageConnected, access AccessOf) *Handler {
+	return &Handler{
+		meetings: s.Meetings, roster: s.Roster, registry: s.Registry, files: s.Files, cases: s.Cases,
+		settings: s.Settings, drafts: s.Drafts, storage: storage, access: access,
+	}
 }
 
 func (h *Handler) CreateMeeting(ctx context.Context, req gen.CreateMeetingRequestObject) (gen.CreateMeetingResponseObject, error) {
@@ -55,6 +71,10 @@ func (h *Handler) CreateMeeting(ctx context.Context, req gen.CreateMeetingReques
 		EndsAt:         b.EndsAt,
 		Location:       b.Location,
 		QuorumRequired: true,
+	}
+	if b.ChairBoardMemberId != nil {
+		chair := [16]byte(*b.ChairBoardMemberId)
+		fields.ChairBoardMemberID = &chair
 	}
 	if b.Kind != nil {
 		fields.Kind = domain.MeetingKind(*b.Kind)
@@ -132,6 +152,7 @@ var bodyPointers = map[string]string{
 	domain.FieldKind:     "/kind",
 	domain.FieldEndsAt:   "/ends_at",
 	domain.FieldLocation: "/location",
+	domain.FieldChair:    "/chair_board_member_id",
 }
 
 func validationProblem(v *domain.ValidationError) gen.UnprocessableEntityApplicationProblemPlusJSONResponse {
@@ -161,6 +182,10 @@ func toAPI(x domain.Meeting) gen.Meeting {
 	if x.EndsAt != nil {
 		t := x.EndsAt.UTC()
 		out.EndsAt = &t
+	}
+	if x.ChairBoardMemberID != nil {
+		id := uuid.UUID(*x.ChairBoardMemberID)
+		out.ChairBoardMemberId = &id
 	}
 	return out
 }

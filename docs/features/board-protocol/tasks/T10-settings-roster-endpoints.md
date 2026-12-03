@@ -16,7 +16,7 @@ files_hint:
   - "services/core/internal/governance/module.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T10 — Serve settings and roster: use cases, Postgres repositories, handlers and CurrentMember
@@ -34,11 +34,11 @@ status: "in_progress"
 
 ## Definition of Done
 
-- [ ] Acceptance: Handler tests show getAssociationSettings / saveAssociationSettings / list/create/updateBoardMember return the contract shapes, 422 `governance.settings_invalid` / `governance.roster_entry_invalid` name every field (AC-02), and 409 `governance.register_start_locked` after the first number.
-- [ ] integration tests on `testdb.New(t)` for each operation incl. AC-02 and AC-42 errors
-- [ ] isolation test: rows of a second association are never returned ([ADR-0015](../adr/0015-scope-owned-rows-to-one-association-with-explicit-query-filters.md))
-- [ ] `CurrentMember` returns the person only when a term covers the date
-- [ ] `mise run lint` and `mise run test` green
+- [x] Acceptance: Handler tests show getAssociationSettings / saveAssociationSettings / list/create/updateBoardMember return the contract shapes, 422 `governance.settings_invalid` / `governance.roster_entry_invalid` name every field (AC-02), and 409 `governance.register_start_locked` after the first number.
+- [x] integration tests on `testdb.New(t)` for each operation incl. AC-02 and AC-42 errors
+- [x] isolation test: rows of a second association are never returned ([ADR-0015](../adr/0015-scope-owned-rows-to-one-association-with-explicit-query-filters.md))
+- [x] `CurrentMember` returns the person only when a term covers the date
+- [x] `mise run lint` and `mise run test` green
 
 ## Status (2026-11-17)
 
@@ -51,3 +51,14 @@ The roster half is done by association-onboarding [T62](../../association-onboar
 Left here: `getAssociationSettings` and `saveAssociationSettings` (still 501 stubs in `adapters/http/stubs.go`),
 their repository and queries, 422 `governance.settings_invalid`, and 409 `governance.register_start_locked`
 after the first number (AC-42).
+
+
+## Status (2026-12-01)
+
+Done. `getAssociationSettings` and `saveAssociationSettings` (`app/settings.go`, `adapters/http/settings.go`,
+`adapters/postgres/settings.go`, `queries/settings.sql`) replace the 501 stubs. A save validates every setting at
+once (blank or zero is `governance.settings_invalid` too), takes the `protocol_registers` row lock, and refuses a
+new start number with 409 `governance.register_start_locked` once `next_number` has moved from the start (ADR-0017);
+while no number is issued the register follows the start. Reading before any save answers 409
+`governance.settings_missing` naming every setting. Handler tests: `settings_endpoints_test.go` (AC-42, the lock,
+a second association).

@@ -40,9 +40,12 @@ func (s AssociationSettings) CheckComplete() error {
 	return &CodedFieldsError{Code: CodeSettingsMissing, Fields: issues}
 }
 
-// Validate names every invalid value at once.
+// Validate names every invalid or missing value at once as settings_invalid (Flow 12).
 func (s AssociationSettings) Validate() error {
 	var issues []FieldIssue
+	for _, p := range s.MissingSettings() {
+		issues = append(issues, FieldIssue{p, "is required"})
+	}
 	if utf8.RuneCountInString(s.MeetingForm) > 500 {
 		issues = append(issues, FieldIssue{"/meeting_form", "must be at most 500 characters"})
 	}

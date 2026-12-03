@@ -1,0 +1,116 @@
+package ports
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// ProtocolRecord is the stored protocol aggregate (ADR-0009): the protocols row, its transitions
+// and its agenda. Every row has an app-generated id; a row once stored is never changed, except the
+// root's state, revision and number and a slot's status.
+type ProtocolRecord struct {
+	ID, MeetingID        uuid.UUID
+	State                string
+	Revision             int
+	Number               *int // reserved at the first print copy (ADR-0017)
+	CopiedFromProtocolID *uuid.UUID
+	CreatedByMemberID    uuid.UUID
+	CreatedAt            time.Time
+	Transitions          []TransitionRecord // oldest first
+	Items                []AgendaItemRecord // by position
+}
+
+// TransitionRecord is one state change of a protocol; From is nil for its creation.
+type TransitionRecord struct {
+	ID            uuid.UUID
+	From          *string
+	To            string
+	Revision      int
+	ActorMemberID *uuid.UUID // nil when the worker made the change
+	At            time.Time
+}
+
+// AgendaItemRecord is one справа on a protocol with its wordings and слоти рішення.
+type AgendaItemRecord struct {
+	ID                uuid.UUID
+	CaseID            *uuid.UUID
+	Position          int
+	CreatedByMemberID *uuid.UUID                // nil when the помічник протоколу added it
+	Versions          []AgendaItemVersionRecord // oldest first; the last one is current (AC-29)
+	Slots             []SlotRecord              // oldest first
+}
+
+// AgendaItemVersionRecord is one wording of an agenda item with its author and time (AC-29).
+type AgendaItemVersionRecord struct {
+	ID               uuid.UUID
+	ProtocolRevision int
+	Subject          *string
+	Fragments        json.RawMessage // the ADR-0011 fragment list, stored whole
+	AuthorMemberID   *uuid.UUID      // nil for the помічник протоколу
+	At               time.Time
+}
+
+// SlotRecord is one слот рішення with every value and confirmation it had.
+type SlotRecord struct {
+	ID            uuid.UUID
+	Kind, Status  string
+	Values        []SlotValueRecord        // oldest first
+	Confirmations []SlotConfirmationRecord // oldest first
+}
+
+// SlotValueRecord is one value of a slot; only the fields of the slot's kind are set.
+type SlotValueRecord struct {
+	ID               uuid.UUID
+	Origin           string
+	AmountKopiyky    *int64
+	Currency         *string
+	Text             *string
+	Date, DateEnd    *time.Time // calendar dates
+	PersonMemberID   *uuid.UUID
+	SourceDocumentID *uuid.UUID // the case_documents version the value was taken from
+	SourceFragment   *string
+	AssistantTurnID  *uuid.UUID
+	AuthorMemberID   *uuid.UUID
+	At               time.Time
+}
+
+// SlotConfirmationRecord is one confirmation of a slot value by a член правління.
+type SlotConfirmationRecord struct {
+	ID, SlotValueID     uuid.UUID
+	ProtocolRevision    int
+	ConfirmedByMemberID uuid.UUID
+	At                  time.Time
+}
+
+// ProtocolSummary is one protocol in the newest-first listing.
+type ProtocolSummary struct {
+	ID, MeetingID uuid.UUID
+	MeetingHeldAt time.Time
+	State         string
+	Revision      int
+	Number        *int
+	CreatedAt     time.Time
+}
+
+// ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every
+// query also filters by the association explicitly (ADR-0015).
+type ProtocolRepository interface {
+	// Create stores a new protocol and every row it holds.
+	Create(ctx context.Context, association uuid.UUID, p ProtocolRecord) error
+	// Get returns false when the association has no protocol with the id.
+	Get(ctx context.Context, association, id uuid.UUID) (ProtocolRecord, bool, error)
+	// List returns up to limit protocols, newest first, strictly after the key (from the top when nil);
+	// a non-nil state keeps the protocols in that state.
+	List(ctx context.Context, association uuid.UUID, state *string, after *MeetingKey, limit int) ([]ProtocolSummary, error)
+	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none. It first
+	// takes the meeting's row lock until the transaction ends, so two requests for one meeting open one draft.
+	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)
+	// Save writes p over the stored protocol last read at expectedRevision. When the stored revision
+	// differs it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).
+	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the
+	// current status of every slot.
+	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
+}

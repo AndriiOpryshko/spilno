@@ -46,6 +46,12 @@ func NewProtocol(_ string, _ time.Time) *Protocol {
 	return &Protocol{state: ProtocolDraft, revision: 1}
 }
 
+// RestoreProtocol rebuilds the lifecycle of a stored protocol at state and revision with its reserved
+// number (0 when none); it records no transition.
+func RestoreProtocol(state ProtocolState, revision, number int) *Protocol {
+	return &Protocol{state: state, revision: revision, number: number}
+}
+
 // State returns the current state.
 func (p *Protocol) State() ProtocolState { return p.state }
 

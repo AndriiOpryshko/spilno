@@ -52,11 +52,18 @@ type Term = domain.Term
 // read-only and why, and which problem codes a refused download answers with (no actor: the download is
 // refused); cmd/api passes it from the identity guard's actor and identity's codes.
 func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, error), access func(context.Context) Access) *Module {
-	meetings := app.NewMeetingService(postgres.NewMeetings())
+	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewRoster())
-	return &Module{handler: governancehttp.NewHandler(meetings, roster, app.NewRegistryService(postgres.NewRegistry()), files, cases, hasStorage, access), roster: roster, files: files, cases: cases}
+	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
+	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(), settings,
+		postgres.NewRoster(), postgres.NewRoster())
+	handler := governancehttp.NewHandler(governancehttp.Services{
+		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
+		Cases: cases, Settings: settings, Drafts: drafts,
+	}, hasStorage, access)
+	return &Module{handler: handler, roster: roster, files: files, cases: cases}
 }
 
 // Files is the association-owned file storage the downloads read from.

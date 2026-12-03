@@ -1292,7 +1292,10 @@ paths:
             example: { case_id: 0192f6a0-0000-7000-8000-000000000c02 }
       responses:
         "201":
-          description: The meeting's draft with the new agenda item.
+          description: |
+            The meeting's draft with the new agenda item. A справа already on the draft changes nothing and the
+            draft comes back as it is. No `protocol_revision` is sent: adding is append-only and requests for one
+            meeting are serialised, so a stale draft cannot be overwritten (accepted exception to ADR-0009).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Protocol" }
@@ -1301,13 +1304,19 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: Settings missing (AC-42) or the meeting's protocol is already signed.
+          description: |
+            `governance.settings_missing` — settings not saved, every missing one named (AC-42);
+            `governance.protocol_locked` — the meeting's protocol is signed; `governance.transition_not_allowed` —
+            it is out of draft (return it to draft first); `governance.draft_revision_conflict` — another write
+            changed it meanwhile.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 settings_missing: { $ref: "#/components/examples/SettingsMissing" }
                 protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/jobs/{job_id}:
     parameters:

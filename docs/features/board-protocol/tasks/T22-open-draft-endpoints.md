@@ -14,7 +14,7 @@ files_hint:
   - "services/core/internal/governance/adapters/postgres/meetings.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "done"
 ---
 
 # T22 — Open a draft for a meeting from a case, get and list protocols
@@ -33,8 +33,25 @@ status: "todo"
 
 ## Definition of Done
 
-- [ ] Acceptance: Handler tests show addAgendaItemFromCase opens a draft or adds the справа as a new item to the meeting's existing draft (AC-03c), refuses with 409 `governance.settings_missing` naming every missing setting (AC-42), and getProtocol shows meeting date, roster in force, case documents and items (AC-03). createMeeting stores `chair_board_member_id` and getMeeting / listMeetings / getProtocol return it instead of null (review finding 2); an id that is no board member of the association is refused with 422 naming `/chair_board_member_id`.
-- [ ] handler tests for AC-42, AC-03, AC-03c
-- [ ] p95 read ≤ 200 ms is measured by the request-duration metric (no test gate)
-- [ ] handler tests: createMeeting with a chair → getMeeting and getProtocol return it; without one → null; an unknown member id → 422 `/chair_board_member_id` (AC-28, AC-29)
-- [ ] `mise run lint` and `mise run test` green
+- [x] Acceptance: Handler tests show addAgendaItemFromCase opens a draft or adds the справа as a new item to the meeting's existing draft (AC-03c), refuses with 409 `governance.settings_missing` naming every missing setting (AC-42), and getProtocol shows meeting date, roster in force, case documents and items (AC-03). createMeeting stores `chair_board_member_id` and getMeeting / listMeetings / getProtocol return it instead of null (review finding 2); an id that is no board member of the association is refused with 422 naming `/chair_board_member_id`.
+- [x] handler tests for AC-42, AC-03, AC-03c
+- [x] p95 read ≤ 200 ms is measured by the request-duration metric (no test gate; not measured here)
+- [x] handler tests: createMeeting with a chair → getMeeting and getProtocol return it; without one → null; an unknown member id → 422 `/chair_board_member_id` (AC-28, AC-29)
+- [x] `mise run lint` and `mise run test` green
+
+## Status (2026-12-01)
+
+Done. `app/drafts.go` (`DraftService`), `adapters/http/protocols.go`; `ListProtocols` query and
+`ProtocolRepository.List` on top of T20; `domain.RestoreProtocol` so an existing draft goes through `Edit` (revision
+bump, `governance.protocol_locked` on a signed protocol). The first agenda item's wording takes the справа's title as
+its subject with empty fragments. A справа already on the draft changes nothing. The meeting chair landed in its own
+commit. Handler tests: `protocol_drafts_test.go`, `meeting_chair_test.go`.
+
+Nothing of T21 was needed: `CaseRepository.Get` and `Documents` were already there. Left for later tasks: poll rounds
+and print copies are empty lists until T26 / T28; adding an item to a protocol outside `draft` answers 409 `governance.transition_not_allowed` until T26 / T28
+can close its round or void its copy (no endpoint moves a protocol out of `draft` yet). A головуючий must sit on
+the board on the meeting date. `OpenForMeeting` takes the
+meeting's row lock first, so two first requests for one meeting at once open one draft (tested).
+
+AC coverage: AC-42 (API refusal), AC-03, AC-03c, AC-28/AC-29 (chair) are delivered here. AC-04 (refusal at готовий
+до підпису) is carried by T28; the web side of AC-03, AC-03c and AC-42 by T35, T37 and T39.

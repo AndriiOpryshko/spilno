@@ -14,6 +14,7 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/kyivday"
 )
 
 const (
@@ -32,18 +33,28 @@ type MeetingPage struct {
 }
 
 type MeetingService struct {
-	repo ports.MeetingRepository
+	repo   ports.MeetingRepository
+	roster ports.RosterReader
 }
 
-func NewMeetingService(repo ports.MeetingRepository) *MeetingService {
-	return &MeetingService{repo: repo}
+func NewMeetingService(repo ports.MeetingRepository, roster ports.RosterReader) *MeetingService {
+	return &MeetingService{repo: repo, roster: roster}
 }
 
-// Create validates the fields and stores them. Broken invariants come back as
-// *domain.ValidationError.
+// Create validates the fields and stores them. Broken invariants, and a головуючий who does not sit on
+// the association's board on the meeting date, come back as *domain.ValidationError.
 func (s *MeetingService) Create(ctx context.Context, associationID uuid.UUID, fields domain.MeetingFields) (domain.Meeting, error) {
 	if err := fields.Validate(); err != nil {
 		return domain.Meeting{}, err
+	}
+	if fields.ChairBoardMemberID != nil {
+		e, ok, err := s.roster.Entry(ctx, associationID, uuid.UUID(*fields.ChairBoardMemberID))
+		if err != nil {
+			return domain.Meeting{}, err
+		}
+		if !ok || !e.Entry.Term.CoversDate(kyivday.Today(fields.HeldAt)) {
+			return domain.Meeting{}, domain.ErrChairNotOnBoard()
+		}
 	}
 	return s.repo.Create(ctx, associationID, fields)
 }

@@ -38,6 +38,7 @@ const (
 	FieldKind     = "kind"
 	FieldEndsAt   = "ends_at"
 	FieldLocation = "location"
+	FieldChair    = "chair_board_member_id"
 )
 
 // MeetingFields is everything a caller provides to create a meeting.
@@ -48,6 +49,8 @@ type MeetingFields struct {
 	EndsAt         *time.Time
 	Location       *string
 	QuorumRequired bool
+	// ChairBoardMemberID is the головуючий's roster entry; nil when not recorded (AC-28).
+	ChairBoardMemberID *[16]byte
 }
 
 // Validate checks every invariant and reports all broken ones at once as a
@@ -99,6 +102,12 @@ func (e *ValidationError) Error() string {
 		parts[i] = f.Field + ": " + f.Detail
 	}
 	return "invalid meeting: " + strings.Join(parts, "; ")
+}
+
+// ErrChairNotOnBoard is the ValidationError for a головуючий who does not sit on the association's board
+// on the meeting date.
+func ErrChairNotOnBoard() *ValidationError {
+	return &ValidationError{Fields: []FieldError{{Field: FieldChair, Detail: "is not on the association's board on the meeting date"}}}
 }
 
 func (e *ValidationError) add(field, detail string) {

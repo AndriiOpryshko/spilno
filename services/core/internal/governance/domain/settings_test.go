@@ -54,6 +54,7 @@ func TestAssociationSettings_Validate(t *testing.T) {
 		{"limits are inclusive", AssociationSettings{MeetingForm: strings.Repeat("я", 500), Signers: strings.Repeat("я", 500), RegisterStartNumber: 1}, nil},
 		{"both too long", AssociationSettings{MeetingForm: strings.Repeat("я", 501), Signers: strings.Repeat("я", 501), RegisterStartNumber: 1}, []string{"/meeting_form", "/signers"}},
 		{"negative register start", AssociationSettings{MeetingForm: "a", Signers: "b", RegisterStartNumber: -3}, []string{"/register_start_number"}},
+		{"blank and zero values are required", AssociationSettings{MeetingForm: " ", Signers: "\t"}, []string{"/meeting_form", "/register_start_number", "/signers"}},
 		{"every invalid value at once", AssociationSettings{MeetingForm: strings.Repeat("x", 501), Signers: strings.Repeat("x", 501), RegisterStartNumber: -1}, []string{"/meeting_form", "/register_start_number", "/signers"}},
 	}
 	for _, tc := range tests {

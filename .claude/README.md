@@ -14,10 +14,12 @@ migrations, the mise tasks, the codegen outputs and the `LOG.md` protocol from `
 | `skills/promote-migration/` | Moves staged `docs/features/<slug>/migrations/*.up.sql` + `.down.sql` into goose files (next number, NO TRANSACTION, lint), then gen, lint, roundtrip, test. |
 | `agents/tenant-isolation-reviewer.md` | Read-only review of one risk: data of one ОСББ reaching another. No Write/Edit; its Bash is narrowed by `hooks/readonly-git.sh`. |
 | `agents/race-hunter.md` | Concurrency defects (revisions, locks, check-then-act). Read, Grep, Glob; `model: opus` on purpose. |
+| `agents/codebase-keeper.md` | Remembers how the code works in `agent-memory/codebase-keeper/MEMORY.md` (`memory: project`, committed). |
 | `hooks/readonly-git.sh` | PreToolUse on Bash, wired in an agent's frontmatter: lets through one plain read-only git command, blocks the rest. |
+| `hooks/agent-memory-only.sh` | PreToolUse on Write/Edit, wired in an agent's frontmatter: keeps an agent with `memory: project` inside its own memory folder. |
 | `rules/` | Path rules for migrations and the OpenAPI contract (bootstrapped by the sdlc skills). |
 
-Hooks are registered in `settings.json` and need only bash and jq; without jq they do nothing. The agent
+Hooks are registered in `settings.json` and need only bash and jq; without jq they do nothing. The two agent
 hooks are the exception: they are registered in the agent's frontmatter and block when jq is missing. Claude Code
 runs frontmatter hooks only in a folder whose trust dialog you accepted.
 

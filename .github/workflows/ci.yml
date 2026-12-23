@@ -26,6 +26,13 @@ jobs:
       - name: Test (unit + integration on testcontainers)
         run: go test ./...
 
+  hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Claude Code hook regression cases (no LLM)
+        run: evals/hooks/block-main-push.test.sh
+
   mcp:
     runs-on: ubuntu-latest
     defaults:

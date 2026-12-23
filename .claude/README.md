@@ -13,6 +13,7 @@ migrations, the mise tasks, the codegen outputs and the `LOG.md` protocol from `
 | `commands/roundtrip.md` | `/roundtrip <N>`: up -> down-to N -> up with `pg_dump --schema-only` diffs, via `scripts/roundtrip.sh`. |
 | `skills/promote-migration/` | Moves staged `docs/features/<slug>/migrations/*.up.sql` + `.down.sql` into goose files (next number, NO TRANSACTION, lint), then gen, lint, roundtrip, test. |
 | `agents/tenant-isolation-reviewer.md` | Read-only review of one risk: data of one ОСББ reaching another. No Write/Edit; its Bash is narrowed by `hooks/readonly-git.sh`. |
+| `agents/race-hunter.md` | Concurrency defects (revisions, locks, check-then-act). Read, Grep, Glob; `model: opus` on purpose. |
 | `hooks/readonly-git.sh` | PreToolUse on Bash, wired in an agent's frontmatter: lets through one plain read-only git command, blocks the rest. |
 | `rules/` | Path rules for migrations and the OpenAPI contract (bootstrapped by the sdlc skills). |
 

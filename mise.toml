@@ -64,8 +64,9 @@ run = [
 ]
 
 [tasks.test]
-description = "Go unit + integration (testcontainers) and Vitest"
+description = "Hook regression cases, Go unit + integration (testcontainers) and Vitest"
 run = [
+  "evals/hooks/block-main-push.test.sh",
   "cd services/core && go test ./...",
   "cd mcp/nbu-rates && go test ./...",
   "pnpm --filter @spilno/web test",
@@ -85,6 +86,10 @@ description = "Agent evals in Promptfoo with the LLM judge; costs tokens: mise r
 dir = "promptfoo"
 env = { PROMPTFOO_DISABLE_TELEMETRY = "1" }
 run = ["test -d node_modules || npm ci", "npx promptfoo eval --no-cache"]
+
+[tasks."evals:hooks"]
+description = "Regression cases of the Claude Code hooks (no LLM, no tokens)"
+run = "evals/hooks/block-main-push.test.sh"
 
 [tasks."mcp:nbu"]
 description = "Run the nbu-rates MCP server over Streamable HTTP on 127.0.0.1:3336 (the core API reads it through NBU_RATES_MCP_URL)"

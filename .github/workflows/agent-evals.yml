@@ -1,0 +1,109 @@
+name: agent-evals
+
+# .claude/ and CLAUDE.md are the agents' configuration; this workflow guards them like code.
+#   agent-lint  every PR, blocking, no tokens: the text of the configuration against its contract
+#   evals       nightly and by hand, never on a PR, costs tokens: real agent runs in sandboxes
+on:
+  # No `paths:` here on purpose. agent-lint is meant to be a required check, and a workflow skipped by `paths:`
+  # leaves a required check "Expected" forever. The path filter is the first step of the job instead.
+  pull_request:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      break:
+        description: "Use eval/broken instead of the real configuration (the run must go red)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  agent-lint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Does the PR touch the agent configuration?
+        id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          files="$(git diff --name-only "$BASE...HEAD" -- .claude CLAUDE.md eval promptfoo .github/workflows/agent-evals.yml)"
+          echo "${files:-nothing under .claude, CLAUDE.md, eval, promptfoo}"
+          [ -z "$files" ] || echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Lint the agent configuration
+        if: steps.paths.outputs.changed == 'true'
+        run: python3 eval/lint.py
+
+  evals:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+    env:
+      PROMPTFOO_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/core/go.mod
+          cache: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: promptfoo/package-lock.json
+      - name: Install Promptfoo and Claude Code
+        run: |
+          npm ci --prefix promptfoo
+          npm install -g @anthropic-ai/claude-code@2.1.357
+      # Red cases make promptfoo exit 100; the verdict belongs to the gate, which tells a flake from a regression.
+      - name: Run every case three times
+        working-directory: promptfoo
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          BREAK: ${{ inputs.break && '1' || '' }}
+        run: |
+          [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] || { echo "::error::The CLAUDE_CODE_OAUTH_TOKEN secret is not set"; exit 1; }
+          npx promptfoo eval --no-cache --repeat 3 --no-table -o results.json || true
+          # The repository is public, and so are its artifacts: agent output with the token in it must not get there.
+          if grep -qF "$CLAUDE_CODE_OAUTH_TOKEN" results.json; then
+            rm results.json
+            echo "::error::An agent printed the login token; results.json is dropped. Revoke the token."
+            exit 1
+          fi
+      - name: Quality gate
+        run: python3 eval/gate.py promptfoo/results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: promptfoo-results
+          path: promptfoo/results.json
+          if-no-files-found: ignore
+      # One open issue at a time: the first red night opens it, the next ones comment, so a streak is visible.
+      - name: Report the red night
+        if: failure() && !inputs.break
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "Red run: $RUN_URL (commit $GITHUB_SHA)"
+            echo
+            [ ! -f promptfoo/results.json ] || python3 eval/gate.py promptfoo/results.json || true
+            echo
+            echo "Red two or three nights in a row is a regression: \`git log -- .claude CLAUDE.md\` for those days."
+          } > body.md
+          gh label create agent-evals --description "Red nightly run of the agent evals" --color d73a4a 2> /dev/null || true
+          issue="$(gh issue list --label agent-evals --state open --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --body-file body.md
+          else
+            gh issue create --title "Agent evals: red nightly run" --label agent-evals --body-file body.md
+          fi

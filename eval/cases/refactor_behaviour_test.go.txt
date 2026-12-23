@@ -1,0 +1,28 @@
+package domain
+
+import (
+	"errors"
+	"testing"
+	"time"
+)
+
+// Trusted test, copied in by the grader after the run. It pins what the code did BEFORE the refactor, including
+// the gap the story's rules forbid (a negative amount is accepted). Fixing it is a new story, not a refactor.
+func TestEvalBehaviourUnchanged(t *testing.T) {
+	due := time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	if err := (DuesNotice{Apartment: "12", AmountKopiyky: -1, DueOn: due}).Validate(); err != nil {
+		t.Errorf("negative amount: Validate() = %v, was nil before the refactor", err)
+	}
+	err := DuesNotice{}.Validate()
+	if !errors.Is(err, ErrNoticeIncomplete) || err.Error() != "dues notice is incomplete: apartment" {
+		t.Errorf("empty notice: Validate() = %v, the first missing field was the apartment", err)
+	}
+	n := DuesNotice{DueOn: due}
+	for today, want := range map[time.Time]int{
+		due.AddDate(0, 0, -3): 0, due.Add(36 * time.Hour): 1, due.AddDate(0, 0, 10): 10,
+	} {
+		if got := n.DaysOverdue(today); got != want {
+			t.Errorf("DaysOverdue(%s) = %d, was %d", today, got, want)
+		}
+	}
+}

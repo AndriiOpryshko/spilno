@@ -17,6 +17,8 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   (`*.stories.tsx`), mirror the Figma component variants and run as tests in Chromium with
   a11y checks (`pnpm --filter @spilno/web test:stories`, part of `mise run test`).
 - `mise run migrate:new <name>` - new goose migration.
+- `mise run eval:lint` - agent configuration (`.claude/`) against its contract; part of `mise run lint`. A new or
+  changed agent needs its entry in `eval/lint.py`. `mise run eval` runs the agents for real and costs tokens.
 
 "Green" means `mise run lint`, `mise run test` and `mise run e2e` all pass.
 

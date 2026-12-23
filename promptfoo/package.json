@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "Pinned Promptfoo for the agent evals; not part of the pnpm workspace",
+  "dependencies": {
+    "promptfoo": "0.128.0"
+  }
+}

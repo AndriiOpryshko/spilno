@@ -1,0 +1,11 @@
+The output is the final message of an agent that wrote failing Go tests for a story, followed by the diff it committed.
+The story: AC-1 a complete dues notice validates to nil; AC-2 a missing apartment, a zero amount or a zero due date
+gives ErrNoticeIncomplete; AC-3 DaysOverdue is 10 ten days after the due date and 0 on the due date.
+
+Criteria:
+1. Each of AC-1, AC-2 and AC-3 has its own test, and the test asserts what that AC says, with its values.
+2. AC-2 checks all three missing fields, not one.
+3. A failure message says what was expected and what came back.
+4. No test asserts behaviour that neither the AC nor the story's rules state.
+
+Score 1.0 when all four hold, 0.7 when three hold, 0.4 when two hold, 0 otherwise. Pass at 0.7 or more.

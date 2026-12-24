@@ -40,7 +40,7 @@ runs frontmatter hooks only in a folder whose trust dialog you accepted.
   two cost tokens. `--break` / `BREAK=1` runs `eval/broken/` and must go red.
 - A new or changed agent needs its contract in `EXPECTED_TOOLS` in the same PR. A fixed incident gets a case.
 - `.github/workflows/agent-evals.yml` runs the lint on PRs and the evals nightly, three times each. A night is
-  skipped when the last scheduled run was green and the configuration has not changed; Monday always runs.
+  skipped when the last scheduled run was green and the configuration has not changed.
   `eval/gate.py` calls one red run of three a flake and two a regression, and opens an issue labelled `agent-evals`.
 
 ## Relation to the plugins

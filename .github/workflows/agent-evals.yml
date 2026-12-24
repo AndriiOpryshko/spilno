@@ -9,8 +9,7 @@ on:
   # leaves a required check "Expected" forever. The path filter is the first step of the job instead.
   pull_request:
   schedule:
-    - cron: "17 2 * * 0,2-6" # nightly, only when needed
-    - cron: "17 2 * * 1" # Monday, always: a model can change under an unchanged configuration
+    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       break:
@@ -59,10 +58,9 @@ jobs:
         id: decide
         env:
           GH_TOKEN: ${{ github.token }}
-          SCHEDULE: ${{ github.event.schedule }}
         run: |
           run=true
-          if [ "$SCHEDULE" = "17 2 * * 0,2-6" ]; then
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             green="$(gh run list --workflow agent-evals.yml --event schedule --status completed --limit 1 \
               --json conclusion,headSha --jq '.[] | select(.conclusion == "success") | .headSha' || true)"
             if [ -n "$green" ] && git diff --quiet "$green" HEAD -- \

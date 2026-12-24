@@ -6,6 +6,8 @@ import type { BoardMember, CaseDocument, DecisionSlot, ProtocolState, SlotValue 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InlineAlert } from '@/features/governance/inline-alert';
+import { isNoAccessProblem } from '@/features/identity/shell/entry';
+import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 const t = uk.decisionSlot;
@@ -40,6 +42,8 @@ export function SlotCard({ associationId, protocolId, revision, state, slot, doc
   const others = slot.values.filter((v) => v !== current);
 
   const { status, info } = (confirm.error ?? {}) as { status?: number; info?: { code?: string; detail?: string } };
+  // RequestFallback navigates to /sign-in or /no-access.
+  if (status === 401 || isNoAccessProblem(confirm.error)) return <RequestFallback error={confirm.error} onRetry={confirm.reset} />;
   const conflict = status === 409 && info?.code === 'governance.draft_revision_conflict';
 
   const write = (v: SlotValue) => {

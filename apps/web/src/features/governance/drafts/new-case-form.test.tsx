@@ -75,6 +75,20 @@ describe('NewCaseForm (T37a B2)', () => {
     expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
   });
 
+  it('drops the cached list when the dialog was closed before the answer, and opens nothing (review T37a)', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))));
+    const { onCreated, queryClient } = open();
+    const listKey = [...getListCasesQueryKey(id), 'pages'];
+    queryClient.setQueryData(listKey, {});
+    await submit();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    cleanup();
+    answer(write());
+    await waitFor(() => expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true));
+    expect(onCreated).not.toHaveBeenCalled();
+  });
+
   it('closes on Escape', async () => {
     const { onClose } = open();
     fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });

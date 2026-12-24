@@ -1,6 +1,6 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
 
@@ -56,5 +56,21 @@ export const WithSuspendedNotice: Story = {
     await expect(canvas.getByRole('heading', { name: 'Справи' })).toBeInTheDocument();
     await expect(notice.compareDocumentPosition(canvas.getByRole('heading', { name: 'Справи' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await expect(canvas.getByRole('link', { name: 'ОСББ' })).toBeInTheDocument();
+  },
+};
+
+// Below lg the sidebar is hidden: the same links open from the menu button.
+export const Mobile: Story = {
+  globals: { viewport: { value: 'mobile1' } },
+  args: { account: <button type="button">Вийти</button> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const menu = await canvas.findByRole('button', { name: 'Меню' });
+    await expect(canvas.queryByRole('link', { name: 'Головна' })).toBeNull();
+    await userEvent.click(menu);
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await expect(canvas.getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
+    await expect(canvas.getByRole('link', { name: /Справи/ })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Вийти' })).toBeInTheDocument();
   },
 };

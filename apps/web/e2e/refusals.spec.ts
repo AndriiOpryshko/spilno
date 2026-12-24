@@ -56,7 +56,7 @@ test.describe('filing refusals (US-01)', () => {
     const { f, applicant } = await pendingFiling(browser);
     await fileConnection(applicant, f);
     await expect(applicant.getByText('У вас уже є заявка на це ОСББ')).toBeVisible();
-    await applicant.getByRole('link', { name: 'Мої заявки' }).click();
+    await applicant.getByRole('alert').getByRole('link', { name: 'Мої заявки' }).click();
     await expect(applicant.getByRole('link', { name: f.name, exact: true })).toHaveCount(1);
   });
 

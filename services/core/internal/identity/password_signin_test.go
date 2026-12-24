@@ -126,18 +126,31 @@ func TestChangingThePasswordEndsItsSessions(t *testing.T) {
 }
 
 func TestPasswordSignInProviderRefusesWeakSettings(t *testing.T) {
-	for name, tc := range map[string]struct{ email, password string }{
-		"empty address":               {"", testPassword},
-		"login that is not an email":  {"admin", testPassword},
-		"address with a display name": {"Operator <operator@example.test>", testPassword},
-		"short password":              {"operator@example.test", "secret"},
-		"short password in Cyrillic":  {"operator@example.test", "секретслов"},
+	for name, tc := range map[string]struct{ email, password, origin string }{
+		"empty address":               {"", testPassword, "http://localhost"},
+		"login that is not an email":  {"admin", testPassword, "http://localhost"},
+		"address with a display name": {"Operator <operator@example.test>", testPassword, "http://localhost"},
+		"short password":              {"operator@example.test", "secret", "http://localhost"},
+		"short password in Cyrillic":  {"operator@example.test", "секретслов", "http://localhost"},
+		"password over the contract":  {"operator@example.test", strings.Repeat("x", 201), "http://localhost"},
+		"plain http":                  {"operator@example.test", testPassword, "http://spilno.example.test"},
+		"plain http on an address":    {"operator@example.test", testPassword, "http://192.0.2.1:8080"},
+		"localhost as a subdomain":    {"operator@example.test", testPassword, "http://localhost.example.test"},
+		"no origin":                   {"operator@example.test", testPassword, ""},
 	} {
-		_, err := identity.PasswordSignInProvider(tc.email, tc.password, "")
+		_, err := identity.PasswordSignInProvider(tc.email, tc.password, tc.origin)
 		if err == nil {
 			t.Errorf("%s is accepted", name)
 		} else if strings.Contains(err.Error(), tc.password) {
 			t.Errorf("%s: the error carries the password: %v", name, err)
+		}
+	}
+}
+
+func TestPasswordSignInProviderAcceptsSafeOrigins(t *testing.T) {
+	for _, origin := range []string{"https://spilno.example.test", "http://localhost:8082", "http://127.0.0.1", "http://[::1]:8082"} {
+		if _, err := identity.PasswordSignInProvider("operator@example.test", strings.Repeat("x", 200), origin); err != nil {
+			t.Errorf("%s is refused: %v", origin, err)
 		}
 	}
 }

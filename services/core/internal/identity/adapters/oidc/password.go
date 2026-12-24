@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -15,6 +16,9 @@ import (
 
 // MinPasswordLength keeps guessing over the network hopeless: nothing here counts failed attempts.
 const MinPasswordLength = 20
+
+// MaxPasswordLength is the maxLength of the password in the contract: a longer one could never be sent.
+const MaxPasswordLength = 200
 
 const passwordIssuer = "https://password.spilno.invalid"
 
@@ -29,15 +33,19 @@ var (
 	_ ports.SessionKeyer     = Password{}
 )
 
-// NewPassword refuses an empty address and a short password. formURL is the web page with the form.
+// NewPassword refuses an address that is not an email, a password of a wrong length and a form that would send
+// the password over plain HTTP. formURL is the web page with the form.
 func NewPassword(email, password, formURL string) (Password, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	// The session answers with this value as an email, so a plain login name would break every page.
 	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
 		return Password{}, errors.New("password sign-in needs the оператор address (SPILNO_OPERATOR_EMAIL) to be an email")
 	}
-	if utf8.RuneCountInString(password) < MinPasswordLength {
-		return Password{}, fmt.Errorf("the sign-in password must have at least %d characters", MinPasswordLength)
+	if n := utf8.RuneCountInString(password); n < MinPasswordLength || n > MaxPasswordLength {
+		return Password{}, fmt.Errorf("the sign-in password must have %d to %d characters", MinPasswordLength, MaxPasswordLength)
+	}
+	if !safeInTransit(formURL) {
+		return Password{}, errors.New("password sign-in needs the web origin (SPILNO_WEB_ORIGIN) to be https, or localhost")
 	}
 	return Password{email: email, password: password, formURL: formURL}, nil
 }
@@ -64,6 +72,19 @@ func (p Password) VerifyPassword(login, password string) (ports.ProviderIdentity
 func (p Password) SessionKey() []byte {
 	k := sha256.Sum256([]byte("spilno session key\x00" + p.password))
 	return k[:]
+}
+
+// safeInTransit accepts https, and plain http only on the same machine (an SSH tunnel ends there).
+func safeInTransit(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return false
+	}
+	switch u.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		return u.Scheme == "http" || u.Scheme == "https"
+	}
+	return u.Scheme == "https"
 }
 
 func equal(a, b string) int {

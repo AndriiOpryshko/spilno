@@ -37,6 +37,12 @@ services:
       DATABASE_URL: postgres://spilno_app_login:${APP_DB_PASSWORD}@postgres:5432/spilno?sslmode=disable
       SPILNO_WEB_ORIGIN: ${WEB_ORIGIN:?set it in the server env file}
       SPILNO_OPERATOR_EMAIL: ${OPERATOR_EMAIL:?set it in the server env file}
+      # Optional: empty means the feature is off.
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
+      GOOGLE_TOKEN_KEY_ID: ${GOOGLE_TOKEN_KEY_ID:-}
+      GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}
+      NBU_RATES_MCP_URL: ${NBU_RATES_MCP_URL:-}
     healthcheck:
       # 503 when Postgres does not answer, so "healthy" means the process and the database.
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/system/health"]

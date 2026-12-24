@@ -39,7 +39,7 @@ export function SlotCard({ associationId, protocolId, revision, state, slot, doc
   const current = slot.values.find((v) => v.id === slot.confirmation?.slot_value_id) ?? slot.values[0];
   const others = slot.values.filter((v) => v !== current);
 
-  const { status, info } = (confirm.error ?? {}) as { status?: number; info?: { code?: string } };
+  const { status, info } = (confirm.error ?? {}) as { status?: number; info?: { code?: string; detail?: string } };
   const conflict = status === 409 && info?.code === 'governance.draft_revision_conflict';
 
   const write = (v: SlotValue) => {
@@ -108,8 +108,8 @@ export function SlotCard({ associationId, protocolId, revision, state, slot, doc
             }
           />
         ) : (
-          // Server title and detail are never shown: the code picks the words.
-          <InlineAlert title={t.refusal[info?.code ?? ''] ?? t.failed} />
+          // The reason of a вимкнене ОСББ is the only server text shown: otherwise the code picks the words.
+          <InlineAlert title={info?.code === 'identity.association_disabled' ? uk.association.disabled(info.detail ?? '') : (t.refusal[info?.code ?? ''] ?? t.failed)} />
         ))}
 
       <div role="group" aria-labelledby={currentId}>

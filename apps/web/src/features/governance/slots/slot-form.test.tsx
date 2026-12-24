@@ -191,4 +191,11 @@ describe('SlotForm', () => {
     expect(field('Сума')).toHaveValue('10');
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('says why the association is disabled', async () => {
+    respond = problem(403, 'identity.association_disabled');
+    show();
+    save();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Доступ призупинено: SERVER DETAIL');
+  });
 });

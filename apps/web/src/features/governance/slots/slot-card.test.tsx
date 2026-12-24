@@ -165,4 +165,11 @@ describe('SlotCard', () => {
     expect(alert).toHaveTextContent(text);
     expect(alert).not.toHaveTextContent('SERVER');
   });
+
+  it('says why the association is disabled', async () => {
+    respond = () => problem(403, 'identity.association_disabled');
+    show();
+    fireEvent.click(within(current()).getByRole('button', { name: /Підтвердити/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Доступ призупинено: SERVER DETAIL');
+  });
 });

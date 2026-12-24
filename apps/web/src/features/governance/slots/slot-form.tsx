@@ -112,15 +112,17 @@ export function SlotForm({ associationId, protocolId, revision, documents, membe
     'source_document_id',
   ];
 
-  const { status, info } = (mutation.error ?? {}) as { status?: number; info?: { code?: string; errors?: { pointer: string }[] } };
+  const { status, info } = (mutation.error ?? {}) as { status?: number; info?: { code?: string; detail?: string; errors?: { pointer: string }[] } };
   const conflict = status === 409 && info?.code === 'governance.draft_revision_conflict';
   // Fields are marked by pointer whatever the code: the shared request validator sends none.
   const named = status === 422 ? (info?.errors ?? []).map((e) => e.pointer.replace(/^\/(value\/)?/, '')) : [];
   const invalid = new Set([...named, ...(unreadAmount ? ['amount_kopiyky'] : [])]);
-  // Server title and detail are never shown: the code picks the words.
+  // The reason of a вимкнене ОСББ is the only server text shown: otherwise the code picks the words.
   const refusal =
     mutation.isError && !conflict && (named.length === 0 || named.some((name) => !shown.includes(name)))
-      ? (t.refusal[info?.code ?? ''] ?? t.form.failed)
+      ? info?.code === 'identity.association_disabled'
+        ? uk.association.disabled(info.detail ?? '')
+        : (t.refusal[info?.code ?? ''] ?? t.form.failed)
       : undefined;
 
   const submit = (e: React.FormEvent) => {

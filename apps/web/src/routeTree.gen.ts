@@ -21,6 +21,7 @@ import { Route as CasesIndexRouteImport } from './routes/cases.index'
 import { Route as OAssociationIdRouteImport } from './routes/o.$associationId'
 import { Route as OperatorIndexRouteImport } from './routes/operator.index'
 import { Route as OperatorAssociationsRouteImport } from './routes/operator.associations'
+import { Route as SignInPasswordRouteImport } from './routes/sign-in_.password'
 import { Route as StorageCallbackRouteImport } from './routes/storage.callback'
 import { Route as CasesCaseIdProtocolRouteImport } from './routes/cases.$caseId.protocol'
 import { Route as OAssociationIdAssociationRouteImport } from './routes/o.$associationId.association'
@@ -95,6 +96,11 @@ const OperatorAssociationsRoute = OperatorAssociationsRouteImport.update({
   id: '/associations',
   path: '/associations',
   getParentRoute: () => OperatorRoute,
+} as any)
+const SignInPasswordRoute = SignInPasswordRouteImport.update({
+  id: '/sign-in_/password',
+  path: '/sign-in/password',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const StorageCallbackRoute = StorageCallbackRouteImport.update({
   id: '/storage/callback',
@@ -181,6 +187,7 @@ export interface FileRoutesByFullPath {
   '/applications/new': typeof ApplicationsNewRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
+  '/sign-in/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications/': typeof ApplicationsIndexRoute
   '/cases/': typeof CasesIndexRoute
@@ -207,6 +214,7 @@ export interface FileRoutesByTo {
   '/applications/new': typeof ApplicationsNewRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
+  '/sign-in/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications': typeof ApplicationsIndexRoute
   '/cases': typeof CasesIndexRoute
@@ -235,6 +243,7 @@ export interface FileRoutesById {
   '/applications/new': typeof ApplicationsNewRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
+  '/sign-in_/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications/': typeof ApplicationsIndexRoute
   '/cases/': typeof CasesIndexRoute
@@ -264,6 +273,7 @@ export interface FileRouteTypes {
     | '/applications/new'
     | '/o/$associationId'
     | '/operator/associations'
+    | '/sign-in/password'
     | '/storage/callback'
     | '/applications/'
     | '/cases/'
@@ -290,6 +300,7 @@ export interface FileRouteTypes {
     | '/applications/new'
     | '/o/$associationId'
     | '/operator/associations'
+    | '/sign-in/password'
     | '/storage/callback'
     | '/applications'
     | '/cases'
@@ -317,6 +328,7 @@ export interface FileRouteTypes {
     | '/applications/new'
     | '/o/$associationId'
     | '/operator/associations'
+    | '/sign-in_/password'
     | '/storage/callback'
     | '/applications/'
     | '/cases/'
@@ -344,6 +356,7 @@ export interface RootRouteChildren {
   ApplicationsApplicationIdRoute: typeof ApplicationsApplicationIdRoute
   ApplicationsNewRoute: typeof ApplicationsNewRoute
   OAssociationIdRoute: typeof OAssociationIdRouteWithChildren
+  SignInPasswordRoute: typeof SignInPasswordRoute
   StorageCallbackRoute: typeof StorageCallbackRoute
   ApplicationsIndexRoute: typeof ApplicationsIndexRoute
   CasesIndexRoute: typeof CasesIndexRoute
@@ -435,6 +448,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/operator/associations'
       preLoaderRoute: typeof OperatorAssociationsRouteImport
       parentRoute: typeof OperatorRoute
+    }
+    '/sign-in_/password': {
+      id: '/sign-in_/password'
+      path: '/sign-in/password'
+      fullPath: '/sign-in/password'
+      preLoaderRoute: typeof SignInPasswordRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/storage/callback': {
       id: '/storage/callback'
@@ -588,6 +608,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApplicationsApplicationIdRoute: ApplicationsApplicationIdRoute,
   ApplicationsNewRoute: ApplicationsNewRoute,
   OAssociationIdRoute: OAssociationIdRouteWithChildren,
+  SignInPasswordRoute: SignInPasswordRoute,
   StorageCallbackRoute: StorageCallbackRoute,
   ApplicationsIndexRoute: ApplicationsIndexRoute,
   CasesIndexRoute: CasesIndexRoute,

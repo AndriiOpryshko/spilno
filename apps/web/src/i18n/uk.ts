@@ -13,6 +13,11 @@ export const uk = {
   association: {
     signInTitle: 'Вхід до Спільно',
     signIn: 'Увійти',
+    signInLogin: 'Логін',
+    signInPassword: 'Пароль',
+    signInPending: 'Вхід…',
+    signInRefused: 'Неправильний логін або пароль',
+    signInOff: 'Вхід за паролем не налаштовано на сервері',
     pickTitle: 'Оберіть ОСББ',
     openCard: 'Картка ОСББ',
     noAccess: 'Немає доступу',

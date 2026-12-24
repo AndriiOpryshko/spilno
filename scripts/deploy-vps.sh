@@ -15,6 +15,12 @@ fi
 if grep -q 'replace-me' "$env_file"; then
   echo "deploy: $env_file still has placeholder values" >&2; exit 1
 fi
+# docker compose quotes a line it cannot parse, and expands `$`, in its messages; workflow logs are public.
+# So name only the line numbers, before compose reads the file.
+bad_lines="$(LC_ALL=C grep -nvE '^(#.*|[A-Z0-9_]+=[A-Za-z0-9._:/@+=-]*)?$' "$env_file" | cut -d: -f1 | paste -sd, - || true)"
+if [ -n "$bad_lines" ]; then
+  echo "deploy: $env_file: line $bad_lines is not NAME=value with only letters, digits and . _ : / @ + = -" >&2; exit 1
+fi
 
 RELEASE_SHA="${RELEASE_SHA:-$(git rev-parse HEAD)}"
 export RELEASE_SHA

@@ -20,6 +20,8 @@ to start with a password under 20 characters or together with the development sh
 ### Consequences
 
 - Good: the server is usable now, and the password never enters git, an image or GitHub.
+- Changing the password, or moving to another provider, ends every session opened with the old one: session
+  tokens are hashed with a key derived from the password.
 - Bad: only the оператор can sign in; members of an association still need OIDC.
 - Bad: failed attempts are not limited. The length requirement makes guessing impractical; add a limit before
   opening the site if a person chooses the password.

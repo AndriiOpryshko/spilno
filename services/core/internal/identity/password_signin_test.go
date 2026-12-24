@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
@@ -15,11 +17,21 @@ const testPassword = "correct-horse-battery-staple"
 
 func newPasswordServer(t *testing.T) *httptest.Server {
 	t.Helper()
-	p, err := identity.PasswordSignInProvider("Operator@example.test", testPassword, "http://localhost:8082")
+	return passwordServerOn(t, testdb.NewApp(t), testPassword)
+}
+
+func passwordServerOn(t *testing.T, pool *pgxpool.Pool, password string) *httptest.Server {
+	t.Helper()
+	p, err := identity.PasswordSignInProvider("Operator@example.test", password, "http://localhost:8082")
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := identity.New(testdb.NewApp(t))
+	return providerServerOn(t, pool, p)
+}
+
+func providerServerOn(t *testing.T, pool *pgxpool.Pool, p identity.SignInProvider) *httptest.Server {
+	t.Helper()
+	m := identity.New(pool)
 	m.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: "operator@example.test"})
 	r := httpapi.NewRouter()
 	if err := m.Routes(r); err != nil {
@@ -91,13 +103,41 @@ func TestPasswordSignInIsOffByDefault(t *testing.T) {
 	}
 }
 
-func TestPasswordSignInProviderRefusesWeakSettings(t *testing.T) {
-	if _, err := identity.PasswordSignInProvider("", testPassword, ""); err == nil {
-		t.Error("an empty address is accepted")
+// A leaked password is dealt with by changing it, so the sessions it opened must end with it; a restart
+// with the same password keeps them.
+func TestChangingThePasswordEndsItsSessions(t *testing.T) {
+	pool := testdb.NewApp(t)
+	c := sessionCookieOf(postPassword(t, passwordServerOn(t, pool, testPassword), `{"login":"operator@example.test","password":"`+testPassword+`"}`))
+	if c == nil {
+		t.Fatal("no session")
 	}
-	if _, err := identity.PasswordSignInProvider("operator@example.test", "short", ""); err == nil {
-		t.Error("a short password is accepted")
-	} else if strings.Contains(err.Error(), "short") {
-		t.Errorf("the error carries the password: %v", err)
+	for name, tc := range map[string]struct {
+		srv  *httptest.Server
+		want int
+	}{
+		"restart, same password": {passwordServerOn(t, pool, testPassword), http.StatusOK},
+		"new password":           {passwordServerOn(t, pool, testPassword+"-changed"), http.StatusUnauthorized},
+		"another provider":       {providerServerOn(t, pool, &signInFake{}), http.StatusUnauthorized},
+	} {
+		if resp, _ := getSessionWith(t, tc.srv, c); resp.StatusCode != tc.want {
+			t.Errorf("%s: session = %d, want %d", name, resp.StatusCode, tc.want)
+		}
+	}
+}
+
+func TestPasswordSignInProviderRefusesWeakSettings(t *testing.T) {
+	for name, tc := range map[string]struct{ email, password string }{
+		"empty address":               {"", testPassword},
+		"login that is not an email":  {"admin", testPassword},
+		"address with a display name": {"Operator <operator@example.test>", testPassword},
+		"short password":              {"operator@example.test", "secret"},
+		"short password in Cyrillic":  {"operator@example.test", "секретслов"},
+	} {
+		_, err := identity.PasswordSignInProvider(tc.email, tc.password, "")
+		if err == nil {
+			t.Errorf("%s is accepted", name)
+		} else if strings.Contains(err.Error(), tc.password) {
+			t.Errorf("%s: the error carries the password: %v", name, err)
+		}
 	}
 }

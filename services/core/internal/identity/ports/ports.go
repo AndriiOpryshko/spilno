@@ -55,6 +55,12 @@ type PasswordVerifier interface {
 	VerifyPassword(login, password string) (ProviderIdentity, bool)
 }
 
+// SessionKeyer is implemented by a provider whose sessions must end when its credential changes: session tokens
+// are hashed with the key, so a session opened under another key, or under a provider without one, is unknown.
+type SessionKeyer interface {
+	SessionKey() []byte
+}
+
 // SignInProvider is the OIDC identity provider (authorization code + PKCE).
 type SignInProvider interface {
 	AuthCodeURL(state, nonce, codeChallenge string) string

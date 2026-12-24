@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"net/mail"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/ports"
 )
@@ -24,15 +26,17 @@ type Password struct {
 var (
 	_ ports.SignInProvider   = Password{}
 	_ ports.PasswordVerifier = Password{}
+	_ ports.SessionKeyer     = Password{}
 )
 
 // NewPassword refuses an empty address and a short password. formURL is the web page with the form.
 func NewPassword(email, password, formURL string) (Password, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	if email == "" {
-		return Password{}, errors.New("password sign-in needs the оператор address")
+	// The session answers with this value as an email, so a plain login name would break every page.
+	if a, err := mail.ParseAddress(email); err != nil || a.Address != email {
+		return Password{}, errors.New("password sign-in needs the оператор address (SPILNO_OPERATOR_EMAIL) to be an email")
 	}
-	if len(password) < MinPasswordLength {
+	if utf8.RuneCountInString(password) < MinPasswordLength {
 		return Password{}, fmt.Errorf("the sign-in password must have at least %d characters", MinPasswordLength)
 	}
 	return Password{email: email, password: password, formURL: formURL}, nil
@@ -54,6 +58,12 @@ func (p Password) VerifyPassword(login, password string) (ports.ProviderIdentity
 		return ports.ProviderIdentity{}, false
 	}
 	return ports.ProviderIdentity{Issuer: passwordIssuer, Subject: p.email, Email: p.email, EmailVerified: true}, true
+}
+
+// SessionKey ties sessions to the password: changing it ends every session opened with the old one.
+func (p Password) SessionKey() []byte {
+	k := sha256.Sum256([]byte("spilno session key\x00" + p.password))
+	return k[:]
 }
 
 func equal(a, b string) int {

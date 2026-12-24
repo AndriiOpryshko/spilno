@@ -25,6 +25,8 @@ function EntryPage() {
     case 'sign-in':
       return <Navigate to="/sign-in" replace />;
     case 'applications':
+      // An empty cached list may be older than an approval; leaving now would also cancel its refresh.
+      if (memberships.isFetching) return <PageSkeleton />;
       return <Navigate to="/applications" replace />;
     case 'association':
       return <Navigate to="/o/$associationId/cases" params={{ associationId: entry.associationId }} replace />;

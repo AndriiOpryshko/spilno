@@ -15,7 +15,7 @@ files_hint:
   - "apps/web/e2e/protocol-draft.spec.ts"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "done"
 ---
 
 # T37a — Create a protocol draft from the browser
@@ -83,8 +83,8 @@ Component contracts, fixed here so that nobody has to ask:
 
 ## Definition of Done
 
-- [ ] Component tests cover B1-B6 and B8, with one test per refusal of B5 and one for the retry of B4
-- [ ] e2e on the real API: settings, справа, new meeting, draft page, an amount slot added and shown as confirmed; a second справа joins the same draft
-- [ ] stories (empty, filled, error) pass the a11y check
-- [ ] `mise run lint`, `mise run test` and `mise run e2e` green
-- [ ] tracker: T37a done, T35 done
+- [x] Component tests cover B1-B6 and B8, with one test per refusal of B5 and one for the retry of B4
+- [x] e2e on the real API: settings, справа, new meeting, draft page, an amount slot added and shown as confirmed; a second справа joins the same draft
+- [x] stories (empty, filled, error) pass the a11y check
+- [x] `mise run lint`, `mise run test` and `mise run e2e` green
+- [x] tracker: T37a done, T35 done

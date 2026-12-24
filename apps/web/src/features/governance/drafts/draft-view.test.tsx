@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAddDecisionSlotUrl, getDownloadFileUrl, getGetProtocolUrl } from '@/api/gen/endpoints/governance/governance';
+import { getAddDecisionSlotUrl, getCorrectDecisionSlotUrl, getDownloadFileUrl, getGetProtocolQueryKey, getGetProtocolUrl } from '@/api/gen/endpoints/governance/governance';
 import type { BoardMember, DecisionSlot, Protocol } from '@/api/gen/model';
 import { formatDate, uk } from '@/i18n/uk';
 
@@ -62,6 +62,10 @@ const base: Protocol = {
 let protocol: Protocol;
 let failure: Response | undefined;
 let calls: string[];
+let client: QueryClient;
+let written: number[];
+// A re-read takes real time, as over a network.
+const later = (response: Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(response), 50));
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
@@ -72,7 +76,13 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   calls.push(`${init?.method ?? 'GET'} ${path}`);
   if (path.endsWith('/identity/memberships')) return Promise.resolve(json(200, { items: [], next_cursor: null }));
   if (init?.method === 'POST' && path === getAddDecisionSlotUrl(associationId, protocolId, itemId)) return Promise.resolve(json(201, {}));
-  if (path === getGetProtocolUrl(associationId, protocolId)) return Promise.resolve(failure?.clone() ?? json(200, protocol));
+  const writes = [getCorrectDecisionSlotUrl(associationId, protocolId, 's1'), getAddDecisionSlotUrl(associationId, protocolId, bareItemId)];
+  if (writes.includes(path)) {
+    const sent = (JSON.parse(String(init?.body)) as { protocol_revision: number }).protocol_revision;
+    written.push(sent);
+    return Promise.resolve(sent === protocol.revision ? json(201, {}) : problem(409, 'governance.draft_revision_conflict'));
+  }
+  if (path === getGetProtocolUrl(associationId, protocolId)) return later(failure?.clone() ?? json(200, protocol));
   return Promise.resolve(json(404, {}));
 }
 
@@ -87,8 +97,9 @@ function open() {
     ]),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
+  client = new QueryClient();
   render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -100,6 +111,7 @@ beforeEach(() => {
   protocol = base;
   failure = undefined;
   calls = [];
+  written = [];
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
@@ -193,5 +205,56 @@ describe('refusals of the read', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(document.body).not.toHaveTextContent('SERVER TITLE');
     if (code !== 'identity.association_disabled') expect(document.body).not.toHaveTextContent('SERVER DETAIL');
+  });
+});
+
+// Someone else's write: a newer value of the slot and a newer revision, read while the form is open.
+async function changedElsewhere(revision: number, text: string) {
+  const value = { ...slot.values[0]!, id: `v${revision}`, text_value: text };
+  protocol = {
+    ...base,
+    revision,
+    agenda_items: base.agenda_items.map((i) => (i.id === itemId ? { ...i, slots: [{ ...slot, values: [value, ...slot.values] }] } : i)),
+  };
+  await client.invalidateQueries({ queryKey: getGetProtocolQueryKey(associationId, protocolId) });
+  await screen.findByText(text);
+}
+
+describe('a form opened before someone else wrote (review T37a)', () => {
+  const form = uk.decisionSlot.form;
+  const save = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: form.save }));
+  const reload = async () => fireEvent.click(await screen.findByRole('button', { name: uk.decisionSlot.reload }));
+
+  it('sends the revision it was opened from; after the conflict it shows the new value and saves it', async () => {
+    open();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: uk.draft.correctKind(uk.decisionSlot.kind.counterparty) }));
+    fireEvent.change(within(await screen.findByRole('dialog')).getByLabelText(form.text), { target: { value: 'ТОВ Мій варіант' } });
+    await changedElsewhere(8, 'ТОВ Чужа Правка');
+
+    save();
+    await reload();
+    expect(written).toEqual([7]);
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByLabelText(form.text)).toHaveValue('ТОВ Чужа Правка'));
+    save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(written).toEqual([7, 8]);
+  });
+
+  it('keeps what was typed for a new slot and saves it after the reload', async () => {
+    open();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: uk.draft.addSlotTo(2) }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(form.amount), { target: { value: '100' } });
+    await changedElsewhere(8, 'ТОВ Чужа Правка');
+
+    save();
+    await reload();
+    await waitFor(() => expect(screen.queryByText(uk.decisionSlot.conflict)).toBeNull());
+    expect(within(screen.getByRole('dialog')).getByLabelText(form.amount)).toHaveValue('100');
+    save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(written).toEqual([7, 8]);
   });
 });

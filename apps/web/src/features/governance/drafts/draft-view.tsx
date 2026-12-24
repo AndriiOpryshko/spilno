@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 
-import { getDownloadFileUrl, useGetProtocol } from '@/api/gen/endpoints/governance/governance';
-import type { AgendaItem, Protocol, TextFragment } from '@/api/gen/model';
+import { getDownloadFileUrl, useGetProtocol, getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
+import type { DecisionSlot, AgendaItem, Protocol, TextFragment } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -165,10 +166,17 @@ function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: Protoc
 
 function Item({ associationId, protocol, item }: { associationId: string; protocol: Protocol; item: AgendaItem }) {
   const headingId = useId();
-  // The id of the slot being corrected, or 'new'; the slot itself is read from the latest protocol.
-  const [form, setForm] = useState<string>();
+  // What the open form was opened from: the slot being corrected (or 'new') and that protocol's revision. A later
+  // write by someone else must answer 409, so neither follows a re-read until the person asks for it.
+  const [form, setForm] = useState<{ target: string; revision: number; slot?: DecisionSlot }>();
+  const queryClient = useQueryClient();
   const editable = protocol.state === 'draft';
-  const corrected = item.slots.find((s) => s.id === form);
+  const openForm = (target: string, from: Protocol) =>
+    setForm({ target, revision: from.revision, slot: from.agenda_items.find((i) => i.id === item.id)?.slots.find((s) => s.id === target) });
+  const retake = (target: string) => {
+    const fresh = queryClient.getQueryData<{ data: Protocol }>(getGetProtocolQueryKey(associationId, protocol.id))?.data;
+    if (fresh) openForm(target, fresh);
+  };
   const common = {
     associationId,
     protocolId: protocol.id,
@@ -201,7 +209,7 @@ function Item({ associationId, protocol, item }: { associationId: string; protoc
             state={protocol.state}
             slot={slot}
             actions={
-              <Button size="sm" variant="outline" aria-label={t.correctKind(uk.decisionSlot.kind[slot.kind])} onClick={() => setForm(slot.id)}>
+              <Button size="sm" variant="outline" aria-label={t.correctKind(uk.decisionSlot.kind[slot.kind])} onClick={() => openForm(slot.id, protocol)}>
                 {t.correct}
               </Button>
             }
@@ -211,13 +219,25 @@ function Item({ associationId, protocol, item }: { associationId: string; protoc
 
       {editable && (
         <div className="border-t px-4 py-3 md:px-6">
-          <Button size="sm" variant="outline" aria-label={t.addSlotTo(item.position)} onClick={() => setForm('new')}>
+          <Button size="sm" variant="outline" aria-label={t.addSlotTo(item.position)} onClick={() => openForm('new', protocol)}>
             {t.addSlot}
           </Button>
         </div>
       )}
-      {editable && form === 'new' && <SlotForm {...common} agendaItemId={item.id} onClose={() => setForm(undefined)} />}
-      {editable && corrected && <SlotForm {...common} slot={corrected} onClose={() => setForm(undefined)} />}
+      {editable && form?.target === 'new' && (
+        <SlotForm {...common} revision={form.revision} agendaItemId={item.id} onReload={() => retake('new')} onClose={() => setForm(undefined)} />
+      )}
+      {editable && form?.slot && (
+        <SlotForm
+          // A changed value remounts the form, so it starts from the new one.
+          key={`${form.slot.id}:${form.slot.values[0]?.id}:${form.slot.confirmation?.slot_value_id}`}
+          {...common}
+          revision={form.revision}
+          slot={form.slot}
+          onReload={() => retake(form.target)}
+          onClose={() => setForm(undefined)}
+        />
+      )}
     </article>
   );
 }

@@ -1,0 +1,103 @@
+package identity_test
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
+)
+
+const testPassword = "correct-horse-battery-staple"
+
+func newPasswordServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	p, err := identity.PasswordSignInProvider("Operator@example.test", testPassword, "http://localhost:8082")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := identity.New(testdb.NewApp(t))
+	m.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: "operator@example.test"})
+	r := httpapi.NewRouter()
+	if err := m.Routes(r); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(r)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func postPassword(t *testing.T, srv *httptest.Server, body string) *http.Response {
+	t.Helper()
+	resp, err := signInNoRedirect.Post(srv.URL+"/identity/sign-in/password", "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { resp.Body.Close() })
+	return resp
+}
+
+func TestPasswordSignInOpensAnOperatorSession(t *testing.T) {
+	srv := newPasswordServer(t)
+	start, err := signInNoRedirect.Get(srv.URL + "/identity/sign-in")
+	if err != nil {
+		t.Fatal(err)
+	}
+	start.Body.Close()
+	if got := start.Header.Get("Location"); got != "http://localhost:8082/sign-in/password" {
+		t.Fatalf("sign-in leads to %q, want the form", got)
+	}
+
+	resp := postPassword(t, srv, `{"login":" OPERATOR@example.test ","password":"`+testPassword+`"}`)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", resp.StatusCode)
+	}
+	c := sessionCookieOf(resp)
+	if c == nil || !c.HttpOnly || !c.Secure || c.SameSite != http.SameSiteLaxMode {
+		t.Fatalf("session cookie = %+v, want HttpOnly, Secure, SameSite=Lax", c)
+	}
+	got, body := getSessionWith(t, srv, c)
+	if got.StatusCode != http.StatusOK || body["is_operator"] != true {
+		t.Fatalf("session = %d %v, want the оператор", got.StatusCode, body)
+	}
+}
+
+func TestPasswordSignInRefusesTheSameWay(t *testing.T) {
+	srv := newPasswordServer(t)
+	for name, body := range map[string]string{
+		"wrong password": `{"login":"operator@example.test","password":"nope"}`,
+		"wrong login":    `{"login":"other@example.test","password":"` + testPassword + `"}`,
+	} {
+		resp := postPassword(t, srv, body)
+		if resp.StatusCode != http.StatusUnauthorized || sessionCookieOf(resp) != nil {
+			t.Errorf("%s: status = %d, cookie = %v; want 401 and no session", name, resp.StatusCode, sessionCookieOf(resp))
+		}
+	}
+	if resp := postPassword(t, srv, `{"login":"operator@example.test"}`); resp.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("missing password: status = %d, want 422", resp.StatusCode)
+	}
+}
+
+// Without the password provider the operation is off, also when another provider signs people in.
+func TestPasswordSignInIsOffByDefault(t *testing.T) {
+	other, _ := newSignInServer(t)
+	for name, srv := range map[string]*httptest.Server{"no provider": newServer(t), "another provider": other} {
+		if resp := postPassword(t, srv, `{"login":"operator@example.test","password":"x"}`); resp.StatusCode != http.StatusNotImplemented {
+			t.Errorf("%s: status = %d, want 501", name, resp.StatusCode)
+		}
+	}
+}
+
+func TestPasswordSignInProviderRefusesWeakSettings(t *testing.T) {
+	if _, err := identity.PasswordSignInProvider("", testPassword, ""); err == nil {
+		t.Error("an empty address is accepted")
+	}
+	if _, err := identity.PasswordSignInProvider("operator@example.test", "short", ""); err == nil {
+		t.Error("a short password is accepted")
+	} else if strings.Contains(err.Error(), "short") {
+		t.Errorf("the error carries the password: %v", err)
+	}
+}

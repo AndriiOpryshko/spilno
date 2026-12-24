@@ -169,6 +169,27 @@ func (s *SignIn) Complete(ctx context.Context, code, state, sealed string) (stri
 	if err != nil || !id.EmailVerified || id.Email == "" {
 		return "", domain.ErrSignInRefused
 	}
+	return s.openSession(ctx, id)
+}
+
+// ErrPasswordOff is returned when the provider does not sign people in with a password.
+var ErrPasswordOff = errors.New("identity: password sign-in is not configured")
+
+// WithPassword returns a new session token, or domain.ErrSignInRefused for a wrong login or password.
+func (s *SignIn) WithPassword(ctx context.Context, login, password string) (string, error) {
+	v, ok := s.provider.(ports.PasswordVerifier)
+	if !ok {
+		return "", ErrPasswordOff
+	}
+	id, ok := v.VerifyPassword(login, password)
+	if !ok {
+		return "", domain.ErrSignInRefused
+	}
+	return s.openSession(ctx, id)
+}
+
+// openSession finds or creates the account of id and starts a session for it.
+func (s *SignIn) openSession(ctx context.Context, id ports.ProviderIdentity) (string, error) {
 	accountID, err := uuid.NewV7()
 	if err != nil {
 		return "", err

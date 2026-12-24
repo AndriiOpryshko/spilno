@@ -19,6 +19,8 @@ type Config struct {
 	DevStorage bool
 	// OperatorEmail is the address whose session is the оператор (SPILNO_OPERATOR_EMAIL).
 	OperatorEmail string
+	// OperatorPassword turns on password sign-in for OperatorEmail (SPILNO_OPERATOR_PASSWORD); never log it.
+	OperatorPassword string
 	// WebOrigin is where the web app is served (SPILNO_WEB_ORIGIN); the storage consent returns to it.
 	WebOrigin string
 	// NBURatesMCPURL is the NBU rates MCP endpoint (NBU_RATES_MCP_URL); empty disables the rate source.
@@ -35,6 +37,7 @@ func Load() Config {
 		DevSignIn:             os.Getenv("SPILNO_DEV_SIGN_IN") == "true",
 		DevStorage:            os.Getenv("SPILNO_DEV_STORAGE") == "true",
 		OperatorEmail:         os.Getenv("SPILNO_OPERATOR_EMAIL"),
+		OperatorPassword:      os.Getenv("SPILNO_OPERATOR_PASSWORD"),
 		WebOrigin:             env("SPILNO_WEB_ORIGIN", "http://localhost:5180"),
 		NBURatesMCPURL:        os.Getenv("NBU_RATES_MCP_URL"),
 	}

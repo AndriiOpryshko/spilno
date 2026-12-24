@@ -49,6 +49,12 @@ type RedirectAddresser interface {
 	RedirectURL() string
 }
 
+// PasswordVerifier is implemented by a provider that signs a person in with a login and a password
+// instead of a redirect and a code. It reports false for a wrong login and for a wrong password alike.
+type PasswordVerifier interface {
+	VerifyPassword(login, password string) (ProviderIdentity, bool)
+}
+
 // SignInProvider is the OIDC identity provider (authorization code + PKCE).
 type SignInProvider interface {
 	AuthCodeURL(state, nonce, codeChallenge string) string

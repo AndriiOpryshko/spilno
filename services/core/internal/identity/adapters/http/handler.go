@@ -42,6 +42,7 @@ const (
 	sessionCookie = "spilno_session"
 	// pendingCookie carries the sealed pending sign-in from startSignIn to completeSignIn.
 	pendingCookie = "spilno_signin"
+	sessionMaxAge = int(30 * 24 * time.Hour / time.Second)
 )
 
 type (
@@ -152,7 +153,28 @@ func (h *Handler) CompleteSignIn(ctx context.Context, req gen.CompleteSignInRequ
 		return nil, err
 	}
 	loc := "/"
-	return completeSignInResponse{location: loc, session: *cookieHeader(token, int(30*24*time.Hour/time.Second)), clear: h.pendingCookie("", -1)}, nil
+	return completeSignInResponse{location: loc, session: *cookieHeader(token, sessionMaxAge), clear: h.pendingCookie("", -1)}, nil
+}
+
+func (h *Handler) SignInWithPassword(ctx context.Context, req gen.SignInWithPasswordRequestObject) (gen.SignInWithPasswordResponseObject, error) {
+	if h.signIn == nil {
+		return nil, httpapi.ErrNotImplemented
+	}
+	token, err := h.signIn.WithPassword(ctx, req.Body.Login, req.Body.Password)
+	if errors.Is(err, app.ErrPasswordOff) {
+		return nil, httpapi.ErrNotImplemented
+	}
+	if errors.Is(err, domain.ErrSignInRefused) {
+		code := domain.CodeSessionRequired
+		detail := "The login or the password is wrong."
+		return gen.SignInWithPassword401ApplicationProblemPlusJSONResponse{
+			Type: "about:blank", Title: "Unauthorized", Status: http.StatusUnauthorized, Detail: &detail, Code: &code,
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.SignInWithPassword204Response{Headers: gen.SignInWithPassword204ResponseHeaders{SetCookie: cookieHeader(token, sessionMaxAge)}}, nil
 }
 
 func (h *Handler) SignOut(ctx context.Context, _ gen.SignOutRequestObject) (gen.SignOutResponseObject, error) {

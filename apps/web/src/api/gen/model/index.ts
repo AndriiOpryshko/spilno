@@ -99,6 +99,7 @@ export * from './notFoundResponse';
 export * from './notOperatorResponse';
 export * from './operatorAssociation';
 export * from './operatorAssociationPage';
+export * from './passwordSignInRequest';
 export * from './payloadTooLargeResponse';
 export * from './pollChoice';
 export * from './pollRound';

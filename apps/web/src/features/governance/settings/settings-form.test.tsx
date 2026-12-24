@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getGetAssociationSettingsUrl } from '@/api/gen/endpoints/governance/governance';
+import { getGetAssociationSettingsQueryKey, getGetAssociationSettingsUrl } from '@/api/gen/endpoints/governance/governance';
 import { uk } from '@/i18n/uk';
 
 import { SettingsForm } from './settings-form';
@@ -29,6 +29,9 @@ const problem = (status: number, code?: string, errors?: { pointer: string; deta
 let read: () => Response;
 let write: () => Response;
 let bodies: unknown[];
+let client: QueryClient;
+// How long a read takes; a re-read over a network is not instant.
+let delay: number;
 
 function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const path = new URL(String(input), 'http://localhost').pathname;
@@ -37,7 +40,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     bodies.push(JSON.parse(String(init.body)));
     return Promise.resolve(write());
   }
-  return Promise.resolve(read());
+  const response = read();
+  return new Promise<Response>((resolve) => setTimeout(() => resolve(response), delay));
 }
 
 function open() {
@@ -48,7 +52,7 @@ function open() {
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -62,6 +66,8 @@ const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: 
 
 beforeEach(() => {
   bodies = [];
+  delay = 0;
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   read = () => json(200, saved);
   write = () => json(200, saved);
   vi.stubGlobal('fetch', vi.fn(fakeApi));
@@ -200,5 +206,42 @@ describe('SettingsForm (T37a B1)', () => {
     await meetingForm();
     save();
     expect(await screen.findByRole('alert')).toHaveTextContent(t.failed);
+  });
+});
+
+describe('a re-read behind the form (review T37a)', () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it.each([
+    ['nothing is saved yet', () => problem(409, 'governance.settings_missing')],
+    ['the server fails', () => problem(500)],
+  ])('keeps the empty form and what was typed while %s', async (_, answer) => {
+    read = () => problem(409, 'governance.settings_missing');
+    open();
+    type(await meetingForm(), 'Очна');
+    read = answer;
+    delay = 50;
+
+    const done = client.refetchQueries();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Очна');
+    await done;
+    await settle();
+    expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Очна');
+  });
+
+  it('brings the fresh values into the untouched fields of a cached form and saves them', async () => {
+    client.setQueryData(getGetAssociationSettingsQueryKey(id), { data: saved, status: 200, headers: new Headers() });
+    read = () => json(200, { ...saved, meeting_form: 'Заочна', register_start_number: 40, next_number: 40 });
+    delay = 50;
+    open();
+    type(await screen.findByLabelText(t.signers), 'Тільки головуючий');
+    expect(await meetingForm()).toHaveValue('Очна');
+
+    await waitFor(() => expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Заочна'));
+    expect(number()).toHaveValue(40);
+    expect(screen.getByLabelText(t.signers)).toHaveValue('Тільки головуючий');
+    save();
+    await waitFor(() => expect(bodies).toEqual([{ meeting_form: 'Заочна', signers: 'Тільки головуючий', register_start_number: 40 }]));
   });
 });

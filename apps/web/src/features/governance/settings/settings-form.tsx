@@ -41,22 +41,25 @@ export function SettingsForm({ associationId }: { associationId: string }) {
   const { status, info } = parts(query.error);
   const missing = status === 409 && info?.code === 'governance.settings_missing';
 
-  if (query.isPending) return <PageSkeleton />;
+  // A re-read of a form with nothing saved has no data, so it is remembered that the empty form is on screen.
+  const [empty, setEmpty] = useState(false);
+  if (missing && !empty) setEmpty(true);
+  const shown = query.data !== undefined || empty;
+
+  if (query.isPending && !empty) return <PageSkeleton />;
   // A failed re-read keeps the typed values on screen, unless the access itself is gone.
-  if (query.isError && !missing && (!query.data || status === 401 || status === 403)) {
+  if (query.isError && !missing && (!shown || status === 401 || status === 403)) {
     const disabledOrGone = status === 404 || info?.code === 'identity.association_disabled';
     if (!disabledOrGone) return <RequestFallback error={query.error} onRetry={() => void query.refetch()} />;
     return (
-      <div className="max-w-2xl px-4 py-6 lg:px-8">
-        <InlineAlert title={refusalText(query.error, t.failed)} />
-      </div>
+      <InlineAlert title={refusalText(query.error, t.failed)} />
     );
   }
   return (
     <Fields
       associationId={associationId}
       current={missing ? undefined : query.data?.data}
-      reread={async () => (await query.refetch()).data?.data}
+      reread={() => query.refetch()}
     />
   );
 }
@@ -70,15 +73,12 @@ function Fields({
 }: {
   associationId: string;
   current?: AssociationSettings;
-  reread: () => Promise<AssociationSettings | undefined>;
+  reread: () => Promise<unknown>;
 }) {
   const queryClient = useQueryClient();
   const save = useSaveAssociationSettings();
-  const [values, setValues] = useState<Record<Name, string>>({
-    meeting_form: current?.meeting_form ?? '',
-    signers: current?.signers ?? '',
-    register_start_number: current ? String(current.register_start_number) : '',
-  });
+  // Only what the person changed is kept here; every other field follows the latest read.
+  const [edits, setEdits] = useState<Partial<Record<Name, string>>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [refusal, setRefusal] = useState<string | undefined>();
   const [done, setDone] = useState(false);
@@ -86,14 +86,18 @@ function Fields({
   // A next number above the start one means a number was already issued (ADR-0017).
   const locked = lockedByServer || (current !== undefined && current.next_number > current.register_start_number);
 
+  const values: Record<Name, string> = {
+    meeting_form: edits.meeting_form ?? current?.meeting_form ?? '',
+    signers: edits.signers ?? current?.signers ?? '',
+    // A locked number is the server's one, whatever was typed.
+    register_start_number: (locked && current ? undefined : edits.register_start_number) ?? (current ? String(current.register_start_number) : ''),
+  };
+
   if (leavesPage(save.error)) return <RequestFallback error={save.error} onRetry={save.reset} />;
 
   const set = (name: Name) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setDone(false);
-    setValues((v) => ({ ...v, [name]: e.target.value }));
-  };
-  const restoreNumber = (from: AssociationSettings | undefined) => {
-    if (from) setValues((v) => ({ ...v, register_start_number: String(from.register_start_number) }));
+    setEdits((v) => ({ ...v, [name]: e.target.value }));
   };
 
   const submit = (e: React.FormEvent) => {
@@ -107,6 +111,8 @@ function Fields({
       {
         onSuccess: (response) => {
           queryClient.setQueryData(getGetAssociationSettingsQueryKey(associationId), response);
+          // What was sent is saved now; what was typed while it was being sent stays.
+          setEdits((v) => Object.fromEntries(Object.entries(v).filter(([name, value]) => value !== values[name as Name])));
           setDone(true);
         },
         onError: (err) => {
@@ -114,8 +120,8 @@ function Fields({
           if (status === 409 && info?.code === 'governance.register_start_locked') {
             setLockedByServer(true);
             setRefusal(t.locked);
-            restoreNumber(current);
-            void reread().then(restoreNumber);
+            setEdits((v) => ({ ...v, register_start_number: undefined }));
+            void reread();
             return;
           }
           const names = (info?.errors ?? []).map((x) => x.pointer.replace(/^\//, ''));
@@ -157,8 +163,7 @@ function Fields({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="grid max-w-2xl gap-4 px-4 py-6 lg:px-8">
-      <p className="text-sm text-muted-foreground">{t.intro}</p>
+    <form noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
       {field('meeting_form', t.meetingForm)}
       {field('signers', t.signers)}

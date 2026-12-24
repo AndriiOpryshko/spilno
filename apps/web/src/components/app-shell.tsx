@@ -96,20 +96,19 @@ function MobileMenu(props: NavProps) {
         </button>
       </div>
       {open && (
-        <div className="px-3 pb-3 text-[13px]">
-          <nav
-            className="flex flex-col gap-1"
-            // A chosen link closes the menu.
-            onClick={(event) => (event.target as Element).closest('a') && setOpen(false)}
-          >
-            <Link to="/" activeOptions={{ exact: true }} className="rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent">
-              {uk.shell.home}
-            </Link>
-            <NavLinks {...props} />
-          </nav>
-          {props.account}
-        </div>
+        <nav
+          className="flex flex-col gap-1 px-3 text-[13px]"
+          // A chosen link closes the menu.
+          onClick={(event) => (event.target as Element).closest('a') && setOpen(false)}
+        >
+          <Link to="/" activeOptions={{ exact: true }} className="rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent">
+            {uk.shell.home}
+          </Link>
+          <NavLinks {...props} />
+        </nav>
       )}
+      {/* Closing the menu hides the button only: a failed sign-out still shows its alert. */}
+      {props.account && <div className={cn('px-3 text-[13px]', open ? 'pb-3' : '[&>button]:hidden')}>{props.account}</div>}
     </div>
   );
 }

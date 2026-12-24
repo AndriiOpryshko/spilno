@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { routeTree } from '@/routeTree.gen';
 
+import { SignOutButton } from './sign-out-button';
 import { hasSiteHeader, parentOf } from './site-header';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -59,11 +60,31 @@ describe('SiteHeader', () => {
     expect(screen.queryByRole('banner')).toBeNull();
   });
 
-  it.each([204, 401])('signs out on a %i and leaves for the sign-in page', async (signOut) => {
-    const { router, calls } = open('/applications', { signOut });
+  it.each([204, 401])('signs out on a %i and loads the sign-in page anew, so no page or cache is left', async (signOut) => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { href: 'http://localhost/', origin: 'http://localhost', replace });
+    const { calls } = open('/applications', { signOut });
     fireEvent.click(await screen.findByRole('button', { name: 'Вийти' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sign-in'));
     expect(calls).toContain('POST /api/identity/sign-out');
+  });
+
+  it('still leaves when the button is gone before the answer', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { href: 'http://localhost/', origin: 'http://localhost', replace });
+    let answer: (response: Response) => void = () => undefined;
+    const pending = new Promise<Response>((resolve) => (answer = resolve));
+    vi.stubGlobal('fetch', vi.fn(() => pending));
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SignOutButton />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Вийти' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    unmount();
+    answer(new Response(null, { status: 204 }));
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/sign-in'));
   });
 
   it('stays and says so when the sign-out failed', async () => {

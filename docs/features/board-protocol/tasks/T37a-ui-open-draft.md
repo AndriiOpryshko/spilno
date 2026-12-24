@@ -8,6 +8,7 @@ files_hint:
   - "apps/web/src/features/governance/settings/"
   - "apps/web/src/features/governance/drafts/"
   - "apps/web/src/features/governance/cases-screen.tsx"
+  - "apps/web/src/components/app-shell.tsx"
   - "apps/web/src/routes/o.$associationId.settings.tsx"
   - "apps/web/src/routes/o.$associationId.protocols.$protocolId.tsx"
   - "apps/web/src/i18n/uk.ts"
@@ -34,12 +35,16 @@ T38: `saveAgendaItemWording` still answers 501 (T23).
 - **B1 settings.** `/o/$associationId/settings` shows the meeting form, the signers and the register start number.
   `409 governance.settings_missing` on the read is an empty form, not an error. Every `422` field is named next to
   its input at once. `409 governance.register_start_locked` is explained and makes the number read-only.
+  It is read-only from the start when `next_number` is above `register_start_number`: a number was already issued.
+  The navigation gets «Налаштування».
 - **B2 справа.** The cases list has «Нова справа»: one title field, then the new case opens.
 - **B3 open a draft.** The case screen has «Створити протокол». The dialog offers the meetings of the first page,
-  newest first, or a new meeting (title, date and time). Success opens the protocol page. A справа added to a meeting
+  newest first, or a new meeting: title, date and time, and an optional головуючий from the board in force on that date. A meeting
+  cannot be edited later, so the головуючий is asked here. The time is Kyiv time whatever the browser's zone is, typed
+  into `Input type="datetime-local"`. Success opens the protocol page. A справа added to a meeting
   that already has a draft lands on that draft (AC-03c).
 - **B4 no double meeting.** When the new meeting is created but opening the draft is refused, a retry uses the meeting
-  already created.
+  already created. A closed dialog remembers nothing: the meeting is then in the list.
 - **B5 refusals.** Each has its own sentence: `settings_missing` (names every missing setting, links to B1),
   `protocol_locked`, `transition_not_allowed`, `draft_revision_conflict`, `identity.association_disabled` with its
   reason. Server `title` / `detail` are not shown otherwise.

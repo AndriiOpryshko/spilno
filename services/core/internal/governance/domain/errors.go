@@ -45,6 +45,9 @@ const (
 	CodeSlotUnconfirmed = "governance.slot_unconfirmed"
 )
 
+// CodeSlotValueInvalid refuses a value that does not fit the kind of its слот рішення.
+const CodeSlotValueInvalid = "governance.slot_value_invalid"
+
 // CodeStorageUnavailable is answered when the association's file storage
 // cannot be reached; the request changes nothing (sad §6 Flow 8).
 const CodeStorageUnavailable = "governance.storage_unavailable"
@@ -91,6 +94,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeSettingsMissing, http.StatusConflict},
 	{CodeSettingsInvalid, http.StatusUnprocessableEntity},
 	{CodeRosterEntryInvalid, http.StatusUnprocessableEntity},
+	{CodeSlotValueInvalid, http.StatusUnprocessableEntity},
 	{CodeFileInvalid, http.StatusUnprocessableEntity},
 	{CodeDraftIncomplete, http.StatusConflict},
 	{CodeSlotUnconfirmed, http.StatusConflict},

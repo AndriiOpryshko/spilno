@@ -39,8 +39,9 @@ runs frontmatter hooks only in a folder whose trust dialog you accepted.
 - `mise run eval:lint`; `mise run eval:check -- <case>` (layers 2-3); `mise run eval` (all, in Promptfoo). The last
   two cost tokens. `--break` / `BREAK=1` runs `eval/broken/` and must go red.
 - A new or changed agent needs its contract in `EXPECTED_TOOLS` in the same PR. A fixed incident gets a case.
-- `.github/workflows/agent-evals.yml` runs the lint on PRs and the evals nightly, three times each. `eval/gate.py`
-  calls one red run of three a flake and two a regression, and opens an issue labelled `agent-evals`.
+- `.github/workflows/agent-evals.yml` runs the lint on PRs and the evals nightly, three times each. A night is
+  skipped when the last scheduled run was green and the configuration has not changed; Monday always runs.
+  `eval/gate.py` calls one red run of three a flake and two a regression, and opens an issue labelled `agent-evals`.
 
 ## Relation to the plugins
 

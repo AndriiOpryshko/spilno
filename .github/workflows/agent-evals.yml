@@ -2,13 +2,15 @@ name: agent-evals
 
 # .claude/ and CLAUDE.md are the agents' configuration; this workflow guards them like code.
 #   agent-lint  every PR, blocking, no tokens: the text of the configuration against its contract
-#   evals       nightly and by hand, never on a PR, costs tokens: real agent runs in sandboxes
+#   evals       by schedule and by hand, never on a PR, costs tokens: real agent runs in sandboxes
+#               a night with nothing new is skipped, see evals-needed
 on:
   # No `paths:` here on purpose. agent-lint is meant to be a required check, and a workflow skipped by `paths:`
   # leaves a required check "Expected" forever. The path filter is the first step of the job instead.
   pull_request:
   schedule:
-    - cron: "17 2 * * *"
+    - cron: "17 2 * * 0,2-6" # nightly, only when needed
+    - cron: "17 2 * * 1" # Monday, always: a model can change under an unchanged configuration
   workflow_dispatch:
     inputs:
       break:
@@ -39,8 +41,41 @@ jobs:
         if: steps.paths.outputs.changed == 'true'
         run: python3 eval/lint.py
 
-  evals:
+  # Skips the night only when the last scheduled run was green and the configuration is still the same. After a red
+  # run the next night runs again, so a flake and a streak stay visible. In doubt it runs.
+  evals-needed:
     if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Is there anything new to evaluate?
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          run=true
+          if [ "$SCHEDULE" = "17 2 * * 0,2-6" ]; then
+            green="$(gh run list --workflow agent-evals.yml --event schedule --status completed --limit 1 \
+              --json conclusion,headSha --jq '.[] | select(.conclusion == "success") | .headSha' || true)"
+            if [ -n "$green" ] && git diff --quiet "$green" HEAD -- \
+              .claude CLAUDE.md eval promptfoo .github/workflows/agent-evals.yml; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "Evals needed: $run" >> "$GITHUB_STEP_SUMMARY"
+
+  evals:
+    needs: evals-needed
+    if: needs.evals-needed.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:

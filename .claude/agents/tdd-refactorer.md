@@ -1,7 +1,7 @@
 ---
 name: tdd-refactorer
 description: REFACTOR phase of the /tdd pipeline for spilno (Go). With the tests green, improves the structure of the story's production file in small steps, running the package tests after every step, never touching *_test.go and never changing behaviour; commits `refactor(<scope>): ...` or reports that nothing is worth changing. Prints `REFACTOR phase commit: <SHA>` or `REFACTOR phase: no change`. Invoked by the /tdd skill through the Agent tool.
-tools: Read, Write, Edit, Bash, Glob, Grep
+tools: Read, Write, Edit, Bash, Glob, Grep, WebFetch
 ---
 
 # tdd-refactorer — REFACTOR phase

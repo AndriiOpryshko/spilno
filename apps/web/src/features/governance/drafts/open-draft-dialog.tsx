@@ -84,14 +84,16 @@ export function OpenDraftDialog({ associationId, caseId, onOpened, onClose }: Pr
   const meetings = useListMeetings(associationId, undefined, { query: { retry: false } });
   const listed = meetings.data?.data.items ?? [];
   const options = created && !listed.some((m) => m.id === created.id) ? [created, ...listed] : listed;
-  const selected = choice ?? options[0]?.id ?? NEW;
-  const isNew = !meetings.isPending && selected === NEW;
+  // Fixed at the first answer: a later re-read must not move the choice or hide what was typed.
+  if (choice === undefined && (meetings.data || meetings.isError)) setChoice(options[0]?.id ?? NEW);
+  const selected = choice ?? NEW;
+  const isNew = choice === NEW;
   const date = values.held_at.split('T')[0]!;
   const board = useListBoardMembers(associationId, { on: date, limit: 100 }, { query: { retry: false, enabled: isNew && date !== '' } });
 
   const createMeeting = useCreateMeeting();
   const addCase = useAddAgendaItemFromCase();
-  const pending = meetings.isPending || createMeeting.isPending || addCase.isPending;
+  const pending = choice === undefined || createMeeting.isPending || addCase.isPending;
 
   const errors = [meetings.error, isNew ? board.error : null, failure?.error] as ApiError[];
   if (errors.some((e) => e?.status === 401)) return <Navigate to="/sign-in" replace />;
@@ -207,7 +209,7 @@ export function OpenDraftDialog({ associationId, caseId, onOpened, onClose }: Pr
             ))}
           {failure && created?.id === selected && <p className="text-[13px] text-muted-foreground">{t.meetingCreated}</p>}
           {meetings.isError && readFailure(meetings, t.meetingsFailed)}
-          {meetings.isPending ? (
+          {choice === undefined ? (
             <p className="text-sm text-muted-foreground" aria-busy>
               {t.loading}
             </p>

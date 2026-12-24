@@ -65,7 +65,18 @@ function open() {
       <RouterProvider router={router as never} />
     </QueryClientProvider>,
   );
-  return router;
+  return { router, queryClient };
+}
+
+// A re-read takes real time, as over a network.
+async function reread(queryClient: QueryClient) {
+  const answer = json(200, { items: meetings, next_cursor: null });
+  answers.list = () => answer;
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return fakeApi(input, init);
+  }));
+  await queryClient.refetchQueries();
 }
 
 const submit = () => fireEvent.click(screen.getByRole('button', { name: t.submit }));
@@ -215,7 +226,7 @@ describe('the retry note and the chosen chair', () => {
 describe('refusals (B5)', () => {
   it('names every missing setting and links to the settings', async () => {
     answers.add = [() => problem(409, 'governance.settings_missing', ['/meeting_form', '/signers', '/register_start_number'])];
-    const router = open();
+    const { router } = open();
     await loaded();
     submit();
     const names = ['meeting_form', 'signers', 'register_start_number'].map((n) => t.settingNames[n]).join(', ');
@@ -262,7 +273,7 @@ describe('refusals (B5)', () => {
       [403, 'identity.not_current_member', '/no-access'],
     ])('leads %i %s to %s', async (status, code, to) => {
       targets[target](() => problem(status, code));
-      const router = open();
+      const { router } = open();
       await reach(target);
       await waitFor(() => expect(router.state.location.pathname).toBe(to));
     });
@@ -305,5 +316,29 @@ describe('refusals (B5)', () => {
     await loaded();
     submit();
     await expectAlert(t.refusedFields(t.fieldNames.case_id!));
+  });
+});
+
+describe('a re-read of the meetings (review T37a)', () => {
+  const newer = meeting('00000000-0000-7000-8000-00000000f003', 'Позачергове', '2026-08-10T15:00:00Z');
+
+  it('keeps the meeting offered at the first load', async () => {
+    const { queryClient } = open();
+    await loaded();
+    meetings = [newer, ...meetings];
+    await reread(queryClient);
+    await screen.findByRole('option', { name: /Позачергове/ });
+    expect(select().value).toBe(june.id);
+  });
+
+  it('keeps the new meeting chosen and what was typed into it', async () => {
+    meetings = [];
+    const { queryClient } = open();
+    fireEvent.change(await screen.findByLabelText(t.meetingTitle), { target: { value: 'Мої збори' } });
+    meetings = [newer];
+    await reread(queryClient);
+    await screen.findByRole('option', { name: /Позачергове/ });
+    expect(select().value).toBe('new');
+    expect(screen.getByLabelText(t.meetingTitle)).toHaveValue('Мої збори');
   });
 });

@@ -7,6 +7,7 @@ import { AssociationShell } from '@/components/app-shell';
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
+import { SignOutButton } from '@/features/identity/shell/sign-out-button';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 
 export const Route = createFileRoute('/o/$associationId')({
@@ -50,7 +51,7 @@ function AssociationLayout() {
   const notice = disabled && !card.isPending && !card.isFetching ? <SuspendedNotice reason={reason} /> : undefined;
 
   return (
-    <AssociationShell associationId={associationId} associationName={membership.association_name} isOperator={session.data.data.is_operator} casesCount={casesCount} notice={notice}>
+    <AssociationShell associationId={associationId} associationName={membership.association_name} isOperator={session.data.data.is_operator} casesCount={casesCount} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
       <Outlet />
     </AssociationShell>
   );

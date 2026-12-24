@@ -10,6 +10,7 @@ const pick = (n: number, forms: { one: string; few: string; many: string }) => {
 export const uk = {
   app: { name: 'Спільно', search: 'Пошук і команди' },
   nav: { cases: 'Справи', association: 'ОСББ', roster: 'Правління', registry: 'Реєстр протоколів', meetings: 'Збори', documents: 'Документи', settings: 'Налаштування', soon: 'Незабаром' },
+  shell: { home: 'Головна', back: 'Назад', menu: 'Меню', signOut: 'Вийти', siteNav: 'Навігація сайту' },
   association: {
     signInTitle: 'Вхід до Спільно',
     signIn: 'Увійти',

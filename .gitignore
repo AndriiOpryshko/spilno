@@ -13,3 +13,5 @@ mise.local.toml
 *.pem
 *.key
 id_rsa*
+# Verdicts of the TaskCompleted gate (.claude/hooks/task-gate.sh)
+.claude/logs/

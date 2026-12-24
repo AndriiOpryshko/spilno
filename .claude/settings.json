@@ -42,6 +42,22 @@
           }
         ]
       }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/task-gate.sh",
+            "timeout": 600
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/task-gate-breaker.sh",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   },
   "permissions": {

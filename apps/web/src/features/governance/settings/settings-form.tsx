@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 import { uk } from '@/i18n/uk';
 
 interface Problem {
@@ -38,6 +39,8 @@ const refusalText = (err: unknown, fallback: string) => {
 // The association settings (T37a B1).
 export function SettingsForm({ associationId }: { associationId: string }) {
   const query = useGetAssociationSettings(associationId);
+  // The layout already loaded the roster; this reads the same cache entry.
+  const { data: memberships } = useAllMemberships({ refetchOnMount: false });
   const { status, info } = parts(query.error);
   const missing = status === 409 && info?.code === 'governance.settings_missing';
 
@@ -50,6 +53,9 @@ export function SettingsForm({ associationId }: { associationId: string }) {
   // A failed re-read keeps the typed values on screen, unless the access itself is gone.
   if (query.isError && !missing && (!shown || status === 401 || status === 403)) {
     const disabledOrGone = status === 404 || info?.code === 'identity.association_disabled';
+    // The layout shows the notice once the membership says so; until then the reason is told here.
+    const membership = memberships?.data.items.find((m) => m.association_id === associationId);
+    if (info?.code === 'identity.association_disabled' && membership?.association_state === 'disabled') return null;
     if (!disabledOrGone) return <RequestFallback error={query.error} onRetry={() => void query.refetch()} />;
     return (
       <InlineAlert title={refusalText(query.error, t.failed)} />

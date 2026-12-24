@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,20 +61,18 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const show = (target: { slot: DecisionSlot } | { agendaItemId: string } = { agendaItemId }, revision = 7) =>
-  render(
-    <QueryClientProvider client={client}>
-      <SlotForm
-        associationId={associationId}
-        protocolId={protocolId}
-        revision={revision}
-        documents={documents}
-        members={members}
-        onClose={onClose}
-        {...target}
-      />
-    </QueryClientProvider>,
-  );
+const form = (target: { slot: DecisionSlot } | { agendaItemId: string } = { agendaItemId }, revision = 7) => (
+  <SlotForm
+    associationId={associationId}
+    protocolId={protocolId}
+    revision={revision}
+    documents={documents}
+    members={members}
+    onClose={onClose}
+    {...target}
+  />
+);
+const show = (...args: Parameters<typeof form>) => render(<QueryClientProvider client={client}>{form(...args)}</QueryClientProvider>);
 
 const field = (label: string) => screen.getByLabelText(label);
 const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
@@ -221,5 +220,27 @@ describe('a conflict (review T37a)', () => {
     save();
     fireEvent.click(await screen.findByRole('button', { name: 'Оновити чернетку' }));
     await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+  });
+});
+
+describe('a refusal that ends the access (review T37a)', () => {
+  it.each([
+    [401, 'identity.session_required', '/sign-in'],
+    [403, 'identity.not_current_member', '/no-access'],
+  ])('leads %s %s to %s', async (status, code, path) => {
+    respond = problem(status, code);
+    const root = createRootRoute();
+    const page = (at: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path: at, component });
+    const router = createRouter({
+      routeTree: root.addChildren([page('/', () => form()), page('/sign-in', () => null), page('/no-access', () => null)]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Зберегти' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
   });
 });

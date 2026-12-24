@@ -26,7 +26,7 @@ export function DraftView({ associationId, protocolId }: { associationId: string
   const protocol = query.data?.data;
   // The layout already loaded the roster; this reads the same cache entry.
   const { data: memberships } = useAllMemberships({ refetchOnMount: false });
-  const associationName = memberships?.data.items.find((m) => m.association_id === associationId)?.association_name;
+  const membership = memberships?.data.items.find((m) => m.association_id === associationId);
   const { status, info } = (query.error ?? {}) as ProblemError;
   // A refused read takes the protocol off the screen; after a network or server failure the last one stays.
   const refused = status !== undefined && status < 500;
@@ -41,7 +41,7 @@ export function DraftView({ associationId, protocolId }: { associationId: string
 
   return (
     <>
-      <TopBar crumbs={[{ label: uk.nav.cases, to: `/o/${associationId}/cases` }, { label: t.breadcrumb }]} associationName={associationName} />
+      <TopBar crumbs={[{ label: uk.nav.cases, to: `/o/${associationId}/cases` }, { label: t.breadcrumb }]} associationName={membership?.association_name} />
       <div className="max-w-3xl space-y-8 px-4 py-6 lg:px-8 lg:py-8">
         {query.isPending && (
           <div className="space-y-2" aria-busy>
@@ -53,7 +53,8 @@ export function DraftView({ associationId, protocolId }: { associationId: string
           (status === 404 ? (
             <InlineAlert title={t.notFound} action={back} />
           ) : info?.code === 'identity.association_disabled' ? (
-            <InlineAlert title={uk.association.disabled(info.detail ?? '')} />
+            // The layout shows the notice once the membership says so; until then the reason is told here.
+            membership?.association_state !== 'disabled' && <InlineAlert title={uk.association.disabled(info.detail ?? '')} />
           ) : (
             <>
               {!protocol && <h1 className="sr-only">{t.loadError}</h1>}

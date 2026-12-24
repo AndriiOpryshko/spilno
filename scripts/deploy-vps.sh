@@ -20,7 +20,17 @@ RELEASE_SHA="${RELEASE_SHA:-$(git rev-parse HEAD)}"
 export RELEASE_SHA
 compose() { docker compose --env-file "$env_file" -f infra/vps/compose.yaml "$@"; }
 
-fail() { echo "deploy: FAILED: $1" >&2; compose ps >&2; compose logs --tail=50 core web >&2; exit 1; }
+fail() {
+  echo "deploy: FAILED: $1" >&2
+  compose ps >&2
+  # Workflow logs of a public repository are public, and service logs can hold personal data.
+  if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "deploy: read the service logs on the server: docker logs spilno-prod-core-1" >&2
+  else
+    compose logs --tail=50 core web >&2
+  fi
+  exit 1
+}
 
 compose build
 compose up -d --remove-orphans --wait --wait-timeout 180 || fail "a container did not become healthy"

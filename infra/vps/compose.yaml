@@ -38,6 +38,7 @@ services:
       SPILNO_WEB_ORIGIN: ${WEB_ORIGIN:?set it in the server env file}
       SPILNO_OPERATOR_EMAIL: ${OPERATOR_EMAIL:?set it in the server env file}
       # Optional: empty means the feature is off.
+      SPILNO_OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
       GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID:-}
       GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
       GOOGLE_TOKEN_KEY_ID: ${GOOGLE_TOKEN_KEY_ID:-}

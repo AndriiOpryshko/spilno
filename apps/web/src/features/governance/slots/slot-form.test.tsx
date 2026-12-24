@@ -199,3 +199,27 @@ describe('SlotForm', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Доступ призупинено: SERVER DETAIL');
   });
 });
+
+describe('a conflict (review T37a)', () => {
+  it('tells the parent to take the fresh protocol once it has been read again', async () => {
+    respond = problem(409, 'governance.draft_revision_conflict');
+    const onReload = vi.fn();
+    render(
+      <QueryClientProvider client={client}>
+        <SlotForm
+          associationId={associationId}
+          protocolId={protocolId}
+          revision={7}
+          documents={documents}
+          members={members}
+          onClose={onClose}
+          onReload={onReload}
+          slot={slot}
+        />
+      </QueryClientProvider>,
+    );
+    save();
+    fireEvent.click(await screen.findByRole('button', { name: 'Оновити чернетку' }));
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+  });
+});

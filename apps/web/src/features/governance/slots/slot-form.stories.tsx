@@ -124,6 +124,8 @@ export const CorrectFromCard: Story = {
   },
   play: async ({ canvasElement }) => {
     await userEvent.click(within(canvasElement).getByRole('button', { name: 'Виправити' }));
-    await expect(await dialog(canvasElement).findByLabelText('Сума')).toHaveValue('184500,00');
+    // The card behind is labelled "Сума" too (hidden from assistive technology while the dialog is open).
+    const form = within(await dialog(canvasElement).findByRole('dialog'));
+    await expect(form.getByLabelText('Сума')).toHaveValue('184500,00');
   },
 };

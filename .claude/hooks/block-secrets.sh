@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse (Bash): blocks `git add` / `git commit` that would put a secret file into the index:
-# .env, .env.* (except .env.example), *.pem, *.key, id_rsa*. Same idea as the course's
+# .env, .env.* (except .env.example), *.pem, *.key, id_rsa*, or any file whose content holds a known
+# token format or a private key. Same idea as the course's
 # block-env.sh, but it checks what git would actually stage instead of grepping the command:
 #   git add   - explicit paths by name, plus `git add --dry-run <same args>` (catches -f, -A, ., dirs);
 #   git commit - what is already staged, tracked changes for -a, explicit pathspecs.
@@ -26,6 +27,18 @@ is_secret() {
 
 hits=()
 check() { local p; for p in "$@"; do is_secret "$p" && hits+=("$p"); done; }
+
+# Formats with a fixed prefix only, so an ordinary string is never a hit: AWS, GitHub, Anthropic, Google, Slack
+# keys and PEM private keys. The hook reports the file, never the matched text.
+secret_re='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|sk-ant-[A-Za-z0-9_-]{20}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10}|-----BEGIN ([A-Z]+ )*PRIVATE KEY-----'
+# Paths are relative to the repo root, as `git add --dry-run` and `git diff --name-only` print them.
+check_file() { # check_file <git dir> <path>: the working tree content
+  local top; top="$(git -C "$1" rev-parse --show-toplevel 2> /dev/null)" || return 0
+  [ -f "$top/$2" ] && grep -qE -e "$secret_re" -- "$top/$2" 2> /dev/null && hits+=("$2")
+}
+check_staged() { # check_staged <git dir> <path>: the content already in the index
+  git -C "$1" show ":$2" 2> /dev/null | grep -cE -e "$secret_re" > /dev/null && hits+=("$2")
+}
 
 # Shell-ish tokenizer: one simple command per line, words separated by \037. Honours quotes and
 # backslashes, splits on unquoted ; & | and newlines (not >&), skips heredoc bodies.
@@ -92,23 +105,26 @@ while IFS= read -r seg; do
       check "${paths[@]}"
       opts=()
       for a in "${args[@]}"; do case "$a" in -p | --patch | -i | --interactive | -e | --edit) ;; *) opts+=("$a") ;; esac; done
-      while IFS= read -r f; do check "$f"; done < <(git -C "$gdir" add --dry-run --ignore-missing "${opts[@]}" 2> /dev/null | sed -n "s/^add '\(.*\)'$/\1/p")
+      while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" add --dry-run --ignore-missing "${opts[@]}" 2> /dev/null | sed -n "s/^add '\(.*\)'$/\1/p")
       ;;
     commit)
-      while IFS= read -r f; do check "$f"; done < <(git -C "$gdir" diff --cached --name-only --diff-filter=ACMR 2> /dev/null)
+      while IFS= read -r f; do check "$f"; check_staged "$gdir" "$f"; done < <(git -C "$gdir" diff --cached --name-only --diff-filter=ACMR 2> /dev/null)
       all=0; skip=0; paths=()
       for a in "${args[@]}"; do
         if [ $skip = 1 ]; then skip=0; continue; fi
         case "$a" in
           -a | --all) all=1 ;;
-          -[!-]*a*) [[ "$a" =~ ^-[A-Za-z]+$ ]] && all=1; [[ "$a" =~ [mFCc]$ ]] && skip=1 ;;
-          -m | -F | -C | -c | --author | --date | --fixup | --squash | --trailer) skip=1 ;;
-          -*) ;;
+          --author | --date | --fixup | --squash | --trailer) skip=1 ;;
+          --*) ;;
+          -*) # bundled short flags: -am, -sm "text"; from m, F, C or c on, the rest is that flag's value
+            [[ "${a%%[mFCc]*}" = *a* ]] && all=1
+            [[ "$a" =~ ^-[^mFCc]*[mFCc]$ ]] && skip=1 ;;
           *) paths+=("$a") ;;
         esac
       done
       check "${paths[@]}"
-      [ $all = 1 ] && while IFS= read -r f; do check "$f"; done < <(git -C "$gdir" diff --name-only --diff-filter=ACMR 2> /dev/null)
+      [ ${#paths[@]} -gt 0 ] && while IFS= read -r f; do check_file "$gdir" "$f"; done < <(git -C "$gdir" diff --name-only --diff-filter=ACMR HEAD -- "${paths[@]}" 2> /dev/null)
+      [ $all = 1 ] && while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" diff --name-only --diff-filter=ACMR 2> /dev/null)
       ;;
   esac
 done < <(split_cmd <<< "$cmd")
@@ -116,8 +132,9 @@ done < <(split_cmd <<< "$cmd")
 [ ${#hits[@]} -eq 0 ] && exit 0
 mapfile -t hits < <(printf '%s\n' "${hits[@]}" | sort -u)
 {
-  echo "block-secrets: refusing to stage or commit secret files: ${hits[*]}"
+  echo "block-secrets: refusing to stage or commit, a secret by name or content: ${hits[*]}"
   echo "Secrets (.env, .env.*, *.pem, *.key, id_rsa*) never go into git; only .env.example with placeholder values does."
+  echo "A token or private key inside a file: move it to an environment variable and read it from there."
   echo "If one is already staged: git restore --staged <file>. Do not retry with -f or a different path."
 } >&2
 root="$(git -C "$dir" rev-parse --show-toplevel 2> /dev/null || true)"

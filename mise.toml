@@ -89,7 +89,7 @@ run = ["test -d node_modules || npm ci", "npx promptfoo eval --no-cache"]
 
 [tasks."evals:hooks"]
 description = "Regression cases of the Claude Code hooks (no LLM, no tokens)"
-run = "evals/hooks/block-main-push.test.sh"
+run = ["evals/hooks/block-main-push.test.sh", "evals/hooks/block-secrets.test.sh"]
 
 [tasks."mcp:nbu"]
 description = "Run the nbu-rates MCP server over Streamable HTTP on 127.0.0.1:3336 (the core API reads it through NBU_RATES_MCP_URL)"

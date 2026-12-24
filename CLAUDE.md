@@ -1,8 +1,27 @@
 # spilno
 
-HOA (condo association) management app. Monorepo: `services/core` (Go modular monolith),
-`apps/web` (React), `infra/` (local dependencies). Decisions live in `docs/adr/`; read them
-before changing structure.
+## Purpose
+
+HOA (condo association, ОСББ) management app: contracts, invoices, board meetings and signed protocols. The
+protocols are legal records and hold co-owners' personal data, so a wrong sum or a leak has consequences outside
+the app.
+
+## Stack
+
+Monorepo: `services/core` (Go modular monolith: chi, pgx + sqlc, goose, Postgres 18), `apps/web` (React 19,
+TypeScript, TanStack, shadcn), `infra/` (local dependencies). Decisions live in `docs/adr/`; read them before
+changing structure or adding a dependency.
+
+## Critical rules
+
+- **Never log personal data**: no names, email addresses, РНОКПП, apartment numbers, payment details, document or
+  conversation text, tokens; no typed ЄДРПОУ either, people enter a personal tax number there by mistake. Log ids
+  (`application_id`, `account_id`, `protocol_id`) and error codes; whoever investigates looks the person up by id.
+  The same goes for the text of unexpected errors, span attributes and metric labels.
+- **Money is an integer in minor units** (`amount_cents`, `amount_kopiyky`) plus a currency. Never a float, in Go,
+  SQL or TypeScript; format only for display.
+- **One association never sees another's data**: scoped reads and writes go through `db.InAssociation`, never
+  around the RLS policies.
 
 ## Commands
 
@@ -35,7 +54,6 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   `module.go` (the only package anything outside the context may import).
 - A new context needs: its tag in the spec, `adapters/http/gen/oapi-codegen.yaml`, an entry in
   `sqlc.yaml`, a `<bc>-private` depguard rule in `.golangci.yml`, and a line in `cmd/api/main.go`.
-- Never edit generated files (`*.gen.go`, `sqlcgen/`, `apps/web/src/api/gen/`, `routeTree.gen.ts`).
 - Errors on the wire are RFC 9457 `application/problem+json` (`internal/platform/httpapi`).
 - Two database roles: the API migrates over `MIGRATIONS_DATABASE_URL` as the owner and serves over
   `DATABASE_URL` as `spilno_app_login` (group role `spilno_app`, no `BYPASSRLS`). Association-scoped reads
@@ -45,6 +63,20 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
 - Web: generated hooks from `@/api/gen/endpoints/<bc>/<bc>`; pages under `src/routes/`,
   feature components under `src/features/<bc>/`; UI primitives from shadcn (`src/components/ui`).
 
+## Related services
+
+- `mcp/nbu-rates` (this repo, own Go module): official NBU rates for finance; optional at runtime.
+- Google Drive: stores case documents and signed copies. A database rollback does not undo a Drive call.
+- Sign-in provider: no real OIDC provider is connected yet (see Gotchas).
+
+## Do NOT
+
+- Do not edit generated files (`*.gen.go`, `sqlcgen/`, `apps/web/src/api/gen/`, `routeTree.gen.ts`): change the
+  source and run `mise run gen`.
+- Do not edit a migration that is already on `main`; add a new one.
+- Do not weaken or skip a test, a lint rule or a hook to get to green.
+- Do not import another context's packages; only its `module.go` is public.
+
 ## Gotchas
 
 - goose splits statements on `;`. Wrap functions and `DO` blocks in
@@ -53,8 +85,9 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   `r.Group` pattern from `internal/system/module.go`.
 - An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` run once (or the volume
   recreated), otherwise `spilno_app_login` does not exist.
-- Sign-in works only through the development shim (`SPILNO_DEV_SIGN_IN=true`); the real provider's adapter is
-  a known gap. `SPILNO_OPERATOR_EMAIL` names the оператор. The e2e specs open the public `/status` page.
+- Sign-in works through the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server) or the temporary
+  оператор password (`SPILNO_OPERATOR_PASSWORD`, repo ADR 0005), not both; the real provider's adapter is a
+  known gap. `SPILNO_OPERATOR_EMAIL` names the оператор. The e2e specs open the public `/status` page.
 - The e2e suite seeds a signed protocol with `psql` over `E2E_OWNER_DATABASE_URL` (`apps/web/e2e/seed/`). The seed
   refuses a database not marked `ALTER DATABASE <name> SET spilno.e2e = 'on'` (undo: `RESET spilno.e2e`): mark only a
   throwaway database, seeded protocols cannot be deleted. Run the suite on a fresh database: the specs read only the

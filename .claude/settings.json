@@ -1,6 +1,24 @@
 {
-  "enabledPlugins": {
-    "sdd@sdd": false
+  "permissions": {
+    "deny": [
+      "Bash(git reset --hard)",
+      "Bash(git reset --hard *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Read(**/.env)",
+      "Read(**/.env.local)"
+    ],
+    "ask": [
+      "Bash(gh pr merge *)",
+      "Bash(gh pr close *)"
+    ],
+    "allow": [
+      "Bash(gh pr create *)",
+      "Bash(mise run lint)",
+      "Bash(mise run test)",
+      "Bash(mise run gen)"
+    ]
   },
   "hooks": {
     "PostToolUse": [
@@ -60,22 +78,7 @@
       }
     ]
   },
-  "permissions": {
-    "deny": [
-      "Bash(git reset --hard)",
-      "Bash(git reset --hard *)",
-      "Bash(git push --force *)",
-      "Bash(git push -f *)",
-      "Bash(git push --force-with-lease *)",
-      "Read(**/.env)",
-      "Read(**/.env.local)"
-    ],
-    "allow": [
-      "Bash(gh pr create *)"
-    ],
-    "ask": [
-      "Bash(gh pr merge *)",
-      "Bash(gh pr close *)"
-    ]
+  "enabledPlugins": {
+    "sdd@sdd": false
   }
 }

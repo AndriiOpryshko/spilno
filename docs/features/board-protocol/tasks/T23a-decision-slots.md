@@ -6,7 +6,7 @@ deps: ["T20", "T22"]
 acs: ["AC-21", "AC-22", "AC-28b"]
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "done"
 ---
 
 # T23a — Confirm, correct and add слоти рішення of a draft
@@ -39,6 +39,8 @@ fragments (T17) stay there.
 
   A `422` carries `governance.slot_value_invalid` and names every broken field at once. `source_document_id` must be a
   document of this protocol, `person_member_id` a roster entry of this association. A refused request writes nothing.
+  A text over 500 characters or an unknown currency is refused earlier, by the shared request validator: that `422` has
+  no code and names only what the validator found.
 - **SL-6 refusals.** A stale `protocol_revision` is `409 governance.draft_revision_conflict`, a signed protocol
   `409 governance.protocol_locked`, any other state than чернетка `409 governance.transition_not_allowed` (returning to
   чернетка by an edit needs T26 and T28, as in `addAgendaItemFromCase`). An unknown protocol, item or slot, or one of
@@ -48,7 +50,7 @@ fragments (T17) stay there.
   are listed, each can be confirmed. Read-only outside чернетка.
 - **SL-8 slot form.** One dialog adds a slot or corrects one, with the fields of the kind. Every field named by a `422`
   is marked at once. A revision conflict says the draft was changed and offers to reload it. Server `title` and
-  `detail` are not shown.
+  `detail` are not shown, except the reason of a вимкнене ОСББ (`identity.association_disabled`).
 
 Out of scope: wording and fragments, poll rounds, the assistant, documents that change later (AC-09), e2e specs.
 No page shows the components yet: the draft page is [T37a](./T37a-ui-open-draft.md), built on another branch. They are

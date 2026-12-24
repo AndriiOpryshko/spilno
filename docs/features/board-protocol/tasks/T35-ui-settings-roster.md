@@ -10,7 +10,7 @@ files_hint:
   - "apps/web/src/features/governance/settings/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T35 — Build the association settings and roster screens
@@ -28,10 +28,10 @@ status: "in_progress"
 
 ## Definition of Done
 
-- [ ] Acceptance: Component tests show the settings form and the roster form render every 422 `errors[]` entry next to its field at once (AC-02), the register start field is read-only after `register_start_locked`, and stories pass the a11y check.
-- [ ] component tests for multi-field errors and the locked start
-- [ ] stories for empty, filled, error states
-- [ ] `mise run lint` and `mise run test` green
+- [x] Acceptance: Component tests show the settings form and the roster form render every 422 `errors[]` entry next to its field at once (AC-02), the register start field is read-only after `register_start_locked`, and stories pass the a11y check.
+- [x] component tests for multi-field errors and the locked start
+- [x] stories for empty, filled, error states
+- [x] `mise run lint` and `mise run test` green
 
 ## Status (2026-11-17)
 
@@ -42,3 +42,5 @@ its field, component tests and stories (`apps/web/src/features/governance/roster
 Left here: the association settings screen (`getAssociationSettings`, `saveAssociationSettings`, the register
 start read-only after `register_start_locked`), which waits for the settings half of
 [T10](./T10-settings-roster-endpoints.md).
+
+The settings screen is done by [T37a](./T37a-ui-open-draft.md) at `/o/$associationId/settings`.

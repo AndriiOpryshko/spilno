@@ -86,7 +86,8 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
 - An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` run once (or the volume
   recreated), otherwise `spilno_app_login` does not exist.
 - Sign-in works through the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server) or the temporary
-  оператор password (`SPILNO_OPERATOR_PASSWORD`, repo ADR 0005), not both; the real provider's adapter is a known gap. `SPILNO_OPERATOR_EMAIL` names the оператор. The e2e specs open the public `/status` page.
+  оператор password (`SPILNO_OPERATOR_PASSWORD`, repo ADR 0005), not both; the real provider's adapter is a
+  known gap. `SPILNO_OPERATOR_EMAIL` names the оператор. The e2e specs open the public `/status` page.
 - The e2e suite seeds a signed protocol with `psql` over `E2E_OWNER_DATABASE_URL` (`apps/web/e2e/seed/`). The seed
   refuses a database not marked `ALTER DATABASE <name> SET spilno.e2e = 'on'` (undo: `RESET spilno.e2e`): mark only a
   throwaway database, seeded protocols cannot be deleted. Run the suite on a fresh database: the specs read only the

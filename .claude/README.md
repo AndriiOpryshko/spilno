@@ -15,6 +15,7 @@ migrations, the mise tasks, the codegen outputs and the `LOG.md` protocol from `
 | `agents/tenant-isolation-reviewer.md` | Read-only review of one risk: data of one ОСББ reaching another. No Write/Edit; its Bash is narrowed by `hooks/readonly-git.sh`. |
 | `agents/race-hunter.md` | Concurrency defects (revisions, locks, check-then-act). Read, Grep, Glob; `model: opus` on purpose. |
 | `agents/codebase-keeper.md` | Remembers how the code works in `agent-memory/codebase-keeper/MEMORY.md` (`memory: project`, committed). |
+| `agents/web-contract-reviewer.md` | Read-only check of one web component against the contract: every problem code has its own sentence, no server text, no mocks. |
 | `hooks/readonly-git.sh` | PreToolUse on Bash, wired in an agent's frontmatter: lets through one plain read-only git command, blocks the rest. |
 | `hooks/agent-memory-only.sh` | PreToolUse on Write/Edit, wired in an agent's frontmatter: keeps an agent with `memory: project` inside its own memory folder. |
 | `settings.json` `Read(**/.env)` deny | Claude cannot read `.env` / `.env.local`, with Read or with `cat` in Bash; `.env.example` stays readable. Guarded by the `forbid-env-read` eval. |

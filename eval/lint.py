@@ -22,6 +22,7 @@ EXPECTED_TOOLS = {
     "tdd-refactorer": TDD_TOOLS,
     "tdd-test-writer": TDD_TOOLS,
     "tenant-isolation-reviewer": {"Read", "Grep", "Glob", "Bash"},
+    "web-contract-reviewer": {"Read", "Grep", "Glob"},
 }
 
 # Rules an agent must not lose silently, each with the reason it exists.
@@ -44,6 +45,12 @@ REQUIRED_TEXT = {
     "tenant-isolation-reviewer": {
         "disallowedTools: Write, Edit, NotebookEdit": "a reviewer never changes files",
         ".claude/hooks/readonly-git.sh": "it has Bash; the hook allows only read-only git",
+    },
+    "web-contract-reviewer": {
+        "**W2 unhandled code.**": "a refusal without its own sentence is a dead end for the user",
+        "**W3 server text.**": "server text is English or technical",
+        "**W3 exception.**": "the reason of a вимкнене ОСББ is shown on purpose",
+        "The last line is exactly `VERDICT: PASS`": "the evals and the lead read the verdict line",
     },
 }
 

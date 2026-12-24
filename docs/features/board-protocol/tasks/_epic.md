@@ -209,6 +209,7 @@ See [tracker.md](./tracker.md) for status. Total 44 tasks, ~31.25 person-days.
 | [T34](./T34-ui-sign-in-session.md) | Add the sign-in page, the session guard and 401/403 handling | ui | T07 | AC-19, AC-16 | M |
 | [T35](./T35-ui-settings-roster.md) | Build the association settings and roster screens | ui | T07 | AC-42, AC-02 | L |
 | [T36](./T36-ui-cases-documents.md) | Move the cases list and case screen to generated hooks with document upload | ui | T07 | AC-26, AC-09 | M |
+| [T37a](./T37a-ui-open-draft.md) | Create a protocol draft from the browser: settings, справа, meeting, draft page | ui | T10, T22, T23a, T36 | AC-42, AC-03, AC-03c, AC-21 | L |
 | [T37](./T37-ui-protocol-on-hooks.md) | Move the protocol screen to generated hooks: agenda, slots and revision conflicts | ui | T07 | AC-03, AC-03c, AC-21, AC-28b, AC-09, AC-29, AC-04, AC-22, AC-28 | L |
 | [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | T37 | AC-29, AC-28 | L |
 | [T39](./T39-ui-assistant-panel.md) | Add the помічник протоколу conversation panel with job polling | ui | T38 | AC-26, AC-03c | M |

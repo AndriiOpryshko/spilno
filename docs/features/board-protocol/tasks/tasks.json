@@ -812,6 +812,32 @@
       ]
     },
     {
+      "id": "T37a",
+      "title": "Create a protocol draft from the browser: settings, справа, meeting, draft page",
+      "layer": "ui",
+      "deps": [
+        "T10",
+        "T22",
+        "T36"
+      ],
+      "acs": [
+        "AC-42",
+        "AC-03",
+        "AC-03c",
+        "AC-21"
+      ],
+      "dod": "Component tests cover B1-B6 and B8 of the task file, e2e creates a draft on the real API from settings, справа and a new meeting, and a second справа joins the same draft.",
+      "files_hint": [
+        "apps/web/src/features/governance/settings/",
+        "apps/web/src/features/governance/drafts/",
+        "apps/web/src/features/governance/cases-screen.tsx",
+        "apps/web/src/routes/o.$associationId.settings.tsx",
+        "apps/web/src/routes/o.$associationId.protocols.$protocolId.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/protocol-draft.spec.ts"
+      ]
+    },
+    {
       "id": "T37",
       "title": "Move the protocol screen to generated hooks: agenda, slots and revision conflicts",
       "layer": "ui",

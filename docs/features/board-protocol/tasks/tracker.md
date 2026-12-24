@@ -36,7 +36,8 @@
 | [T20](./T20-protocol-repository.md) | Persist the protocol aggregate with a revision guard | infra | Andrii Opryshko | L | T03, T16 | done |
 | [T21](./T21-cases-endpoints.md) | Serve cases: create, list, open, add document versions and download files | ports | Andrii Opryshko | L | T03, T11, T13 | in_progress |
 | [T22](./T22-open-draft-endpoints.md) | Open a draft for a meeting from a case, get and list protocols | ports | Andrii Opryshko | L | T10, T20, T21 | done |
-| [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | todo |
+| [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | in_progress |
+| [T23a](./T23a-decision-slots.md) | Confirm, correct and add слоти рішення of a draft: rules, endpoints, web components | ports | Andrii Opryshko | L | T20, T22 | done |
 | [T24](./T24-gemini-textmodel-adapter.md) | Implement the Gemini TextModel adapter as the only importer of the SDK | infra | Andrii Opryshko | M | T07, T17 | todo |
 | [T25](./T25-assistant-propose-draft.md) | Take conversation turns and propose a draft in the propose_draft job | app | Andrii Opryshko | L | T04, T14, T23, T24 | todo |
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | Andrii Opryshko | L | T04, T18, T22 | todo |

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -208,8 +209,10 @@ func slotToAPI(s ports.SlotRecord) gen.DecisionSlot {
 	out := gen.DecisionSlot{
 		Id: s.ID, Kind: gen.SlotKind(s.Kind), Status: gen.SlotStatus(s.Status), Values: make([]gen.SlotValue, len(s.Values)),
 	}
-	for i, v := range s.Values {
-		out.Values[i] = gen.SlotValue{
+	// The record holds the values oldest first; the contract answers them newest first.
+	for i, v := range slices.Backward(s.Values) {
+		n := len(s.Values) - 1 - i
+		out.Values[n] = gen.SlotValue{
 			Id: v.ID, Origin: gen.SlotOrigin(v.Origin), AmountKopiyky: v.AmountKopiyky, TextValue: v.Text,
 			DateValue: datePtr(v.Date), DateEndValue: datePtr(v.DateEnd), PersonMemberId: v.PersonMemberID,
 			SourceDocumentId: v.SourceDocumentID, SourceFragment: v.SourceFragment, AssistantTurnId: v.AssistantTurnID,
@@ -217,7 +220,7 @@ func slotToAPI(s ports.SlotRecord) gen.DecisionSlot {
 		}
 		if v.Currency != nil {
 			c := gen.Currency(*v.Currency)
-			out.Values[i].Currency = &c
+			out.Values[n].Currency = &c
 		}
 	}
 	if n := len(s.Confirmations); n > 0 {

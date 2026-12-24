@@ -660,7 +660,12 @@ paths:
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "422":
+          description: A value that does not fit the slot's kind, or a document or person it cannot point at (`governance.slot_value_invalid`, every broken field named by pointer `/value/<field>` or `/kind`); or schema validation.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { slot_value_invalid: { $ref: "#/components/examples/SlotValueInvalid" } }
   /governance/protocols/{protocol_id}/slots/{slot_id}/confirmation:
     parameters:
       - $ref: "#/components/parameters/ProtocolId"
@@ -714,7 +719,12 @@ paths:
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "422":
+          description: A value that does not fit the slot's kind, or a document or person it cannot point at (`governance.slot_value_invalid`, every broken field named by pointer `/value/<field>`); or schema validation.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { slot_value_invalid: { $ref: "#/components/examples/SlotValueInvalid" } }
 
   # ─────────────────────── governance: lifecycle ───────────────────────
   /governance/protocols/{protocol_id}/poll-rounds:
@@ -1229,6 +1239,15 @@ components:
         status: 422
         code: governance.roster_entry_invalid
         errors: [{ pointer: /term_end, detail: before term_start }]
+    SlotValueInvalid:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.slot_value_invalid
+        errors:
+          - { pointer: /value/amount_kopiyky, detail: must be above 0 }
+          - { pointer: /value/currency, detail: "must be UAH, EUR or USD" }
     FileInvalid:
       value:
         type: about:blank

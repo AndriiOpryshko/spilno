@@ -10,7 +10,7 @@ files_hint:
   - "services/core/internal/governance/adapters/http/slots.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "in_progress"
 ---
 
 # T23 — Edit wording and слоти рішення: save wording, add, confirm and correct slots

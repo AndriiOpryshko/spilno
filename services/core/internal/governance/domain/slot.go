@@ -13,6 +13,10 @@ const (
 	SlotKindDocumentRef   SlotKind = "document_ref"
 	SlotKindDate          SlotKind = "date"
 	SlotKindPerson        SlotKind = "person"
+	// SlotKindTerm is a period from a start date to an end date.
+	SlotKindTerm             SlotKind = "term"
+	SlotKindVotes            SlotKind = "votes"
+	SlotKindNonParticipation SlotKind = "non_participation"
 )
 
 // SlotOrigin says where a slot value came from.

@@ -31,10 +31,6 @@ func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssista
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) AddDecisionSlot(_ context.Context, _ gen.AddDecisionSlotRequestObject) (gen.AddDecisionSlotResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) SaveAgendaItemWording(_ context.Context, _ gen.SaveAgendaItemWordingRequestObject) (gen.SaveAgendaItemWordingResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
@@ -64,10 +60,6 @@ func (h *Handler) ReturnProtocolToDraft(_ context.Context, _ gen.ReturnProtocolT
 }
 
 func (h *Handler) LockProtocolWithSignedCopy(_ context.Context, _ gen.LockProtocolWithSignedCopyRequestObject) (gen.LockProtocolWithSignedCopyResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) CorrectDecisionSlot(_ context.Context, _ gen.CorrectDecisionSlotRequestObject) (gen.CorrectDecisionSlotResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
 

@@ -1,0 +1,19 @@
+# SITE_ADDRESS is a domain (caddy gets the certificate itself) or ":80" for a run without TLS.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	handle_path /api/* {
+		reverse_proxy core:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

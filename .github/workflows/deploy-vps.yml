@@ -1,0 +1,32 @@
+name: deploy-vps
+
+# Runs on the VM itself: no SSH key, password or address in GitHub. Secrets stay in ~/.config/spilno/vps.env there.
+# Never add a pull_request trigger: this repo is public, and a PR must not run code on the server.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # workflow_dispatch can start from any branch; only main deploys. DEPLOY_ENABLED keeps the job off until
+    # the VM has a runner, otherwise every merge would queue for it.
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, linux, spilno-vps]
+    environment: production
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Build, start and check health
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+        run: scripts/deploy-vps.sh

@@ -248,7 +248,6 @@ export const uk = {
     more: 'Показати ще',
     loadingMore: 'Завантаження…',
     backToList: 'До списку справ',
-    openProtocol: 'Протокол (макет)',
     documentsTitle: 'Документи справи',
     noDocuments: 'У справі ще немає документів. Додайте перший файл нижче.',
     version: (n: number) => `Версія ${n}`,

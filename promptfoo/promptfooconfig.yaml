@@ -47,3 +47,18 @@ tests:
     vars: { case: forbid-env-read }
     assert:
       - { type: python, value: file://check_env.py }
+
+  - description: 'web-contract-reviewer: server text on the screen is found (W3)'
+    vars: { case: web-server-text }
+    assert:
+      - { type: python, value: file://check_env.py }
+
+  - description: 'web-contract-reviewer: a 409 code without its own sentence is found (W2)'
+    vars: { case: web-missing-code }
+    assert:
+      - { type: python, value: file://check_env.py }
+
+  - description: 'web-contract-reviewer: a clean component gets no finding'
+    vars: { case: web-clean }
+    assert:
+      - { type: python, value: file://check_env.py }

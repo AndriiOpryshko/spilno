@@ -22,6 +22,8 @@ export type SlotFormProps = {
   documents: CaseDocument[];
   members: BoardMember[];
   onClose: () => void;
+  // Called once the protocol has been read again after a conflict, so the parent can pass the new revision.
+  onReload?: () => void;
 } & ({ slot: DecisionSlot; agendaItemId?: never } | { agendaItemId: string; slot?: never });
 
 interface Values {
@@ -78,7 +80,7 @@ const selectClass =
   'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive';
 
 // Add a slot to an agenda item or correct one, in one dialog; mounted only while it is open.
-export function SlotForm({ associationId, protocolId, revision, documents, members, onClose, slot, agendaItemId }: SlotFormProps) {
+export function SlotForm({ associationId, protocolId, revision, documents, members, onClose, onReload, slot, agendaItemId }: SlotFormProps) {
   const queryClient = useQueryClient();
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetProtocolQueryKey(associationId, protocolId) });
   const onSuccess = async () => {
@@ -167,7 +169,10 @@ export function SlotForm({ associationId, protocolId, revision, documents, membe
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    void reload().then(() => mutation.reset());
+                    void reload().then(() => {
+                      mutation.reset();
+                      onReload?.();
+                    });
                   }}
                 >
                   {t.reload}

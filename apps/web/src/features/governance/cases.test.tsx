@@ -20,7 +20,7 @@ import * as mockData from './mock-data';
 // Contract for the implementer (labels are matched by regex, so the exact copy is free):
 // - /o/<id>/cases lists every справа as a link named by its title to /o/<id>/cases/<case id>, with its created date;
 // - /o/<id>/cases/<case id> (a new route, cases.$caseId.index.tsx) has an h1 with the title, a link back to the
-//   list, a link to the protocol draft /o/<id>/cases/<case id>/protocol, and the documents with their versions;
+//   list, the button that opens a protocol draft, and the documents with their versions;
 // - every document links its file through the generated getDownloadFileUrl;
 // - the upload is a file input labelled «Файл…» (FileField) and a button named «Додати|Завантажити|Прикріпити»
 //   that calls addCaseDocument; the new document shows after the case is read again;
@@ -229,7 +229,17 @@ describe('the case screen with its documents (AC-09, T36)', () => {
 
     const hrefs = within(main()).getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(hrefs).toContain(listPath);
-    expect(hrefs).toContain(`${casePath}/protocol`);
+  });
+
+  it('leads to the protocol by «Створити протокол», not by a link to the mock screen (T37a B3, B7)', async () => {
+    await openCase();
+    await screen.findByText('kosztorys-v1.pdf');
+
+    const hrefs = within(main()).getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect.soft(hrefs).not.toContain(`${casePath}/protocol`);
+
+    fireEvent.click(within(main()).getByRole('button', { name: 'Створити протокол' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
   it('links every document through the generated download URL and marks the newer version', async () => {

@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { Link, useParams } from '@tanstack/react-router';
-import { useMemo } from 'react';
+import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useMemo, useState } from 'react';
 
 import { getListCasesQueryKey, listCases, useGetCase } from '@/api/gen/endpoints/governance/governance';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
@@ -12,6 +12,8 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { CaseDocuments } from './case-documents';
+import { NewCaseForm } from './drafts/new-case-form';
+import { OpenDraftDialog } from './drafts/open-draft-dialog';
 import { StatusGlyph } from './status-glyph';
 
 // A вимкнене ОСББ refuses every governance read (ADR-0007); the layout shows the suspended notice,
@@ -40,6 +42,8 @@ export function CasesScreen() {
     retry: false,
   });
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.data.items), [query.data]);
+  const navigate = useNavigate();
+  const [creating, setCreating] = useState(false);
 
   return (
     <>
@@ -47,8 +51,18 @@ export function CasesScreen() {
       <div className="space-y-6 px-4 py-6 lg:px-8 lg:py-8">
         <header className="space-y-1">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{uk.cases.eyebrow}</p>
-          <h1 className="text-[26px] font-semibold lg:text-[28px]">{uk.cases.title}</h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-[26px] font-semibold lg:text-[28px]">{uk.cases.title}</h1>
+            {query.isSuccess && <Button onClick={() => setCreating(true)}>{uk.newCase.action}</Button>}
+          </div>
         </header>
+        {creating && (
+          <NewCaseForm
+            associationId={associationId}
+            onCreated={(caseId) => void navigate({ to: '/o/$associationId/cases/$caseId', params: { associationId, caseId } })}
+            onClose={() => setCreating(false)}
+          />
+        )}
 
         {query.isPending && <CasesSkeleton />}
         {query.isError && !isDisabledProblem(query.error) && (
@@ -103,13 +117,15 @@ function CasesSkeleton() {
   );
 }
 
-// One справа with its documents and their versions (AC-09); the way on to its protocol draft.
+// One справа with its documents and their versions (AC-09); the way on to its protocol draft (AC-03).
 export function CaseScreen({ caseId }: { caseId: string }) {
   const { associationId } = useParams({ from: '/o/$associationId' });
   const associationName = useAssociationName(associationId);
   const query = useGetCase(associationId, caseId, { query: { retry: false } });
   const detail = query.data?.data;
   const disabled = isDisabledProblem(query.error);
+  const navigate = useNavigate();
+  const [opening, setOpening] = useState(false);
 
   return (
     <>
@@ -125,13 +141,21 @@ export function CaseScreen({ caseId }: { caseId: string }) {
             <Link className="underline" to="/o/$associationId/cases" params={{ associationId }}>
               {uk.cases.backToList}
             </Link>
-            {detail && (
-              <Link className="underline" to="/o/$associationId/cases/$caseId/protocol" params={{ associationId, caseId }}>
-                {uk.cases.openProtocol}
-              </Link>
-            )}
           </p>
+          {detail && (
+            <Button className="mt-2" onClick={() => setOpening(true)}>
+              {uk.openDraft.action}
+            </Button>
+          )}
         </header>
+        {opening && (
+          <OpenDraftDialog
+            associationId={associationId}
+            caseId={caseId}
+            onOpened={(protocolId) => void navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId } })}
+            onClose={() => setOpening(false)}
+          />
+        )}
 
         {query.isPending && <CasesSkeleton />}
         {query.isError && !disabled && (

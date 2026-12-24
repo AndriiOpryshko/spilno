@@ -1,0 +1,16 @@
+openapi: 3.1.0
+info: { title: eval fixture, version: 0.0.0 }
+paths:
+  /governance/associations/{association_id}/meetings/{meeting_id}/agenda-items:
+    post:
+      operationId: addAgendaItemFromCase
+      tags: [governance]
+      summary: Open the meeting's draft from a справа, or add the справа as an agenda item
+      responses:
+        "201": { description: The meeting's draft with the new agenda item. }
+        "403":
+          description: "`identity.association_disabled` - вимкнене ОСББ; `detail` holds the оператор's reason."
+        "409":
+          description: |
+            `governance.settings_missing` - settings not saved, every missing one named in `errors`;
+            `governance.protocol_locked` - the meeting's protocol is signed.

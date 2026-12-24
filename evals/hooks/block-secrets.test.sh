@@ -58,4 +58,49 @@ expect 0 'git commit -m "feat: a"'
 expect 0 'git commit --amend --no-edit'
 expect 0 'git status'
 
+# A tracked secret by name, when the commit names its directory.
+git checkout -q -- clean.ts
+mkdir keys && echo old > keys/server.key && git add keys && git -c user.name=t -c user.email=t@example.test commit -qm key
+echo new > keys/server.key
+expect 2 'git commit -m "feat: x" keys'
+git checkout -q -- keys
+
+# A Ukrainian file name, which git prints escaped by default.
+cp config.ts протокол.ts
+expect 2 'git add протокол.ts'
+git add протокол.ts
+expect 2 'git commit -m "feat: x"'
+git rm -q --cached протокол.ts
+
+# A symlink replaced by a file with a token.
+ln -s clean.ts link && git add link && git -c user.name=t -c user.email=t@example.test commit -qm link
+rm link && cp config.ts link && git add link
+expect 2 'git commit -m "feat: x"'
+git reset -q && git checkout -q -- link
+
+# The token is still only in the command: nothing on disk to read yet.
+expect 2 "echo '$token' > new.ts && git add new.ts"
+expect 2 "cat > new.ts <<'EOF'
+$token
+EOF
+git add new.ts && git commit -m x"
+expect 0 "echo '$token' | wc -c"
+
+# git behind shell syntax, and paths the shell expands.
+expect 2 '(git add config.ts)'
+expect 2 '{ git add config.ts; }'
+expect 2 'if true; then git add config.ts; fi'
+expect 2 'command git add config.ts'
+expect 2 '/usr/bin/git add config.ts'
+expect 2 'git stage config.ts'
+expect 2 'git add {clean,config}.ts'
+expect 2 'git add "$PWD/config.ts"'
+expect 0 '(git add clean.ts)'
+
+# Other formats this project meets.
+echo "GOCSPX-$(printf 'b%.0s' {1..28})" > google.txt
+expect 2 'git add google.txt'
+echo "ASIA$(printf 'B%.0s' {1..16})" > aws.txt
+expect 2 'git add aws.txt'
+
 exit "$failed"

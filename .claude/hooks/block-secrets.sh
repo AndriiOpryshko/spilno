@@ -6,6 +6,7 @@
 #   git add   - explicit paths by name, plus `git add --dry-run <same args>` (catches -f, -A, ., dirs);
 #   git commit - what is already staged, tracked changes for -a, explicit pathspecs.
 # Follows `cd <dir>` and `git -C <dir>` inside compound commands. Exit 2 + stderr blocks the call.
+# Not seen: git inside `bash -c`, `$(...)` or a script, and a secret that a script writes in the same call.
 # Hits are logged to LOG.md on feature-<n>/*. Needs jq; without it the hook does nothing.
 set -uo pipefail
 
@@ -26,12 +27,14 @@ is_secret() {
 }
 
 hits=()
+writes=0 # 1 when the command really runs git add or git commit
 check() { local p; for p in "$@"; do is_secret "$p" && hits+=("$p"); done; }
 
-# Formats with a fixed prefix only, so an ordinary string is never a hit: AWS, GitHub, Anthropic, Google, Slack
-# keys and PEM private keys. The hook reports the file, never the matched text.
-secret_re='AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|sk-ant-[A-Za-z0-9_-]{20}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[A-Za-z0-9-]{10}|-----BEGIN ([A-Z]+ )*PRIVATE KEY-----'
-# Paths are relative to the repo root, as `git add --dry-run` and `git diff --name-only` print them.
+# Formats with a fixed prefix only, so an ordinary string is never a hit: AWS, GitHub, Anthropic, Google
+# (API key, OAuth client secret), Slack keys and PEM private keys. The hook reports the file, never the matched text.
+secret_re='A(KIA|SIA)[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60}|sk-ant-[A-Za-z0-9_-]{20}|AIza[0-9A-Za-z_-]{35}|GOCSPX-[A-Za-z0-9_-]{20}|xox[abprs]-[A-Za-z0-9-]{10}|-----BEGIN ([A-Z]+ )*PRIVATE KEY-----'
+# Paths are relative to the repo root, as `git add --dry-run` and `git diff --name-only` print them;
+# core.quotePath=false keeps Ukrainian names unescaped.
 check_file() { # check_file <git dir> <path>: the working tree content
   local top; top="$(git -C "$1" rev-parse --show-toplevel 2> /dev/null)" || return 0
   [ -f "$top/$2" ] && grep -qE -e "$secret_re" -- "$top/$2" 2> /dev/null && hits+=("$2")
@@ -79,14 +82,24 @@ while IFS= read -r seg; do
     [[ "$t" =~ ^[0-9]*[\<\>] ]] && continue
     w+=("$t")
   done
+  # Unwrap `(git ...)`, `{ git ...; }`, `if ...; then git ...`, `command git ...`.
+  while [ ${#w[@]} -gt 0 ]; do
+    case "${w[0]}" in
+      '(' | '{' | '!' | if | then | else | elif | do | while | until | command | env | exec | time) w=("${w[@]:1}") ;;
+      '('*) w[0]="${w[0]#(}" ;;
+      *) break ;;
+    esac
+  done
   [ ${#w[@]} -eq 0 ] && continue
+  last=$((${#w[@]} - 1))
+  [[ "${w[$last]}" = *')' && "${w[$last]}" != *'('* ]] && w[last]="${w[$last]%%)*}"
   if [ "${w[0]}" = cd ] && [ ${#w[@]} -gt 1 ]; then
     case "${w[1]}" in /*) dir="${w[1]}" ;; *) dir="$dir/${w[1]}" ;; esac
     continue
   fi
   i=0
   while [ $i -lt ${#w[@]} ] && [[ "${w[$i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= || "${w[$i]}" = sudo ]]; do i=$((i + 1)); done
-  [ "${w[$i]:-}" = git ] || continue
+  [[ "${w[$i]:-}" = git || "${w[$i]:-}" = */git ]] || continue
   i=$((i + 1))
   gdir="$dir"
   while [[ "${w[$i]:-}" = -* ]]; do
@@ -98,17 +111,20 @@ while IFS= read -r seg; do
   done
   sub="${w[$i]:-}"
   args=("${w[@]:$((i + 1))}")
+  case "$sub" in add | stage | commit) writes=1 ;; esac
   case "$sub" in
-    add)
+    add | stage)
       paths=()
       for a in "${args[@]}"; do [[ "$a" = -* ]] || paths+=("$a"); done
       check "${paths[@]}"
       opts=()
       for a in "${args[@]}"; do case "$a" in -p | --patch | -i | --interactive | -e | --edit) ;; *) opts+=("$a") ;; esac; done
-      while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" add --dry-run --ignore-missing "${opts[@]}" 2> /dev/null | sed -n "s/^add '\(.*\)'$/\1/p")
+      # The shell expands $VAR, `...` and {a,b} after this hook: check everything that could be added.
+      [[ "${args[*]}" = *['$`{']* ]] && opts=(-A)
+      while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" -c core.quotePath=false add --dry-run --ignore-missing "${opts[@]}" 2> /dev/null | sed -n "s/^add '\(.*\)'$/\1/p")
       ;;
     commit)
-      while IFS= read -r f; do check "$f"; check_staged "$gdir" "$f"; done < <(git -C "$gdir" diff --cached --name-only --diff-filter=ACMR 2> /dev/null)
+      while IFS= read -r f; do check "$f"; check_staged "$gdir" "$f"; done < <(git -C "$gdir" -c core.quotePath=false diff --cached --name-only --diff-filter=ACMRT 2> /dev/null)
       all=0; skip=0; paths=()
       for a in "${args[@]}"; do
         if [ $skip = 1 ]; then skip=0; continue; fi
@@ -123,11 +139,13 @@ while IFS= read -r seg; do
         esac
       done
       check "${paths[@]}"
-      [ ${#paths[@]} -gt 0 ] && while IFS= read -r f; do check_file "$gdir" "$f"; done < <(git -C "$gdir" diff --name-only --diff-filter=ACMR HEAD -- "${paths[@]}" 2> /dev/null)
-      [ $all = 1 ] && while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" diff --name-only --diff-filter=ACMR 2> /dev/null)
+      [ ${#paths[@]} -gt 0 ] && while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" -c core.quotePath=false diff --name-only --diff-filter=ACMRT HEAD -- "${paths[@]}" 2> /dev/null)
+      [ $all = 1 ] && while IFS= read -r f; do check "$f"; check_file "$gdir" "$f"; done < <(git -C "$gdir" -c core.quotePath=false diff --name-only --diff-filter=ACMRT 2> /dev/null)
       ;;
   esac
 done < <(split_cmd <<< "$cmd")
+# A file written by this same command does not exist yet, but its token may be in the command text.
+[ $writes = 1 ] && grep -qE -e "$secret_re" <<< "$cmd" && hits+=("(the command text)")
 
 [ ${#hits[@]} -eq 0 ] && exit 0
 mapfile -t hits < <(printf '%s\n' "${hits[@]}" | sort -u)

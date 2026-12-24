@@ -31,3 +31,9 @@ func (m *Module) EnableSignIn(cfg SignInConfig) {
 func DevSignInProvider(email, callback string) SignInProvider {
 	return oidc.Dev{Email: email, Callback: callback}
 }
+
+// PasswordSignInProvider signs the оператор in with a password from the server's configuration, until a real
+// provider exists (repo ADR 0005). webOrigin is where the web app with the form is served.
+func PasswordSignInProvider(email, password, webOrigin string) (SignInProvider, error) {
+	return oidc.NewPassword(email, password, webOrigin+"/sign-in/password")
+}

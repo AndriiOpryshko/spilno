@@ -131,6 +131,16 @@ func run() error {
 		}
 		idm.EnableSignIn(identity.SignInConfig{Provider: identity.DevSignInProvider(email, cfg.WebOrigin+"/api/identity/sign-in/callback"), OperatorEmail: cfg.OperatorEmail})
 	}
+	if cfg.OperatorPassword != "" {
+		if cfg.DevSignIn {
+			return errors.New("SPILNO_DEV_SIGN_IN and SPILNO_OPERATOR_PASSWORD are both set; the dev shim would bypass the password")
+		}
+		p, err := identity.PasswordSignInProvider(cfg.OperatorEmail, cfg.OperatorPassword, cfg.WebOrigin)
+		if err != nil {
+			return err
+		}
+		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail})
+	}
 	gov := governance.New(pool, idm.HasStorageConnection, func(ctx context.Context) governance.Access {
 		a, ok := identity.ActorFrom(ctx)
 		return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,

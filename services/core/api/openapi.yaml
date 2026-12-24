@@ -268,6 +268,36 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { session_required: { $ref: "#/components/examples/SessionRequired" } }
+  /identity/sign-in/password:
+    post:
+      operationId: signInWithPassword
+      tags: [identity]
+      summary: Sign the оператор in with the configured password (repo ADR 0005)
+      description: |
+        Public. A temporary replacement for the OIDC provider on a server that has none: the one login and
+        password come from the server's configuration. A wrong login and a wrong password answer the same 401.
+        `501` when password sign-in is not configured.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PasswordSignInRequest" }
+      responses:
+        "204":
+          description: Session created.
+          headers:
+            Set-Cookie:
+              description: The session cookie; HttpOnly, Secure, SameSite=Lax.
+              schema: { type: string }
+              example: spilno_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax
+        "401":
+          description: The login or the password is wrong.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { session_required: { $ref: "#/components/examples/SessionRequired" } }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /identity/sign-out:
     post:
       operationId: signOut
@@ -2622,6 +2652,13 @@ components:
         created_at: { type: string, format: date-time }
 
     # ── identity ──
+    PasswordSignInRequest:
+      type: object
+      additionalProperties: false
+      required: [login, password]
+      properties:
+        login: { type: string, minLength: 1, maxLength: 320, example: operator@example.test }
+        password: { type: string, format: password, minLength: 1, maxLength: 200 }
     Principal:
       description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships, and neither grant widens the other (ADR-0009).
       type: object

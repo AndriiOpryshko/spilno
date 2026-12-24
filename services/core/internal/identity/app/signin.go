@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -49,6 +50,7 @@ type SignIn struct {
 	operatorEmail string
 	now           func() time.Time
 	aead          cipher.AEAD // random per process, seals the pending sign-in
+	sessionKey    []byte      // empty unless the provider is a ports.SessionKeyer
 
 	mu   sync.Mutex
 	used map[string]time.Time // states already completed -> expiry; only completed sign-ins are kept
@@ -67,7 +69,11 @@ func NewSignIn(p ports.SignInProvider, a ports.AccountRepository, s ports.Sessio
 	if err != nil {
 		panic(err)
 	}
-	return &SignIn{provider: p, accounts: a, sessions: s, operatorEmail: operatorEmail, now: time.Now, aead: aead, used: map[string]time.Time{}}
+	var sessionKey []byte
+	if k, ok := p.(ports.SessionKeyer); ok {
+		sessionKey = k.SessionKey()
+	}
+	return &SignIn{sessionKey: sessionKey, provider: p, accounts: a, sessions: s, operatorEmail: operatorEmail, now: time.Now, aead: aead, used: map[string]time.Time{}}
 }
 
 // SetClock replaces the clock the pending sign-in expiry is read from.
@@ -126,9 +132,15 @@ func randomToken() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func hashToken(token string) []byte {
-	h := sha256.Sum256([]byte(token))
-	return h[:]
+// hashToken is what the database keeps of a token: a plain SHA-256, or an HMAC when the provider has a session key.
+func (s *SignIn) hashToken(token string) []byte {
+	if len(s.sessionKey) == 0 {
+		h := sha256.Sum256([]byte(token))
+		return h[:]
+	}
+	m := hmac.New(sha256.New, s.sessionKey)
+	m.Write([]byte(token))
+	return m.Sum(nil)
 }
 
 // Start returns the provider URL to redirect to and the sealed pending sign-in the browser
@@ -169,6 +181,27 @@ func (s *SignIn) Complete(ctx context.Context, code, state, sealed string) (stri
 	if err != nil || !id.EmailVerified || id.Email == "" {
 		return "", domain.ErrSignInRefused
 	}
+	return s.openSession(ctx, id)
+}
+
+// ErrPasswordOff is returned when the provider does not sign people in with a password.
+var ErrPasswordOff = errors.New("identity: password sign-in is not configured")
+
+// WithPassword returns a new session token, or domain.ErrSignInRefused for a wrong login or password.
+func (s *SignIn) WithPassword(ctx context.Context, login, password string) (string, error) {
+	v, ok := s.provider.(ports.PasswordVerifier)
+	if !ok {
+		return "", ErrPasswordOff
+	}
+	id, ok := v.VerifyPassword(login, password)
+	if !ok {
+		return "", domain.ErrSignInRefused
+	}
+	return s.openSession(ctx, id)
+}
+
+// openSession finds or creates the account of id and starts a session for it.
+func (s *SignIn) openSession(ctx context.Context, id ports.ProviderIdentity) (string, error) {
 	accountID, err := uuid.NewV7()
 	if err != nil {
 		return "", err
@@ -185,7 +218,7 @@ func (s *SignIn) Complete(ctx context.Context, code, state, sealed string) (stri
 	if err != nil {
 		return "", err
 	}
-	if err := s.sessions.Create(ctx, sessionID, acc.ID, hashToken(token), s.now().Add(sessionTTL)); err != nil {
+	if err := s.sessions.Create(ctx, sessionID, acc.ID, s.hashToken(token), s.now().Add(sessionTTL)); err != nil {
 		return "", err
 	}
 	return token, nil
@@ -212,7 +245,7 @@ func (s *SignIn) Principal(ctx context.Context, token string) (domain.Principal,
 	if token == "" {
 		return domain.Principal{}, ErrNoSession
 	}
-	acc, err := s.sessions.Account(ctx, hashToken(token))
+	acc, err := s.sessions.Account(ctx, s.hashToken(token))
 	if errors.Is(err, ports.ErrSessionNotFound) {
 		return domain.Principal{}, ErrNoSession
 	}
@@ -227,7 +260,7 @@ func (s *SignIn) SignOut(ctx context.Context, token string) error {
 	if _, err := s.Principal(ctx, token); err != nil {
 		return err
 	}
-	return s.sessions.Delete(ctx, hashToken(token))
+	return s.sessions.Delete(ctx, s.hashToken(token))
 }
 
 // evictToCap makes room for one more entry: it drops expired states once the map

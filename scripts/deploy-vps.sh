@@ -38,7 +38,7 @@ compose up -d --remove-orphans --wait --wait-timeout 180 || fail "a container di
 # Asked inside the network, so it works for ":80" and for a domain whose certificate is still being issued.
 health="$(compose exec -T core wget -q -O - http://127.0.0.1:8080/system/health)" || fail "health is not 200"
 echo "health: $health"
-port="$(compose port web 80 | sed 's/.*://')"
+port="$(compose port web 80 | sed 's/.*://')" || fail "web has no published port (is HTTP_PORT taken?)"
 code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 --retry 10 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/api/system/health")" || fail "web does not answer"
 case "$code" in
   200 | 308) ;; # 308: caddy redirects a domain's plain HTTP to HTTPS

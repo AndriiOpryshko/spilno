@@ -48,6 +48,20 @@ An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` ru
 volume) so that `spilno_app_login` exists. The оператор's procedure is in
 [the runbook](docs/runbooks/operator-extract-check.md).
 
+## Deploy to one server
+
+`infra/vps/compose.yaml` runs Postgres, the core API and caddy (web bundle, `/api/*` proxy, HTTPS) on one VM.
+Settings and secrets live on that VM in `~/.config/spilno/vps.env` (`chmod 600`), copied from
+`infra/vps/.env.example`; they never enter git, an image or GitHub.
+
+```sh
+scripts/deploy-vps.sh   # build, start, exit 1 unless the API and its database answer
+```
+
+`.github/workflows/deploy-vps.yml` runs the same script on a self-hosted runner on the VM, only for `main` and only
+when the repository variable `DEPLOY_ENABLED` is `true`. Never run `docker compose down -v` there: `-v` deletes the
+database. Known gaps: no production sign-in provider yet, and no backups (board-protocol ADR-0016 is not built).
+
 ## Tasks
 
 | Task | What it does |

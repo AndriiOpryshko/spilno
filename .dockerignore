@@ -1,0 +1,12 @@
+# Context of apps/web/Dockerfile: only what the web build reads, so no secret can reach an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!apps/web
+!infra/vps/Caddyfile
+**/node_modules
+**/dist
+**/.env*
+**/*.pem
+**/*.key

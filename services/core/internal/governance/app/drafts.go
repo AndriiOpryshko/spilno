@@ -92,12 +92,8 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		}
 		return s.Get(ctx, association, rec.ID)
 	}
-	number := 0
-	if rec.Number != nil {
-		number = *rec.Number
-	}
-	p := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, number)
-	eff, err := p.Edit(rec.Revision, by.String(), at)
+	expected := rec.Revision
+	p, eff, err := edit(rec, expected, by, at)
 	if err != nil {
 		return ProtocolView{}, err
 	}
@@ -107,11 +103,8 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		}
 	}
 	if eff != (domain.Effects{}) {
-		// Closing the poll round and voiding the print copy this would need arrive with board-protocol T26
-		// and T28; until then a protocol out of draft takes no new item.
-		return ProtocolView{}, &domain.DomainError{Code: domain.CodeTransitionDenied}
+		return ProtocolView{}, errOutOfDraft()
 	}
-	expected := rec.Revision
 	rec.State, rec.Revision = string(p.State()), p.Revision()
 	for _, tr := range p.Transitions() {
 		from := string(tr.From)
@@ -133,6 +126,22 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 	}
 	return s.Get(ctx, association, rec.ID)
 }
+
+// edit runs the protocol guard for a content change of rec made by a writer who read it at expectedRevision.
+// A non-zero Effects means the change would take the protocol out of the state it is in.
+func edit(rec ports.ProtocolRecord, expectedRevision int, by uuid.UUID, at time.Time) (*domain.Protocol, domain.Effects, error) {
+	number := 0
+	if rec.Number != nil {
+		number = *rec.Number
+	}
+	p := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, number)
+	eff, err := p.Edit(expectedRevision, by.String(), at)
+	return p, eff, err
+}
+
+// errOutOfDraft refuses a change to a protocol out of draft: closing the poll round and voiding the print
+// copy it would need arrive with board-protocol T26 and T28.
+func errOutOfDraft() error { return &domain.DomainError{Code: domain.CodeTransitionDenied} }
 
 // Get returns the protocol with its meeting, roster in force and documents; ErrProtocolNotFound when the
 // association has none with the id.

@@ -67,10 +67,6 @@ func (h *Handler) LockProtocolWithSignedCopy(_ context.Context, _ gen.LockProtoc
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) ConfirmDecisionSlot(_ context.Context, _ gen.ConfirmDecisionSlotRequestObject) (gen.ConfirmDecisionSlotResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) CorrectDecisionSlot(_ context.Context, _ gen.CorrectDecisionSlotRequestObject) (gen.CorrectDecisionSlotResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

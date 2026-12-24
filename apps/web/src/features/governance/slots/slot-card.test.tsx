@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -60,21 +61,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const show = (props: Partial<SlotCardProps> = {}) =>
-  render(
-    <QueryClientProvider client={client}>
-      <SlotCard
-        associationId={associationId}
-        protocolId={protocolId}
-        revision={7}
-        state="draft"
-        slot={slot}
-        documents={documents}
-        members={members}
-        {...props}
-      />
-    </QueryClientProvider>,
-  );
+const card = (props: Partial<SlotCardProps> = {}) => (
+  <SlotCard
+    associationId={associationId}
+    protocolId={protocolId}
+    revision={7}
+    state="draft"
+    slot={slot}
+    documents={documents}
+    members={members}
+    {...props}
+  />
+);
+const show = (props: Partial<SlotCardProps> = {}) => render(<QueryClientProvider client={client}>{card(props)}</QueryClientProvider>);
 
 const current = () => screen.getByRole('group', { name: 'Поточне значення' });
 const others = () => screen.getByRole('list', { name: 'Інші значення' });
@@ -171,5 +170,27 @@ describe('SlotCard', () => {
     show();
     fireEvent.click(within(current()).getByRole('button', { name: /Підтвердити/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Доступ призупинено: SERVER DETAIL');
+  });
+});
+
+describe('a refusal that ends the access (review T37a)', () => {
+  it.each([
+    [401, 'identity.session_required', '/sign-in'],
+    [403, 'identity.not_current_member', '/no-access'],
+  ])('leads %s %s to %s', async (status, code, path) => {
+    respond = () => problem(status, code);
+    const root = createRootRoute();
+    const page = (at: string, component: () => React.ReactNode) => createRoute({ getParentRoute: () => root, path: at, component });
+    const router = createRouter({
+      routeTree: root.addChildren([page('/', () => card()), page('/sign-in', () => null), page('/no-access', () => null)]),
+      history: createMemoryHistory({ initialEntries: ['/'] }),
+    });
+    render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(within(await screen.findByRole('group', { name: 'Поточне значення' })).getByRole('button', { name: /Підтвердити/ }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
   });
 });

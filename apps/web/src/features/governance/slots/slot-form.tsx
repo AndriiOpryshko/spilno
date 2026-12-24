@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { InlineAlert } from '@/features/governance/inline-alert';
+import { isNoAccessProblem } from '@/features/identity/shell/entry';
+import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
 const t = uk.decisionSlot;
@@ -115,6 +117,8 @@ export function SlotForm({ associationId, protocolId, revision, documents, membe
   ];
 
   const { status, info } = (mutation.error ?? {}) as { status?: number; info?: { code?: string; detail?: string; errors?: { pointer: string }[] } };
+  // RequestFallback navigates to /sign-in or /no-access.
+  if (status === 401 || isNoAccessProblem(mutation.error)) return <RequestFallback error={mutation.error} onRetry={mutation.reset} />;
   const conflict = status === 409 && info?.code === 'governance.draft_revision_conflict';
   // Fields are marked by pointer whatever the code: the shared request validator sends none.
   const named = status === 422 ? (info?.errors ?? []).map((e) => e.pointer.replace(/^\/(value\/)?/, '')) : [];

@@ -66,7 +66,7 @@ function fakeApi(input: RequestInfo | URL) {
     }
   }
   // The справи list and the roster are read from the API; a вимкнене ОСББ refuses them like every scoped read (ADR-0007).
-  const governance = path.match(/\/governance\/associations\/([^/]+)\/(cases|board-members)$/);
+  const governance = path.match(/\/governance\/associations\/([^/]+)\/(cases|board-members|settings|protocols\/[^/]+)$/);
   if (governance) {
     const id = governance[1] ?? '';
     if (disabled.has(id)) {
@@ -197,6 +197,8 @@ describe('the suspended notice in the association layout (AC-21, AC-25)', () => 
     ['a protocol', `/o/${lypky}/cases/c-101/protocol`],
     ['the card', `/o/${lypky}/association`],
     ['the roster', `/o/${lypky}/roster`],
+    ['the settings', `/o/${lypky}/settings`],
+    ['a protocol draft', `/o/${lypky}/protocols/00000000-0000-7000-8000-00000000a001`],
   ])('shows «Доступ призупинено» with the reason on %s of a вимкнене ОСББ', async (_page, path) => {
     disabled.add(lypky);
     open(path);

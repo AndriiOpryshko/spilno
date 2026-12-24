@@ -22,7 +22,10 @@ const t = uk.newCase;
 // A new справа (T37a B2); mounted only while the dialog is open.
 export function NewCaseForm({ associationId, onCreated, onClose }: { associationId: string; onCreated: (caseId: string) => void; onClose: () => void }) {
   const queryClient = useQueryClient();
-  const create = useCreateCase();
+  // On the hook, not on mutate(): this one also runs when the dialog was closed before the answer.
+  const create = useCreateCase({
+    mutation: { onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListCasesQueryKey(associationId) }) },
+  });
   const [title, setTitle] = useState('');
   const [titleError, setTitleError] = useState<string | undefined>();
   const [refusal, setRefusal] = useState<string | undefined>();
@@ -38,10 +41,7 @@ export function NewCaseForm({ associationId, onCreated, onClose }: { association
     create.mutate(
       { associationId, data: { title } },
       {
-        onSuccess: (response) => {
-          void queryClient.invalidateQueries({ queryKey: getListCasesQueryKey(associationId) });
-          onCreated(response.data.id);
-        },
+        onSuccess: (response) => onCreated(response.data.id),
         onError: (err: unknown) => {
           const { status, info } = err as { status?: number; info?: Problem };
           // The reason of a вимкнене ОСББ is the only server text shown.

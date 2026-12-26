@@ -36,7 +36,7 @@ func (c DevConsent) Complete(_ context.Context, code string) (Grant, error) {
 	return Grant{
 		AccountEmail:      account,
 		RefreshToken:      "dev-refresh-token",
-		Scopes:            []string{ScopeDriveFile, ScopeDocuments},
+		Scopes:            []string{ScopeDriveFile},
 		DriveRootFolderID: "dev-root-folder",
 	}, nil
 }

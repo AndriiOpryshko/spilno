@@ -206,6 +206,11 @@ func (s *SignIn) openSession(ctx context.Context, id ports.ProviderIdentity) (st
 	if err != nil {
 		return "", err
 	}
+	if id.FormerIssuer != "" {
+		if err := s.accounts.Move(ctx, id); err != nil {
+			return "", err
+		}
+	}
 	acc, err := s.accounts.Upsert(ctx, accountID, id.Issuer, id.Subject, id.Email)
 	if err != nil {
 		return "", err

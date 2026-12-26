@@ -31,11 +31,12 @@ import (
 // storageT33Env serves identity behind the guard on the app-role pool with a fake Google (token
 // endpoint and Drive) and the storage connection turned on (Flow 10, ADR-0008).
 type storageT33Env struct {
-	srv     *httptest.Server
-	pool    *pgxpool.Pool
-	a, b    string
-	cookies map[string]*http.Cookie
-	ids     map[string]uuid.UUID // account id by person
+	allowPersonal func(email string) // wires the storage again with this member address allowed
+	srv           *httptest.Server
+	pool          *pgxpool.Pool
+	a, b          string
+	cookies       map[string]*http.Cookie
+	ids           map[string]uuid.UUID // account id by person
 
 	mu          sync.Mutex
 	driveEmail  string // the account the fake Drive says gave the consent
@@ -88,7 +89,7 @@ func newStorageT33EnvWithRoutes(t *testing.T, extra func(gov *governance.Module,
 				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"` + storageT33Token + `","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents"}`))
+			_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"` + storageT33Token + `","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`))
 		case r.URL.Path == "/drive/v3/about":
 			_, _ = w.Write([]byte(`{"user":{"emailAddress":"` + email + `"}}`))
 		case r.Method == http.MethodGet && r.URL.Path == "/drive/v3/files":
@@ -110,10 +111,14 @@ func newStorageT33EnvWithRoutes(t *testing.T, extra func(gov *governance.Module,
 		t.Fatal(err)
 	}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess)
-	idm.EnableStorageConnection(identity.StorageConnectionConfig{
-		Consent: google.Consent{OAuth: oauth, DriveURL: gfake.URL + "/drive/v3"},
-		Members: gov,
-	})
+	env.allowPersonal = func(email string) {
+		idm.EnableStorageConnection(identity.StorageConnectionConfig{
+			Consent:         google.Consent{OAuth: oauth, DriveURL: gfake.URL + "/drive/v3"},
+			Members:         gov,
+			PersonalAccount: email,
+		})
+	}
+	env.allowPersonal("")
 
 	people := map[string]identity.ProviderIdentity{}
 	for p, email := range map[string]string{"member": "member@example.test", "other": "Other@Example.Test", "memberB": "memberb@example.test", "nobody": "nobody@example.test", "operator": guardOperatorEmail} {
@@ -320,6 +325,23 @@ func TestStorageConnectionRefusesAMemberSignInAddress(t *testing.T) { // AC-28b
 		t.Errorf("status %d code %q, want 409 identity.storage_account_personal; body %s", status, assocStateProblemCode(body), body)
 	}
 	env.wantNothingStored(t, env.a)
+}
+
+// Repo ADR 0006: with one person running everything, their own account may hold the files; nobody else's may.
+func TestStorageConnectionAcceptsOnlyTheAllowedPersonalAccount(t *testing.T) {
+	env := newStorageT33Env(t)
+	env.allowPersonal("Member@example.test")
+
+	env.driveEmail = "other@example.test"
+	if status, body := env.complete(t, "member", env.a, "code-1", env.start(t, "member", env.a)); status != http.StatusConflict {
+		t.Errorf("another member's account: status %d, want 409; body %s", status, body)
+	}
+	env.wantNothingStored(t, env.a)
+
+	env.driveEmail = "member@example.test"
+	if status, body := env.complete(t, "member", env.a, "code-1", env.start(t, "member", env.a)); status != http.StatusCreated {
+		t.Errorf("the allowed account: status %d, want 201; body %s", status, body)
+	}
 }
 
 func TestStorageConnectionRefusesABadStateOrCode(t *testing.T) {

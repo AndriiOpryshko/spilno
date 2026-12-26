@@ -25,6 +25,8 @@ type StorageConsent interface {
 type StorageConnectionConfig struct {
 	Consent StorageConsent
 	Members app.StorageMembers
+	// PersonalAccount is the one member address allowed to hold the storage (repo ADR 0006); empty: none.
+	PersonalAccount string
 }
 
 // EnableStorageConnection turns the storage connection operations on. It needs EnableGoogle first;
@@ -35,6 +37,7 @@ func (m *Module) EnableStorageConnection(cfg StorageConnectionConfig) {
 	}
 	m.storage = app.NewStorageConnections(
 		googleConsent{cfg.Consent}, scopedMembers{m.pool, cfg.Members}, m.google.connections, postgres.NewGoogleConnections(m.pool))
+	m.storage.AllowPersonal(cfg.PersonalAccount)
 	m.storage.SetClock(m.now)
 	m.storage.SetTransactor(db.InScope)
 	m.handler.EnableStorageConnections(m.storage)

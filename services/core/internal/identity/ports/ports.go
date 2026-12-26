@@ -41,6 +41,10 @@ type ProviderIdentity struct {
 	Subject       string
 	Email         string
 	EmailVerified bool
+	// FormerIssuer and FormerSubject name the account the same person had under an earlier provider;
+	// empty when there was none. The account moves to Issuer and Subject instead of a second one appearing.
+	FormerIssuer  string
+	FormerSubject string
 }
 
 // RedirectAddresser is implemented by a provider that knows the address it sends the browser back to,
@@ -80,6 +84,9 @@ type Account struct {
 type AccountRepository interface {
 	// Upsert returns the account of (issuer, subject), creating it with id when new.
 	Upsert(ctx context.Context, id uuid.UUID, issuer, subject, email string) (Account, error)
+	// Move gives the account of (FormerIssuer, FormerSubject) the new issuer and subject. It does nothing when
+	// there is no such account or the new pair already has one.
+	Move(ctx context.Context, p ProviderIdentity) error
 }
 
 // SessionRepository stores server-side sessions keyed by the hash of the cookie token.

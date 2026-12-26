@@ -17,6 +17,8 @@ type Config struct {
 	DevSignIn bool
 	// DevStorage swaps the Google storage consent for a fake; off unless SPILNO_DEV_STORAGE=true.
 	DevStorage bool
+	// GoogleSignIn lets the one Google account named by OperatorEmail sign in; off unless SPILNO_GOOGLE_SIGN_IN=true.
+	GoogleSignIn bool
 	// OperatorEmail is the address whose session is the оператор (SPILNO_OPERATOR_EMAIL).
 	OperatorEmail string
 	// OperatorPassword turns on password sign-in for OperatorEmail (SPILNO_OPERATOR_PASSWORD); never log it.
@@ -36,6 +38,7 @@ func Load() Config {
 		OTLPEndpoint:          os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
 		DevSignIn:             os.Getenv("SPILNO_DEV_SIGN_IN") == "true",
 		DevStorage:            os.Getenv("SPILNO_DEV_STORAGE") == "true",
+		GoogleSignIn:          os.Getenv("SPILNO_GOOGLE_SIGN_IN") == "true",
 		OperatorEmail:         os.Getenv("SPILNO_OPERATOR_EMAIL"),
 		OperatorPassword:      os.Getenv("SPILNO_OPERATOR_PASSWORD"),
 		WebOrigin:             env("SPILNO_WEB_ORIGIN", "http://localhost:5180"),

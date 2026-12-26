@@ -55,7 +55,7 @@ func newConsentGoogle(t *testing.T) *consentGoogle {
 			_, _ = fmt.Fprintf(w, `{"access_token":"at-for-%s","token_type":"Bearer","expires_in":3600}`, r.PostForm.Get("refresh_token"))
 			return
 		}
-		_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"1//consent-refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"1//consent-refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`))
 	})
 	mux.HandleFunc("/drive/v3/about", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -144,7 +144,7 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 	}}
 	apiURL, uploadURL := g.srv.URL+"/drive/v3", g.srv.URL+"/upload/drive/v3"
 	// The same two calls run does: wireGoogle with the configured Drive address, then the resolver.
-	wired, err := wireGoogle(idm, gov, gc, apiURL)
+	wired, err := wireGoogle(idm, gov, gc, apiURL, "")
 	if err != nil || !wired {
 		t.Fatalf("wireGoogle: wired %v, err %v", wired, err)
 	}

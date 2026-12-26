@@ -7,6 +7,11 @@ VALUES (@id, @oidc_issuer, @oidc_subject, @email)
 ON CONFLICT (oidc_issuer, oidc_subject) DO UPDATE SET email = EXCLUDED.email
 RETURNING id, email;
 
+-- name: MoveAccount :exec
+UPDATE accounts AS a SET oidc_issuer = @issuer, oidc_subject = @subject
+WHERE a.oidc_issuer = @former_issuer AND a.oidc_subject = @former_subject
+  AND NOT EXISTS (SELECT 1 FROM accounts n WHERE n.oidc_issuer = @issuer AND n.oidc_subject = @subject);
+
 -- name: InsertSession :exec
 INSERT INTO sessions (id, account_id, token_hash, expires_at)
 VALUES (@id, @account_id, @token_hash, @expires_at);

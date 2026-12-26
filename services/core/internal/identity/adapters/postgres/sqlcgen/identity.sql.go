@@ -72,6 +72,29 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 	return err
 }
 
+const moveAccount = `-- name: MoveAccount :exec
+UPDATE accounts AS a SET oidc_issuer = $1, oidc_subject = $2
+WHERE a.oidc_issuer = $3 AND a.oidc_subject = $4
+  AND NOT EXISTS (SELECT 1 FROM accounts n WHERE n.oidc_issuer = $1 AND n.oidc_subject = $2)
+`
+
+type MoveAccountParams struct {
+	Issuer        string
+	Subject       string
+	FormerIssuer  string
+	FormerSubject string
+}
+
+func (q *Queries) MoveAccount(ctx context.Context, arg MoveAccountParams) error {
+	_, err := q.db.Exec(ctx, moveAccount,
+		arg.Issuer,
+		arg.Subject,
+		arg.FormerIssuer,
+		arg.FormerSubject,
+	)
+	return err
+}
+
 const upsertAccount = `-- name: UpsertAccount :one
 INSERT INTO accounts (id, oidc_issuer, oidc_subject, email)
 VALUES ($1, $2, $3, $4)

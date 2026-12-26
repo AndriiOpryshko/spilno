@@ -39,6 +39,12 @@ func (s *Sessions) Upsert(ctx context.Context, id uuid.UUID, issuer, subject, em
 	return ports.Account{ID: row.ID.Bytes, Email: row.Email}, nil
 }
 
+func (s *Sessions) Move(ctx context.Context, p ports.ProviderIdentity) error {
+	return s.q.MoveAccount(ctx, sqlcgen.MoveAccountParams{
+		Issuer: p.Issuer, Subject: p.Subject, FormerIssuer: p.FormerIssuer, FormerSubject: p.FormerSubject,
+	})
+}
+
 func (s *Sessions) Create(ctx context.Context, id, accountID uuid.UUID, tokenHash []byte, expiresAt time.Time) error {
 	return s.q.InsertSession(ctx, sqlcgen.InsertSessionParams{
 		ID:        pgtype.UUID{Bytes: id, Valid: true},

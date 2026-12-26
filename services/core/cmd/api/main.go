@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -70,6 +71,13 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == openAssociationCommand {
+		if err := runOpenAssociation(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, openAssociationCommand+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)

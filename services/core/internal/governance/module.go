@@ -193,6 +193,12 @@ func (m *Module) SeatHead(ctx context.Context, association uuid.UUID, person Per
 	return m.roster.SeatHead(ctx, association, person.FullName, person.SignInEmail, term, decisionID)
 }
 
+// SeatFirstHead puts person on the roster of a new association as its голова, under no decision, on the transaction
+// in ctx.
+func (m *Module) SeatFirstHead(ctx context.Context, association uuid.UUID, person Person, term Term) (uuid.UUID, error) {
+	return m.roster.SeatFirstHead(ctx, association, person.FullName, person.SignInEmail, term)
+}
+
 // EndTerm ends the whole roster entry on date under the decision, on the transaction in ctx.
 func (m *Module) EndTerm(ctx context.Context, association, memberID uuid.UUID, date time.Time, decisionID uuid.UUID) error {
 	return m.roster.EndTerm(ctx, association, memberID, date, decisionID)

@@ -33,15 +33,7 @@ func (f Filing) Validate(filingDate time.Time) error {
 	var issues []FieldIssue
 	add := func(p, d string) { issues = append(issues, FieldIssue{Pointer: p, Detail: d}) }
 
-	if !isEdrpou(f.Edrpou) {
-		add("/edrpou", "must be 8 digits")
-	}
-	if !runeLenBetween(f.Name, 1, 200) {
-		add("/association_name", "must be 1 to 200 characters")
-	}
-	if !runeLenBetween(f.Address, 1, 500) {
-		add("/association_address", "must be 1 to 500 characters")
-	}
+	issues = append(issues, associationIssues(f.Name, f.Edrpou, f.Address)...)
 	if !runeLenBetween(f.ApplicantName, 1, 200) {
 		add("/applicant_full_name", "must be 1 to 200 characters")
 	}
@@ -63,6 +55,27 @@ func (f Filing) Validate(filingDate time.Time) error {
 		return &CodedFieldsError{Code: CodeTermEnded, Fields: []FieldIssue{{Pointer: "/term_end", Detail: "the term ended before the filing date"}}}
 	}
 	return nil
+}
+
+// ValidateAssociation checks the data of an association set up by hand, by the rules of a filing.
+func ValidateAssociation(name, edrpou, address string) error {
+	if issues := associationIssues(name, edrpou, address); len(issues) > 0 {
+		return &CodedFieldsError{Code: CodeApplicationInvalid, Fields: issues}
+	}
+	return nil
+}
+
+func associationIssues(name, edrpou, address string) (issues []FieldIssue) {
+	if !isEdrpou(edrpou) {
+		issues = append(issues, FieldIssue{Pointer: "/edrpou", Detail: "must be 8 digits"})
+	}
+	if !runeLenBetween(name, 1, 200) {
+		issues = append(issues, FieldIssue{Pointer: "/association_name", Detail: "must be 1 to 200 characters"})
+	}
+	if !runeLenBetween(address, 1, 500) {
+		issues = append(issues, FieldIssue{Pointer: "/association_address", Detail: "must be 1 to 500 characters"})
+	}
+	return issues
 }
 
 func runeLenBetween(s string, lo, hi int) bool {

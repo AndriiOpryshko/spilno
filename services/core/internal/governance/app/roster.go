@@ -73,6 +73,19 @@ func (s *RosterService) SeatHead(ctx context.Context, association uuid.UUID, ful
 	return id, nil
 }
 
+// SeatFirstHead gives a new association its голова: an entry that no decision stands behind.
+func (s *RosterService) SeatFirstHead(ctx context.Context, association uuid.UUID, fullName, email string, term domain.Term) (uuid.UUID, error) {
+	entry := domain.Reseat(domain.BoardMemberEntry{FullName: fullName, SignInEmail: email, Term: term}, "")
+	if err := entry.Validate(); err != nil {
+		return uuid.Nil, err
+	}
+	id, err := s.writer.CreateMember(ctx, association)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, s.writer.WriteRevision(ctx, association, id, entry)
+}
+
 // EndTerm ends the whole entry on date (never before its first day) under the decision.
 func (s *RosterService) EndTerm(ctx context.Context, association, memberID uuid.UUID, date time.Time, decisionID uuid.UUID) error {
 	entry, ok, err := s.writer.LatestEntry(ctx, association, memberID)

@@ -16,7 +16,7 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
+import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readNothing, Sums, toInput, unreadFields, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
 import { changes, type Draft, useReading } from './reading';
 import { storeDocument } from './shared';
@@ -62,7 +62,7 @@ export function CardForm({
   const own = useState<Draft>();
   const [draft, setDraft] = batch ? [batch.draft, batch.setDraft] : own;
   // In the window a model is asked only for a card that opened without its values.
-  const [unreadAtOpening] = useState(() => !detail.reading);
+  const [unreadAtOpening] = useState(() => !detail.reading || (detail.card.revision === 0 && readNothing(detail.reading)));
   const [unread, setUnread] = useState<string[]>([]);
   const base = draft?.base ?? detail.card;
   const saved = fromCard(base);
@@ -141,9 +141,7 @@ export function CardForm({
     e.preventDefault();
     reset();
     read.reset();
-    const bad: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
-    // A partly typed date reads as '' (and fires no change): it must not be saved as «no date».
-    if (e.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) bad.push('document_date');
+    const bad = unreadFields(values, e.currentTarget);
     setUnread(bad);
     if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base, values, draft?.reading?.id) });
   };

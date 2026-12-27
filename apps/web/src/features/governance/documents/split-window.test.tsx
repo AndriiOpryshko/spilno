@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getConfirmDocumentAmountUrl, getGetDocumentUrl, getReadDocumentUrl, getSaveDocumentCardUrl } from '@/api/gen/endpoints/governance/governance';
@@ -106,9 +106,9 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response
 }
 
 let queryClient: QueryClient;
-function open(path: string) {
+function open(path: string, history = createMemoryHistory({ initialEntries: [path] })) {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [path] }) });
+  const router = createRouter({ routeTree, context: { queryClient }, history });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -288,21 +288,133 @@ describe('the window after a split (AC-82)', () => {
     expect(writes).toEqual([['confirm', a, { card_revision: 1, amount: 'all' }]]);
   });
 
-  it('reads a document again when the answer to its save is lost, so that the next press only confirms', async () => {
-    fail = (what, id) =>
-      id === b && what === 'save'
-        ? { applied: true, response: () => { throw new TypeError('Failed to fetch'); } }
-        : undefined;
+  const lostAnswer = () => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each(['save', 'confirm'])('counts a %s whose answer was lost as done when the server has it', async (lost) => {
+    fail = (what, id) => (id === b && what === lost ? { applied: true, response: lostAnswer } : undefined);
+    open(windowPath([a, b]));
+    await ready();
+    fireEvent.click(mainButton());
+    expect(await screen.findByText(w.allDone)).toBeInTheDocument();
+    expect(sent()).toEqual(['save 1', 'confirm 1', 'save 2', 'confirm 2']);
+    expect(status()).toContain(w.resultConfirmed(`${A}, ${B}`));
+    expect(status()).not.toContain(w.resultFailed(B));
+  });
+
+  it('does not go on to confirm after a lost save when the card has changed more than that', async () => {
+    fail = (what, id) => {
+      if (id !== b || what !== 'save') return undefined;
+      return {
+        response: () => {
+          // Saved, and then saved again by somebody else with the same values.
+          apply('save', b, writes.at(-1)![2]);
+          documents[b] = { ...documents[b]!, card: { ...documents[b]!.card, revision: 2 } };
+          return lostAnswer();
+        },
+      };
+    };
     open(windowPath([a, b]));
     await ready();
     fireEvent.click(mainButton());
     await waitFor(() => expect(status()).toContain(w.resultFailed(B)));
-    await ready();
+    expect(sent()).toEqual(['save 1', 'confirm 1', 'save 2']);
+    expect(within(section(B)).getByRole('alert')).toHaveTextContent(t.failed);
     fail = () => undefined;
     writes = [];
+    await ready();
     fireEvent.click(mainButton());
     expect(await screen.findByText(w.allDone)).toBeInTheDocument();
-    expect(sent()).toEqual(['confirm 2']);
+    expect(writes).toEqual([['confirm', b, { card_revision: 2, amount: 'all' }]]);
+  });
+
+  // The write `held` waits until it is released.
+  const hold = (held: string) => {
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+        const response = await fakeApi(url, init);
+        if (String(url).includes(held) && init?.method && init.method !== 'GET') await gate;
+        return response;
+      }),
+    );
+    return () => act(async () => release());
+  };
+  const settled = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  const unload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it.each([
+    ['save', getSaveDocumentCardUrl(association, a), ['save 1']],
+    ['confirmation', getConfirmDocumentAmountUrl(association, a), ['save 1', 'confirm 1']],
+  ])('asks before leaving a running press, and sends nothing after its %s once the person has gone', async (_, held, expected) => {
+    const release = hold(held);
+    // Only a browser history listens to the window.
+    window.history.replaceState(null, '', windowPath([a, b]));
+    const history = createBrowserHistory();
+    const router = open(windowPath([a, b]), history);
+    await ready();
+    expect(unload()).toBe(false);
+    fireEvent.click(mainButton());
+    await waitFor(() => expect(sent()).toEqual(expected));
+    expect(unload()).toBe(true);
+    void router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } });
+    const dialog = await screen.findByRole('dialog', { name: w.leave.title });
+    expect(dialog).toHaveAccessibleDescription(w.leave.text);
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.protocolPage.leave.go }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/documents`));
+    await release();
+    await settled();
+    expect(sent()).toEqual(expected);
+    cleanup();
+    history.destroy();
+  });
+
+  it('stops a running press when the window is left without a question', async () => {
+    const release = hold(getSaveDocumentCardUrl(association, a));
+    const router = open(windowPath([a, b]));
+    await ready();
+    fireEvent.click(mainButton());
+    await waitFor(() => expect(sent()).toEqual(['save 1']));
+    void router.navigate({ to: '/sign-in' });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: w.title(2) })).toBeNull());
+    await release();
+    await settled();
+    expect(sent()).toEqual(['save 1']);
+  });
+
+  it('does not save a card that holds only the date of the upload', async () => {
+    documents = { [a]: document(a), [b]: document(b, null, { card: { ...emptyCard, document_date: '2027-01-10' } }) };
+    open(windowPath([a, b]));
+    await ready();
+    expect(planLines()[1]).toBe(`part-2.pdf: ${w.emptyCard}`);
+    fireEvent.click(mainButton());
+    await waitFor(() => expect(status()).toContain(w.resultConfirmed(A)));
+    expect(sent()).toEqual(['save 1', 'confirm 1']);
+  });
+
+  it('opens a document the model found without values as an empty card that can be read', async () => {
+    const nothing = { kind: null, number: null, document_date: null, counterparty: null, subject: null, total_kopiyky: null };
+    documents = { ...two(), [c]: document(c, nothing, { card: { ...emptyCard, document_date: '2027-01-10' } }) };
+    open(windowPath([a, b, c]));
+    await ready();
+    expect(planLines()[2]).toBe(`part-3.pdf: ${w.emptyCard}`);
+    expect(input('part-3.pdf', t.fields.number).value).toBe('');
+    expect(within(section('part-3.pdf')).getByRole('button', { name: t.read })).toBeEnabled();
+  });
+
+  it('says in the plan that a document could not be loaded', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => (String(url).includes(b) ? Promise.resolve(problem(500, 'system.internal')) : fakeApi(url, init))));
+    open(windowPath([a, b]));
+    await ready();
+    expect(planLines()[1]).toBe(`${t.parts.noKind}: ${uk.association.requestFailed}`);
   });
 
   it('never writes over a card somebody else changed, until the current one is asked for', async () => {

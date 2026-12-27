@@ -406,6 +406,7 @@ export const uk = {
       open: 'Відкрити документ',
       resultConfirmed: (names: string) => `Збережено й підтверджено: ${names}.`,
       resultSaved: (names: string) => `Збережено без підтвердження: ${names}.`,
+      leave: { title: 'Збереження ще триває', text: 'Якщо піти зі сторінки, те, що ще не відправлено, не збережеться і не підтвердиться.' },
       resultFailed: (names: string) => `Не вийшло: ${names}. Причину видно біля документа.`,
       allDone: 'Усі картки збережено.',
     },

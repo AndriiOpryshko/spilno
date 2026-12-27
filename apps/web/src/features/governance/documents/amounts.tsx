@@ -46,6 +46,14 @@ const toKopiyky = (input: string) => {
 // null for an empty field, undefined for text that is not an amount.
 export const readAmount = (text: string) => (text.trim() ? toKopiyky(text) : null);
 
+// The fields that cannot be read in the card form inside `form`: an amount that is not money, and a partly typed date,
+// which reads as '' (and fires no change) and must not be saved as «no date».
+export function unreadFields(values: Values, form: ParentNode | null) {
+  const fields: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
+  if (form?.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) fields.push('document_date');
+  return fields;
+}
+
 // `readingId` is the reading applied to the values; without one the card keeps its own (AC-72).
 export const toInput = (base: DocumentCard, v: Values, readingId = base.reading_id): DocumentCardInput => ({
   card_revision: base.revision,
@@ -163,6 +171,9 @@ export function applyReading(values: Values, reading: DocumentReading, mode: 'al
 // Amounts are the same when their kopiyky are, however they are typed.
 export const sameValue = (name: keyof Values, a: string, b: string) =>
   (amounts as string[]).includes(name) ? readAmount(a) === readAmount(b) : a === b;
+
+// A reading that found a document and none of its values.
+export const readNothing = (reading: DocumentReading) => !reading.amounts_issue && readTexts.every((name) => !reading[name]) && !readSums(reading);
 
 // The fields whose value is what the model gave (AC-72). A computed «Без ПДВ» is not the model's.
 export function modelFields(values: Values, readings: (DocumentReading | null | undefined)[]) {

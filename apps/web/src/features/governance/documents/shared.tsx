@@ -88,6 +88,8 @@ function invalidateShown(queryClient: QueryClient, associationId: string, except
 // After a change: the answer becomes the document's cache entry and the rest is read again.
 export function storeDocument(queryClient: QueryClient, associationId: string, response: { data: LibraryDocumentDetail }) {
   const detailKey = getGetDocumentQueryKey(associationId, response.data.id);
+  // A read that started before this change would bring the old revision back. Cancelling takes effect at once.
+  void queryClient.cancelQueries({ queryKey: detailKey, exact: true });
   queryClient.setQueryData(detailKey, response);
   void invalidateShown(queryClient, associationId, detailKey[0]);
 }

@@ -2,7 +2,7 @@
 // cards and confirms their sums. Each document is saved and confirmed by itself, so a refusal stops no other.
 import { useIsMutating, useQueries, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
 import {
@@ -12,7 +12,7 @@ import {
   useConfirmDocumentAmount,
   useSaveDocumentCard,
 } from '@/api/gen/endpoints/governance/governance';
-import type { LibraryDocumentDetail } from '@/api/gen/model';
+import type { DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -26,7 +26,7 @@ import { isDisabledProblem, useAssociationName } from '../association';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, applyReading, cardRefusal, fromCard, readAmount, toInput } from './amounts';
+import { amounts, applyReading, cardRefusal, fromCard, readAmount, toInput, unreadFields } from './amounts';
 import { CardForm } from './card-form';
 import { DocumentPreview } from './document-preview';
 import { changes, type Draft } from './reading';
@@ -48,7 +48,9 @@ function planOf({ card }: LibraryDocumentDetail, draft: Draft | undefined) {
   const [net, vat, total] = amounts.map((name) => readAmount(values[name]));
   const bad = [net, vat, total].includes(undefined);
   const saved = card.revision > 0 && !changes(fromCard(card), values);
-  const empty = card.revision === 0 && Object.values(values).every((value) => !value.trim());
+  // A card that was never saved may carry the date of the upload: that alone is not a card to save (AC-82).
+  const untouched = !draft?.reading && !changes(fromCard(card), values);
+  const empty = card.revision === 0 && (untouched || Object.values(values).every((value) => !value.trim()));
   const mismatch = net != null && vat != null && total != null && net + vat !== total;
   const confirmed = saved && card.amounts_state === 'confirmed';
   return {
@@ -98,6 +100,14 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
   const [result, setResult] = useState('');
   // The session or the access went during the press.
   const [lost, setLost] = useState<unknown>();
+  // The person has left: nothing more is sent under their name.
+  const stopped = useRef(false);
+  useEffect(
+    () => () => {
+      stopped.current = true;
+    },
+    [],
+  );
   const save = useSaveDocumentCard();
   const confirm = useConfirmDocumentAmount();
   const reading =
@@ -133,6 +143,7 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
   const why = reading ? t.waitReading : loading ? t.readBusy : sendable.length === 0 ? w.nothing : undefined;
 
   const unsaved = () =>
+    pressing ||
     items.some(({ detail, draft, plan }) => !!detail && !!draft && !!plan && changes(fromCard(detail.card), draft.values) && (!draft.auto || changes(draft.auto, draft.values)));
   const blocker = useLeaveBlocker(unsaved);
 
@@ -158,9 +169,7 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
     const bad: Record<string, string[]> = {};
     for (const { id, plan } of items) {
       if (!plan) continue;
-      const fields: string[] = amounts.filter((name) => readAmount(plan.values[name]) === undefined).map((name) => `${name}_kopiyky`);
-      // A partly typed date reads as '' (and fires no change): it must not be saved as «no date».
-      if (window.document.getElementById(sectionId(id))?.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) fields.push('document_date');
+      const fields = unreadFields(plan.values, window.document.getElementById(sectionId(id)));
       if (fields.length > 0) bad[id] = fields;
     }
     const broken = Object.keys(bad);
@@ -172,23 +181,53 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
     const todo = items.flatMap((item, i) => (item.detail && item.plan && (item.plan.save || item.plan.confirm) ? [{ ...item, detail: item.detail, plan: item.plan, name: names[i]! }] : []));
     // What is on screen stays there, whatever a refetch brings.
     setDrafts((all) => ({ ...all, ...Object.fromEntries(todo.map((item) => [item.id, item.draft])) }));
+    stopped.current = false;
     setPressing(true);
     const confirmedNames: string[] = [];
     const savedNames: string[] = [];
     const failed: { id: string; name: string }[] = [];
     for (const { id, query, detail, draft, plan, name } of todo) {
+      if (stopped.current) break;
+      // A write, answered with the card it left. When the answer is lost, the server's card counts as that answer if
+      // it holds what was typed and `landed` agrees; with what was typed the next press goes on from there.
+      const write = async (send: () => Promise<{ data: LibraryDocumentDetail }>, landed: (card: DocumentCard) => boolean) => {
+        const forget = () => setDrafts((all) => ({ ...all, [id]: undefined }));
+        let response: { data: LibraryDocumentDetail };
+        try {
+          response = await send();
+        } catch (error) {
+          const { status } = error as ProblemError;
+          // A refusal is an answer. A card somebody else changed keeps the old revision and is refused.
+          if (status && status < 500) throw error;
+          const again = await query.refetch();
+          if (again.isError || !again.data || changes(fromCard(again.data.data.card), plan.values)) throw error;
+          forget();
+          if (!landed(again.data.data.card)) throw error;
+          response = again.data;
+        }
+        storeDocument(queryClient, associationId, response);
+        forget();
+        return response.data.card;
+      };
       try {
-        let revision = detail.card.revision;
+        const sentRevision = (draft?.base ?? detail.card).revision;
+        let card = detail.card;
         if (plan.save) {
-          const response = await save.mutateAsync({ associationId, documentId: id, data: toInput(draft?.base ?? detail.card, plan.values, draft?.reading?.id) });
-          storeDocument(queryClient, associationId, response);
-          setDrafts((all) => ({ ...all, [id]: undefined }));
-          revision = response.data.card.revision;
+          card = await write(
+            () => save.mutateAsync({ associationId, documentId: id, data: toInput(draft?.base ?? detail.card, plan.values, draft?.reading?.id) }),
+            // To go on to the confirmation, this save has to be the only change since.
+            (now) => now.revision > sentRevision && (!plan.confirm || now.amounts_state === 'confirmed' || now.revision === sentRevision + 1),
+          );
         }
         if (plan.confirm) {
-          // The revision that save returned: only what the person saw is confirmed.
-          storeDocument(queryClient, associationId, await confirm.mutateAsync({ associationId, documentId: id, data: { card_revision: revision, amount: 'all' } }));
-          setDrafts((all) => ({ ...all, [id]: undefined }));
+          if (card.amounts_state !== 'confirmed') {
+            if (stopped.current) break;
+            // The revision that save returned: only what the person saw is confirmed.
+            await write(
+              () => confirm.mutateAsync({ associationId, documentId: id, data: { card_revision: card.revision, amount: 'all' } }),
+              (now) => now.amounts_state === 'confirmed',
+            );
+          }
           confirmedNames.push(name);
         } else savedNames.push(name);
       } catch (error) {
@@ -198,15 +237,9 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
         }
         setErrors((all) => ({ ...all, [id]: error }));
         failed.push({ id, name });
-        const { status } = error as ProblemError;
-        // Without a known answer the write may have happened: when the server has what was typed, the next press
-        // goes on from there. A card somebody else changed keeps the old revision and is refused.
-        if (!status || status >= 500) {
-          const { data } = await query.refetch();
-          if (data && !changes(fromCard(data.data.card), plan.values)) setDrafts((all) => ({ ...all, [id]: undefined }));
-        }
       }
     }
+    if (stopped.current) return setPressing(false);
     flushSync(() => {
       setPressing(false);
       setResult(
@@ -340,7 +373,15 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
                         <ul className="space-y-1">
                           {items.map((item, i) => (
                             <li key={item.id} className="break-words">
-                              {names[i]}: {item.plan ? planText(item.plan) : item.gone ? t.notFound : item.detail ? w.replaced : t.previewLoading}
+                              {names[i]}: {item.plan
+                                ? planText(item.plan)
+                                : item.gone
+                                  ? t.notFound
+                                  : item.detail
+                                    ? w.replaced
+                                    : item.query.isPending
+                                      ? t.previewLoading
+                                      : uk.association.requestFailed}
                             </li>
                           ))}
                         </ul>
@@ -371,7 +412,13 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
             </>
           ))}
       </div>
-      <LeaveDialog blocker={blocker} />
+      <LeaveDialog
+        blocker={blocker}
+        words={pressing ? w.leave : undefined}
+        onGo={() => {
+          stopped.current = true;
+        }}
+      />
     </>
   );
 }

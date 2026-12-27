@@ -1356,6 +1356,24 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('offers a document found without values among the others and opens it as an empty card to read', async () => {
+    const nothing = { kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null };
+    setup({ reading: several({ parts: [part(1, 1), part(2, 2, { kind: 'estimate', number: '7' }), part(3, 3, nothing)] }) });
+    const n3 = '00000000-0000-7000-8000-000000000d13';
+    const [first, second, third] = [created(n1), created(n2, { kind: 'estimate', number: '7' }), created(n3, nothing)];
+    writeAnswer = () => {
+      documents = { [n1]: first, [n2]: second, [n3]: third };
+      return json(201, { items: [first, second, third] });
+    };
+    open(cardPath(v2));
+    const found = await screen.findByRole('region', { name: s.title(3) });
+    expect(found.textContent).toContain(`3. ${s.noKind} ${s.noNumber}${s.noSum} · ${s.noCounterparty}`);
+    click(s.split);
+    const empty = await screen.findByRole('region', { name: third.file.original_name });
+    expect(within(empty).getByRole('button', { name: t.read })).toBeInTheDocument();
+    expect((within(empty).getByLabelText(t.fields.number) as HTMLInputElement).value).toBe('');
+  });
+
   it('keeps the marks of a model on a saved card for a ревізор', async () => {
     position = 'auditor';
     documents = { [v2]: document(v2, { card: card({ number: '208' }), card_reading: reading(), reading_available: true }) };

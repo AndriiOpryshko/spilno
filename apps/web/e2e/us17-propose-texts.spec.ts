@@ -97,8 +97,8 @@ test('US-17: template, document, comment, proposal, one wish, taken and saved', 
 
     const [report, motion, decision] = texts(item);
     await expect(report!).toHaveValue(new RegExp(`^Доповідач: .*Роботи виконати до опалювального сезону\\.$`));
-    await expect(motion!).toHaveValue(/^Пропозиція: затвердити кошторис № /);
-    await expect(decision!).toHaveValue(/^Вирішили: затвердити кошторис № .*Частка будинку: /);
+    await expect(motion!).toHaveValue(/^Затвердити кошторис № /);
+    await expect(decision!).toHaveValue(/^Затвердити кошторис № .*Частка будинку: /);
     // The values are the card's, the share is 4 000 of 50 000 м² of its total.
     const shown = item.getByRole('group', { name: 'Як буде в тексті' }).last();
     await expect(shown).toContainText(/кошторис № 14 .*сума: 51\s300,00.*Частка будинку: 4\s104,00.*\(8,00\s%\)/);

@@ -57,7 +57,11 @@ func newInstallation(t *testing.T, hosted bool) *installation {
 		idm.EnableHosted()
 		gov.EnableHosted()
 	}
-	cfg := identity.SignInConfig{Provider: identity.DevSignInProvider(adminEmail, ""), OperatorEmail: adminEmail}
+	p, err := identity.DevSignInProvider(adminEmail, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := identity.SignInConfig{Provider: p, OperatorEmail: adminEmail}
 	if !hosted {
 		cfg.Admit = idm.AdmitRoster(adminEmail)
 	}

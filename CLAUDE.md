@@ -85,7 +85,7 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   `r.Group` pattern from `internal/system/module.go`.
 - An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` run once (or the volume
   recreated), otherwise `spilno_app_login` does not exist.
-- Sign-in has three exclusive modes: the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server;
+- Sign-in has three exclusive modes: the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server: the API and `api check` refuse it unless `SPILNO_WEB_ORIGIN` is localhost;
   `GET /identity/sign-in?as=<email>` signs in as any address there only), Google (`SPILNO_GOOGLE_SIGN_IN=true`), or
   the temporary password of `SPILNO_OPERATOR_EMAIL` (`SPILNO_OPERATOR_PASSWORD`, ADR 0005).
 - One installation serves one association (repo ADR 0007): the admin `SPILNO_OPERATOR_EMAIL` and the current roster

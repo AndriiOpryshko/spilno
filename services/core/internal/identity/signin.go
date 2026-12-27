@@ -61,10 +61,21 @@ func (m *Module) EnableSignIn(cfg SignInConfig) {
 	m.handler.EnableSignIn(m.signIn)
 }
 
-// DevSignInProvider is the development and e2e shim; never wire it in production. callback is the
-// address of the sign-in callback as a browser reaches it; empty means the API's own path.
-func DevSignInProvider(email, callback string) SignInProvider {
-	return oidc.Dev{Email: email, Callback: callback}
+// CheckDevSignInOrigin says whether the development sign-in may serve the web app at webOrigin.
+func CheckDevSignInOrigin(webOrigin string) error {
+	return oidc.CheckDevOrigin(webOrigin)
+}
+
+// DevSignInProvider is the development and e2e shim; it serves only a web app on this machine. webOrigin is
+// where that app is served; empty, for tests without one, sends the browser to the API's own callback path.
+func DevSignInProvider(email, webOrigin string) (SignInProvider, error) {
+	if webOrigin == "" {
+		return oidc.Dev{Email: email}, nil
+	}
+	if err := CheckDevSignInOrigin(webOrigin); err != nil {
+		return nil, err
+	}
+	return oidc.Dev{Email: email, Callback: webOrigin + "/api/identity/sign-in/callback"}, nil
 }
 
 // PasswordSignInProvider signs the оператор in with a password from the server's configuration, until a real

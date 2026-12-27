@@ -50,6 +50,14 @@ func admission(cfg config.Config, idm *identity.Module) func(context.Context, st
 	return idm.AdmitRoster(cfg.OperatorEmail)
 }
 
+// checkDevSignIn is what both `api` and `api check` ask before they touch the database.
+func checkDevSignIn(cfg config.Config) error {
+	if !cfg.DevSignIn {
+		return nil
+	}
+	return identity.CheckDevSignInOrigin(cfg.WebOrigin)
+}
+
 // driveFiles resolves an association's Drive storage from its Google connection: nil Files when it has no
 // connection or no folder yet.
 func driveFiles(idm *identity.Module, apiURL, uploadURL string) governance.FilesResolver {
@@ -105,6 +113,9 @@ func run() error {
 	defer stop()
 
 	cfg := config.Load()
+	if err := checkDevSignIn(cfg); err != nil {
+		return err
+	}
 	logger, shutdownOTel, err := observability.Setup(ctx, cfg.ServiceName, cfg.OTLPEndpoint != "")
 	if err != nil {
 		return err
@@ -165,7 +176,11 @@ func run() error {
 		if !cfg.Hosted {
 			admit = idm.AdmitRoster(cfg.OperatorEmail)
 		}
-		idm.EnableSignIn(identity.SignInConfig{Provider: identity.DevSignInProvider(email, cfg.WebOrigin+"/api/identity/sign-in/callback"), OperatorEmail: cfg.OperatorEmail, Admit: admit})
+		p, err := identity.DevSignInProvider(email, cfg.WebOrigin)
+		if err != nil {
+			return err
+		}
+		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail, Admit: admit})
 	}
 	if cfg.OperatorPassword != "" {
 		if cfg.DevSignIn {

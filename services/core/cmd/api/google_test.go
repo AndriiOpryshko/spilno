@@ -20,8 +20,12 @@ const wireGoogleT33Path = "/identity/associations/0198a0a0-0000-7000-8000-000000
 func wireGoogleT33Status(t *testing.T, gc *identity.GoogleConfig) (wired bool, status int) {
 	t.Helper()
 	idm := identity.New(nil)
-	idm.EnableSignIn(identity.SignInConfig{Provider: identity.DevSignInProvider("user@example.test", "")})
-	wired, err := wireGoogle(idm, governance.New(nil, nil, nil), gc, "http://drive.example.test/drive/v3", "")
+	p, err := identity.DevSignInProvider("user@example.test", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	idm.EnableSignIn(identity.SignInConfig{Provider: p})
+	wired, err = wireGoogle(idm, governance.New(nil, nil, nil), gc, "http://drive.example.test/drive/v3", "")
 	if err != nil {
 		t.Fatalf("wireGoogle: %v", err)
 	}

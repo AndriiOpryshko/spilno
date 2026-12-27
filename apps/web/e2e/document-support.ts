@@ -12,15 +12,21 @@ export const picture = async (page: Page, name: string): Promise<Upload> => ({
   buffer: await page.screenshot({ clip: { x: 0, y: 0, width: 240, height: 320 } }),
 });
 
-// A one-page PDF with a line of text and a correct cross-reference table.
-export function smallPdf(text: string) {
-  const content = `BT /F1 18 Tf 20 160 Td (${text}) Tj ET`;
+// A PDF of one line of text per page, with a correct cross-reference table.
+export function smallPdf(...texts: string[]) {
+  // The objects 1–3 are the catalog, the page tree and the font; then a page and its content for each text.
+  const pageRefs = texts.map((_, i) => 4 + i * 2);
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>',
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    `<< /Type /Pages /Kids [${pageRefs.map((n) => `${n} 0 R`).join(' ')}] /Count ${texts.length} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    ...texts.flatMap((text, i) => {
+      const content = `BT /F1 18 Tf 20 160 Td (${text}) Tj ET`;
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageRefs[i]! + 1} 0 R >>`,
+        `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      ];
+    }),
   ];
   let pdf = '%PDF-1.4\n';
   const offsets = objects.map((body, i) => {

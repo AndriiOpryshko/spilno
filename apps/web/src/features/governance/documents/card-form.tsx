@@ -154,6 +154,7 @@ export function CardForm({
             {t.sums}
             <InfoHint>{t.sumsHint}</InfoHint>
           </legend>
+          {draft?.reading?.amounts_issue && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.amountsIssue[draft.reading.amounts_issue]}</p>}
           <Sums
             key={`${base.revision}:${draft?.reading?.id}`}
             id={id}
@@ -171,7 +172,6 @@ export function CardForm({
               confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
             }}
           />
-          {draft?.reading?.amounts_issue && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.amountsIssue[draft.reading.amounts_issue]}</p>}
         </fieldset>
         {field('description', t.fields.description, (p) => (
           <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />

@@ -1024,7 +1024,8 @@ describe('«Заповнити з документа» (US-16)', () => {
     click(t.replaceAll);
     await readFilled();
     expect(plain(t.amount.total)).toBe('51300,00');
-    expect(screen.getByText(t.amountsIssue[issue])).toBeInTheDocument();
+    // Above the sums it speaks of.
+    expect(screen.getByText(t.amountsIssue[issue]).compareDocumentPosition(input(t.amount.total))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('opens other printed sums in «Ввести вручну» as printed (AC-73)', async () => {
@@ -1114,7 +1115,7 @@ describe('«Заповнити з документа» (US-16)', () => {
   it('offers a reading that was never saved without a new request (AC-76)', async () => {
     setup({ reading: reading() });
     await openCard();
-    expect(screen.getByRole('alert')).toHaveTextContent(t.offer);
+    expect(screen.getByText(t.offer).closest('[role]')).toHaveAttribute('role', 'status');
     click(t.offerShow);
     await readFilled();
     described(t.fields.number);

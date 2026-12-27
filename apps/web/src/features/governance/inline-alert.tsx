@@ -12,10 +12,10 @@ interface InlineAlertProps {
   className?: string;
 }
 
-// The role="alert" block (InlineAlert in Figma): load errors, a missing draft, a refused transition.
+// InlineAlert in Figma: an error (role="alert": load errors, a refused transition) or a neutral notice (role="status").
 export function InlineAlert({ title, children, action, tone = 'error', className }: InlineAlertProps) {
   return (
-    <div role="alert" className={cn('flex flex-wrap items-start gap-3 rounded-lg bg-destructive-subtle px-4 py-3', className)}>
+    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('flex flex-wrap items-start gap-3 rounded-lg px-4 py-3', tone === 'error' ? 'bg-destructive-subtle' : 'bg-muted', className)}>
       <StatusGlyph state={tone === 'error' ? 'blocked' : 'neutral'} className="mt-1" />
       <div className="min-w-0 flex-1">
         <p className={cn('font-semibold', tone === 'error' && 'text-destructive')}>{title}</p>

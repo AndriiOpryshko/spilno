@@ -107,7 +107,7 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 		sole, found, err := SoleAssociation(r.Context(), m.pool)
 		// With several associations there is no installation's one, so no admin: the roster alone decides.
 		if err != nil && !errors.Is(err, ErrManyAssociations) {
-			slog.ErrorContext(r.Context(), "read the installation's association", "error", err)
+			slog.ErrorContext(r.Context(), "read the installation's association", "sqlstate", db.SQLState(err))
 			writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "", "")
 			return
 		}

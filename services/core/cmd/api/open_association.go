@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/config"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/postgres"
 )
 
@@ -45,8 +45,8 @@ func runCheck(ctx context.Context) error {
 	if err == nil || errors.Is(err, identity.ErrManyAssociations) {
 		return err
 	}
-	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
-		return fmt.Errorf("the database could not be read (SQLSTATE %s)", pgErr.Code)
+	if code := db.SQLState(err); code != "" {
+		return fmt.Errorf("the database could not be read (SQLSTATE %s)", code)
 	}
 	return errors.New("the database could not be read: check that it runs and that DATABASE_URL is right")
 }

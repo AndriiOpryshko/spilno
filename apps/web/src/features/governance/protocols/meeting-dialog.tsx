@@ -5,7 +5,7 @@ import type { Protocol } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogFooter, DialogTitleWithHint } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { formatDate, uk } from '@/i18n/uk';
 
@@ -66,10 +66,12 @@ export function MeetingDialog({ associationId, protocol, onClose }: { associatio
         <form noValidate onSubmit={submit} className="grid gap-4">
           {stale && <InlineAlert title={t.meetingStale(formatDate(protocol.meeting.meeting_date), savedChair)} />}
           {unexplained && <Refused error={update.error} onRetry={update.reset} />}
+          <RequiredNote />
           <div className="grid gap-1.5">
-            <Label htmlFor={`${id}-date`}>{uk.protocols.dialog.date}</Label>
+            <Label htmlFor={`${id}-date`} required>{uk.protocols.dialog.date}</Label>
             <DateField
               id={`${id}-date`}
+              aria-required
               aria-invalid={dateError ? true : undefined}
               aria-describedby={dateError ? `${id}-date-error` : undefined}
               value={date}

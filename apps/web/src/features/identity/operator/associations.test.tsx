@@ -83,7 +83,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
+const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
+
 describe('OperatorAssociations', () => {
+  it('marks the reason of the opened disable form, keeping its name', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: uk.operator.disable }));
+    const reason = screen.getByRole('textbox', { name: uk.operator.reasonLabel });
+    const form = reason.closest('form')!;
+    expect(markedIn(form)).toEqual([uk.operator.reasonLabel]);
+    expect(starsIn(form)).toBe(1);
+    expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+
   it('shows no list, empty or not, to a person the server refuses (AC-16)', async () => {
     vi.stubGlobal(
       'fetch',

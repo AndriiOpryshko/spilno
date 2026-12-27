@@ -3,6 +3,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { uk } from '@/i18n/uk';
+
 import { FilingForm } from './filing-form';
 
 type Kind = 'connection' | 'transfer';
@@ -51,6 +53,9 @@ async function renderForm(kind: Kind) {
   await screen.findByRole('button', { name: /Подати/ });
 }
 
+const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
+const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
+
 function fillValid() {
   fireEvent.change(screen.getByLabelText(/ЄДРПОУ/), { target: { value: '12345678' } });
   fireEvent.change(screen.getByLabelText(/Назва ОСББ/), { target: { value: 'ОСББ «Тест»' } });
@@ -66,6 +71,14 @@ const submit = () => fireEvent.click(screen.getByRole('button', { name: /Под�
 afterEach(() => vi.unstubAllGlobals());
 
 describe('FilingForm', () => {
+  it('marks every required field, and not the term end', async () => {
+    await renderForm('connection');
+    const form = document.querySelector('form')!;
+    expect(markedIn(form)).toEqual(['ЄДРПОУ', 'Назва ОСББ', 'Адреса', 'ПІБ', 'Початок строку', 'Витяг'].map((name) => expect.stringContaining(name)));
+    expect(starsIn(form)).toBe(6);
+    expect(screen.getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+
   it('shows the position as fixed text, with no control to change it (AC-01)', async () => {
     await renderForm('connection');
     expect(screen.getByText('голова правління')).toBeInTheDocument();

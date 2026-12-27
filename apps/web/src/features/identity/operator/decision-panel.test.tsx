@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApplicationReview } from '@/api/gen/model';
+import { uk } from '@/i18n/uk';
 
 import { ReviewPage } from './review-page';
 
@@ -117,6 +118,9 @@ async function openReject() {
   return { dialog, confirm: within(dialog).getByRole('button', { name: /Відхилити/ }), reason: within(dialog).getByLabelText(/Причина/) };
 }
 
+const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
+const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
+
 beforeEach(() => {
   review = pending;
   sent = [];
@@ -148,6 +152,28 @@ describe('DecisionPanel on the review page', () => {
     expect(sent[0]?.path).toMatch(/\/approval$/);
     expect(sent[0]?.body).toMatchObject({ filing_id: filingId, relied_on_document: 'Протокол зборів № 5' });
     expect(screen.queryByRole('button', { name: 'Схвалити' })).not.toBeInTheDocument();
+  });
+
+  it('marks the document only while the names differ, and the rejection reason always', async () => {
+    await renderPage();
+    const panel = () => documentField().closest('div')!.parentElement!;
+    await screen.findByRole('button', { name: 'Схвалити' });
+    expect(documentField()).not.toHaveAttribute('aria-required');
+    expect(starsIn(panel())).toBe(0);
+    expect(within(panel()).queryByText(uk.requiredNote)).toBeNull();
+    const { dialog, reason } = await openReject();
+    expect(markedIn(dialog)).toEqual([uk.operator.reasonLabel]);
+    expect(reason).toHaveAttribute('aria-required', 'true');
+    expect(starsIn(dialog)).toBe(1);
+    expect(within(dialog).getByText(uk.requiredNote)).toBeInTheDocument();
+    cleanup();
+
+    review = { ...pending, warnings: [{ kind: 'name_mismatch', differing: [] }] as unknown as ApplicationReview['warnings'] };
+    await renderPage();
+    await screen.findByRole('button', { name: 'Схвалити' });
+    expect(documentField()).toHaveAttribute('aria-required', 'true');
+    expect(starsIn(panel())).toBe(1);
+    expect(within(panel()).getByText(uk.requiredNote)).toBeInTheDocument();
   });
 
   it('limits the document field to 500 characters (AC-12)', async () => {

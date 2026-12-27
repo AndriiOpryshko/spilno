@@ -136,6 +136,15 @@ describe('«Новий протокол» (AC-55)', () => {
     fireEvent.change(screen.getByLabelText(d.chair), { target: { value: chairId } });
   };
 
+  it('marks the meeting date alone', async () => {
+    open();
+    await openDialog();
+    const form = screen.getByRole('dialog');
+    expect(Array.from(form.querySelectorAll('[aria-required]'), (c) => c.id)).toEqual(['new-protocol-meeting_date']);
+    expect(form.querySelectorAll('span[aria-hidden]:not(svg)')).toHaveLength(1);
+    expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+
   it('creates from the date and the chair of the board on that date, then opens the protocol', async () => {
     const router = open();
     await openDialog();

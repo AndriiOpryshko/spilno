@@ -6,7 +6,7 @@ import type { LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { FileField } from '@/components/ui/file-field';
 import { InfoHint } from '@/components/ui/info-hint';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
@@ -67,10 +67,12 @@ export function DocumentUpload({
 
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-card p-4">
+      {!blocked && <RequiredNote />}
       <div className="space-y-2">
-        <Label htmlFor={`${id}-file`}>{previousVersionId ? t.newVersionFile : t.fileLabel}</Label>
+        <Label htmlFor={`${id}-file`} required={!blocked}>{previousVersionId ? t.newVersionFile : t.fileLabel}</Label>
         <FileField
           id={`${id}-file`}
+          aria-required={!blocked || undefined}
           autoFocus={!!onCancel}
           accept={allowedTypes.join(',')}
           disabled={!!blocked}

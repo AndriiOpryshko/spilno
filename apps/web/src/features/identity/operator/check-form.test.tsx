@@ -44,6 +44,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
+const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
+
+describe('CheckForm required marks', () => {
+  it('marks every field but the checkbox', () => {
+    renderForm();
+    const form = document.querySelector('form')!;
+    const o = uk.operator;
+    expect(markedIn(form)).toEqual([o.signer, o.signedOn, o.head, o.edrpou, o.extractDatedOn]);
+    expect(starsIn(form)).toBe(5);
+    expect(screen.getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+});
+
 describe('CheckForm refusals (AC-13)', () => {
   it('names every broken field at once when the ЄДРПОУ and the date are both refused', async () => {
     renderForm();

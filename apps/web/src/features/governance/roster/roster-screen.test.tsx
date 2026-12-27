@@ -1,11 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadConfirmationExtractUrl, getGetAssociationCardUrl } from '@/api/gen/endpoints/identity/identity';
 import { getCreateBoardMemberUrl, getListBoardMembersUrl, getUpdateBoardMemberUrl } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationCard, BoardMember } from '@/api/gen/model';
+import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
 
 import { RosterScreen } from './roster-screen';
@@ -272,6 +273,27 @@ describe('RosterScreen: the mark follows the decision effect and kind (AC-20, AC
     fireEvent.click((await entryOf(newHead.full_name)).getByRole('button', { name: /Змінити/ }));
     expect(screen.getByLabelText(/Кінець строку/)).toBeInTheDocument();
     expect(screen.queryByText(/Щоб повернути людину/)).not.toBeInTheDocument();
+  });
+});
+
+const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
+const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
+
+describe('RosterScreen: required marks', () => {
+  it('marks the name and the term start; an ended entry has no term start, so only the name', async () => {
+    await renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'Додати члена правління' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(markedIn(dialog)).toEqual(['ПІБ', 'Початок строку'].map((name) => expect.stringContaining(name)));
+    expect(starsIn(dialog)).toBe(2);
+    expect(within(dialog).getByText(uk.requiredNote)).toBeInTheDocument();
+    cleanup();
+
+    await renderScreen();
+    fireEvent.click((await entryOf(previousHead.full_name)).getByRole('button', { name: /Змінити/ }));
+    dialog = await screen.findByRole('dialog');
+    expect(markedIn(dialog)).toEqual([expect.stringContaining('ПІБ')]);
+    expect(starsIn(dialog)).toBe(1);
   });
 });
 

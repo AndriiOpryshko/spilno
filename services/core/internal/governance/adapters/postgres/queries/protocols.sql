@@ -59,3 +59,37 @@ WHERE p.association_id = sqlc.arg(association_id)
    OR (p.created_at, p.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: LockProtocolAtRevision :many
+-- Holds off a writer of the same draft; no row when the stored revision is not the one the caller read.
+SELECT id FROM protocols
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) AND revision = sqlc.arg(revision)
+FOR UPDATE;
+
+-- name: DeleteProtocolDraft :exec
+-- One statement, so the foreign keys between the rows are checked when all of them are gone. What a draft must
+-- not have (poll rounds, print copies, a snapshot) is not deleted here: its foreign key refuses the statement.
+WITH items AS (
+    SELECT agenda_items.id FROM agenda_items WHERE agenda_items.association_id = sqlc.arg(association_id) AND agenda_items.protocol_id = sqlc.arg(id)
+), slots AS (
+    SELECT decision_slots.id FROM decision_slots WHERE decision_slots.association_id = sqlc.arg(association_id) AND decision_slots.agenda_item_id IN (SELECT items.id FROM items)
+), turns AS (
+    SELECT assistant_turns.id FROM assistant_turns WHERE assistant_turns.association_id = sqlc.arg(association_id) AND assistant_turns.protocol_id = sqlc.arg(id)
+), d1 AS (
+    DELETE FROM slot_confirmations WHERE slot_confirmations.association_id = sqlc.arg(association_id) AND slot_confirmations.slot_id IN (SELECT slots.id FROM slots)
+), d2 AS (
+    DELETE FROM slot_values WHERE slot_values.association_id = sqlc.arg(association_id) AND slot_values.slot_id IN (SELECT slots.id FROM slots)
+), d3 AS (
+    DELETE FROM decision_slots WHERE decision_slots.association_id = sqlc.arg(association_id) AND decision_slots.id IN (SELECT slots.id FROM slots)
+), d4 AS (
+    DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = sqlc.arg(association_id) AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d5 AS (
+    DELETE FROM agenda_items WHERE agenda_items.association_id = sqlc.arg(association_id) AND agenda_items.id IN (SELECT items.id FROM items)
+), d6 AS (
+    DELETE FROM assistant_turn_documents WHERE assistant_turn_documents.association_id = sqlc.arg(association_id) AND assistant_turn_documents.assistant_turn_id IN (SELECT turns.id FROM turns)
+), d7 AS (
+    DELETE FROM assistant_turns WHERE assistant_turns.association_id = sqlc.arg(association_id) AND assistant_turns.id IN (SELECT turns.id FROM turns)
+), d8 AS (
+    DELETE FROM protocol_transitions WHERE protocol_transitions.association_id = sqlc.arg(association_id) AND protocol_transitions.protocol_id = sqlc.arg(id)
+)
+DELETE FROM protocols WHERE protocols.association_id = sqlc.arg(association_id) AND protocols.id = sqlc.arg(id);

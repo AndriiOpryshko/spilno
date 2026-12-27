@@ -114,4 +114,8 @@ type ProtocolRepository interface {
 	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the
 	// current status of every slot.
 	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
+	// DeleteDraft removes the protocol last read at expectedRevision with every row a draft holds. A changed one
+	// is a domain error governance.draft_revision_conflict, one with a poll round or another record that must
+	// stay governance.protocol_not_deletable; the transaction is then lost.
+	DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error
 }

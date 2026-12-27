@@ -161,19 +161,20 @@ func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, e
 	}
 	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
 	if err != nil {
-		return nil, inUse(err)
+		return nil, referenced(err, domain.CodeCaseInUse)
 	}
 	stored, err := q.DeleteFiles(ctx, sqlcgen.DeleteFilesParams{AssociationID: uuidOf(association), Ids: files})
 	if err != nil {
-		return nil, inUse(err)
+		return nil, referenced(err, domain.CodeCaseInUse)
 	}
-	return stored, inUse(q.DeleteCase(ctx, sqlcgen.DeleteCaseParams{AssociationID: uuidOf(association), ID: uuidOf(id)}))
+	err = q.DeleteCase(ctx, sqlcgen.DeleteCaseParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	return stored, referenced(err, domain.CodeCaseInUse)
 }
 
-// inUse names the refusal of a foreign key: a protocol refers to the справа or to one of its documents.
-func inUse(err error) error {
+// referenced gives the refusal of a foreign key, another record refers to a deleted row, the problem code.
+func referenced(err error, code string) error {
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return &domain.DomainError{Code: domain.CodeCaseInUse}
+		return &domain.DomainError{Code: code}
 	}
 	return err
 }

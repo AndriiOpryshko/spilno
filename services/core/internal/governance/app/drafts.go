@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -158,6 +159,31 @@ func (s *DraftService) Get(ctx context.Context, association, id uuid.UUID) (Prot
 		return ProtocolView{}, err
 	}
 	return s.view(ctx, association, rec, meeting)
+}
+
+// Delete removes a чернетка for good (AC-44); its meeting and справи stay. ErrProtocolNotFound when the association
+// has none with the id, *domain.DomainError governance.protocol_not_deletable when it is not a draft or has a number
+// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision.
+func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
+	rec, ok, err := s.protocols.Get(ctx, association, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrProtocolNotFound
+	}
+	if domain.ProtocolState(rec.State) != domain.ProtocolDraft || rec.Number != nil {
+		return &domain.DomainError{Code: domain.CodeProtocolNotDeletable}
+	}
+	by, err := s.member(ctx, association)
+	if err != nil {
+		return err
+	}
+	if err := s.protocols.DeleteDraft(ctx, association, id, expectedRevision); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "protocol draft deleted", "protocol_id", id, "member_id", by)
+	return nil
 }
 
 func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord, meeting domain.Meeting) (ProtocolView, error) {

@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteProtocolDraft = `-- name: DeleteProtocolDraft :exec
+WITH items AS (
+    SELECT agenda_items.id FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.protocol_id = $2
+), slots AS (
+    SELECT decision_slots.id FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.agenda_item_id IN (SELECT items.id FROM items)
+), turns AS (
+    SELECT assistant_turns.id FROM assistant_turns WHERE assistant_turns.association_id = $1 AND assistant_turns.protocol_id = $2
+), d1 AS (
+    DELETE FROM slot_confirmations WHERE slot_confirmations.association_id = $1 AND slot_confirmations.slot_id IN (SELECT slots.id FROM slots)
+), d2 AS (
+    DELETE FROM slot_values WHERE slot_values.association_id = $1 AND slot_values.slot_id IN (SELECT slots.id FROM slots)
+), d3 AS (
+    DELETE FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.id IN (SELECT slots.id FROM slots)
+), d4 AS (
+    DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = $1 AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d5 AS (
+    DELETE FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.id IN (SELECT items.id FROM items)
+), d6 AS (
+    DELETE FROM assistant_turn_documents WHERE assistant_turn_documents.association_id = $1 AND assistant_turn_documents.assistant_turn_id IN (SELECT turns.id FROM turns)
+), d7 AS (
+    DELETE FROM assistant_turns WHERE assistant_turns.association_id = $1 AND assistant_turns.id IN (SELECT turns.id FROM turns)
+), d8 AS (
+    DELETE FROM protocol_transitions WHERE protocol_transitions.association_id = $1 AND protocol_transitions.protocol_id = $2
+)
+DELETE FROM protocols WHERE protocols.association_id = $1 AND protocols.id = $2
+`
+
+type DeleteProtocolDraftParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// One statement, so the foreign keys between the rows are checked when all of them are gone. What a draft must
+// not have (poll rounds, print copies, a snapshot) is not deleted here: its foreign key refuses the statement.
+func (q *Queries) DeleteProtocolDraft(ctx context.Context, arg DeleteProtocolDraftParams) error {
+	_, err := q.db.Exec(ctx, deleteProtocolDraft, arg.AssociationID, arg.ID)
+	return err
+}
+
 const getOpenProtocolForMeeting = `-- name: GetOpenProtocolForMeeting :one
 SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
 FROM protocols
@@ -292,6 +331,39 @@ type LockMeetingForDraftParams struct {
 func (q *Queries) LockMeetingForDraft(ctx context.Context, arg LockMeetingForDraftParams) error {
 	_, err := q.db.Exec(ctx, lockMeetingForDraft, arg.AssociationID, arg.ID)
 	return err
+}
+
+const lockProtocolAtRevision = `-- name: LockProtocolAtRevision :many
+SELECT id FROM protocols
+WHERE association_id = $1 AND id = $2 AND revision = $3
+FOR UPDATE
+`
+
+type LockProtocolAtRevisionParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+	Revision      int32
+}
+
+// Holds off a writer of the same draft; no row when the stored revision is not the one the caller read.
+func (q *Queries) LockProtocolAtRevision(ctx context.Context, arg LockProtocolAtRevisionParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockProtocolAtRevision, arg.AssociationID, arg.ID, arg.Revision)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateProtocolAtRevision = `-- name: UpdateProtocolAtRevision :execrows

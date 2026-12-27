@@ -177,6 +177,25 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 	return out, nil
 }
 
+func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	locked, err := q.LockProtocolAtRevision(ctx, sqlcgen.LockProtocolAtRevisionParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id), Revision: int32(expectedRevision),
+	})
+	if err != nil {
+		return err
+	}
+	if len(locked) == 0 {
+		return &domain.DomainError{Code: domain.CodeRevisionConflict}
+	}
+	return referenced(q.DeleteProtocolDraft(ctx, sqlcgen.DeleteProtocolDraftParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id),
+	}), domain.CodeProtocolNotDeletable)
+}
+
 // load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.
 func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow, rootErr error) (ports.ProtocolRecord, bool, error) {
 	if errors.Is(rootErr, pgx.ErrNoRows) {

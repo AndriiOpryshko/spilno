@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 
 import { getDownloadFileUrl, useGetProtocol, getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
@@ -15,6 +15,7 @@ import { InlineAlert } from '../inline-alert';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { SlotCard } from '../slots/slot-card';
 import { SlotForm } from '../slots/slot-form';
+import { DeleteDraft } from './delete-draft';
 
 const t = uk.draft;
 
@@ -24,6 +25,7 @@ type ProblemError = { status?: number; info?: { code?: string; detail?: string }
 export function DraftView({ associationId, protocolId }: { associationId: string; protocolId: string }) {
   const query = useGetProtocol(associationId, protocolId, { query: { retry: false } });
   const protocol = query.data?.data;
+  const navigate = useNavigate();
   // The layout already loaded the roster; this reads the same cache entry.
   const { data: memberships } = useAllMemberships({ refetchOnMount: false });
   const membership = memberships?.data.items.find((m) => m.association_id === associationId);
@@ -61,13 +63,19 @@ export function DraftView({ associationId, protocolId }: { associationId: string
               <RequestFallback error={query.error} onRetry={() => void query.refetch()} action={back} />
             </>
           ))}
-        {protocol && !refused && <Draft associationId={associationId} protocol={protocol} />}
+        {protocol && !refused && (
+          <Draft
+            associationId={associationId}
+            protocol={protocol}
+            onDeleted={() => void navigate({ to: '/o/$associationId/registry', params: { associationId } })}
+          />
+        )}
       </div>
     </>
   );
 }
 
-function Draft({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
+function Draft({ associationId, protocol, onDeleted }: { associationId: string; protocol: Protocol; onDeleted: () => void }) {
   const boardId = useId();
   const documentsId = useId();
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name ?? t.noChair;
@@ -95,6 +103,7 @@ function Draft({ associationId, protocol }: { associationId: string; protocol: P
             </span>
           </dd>
         </dl>
+        <DeleteDraft associationId={associationId} protocol={protocol} onDeleted={onDeleted} />
       </header>
 
       <section aria-labelledby={boardId} className="space-y-2">

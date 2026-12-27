@@ -67,6 +67,26 @@ func (h *Handler) GetProtocol(ctx context.Context, req gen.GetProtocolRequestObj
 	return gen.GetProtocol200JSONResponse(p), nil
 }
 
+func (h *Handler) DeleteProtocolDraft(ctx context.Context, req gen.DeleteProtocolDraftRequestObject) (gen.DeleteProtocolDraftResponseObject, error) {
+	err := h.drafts.Delete(ctx, req.AssociationId, req.ProtocolId, int(req.Params.ProtocolRevision))
+	if errors.Is(err, app.ErrProtocolNotFound) {
+		return gen.DeleteProtocolDraft404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: notFound("no protocol with id " + req.ProtocolId.String()),
+		}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		if detail, conflict := draftConflicts[de.Code]; conflict {
+			return gen.DeleteProtocolDraft409ApplicationProblemPlusJSONResponse{
+				Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr(detail),
+			}, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteProtocolDraft204Response{}, nil
+}
+
 func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsRequestObject) (gen.ListProtocolsResponseObject, error) {
 	var state *string
 	if req.Params.State != nil {
@@ -129,9 +149,10 @@ func datePtr(v *time.Time) *openapi_types.Date {
 
 // draftConflicts are the 409 refusals of a change to the meeting's draft, with their text.
 var draftConflicts = map[string]string{
-	domain.CodeProtocolLocked:   "Протокол цього засідання вже підписано.",
-	domain.CodeTransitionDenied: "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
-	domain.CodeRevisionConflict: "Чернетку щойно змінили: відкрийте її знову і повторіть.",
+	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
+	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
+	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
+	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 }
 
 func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {

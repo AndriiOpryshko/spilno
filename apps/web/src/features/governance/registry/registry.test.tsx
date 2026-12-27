@@ -133,6 +133,7 @@ const signed = {
 let disabled: boolean;
 let registry: (params: URLSearchParams) => Response;
 let calls: string[];
+let deleted: string[];
 let openProtocols: (state: string | null) => Response;
 
 const json = (status: number, body: unknown) =>
@@ -144,7 +145,7 @@ const json = (status: number, body: unknown) =>
 const filterKeys = ['counterparty', 'subject', 'amount_kopiyky', 'amount_from_kopiyky', 'amount_to_kopiyky', 'date_from', 'date_to'];
 const hasFilter = (params: URLSearchParams) => filterKeys.some((k) => params.has(k));
 
-function fakeApi(input: RequestInfo | URL) {
+function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const url = new URL(String(input), 'http://localhost');
   const path = url.pathname;
   calls.push(`${path}${url.search}`);
@@ -158,6 +159,10 @@ function fakeApi(input: RequestInfo | URL) {
     );
   }
   if (path.includes('/governance/associations/')) {
+    if (init?.method === 'DELETE') {
+      deleted.push(`${path}${url.search}`);
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }
     if (path.endsWith(`/associations/${lypky}/protocols`)) return Promise.resolve(openProtocols(url.searchParams.get('state')));
     if (path.endsWith('/registry/decisions')) return Promise.resolve(registry(url.searchParams));
     if (path.endsWith(`/registry/protocols/${protocolId}`)) return Promise.resolve(json(200, signed));
@@ -195,6 +200,7 @@ const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabe
 beforeEach(() => {
   disabled = false;
   calls = [];
+  deleted = [];
   openProtocols = () => json(200, { items: [], next_cursor: null });
   registry = (params) => json(200, params.get('cursor') === 'cursor-2' ? pageTwo : pageOne);
   vi.stubGlobal('fetch', vi.fn(fakeApi));
@@ -225,6 +231,15 @@ describe('protocols that are not signed yet, on the registry page', () => {
     expect(links[0]).toHaveTextContent(uk.protocol.state.draft);
     expect(links[1]).toHaveTextContent(uk.protocol.state.ready_for_signing);
     expect(links[2]).toHaveTextContent(uk.registry.drafts.untitled);
+  });
+
+  it('deletes a чернетка from its row and takes it off the list', async () => {
+    openProtocols = (state) => json(200, { items: state === 'draft' && deleted.length === 0 ? [summary(1, 'draft', ['Ліфт'])] : [], next_cursor: null });
+    open(listPath);
+    fireEvent.click(await screen.findByRole('button', { name: uk.draft.remove.of('Ліфт') }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    expect(await screen.findByText(uk.registry.drafts.empty)).toBeInTheDocument();
+    expect(deleted).toEqual([`/api/governance/associations/${lypky}/protocols/${summary(1, 'draft', []).id}?protocol_revision=1`]);
   });
 
   it('says how to start one when there is none', async () => {

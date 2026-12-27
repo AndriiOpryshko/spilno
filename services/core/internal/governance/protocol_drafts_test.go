@@ -3,6 +3,7 @@ package governance_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"testing"
@@ -450,4 +451,89 @@ func TestGetProtocolShowsTheRosterOnTheMeetingDate(t *testing.T) {
 	if p.Meeting.MeetingDate != rosterDay(-40) || !slices.Contains(emails, rosterPrevEmail) || slices.Contains(emails, rosterHeadEmail) {
 		t.Errorf("meeting date %s, roster %v; want %s with the previous голова and without today's", p.Meeting.MeetingDate, emails, rosterDay(-40))
 	}
+}
+
+// AC-44: a чернетка goes for good with all it holds, its справа can be deleted then, and the meeting takes a new draft.
+func TestDeleteProtocolDraft(t *testing.T) {
+	open := func(t *testing.T) (*draftEnv, protocolResp, string) {
+		e := newDraftEnv(t, true)
+		status, raw := e.addItem(t, e.meeting, e.roof)
+		if status != http.StatusCreated {
+			t.Fatalf("open the draft: %d %s", status, raw)
+		}
+		p := decodeProtocol(t, raw)
+		return e, p, protocolsPath(e.a) + "/" + p.ID
+	}
+	seed := func(t *testing.T, e *draftEnv, sql string, args ...any) {
+		t.Helper()
+		if err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.a), "seed@example.test", func(ctx context.Context) error {
+			tx, err := db.From(ctx)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, sql, args...)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(t *testing.T, e *draftEnv, path, code string) {
+		t.Helper()
+		status, raw := e.call(t, "head", "DELETE", path, nil)
+		if status != http.StatusConflict || rosterProblemOf(t, raw).Code != code {
+			t.Fatalf("status = %d, want 409 %s; body %s", status, code, raw)
+		}
+		if page := e.listProtocols(t, "head", e.a, ""); len(page.Items) != 1 {
+			t.Errorf("protocols after the refusal = %d, want 1", len(page.Items))
+		}
+	}
+
+	t.Run("goes with its values and conversation", func(t *testing.T) {
+		e, p, path := open(t)
+		doc := e.addDocument(t, e.roof)
+		status, raw := e.call(t, "head", "POST", path+"/agenda-items/"+p.AgendaItems[0].ID+"/slots",
+			map[string]any{"protocol_revision": p.Revision, "kind": "amount", "value": amount(1)})
+		if status != http.StatusCreated {
+			t.Fatalf("add a value: %d %s", status, raw)
+		}
+		turn := uuid.Must(uuid.NewV7())
+		seed(t, e, `INSERT INTO assistant_turns (id, association_id, protocol_id, role, message, protocol_revision) VALUES ($1, $2, $3, 'member', 'Дах', 1)`, turn, e.a, p.ID)
+		seed(t, e, `INSERT INTO assistant_turn_documents (assistant_turn_id, case_document_id, association_id) VALUES ($1, $2, $3)`, turn, doc, e.a)
+		current := e.listProtocols(t, "head", e.a, "").Items[0].Revision
+
+		if status, raw := e.call(t, "head", "DELETE", fmt.Sprintf("%s?protocol_revision=%d", path, current), nil); status != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204; body %s", status, raw)
+		}
+		if status, _ := e.call(t, "head", "GET", path, nil); status != http.StatusNotFound {
+			t.Errorf("the deleted draft: status = %d, want 404", status)
+		}
+		if status, raw := e.addItem(t, e.meeting, e.lift); status != http.StatusCreated {
+			t.Errorf("a new draft for the same meeting: %d %s", status, raw)
+		}
+	})
+	t.Run("a changed draft is not deleted", func(t *testing.T) {
+		e, _, path := open(t)
+		refused(t, e, path+"?protocol_revision=99", "governance.draft_revision_conflict")
+	})
+	t.Run("a protocol past чернетка is not deleted", func(t *testing.T) {
+		e, p, path := open(t)
+		seed(t, e, `UPDATE protocols SET state = 'ready_for_vote' WHERE id = $1`, p.ID)
+		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
+	})
+	t.Run("a draft with a number is not deleted", func(t *testing.T) {
+		e, p, path := open(t)
+		seed(t, e, `UPDATE protocols SET number = 14 WHERE id = $1`, p.ID)
+		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
+	})
+	t.Run("a draft that was voted on is not deleted", func(t *testing.T) {
+		e, p, path := open(t)
+		seed(t, e, `INSERT INTO poll_rounds (id, association_id, protocol_id, round_number, protocol_revision, frozen, opened_by_member_id) VALUES ($1, $2, $3, 1, 1, '{}', $4)`, uuid.Must(uuid.NewV7()), e.a, p.ID, e.headID)
+		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
+	})
+	t.Run("another association does not see it", func(t *testing.T) {
+		e, p, _ := open(t)
+		if status, raw := e.call(t, "operator", "DELETE", protocolsPath(e.b)+"/"+p.ID+"?protocol_revision=1", nil); status != http.StatusNotFound {
+			t.Errorf("status = %d, want 404; body %s", status, raw)
+		}
+	})
 }

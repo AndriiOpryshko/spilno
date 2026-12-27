@@ -54,6 +54,7 @@ export * from './decisionEffect';
 export * from './decisionOutcome';
 export * from './decisionSlot';
 export * from './decisionSlotInput';
+export * from './deleteProtocolDraftParams';
 export * from './dependencyHealth';
 export * from './dependencyHealthStatus';
 export * from './disableAssociationRequest';

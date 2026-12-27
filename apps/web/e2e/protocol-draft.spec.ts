@@ -58,5 +58,21 @@ test('a board member creates a protocol draft from the browser and adds a second
   await expect(head.getByRole('heading', { name: /^Пункт 2/ })).toBeVisible();
   await expect(head.getByRole('heading', { name: /^Пункт 1/ })).toBeVisible();
 
+  // The draft is found again on the registry page, goes for good, and its справа can be deleted then (AC-43, AC-44).
+  await head.locator('aside').getByRole('link', { name: 'Реєстр протоколів' }).click();
+  await head.getByRole('link', { name: /Гідроізоляція покрівлі · Ремонт ліфта/ }).click();
+  await expect(head).toHaveURL(draftUrl);
+  await head.getByRole('button', { name: 'Видалити чернетку' }).click();
+  await head.getByRole('dialog').getByRole('button', { name: 'Видалити', exact: true }).click();
+  await expect(head.getByText(/Немає протоколів у роботі/)).toBeVisible();
+
+  await head.locator('aside').getByRole('link', { name: /^Справи/ }).click();
+  await head.getByRole('link', { name: /Ремонт ліфта/ }).click();
+  await head.getByRole('button', { name: 'Видалити справу' }).click();
+  await head.getByRole('dialog').getByRole('button', { name: 'Видалити', exact: true }).click();
+  await expect(head.getByRole('heading', { level: 1, name: 'Справи' })).toBeVisible();
+  await expect(head.getByRole('link', { name: /Гідроізоляція покрівлі/ })).toBeVisible();
+  await expect(head.getByRole('link', { name: /Ремонт ліфта/ })).toHaveCount(0);
+
   await head.context().close();
 });

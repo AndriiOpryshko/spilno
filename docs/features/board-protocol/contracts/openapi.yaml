@@ -592,6 +592,36 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteProtocolDraft
+      tags: [governance]
+      summary: Delete a чернетка for good (AC-44)
+      description: |
+        Only a чернетка that never took a number and never had a poll round: its items, values, conversation and
+        transitions go with it. The meeting, the справи and their documents stay.
+      parameters:
+        - name: protocol_revision
+          in: query
+          required: true
+          description: The revision the person saw (ADR-0009).
+          schema: { type: integer, format: int32, minimum: 1 }
+          example: 3
+      responses:
+        "204": { description: Draft deleted. }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.protocol_not_deletable` — not a чернетка any more, or it has a number or a poll round;
+            `governance.draft_revision_conflict` — the draft changed since the shown revision (ADR-0009).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                protocol_not_deletable: { $ref: "#/components/examples/ProtocolNotDeletable" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/protocols/{protocol_id}/assistant-turns:
     parameters:
       - $ref: "#/components/parameters/ProtocolId"
@@ -1277,6 +1307,8 @@ components:
         errors: [{ pointer: /file, detail: "media type text/html is not allowed; PDF, JPEG or PNG up to 20 MB" }]
     StorageUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.storage_unavailable, detail: Сховище файлів недоступне, спробуйте пізніше }
+    ProtocolNotDeletable:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
     DraftRevisionConflict:

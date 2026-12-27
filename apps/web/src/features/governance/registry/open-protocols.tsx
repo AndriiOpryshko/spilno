@@ -7,6 +7,7 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatDate, uk } from '@/i18n/uk';
 
+import { DeleteDraft } from '../drafts/delete-draft';
 import { InlineAlert } from '../inline-alert';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 
@@ -50,7 +51,7 @@ export function OpenProtocols({ associationId }: { associationId: string }) {
       ) : (
         <ul aria-labelledby="open-protocols-title" className="overflow-hidden rounded-lg border bg-card">
           {items.map((p) => (
-            <li key={p.id} className="border-b last:border-b-0">
+            <li key={p.id} className="flex min-w-0 flex-1 basis-72 flex-wrap items-center border-b pr-4 last:border-b-0">
               <Link
                 to="/o/$associationId/protocols/$protocolId"
                 params={{ associationId, protocolId: p.id }}
@@ -65,6 +66,7 @@ export function OpenProtocols({ associationId }: { associationId: string }) {
                 </span>
                 <ProtocolStateBadge state={p.state} />
               </Link>
+              <DeleteDraft associationId={associationId} protocol={p} label={uk.draft.remove.of(p.case_titles.join(' · ') || t.untitled)} />
             </li>
           ))}
         </ul>

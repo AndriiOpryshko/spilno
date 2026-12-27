@@ -493,7 +493,7 @@ describe('deleting a справа (AC-43)', () => {
     expect(dialog).toHaveTextContent('кошик');
     expect(deletes()).toEqual([]);
 
-    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.confirm }));
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.confirm }));
 
     await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
     expect(deletes()).toEqual([`DELETE ${getDeleteCaseUrl(lypky, roofId)}`]);
@@ -502,7 +502,7 @@ describe('deleting a справа (AC-43)', () => {
   it('deletes nothing when the person changes their mind', async () => {
     open(casePath);
     const dialog = await askToDelete();
-    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.cancel }));
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.cancel }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(deletes()).toEqual([]);
   });
@@ -528,7 +528,7 @@ describe('deleting a справа (AC-43)', () => {
     deleteAnswer = answer;
     const router = open(casePath);
     const dialog = await askToDelete();
-    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.confirm }));
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.confirm }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
     expect(router.state.location.pathname).toBe(casePath);
   });

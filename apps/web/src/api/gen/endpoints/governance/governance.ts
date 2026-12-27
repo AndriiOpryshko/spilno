@@ -43,6 +43,7 @@ import type {
   CaseInput,
   CasePage,
   DecisionSlotInput,
+  DeleteProtocolDraftParams,
   Job,
   ListAssistantTurnsParams,
   ListBoardMembersParams,
@@ -2949,7 +2950,144 @@ export function useGetProtocol<TData = Awaited<ReturnType<typeof getProtocol>>, 
 
 
 
-export type listAssistantTurnsResponse200 = {
+export type deleteProtocolDraftResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteProtocolDraftResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteProtocolDraftResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteProtocolDraftResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteProtocolDraftResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type deleteProtocolDraftResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type deleteProtocolDraftResponseSuccess = (deleteProtocolDraftResponse204) & {
+  headers: Headers;
+};
+export type deleteProtocolDraftResponseError = (deleteProtocolDraftResponse401 | deleteProtocolDraftResponse403 | deleteProtocolDraftResponse404 | deleteProtocolDraftResponse409 | deleteProtocolDraftResponse422) & {
+  headers: Headers;
+};
+
+export const getDeleteProtocolDraftUrl = (associationId: string,
+    protocolId: string,
+    params: DeleteProtocolDraftParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}`
+}
+
+/**
+ * Only a чернетка that never took a number and never had a poll round: its items, values, conversation and
+ * transitions go with it. The meeting, the справи and their documents stay.
+ * @summary Delete a чернетка for good (AC-44)
+ */
+export const deleteProtocolDraft = async (associationId: string,
+    protocolId: string,
+    params: DeleteProtocolDraftParams, options?: RequestInit): Promise<deleteProtocolDraftResponseSuccess> => {
+
+  const res = await fetch(getDeleteProtocolDraftUrl(associationId,protocolId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteProtocolDraftResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteProtocolDraftResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteProtocolDraftResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteProtocolDraftResponseSuccess
+}
+
+
+
+
+
+export const getDeleteProtocolDraftMutationKey = () => ['deleteProtocolDraft'] as const;
+
+export const getDeleteProtocolDraftMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolDraft>>, TError,DeleteProtocolDraftMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolDraft>>, TError,DeleteProtocolDraftMutationVariables, TContext> => {
+
+const mutationKey = getDeleteProtocolDraftMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProtocolDraft>>, DeleteProtocolDraftMutationVariables> = (props) => {
+          const {associationId,protocolId,params} = props ?? {};
+
+          return  deleteProtocolDraft(associationId,protocolId,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProtocolDraftMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProtocolDraft>>>
+
+    export type DeleteProtocolDraftMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
+    export type DeleteProtocolDraftMutationVariables = {associationId: string;protocolId: string;params: DeleteProtocolDraftParams}
+
+    /**
+ * @summary Delete a чернетка for good (AC-44)
+ */
+export const useDeleteProtocolDraft = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolDraft>>, TError,DeleteProtocolDraftMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProtocolDraft>>,
+        TError,
+        DeleteProtocolDraftMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteProtocolDraftMutationOptions(options), queryClient);
+    }
+    export type listAssistantTurnsResponse200 = {
   data: AssistantTurnPage
   status: 200
 }

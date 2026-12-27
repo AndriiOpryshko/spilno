@@ -92,9 +92,12 @@ func (f *Files) createFolder(ctx context.Context, parent string, step ports.Fold
 	return created.ID, nil
 }
 
+// maxAnswer bounds a JSON answer; the bytes of a file are not read here.
+const maxAnswer = 1 << 20
+
 // readJSON decodes a 2xx answer into out and closes it.
 func readJSON(ctx context.Context, resp *http.Response, out any) error {
-	raw, err := io.ReadAll(resp.Body)
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
 	_ = resp.Body.Close()
 	if err != nil {
 		return unreachable(ctx, resp.Request)

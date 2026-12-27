@@ -748,6 +748,7 @@ export const uk = {
     insert: 'Вставити значення',
     insertChoose: 'Оберіть значення',
     insertDo: 'Вставити',
+    insertWords: 'словами',
     chooseFirst: 'Спершу оберіть значення зі списку.',
     noValues: (title: string) => `У картці «${title}» ще немає значень. Заповніть її, тоді їх можна буде вставити в текст.`,
     option: (name: string, value: string) => `${name} — ${value}`,
@@ -759,6 +760,7 @@ export const uk = {
     token: {
       field: { net: 'Без ПДВ', vat: 'ПДВ', total: 'Сума до сплати', number: 'Номер', date: 'Дата', counterparty: 'Контрагент', counterparty_code: 'ЄДРПОУ' },
       sum: 'Сума',
+      inWords: (name: string) => `${name}, словами`,
       shareOf: 'Частка від',
       percent: (percent: string) => `Частка ${percent}`,
       more: (n: number) => `… (ще ${n})`,

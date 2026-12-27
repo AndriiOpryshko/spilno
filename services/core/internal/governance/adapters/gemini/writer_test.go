@@ -143,3 +143,19 @@ func TestWriteFailures(t *testing.T) {
 		})
 	}
 }
+
+// The model may only set the flag of a sum in words (AC-105).
+func TestWriterSchemaAndInstructionHaveInWords(t *testing.T) {
+	schema, err := json.Marshal(writerSchema())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(schema), `"in_words":{"description":`) || !strings.Contains(string(schema), `"type":"boolean"`) {
+		t.Errorf("schema = %s", schema)
+	}
+	for _, rule := range []string{`"in_words":true`, "Never write a sum in words yourself"} {
+		if !strings.Contains(writerInstruction, rule) {
+			t.Errorf("the instruction does not say %q", rule)
+		}
+	}
+}

@@ -165,3 +165,17 @@ describe('typed sums (AC-65)', () => {
     expect(splitTypedAmounts(text)).toEqual([{ text, typed: false }]);
   });
 });
+
+describe('sums in words (AC-105)', () => {
+  it('keeps the plain sum and the sum in words apart, and reads the flag back', () => {
+    const tokens: Tokens = new Map();
+    const both: TextFragment[] = [
+      { document: 'a', field: 'total' },
+      { document: 'a', field: 'total', in_words: true },
+      { computed: { terms: [{ document: 'a', field: 'total', sign: 'plus' }], share: null }, in_words: true },
+    ];
+    const text = toText(both, tokens, item(linked('a', '14')));
+    expect(text).toBe('[Кошторис № 14: Сума до сплати][Кошторис № 14: Сума до сплати, словами][Сума: Кошторис № 14, словами]');
+    expect(toFragments(text, tokens)).toEqual(both);
+  });
+});

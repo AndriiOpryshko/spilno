@@ -904,6 +904,28 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
     expect(t.textHint).toContain('суму не набирайте');
   });
 
+  it('inserts a sum in words when «словами» is ticked, and in digits without it (AC-105)', async () => {
+    withText([{ text: 'Сума ' }]);
+    open();
+    await loaded();
+    const box = () => within(article()).queryByRole('checkbox', { name: t.insertWords });
+    expect(box()).not.toBeInTheDocument();
+    const select = within(article()).getByLabelText<HTMLSelectElement>(t.insert);
+    const pick = () => fireEvent.change(select, { target: { value: within(select).getByRole<HTMLOptionElement>('option', { name: /Сума до сплати/ }).value } });
+    pick();
+    fireEvent.click(box()!);
+    press(t.insertDo, article());
+    expect(field()).toHaveValue('Сума [Кошторис № 14: Сума до сплати, словами]');
+    expect(shown()).toHaveTextContent(squeeze(`${sum(5130000)} (п'ятдесят одна тисяча триста гривень 00 копійок)`));
+    pick();
+    expect(box()).not.toBeChecked();
+    press(t.insertDo, article());
+    expect(field()).toHaveValue('Сума [Кошторис № 14: Сума до сплати, словами][Кошторис № 14: Сума до сплати]');
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(JSON.stringify(writes[0])).toContain(JSON.stringify([{ text: 'Сума ' }, { document: linkId, field: 'total', in_words: true }, { document: linkId, field: 'total' }]));
+  });
+
   it('keeps «Вставити» inactive with a reason until a value is chosen', async () => {
     open();
     await loaded();

@@ -26,7 +26,8 @@ const (
 )
 
 // Fragment is one piece of a decision text (ADR-0011, ADR-0020, ADR-0023). Exactly one of Text, Slot, Meeting,
-// Document, Computed and Share is set; Field goes with Document only. A zero Fragment is an empty text.
+// Document, Computed and Share is set; Field goes with Document only, InWords with a sum only. A zero Fragment is
+// an empty text.
 type Fragment struct {
 	Text     string    `json:"text,omitempty"`
 	Slot     string    `json:"slot,omitempty"`     // slot id
@@ -35,6 +36,7 @@ type Fragment struct {
 	Field    TextField `json:"field,omitempty"`
 	Computed *Computed `json:"computed,omitempty"` // a sum of card sums
 	Share    *Share    `json:"share,omitempty"`    // the percent of the areas
+	InWords  bool      `json:"in_words,omitempty"` // the sum also in words (AC-105)
 }
 
 // Texts are the three texts of an agenda item (AC-95); Decision is «Вирішили».
@@ -62,6 +64,10 @@ func ParseTexts(report, motion, decision json.RawMessage) (out Texts, err error)
 // isValue reports whether spilno puts something in the fragment's place.
 func (f Fragment) isValue() bool {
 	return f.Slot != "" || f.Meeting != "" || f.Document != "" || f.Computed != nil || f.Share != nil
+}
+
+func isSum(field TextField) bool {
+	return field == FieldNet || field == FieldVAT || field == FieldTotal
 }
 
 type cardRef struct {
@@ -194,6 +200,8 @@ func (f Fragment) broken(links, slots []string) string {
 		return "names no document of this item"
 	case f.Document != "" && !slices.Contains([]TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty, FieldCounterpartyCode}, f.Field):
 		return "names no field of a document card"
+	case f.InWords && f.Computed == nil && (f.Document == "" || !isSum(f.Field)):
+		return "only a sum can be in words"
 	case f.Computed != nil:
 		return f.Computed.broken(func(link string) bool { return has(links, link) })
 	case f.Share != nil:

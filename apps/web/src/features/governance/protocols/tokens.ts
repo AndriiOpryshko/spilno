@@ -13,7 +13,12 @@ export type Tokens = Map<string, ValueFragment>;
 
 type Computed = Extract<TextFragment, { computed: unknown }>['computed'];
 
-const keyOf = (f: ValueFragment): string => {
+export const inWords = (f: ValueFragment) => 'in_words' in f && !!f.in_words;
+
+// A sum in words and the same sum in digits are two tokens.
+const keyOf = (f: ValueFragment): string => `${valueKey(f)}${inWords(f) ? ':words' : ''}`;
+
+const valueKey = (f: ValueFragment): string => {
   if ('document' in f) return `d:${f.document}:${f.field}`;
   if ('slot' in f) return `s:${f.slot}`;
   if ('meeting' in f) return `m:${f.meeting}`;
@@ -41,6 +46,10 @@ function computedLabel({ terms, share }: Computed, item: AgendaItem) {
 }
 
 export function labelOf(f: ValueFragment, item: AgendaItem): string {
+  return inWords(f) ? t.inWords(valueLabel(f, item)) : valueLabel(f, item);
+}
+
+function valueLabel(f: ValueFragment, item: AgendaItem): string {
   if ('meeting' in f) return t.meeting[f.meeting];
   if ('computed' in f) return computedLabel(f.computed, item);
   if ('share' in f) return t.percent(percentText(f.share));

@@ -15,6 +15,7 @@ A text is a list of pieces:
 - {"kind":"share_percent"}: that share printed as a percent.
 - {"kind":"basis","field":"number"} or "date": of the document the used template's areas come from.
 - {"kind":"meeting","field":"date"} or "chair": the date of the meeting, the chair of the meeting.
+A value of net, vat or total and a sum piece may also carry "in_words":true: spilno then adds the sum in words itself. Set it only when the used template or the person (item.comment, rounds) asks for the sum in words, and keep it where a given text has it. Never write a sum in words yourself.
 
 Never write a sum, a number, a date, a counterparty or its code as text: use a piece that refers to it. Never compute anything yourself: use sum pieces.
 Refer only to documents and fields you were given. What you do not know is "___" in a text, never a guess.
@@ -62,6 +63,7 @@ func writerSchema() map[string]any {
 		"field":    of("string", "for value, basis and meeting"),
 		"terms":    array(term),
 		"share":    of("boolean", "for sum: take the building's share"),
+		"in_words": of("boolean", "for value net, vat, total and for sum: the sum also in words"),
 	})
 	question := object([]any{"documents", "name", "report", "motion", "decision"}, map[string]any{
 		"documents": array(of("string", "D1")),

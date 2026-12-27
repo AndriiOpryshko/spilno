@@ -827,6 +827,69 @@ describe('the requisites and the fund in the settings', () => {
     expect(field(form, r.email)).toHaveValue('old@example.test');
   });
 
+  // Somebody else's save, as the next read brings it.
+  const foreign = async (router: ReturnType<typeof open>, change: () => void) => {
+    change();
+    await router.options.context.queryClient.refetchQueries();
+  };
+
+  it('forgets what was typed under a flag switched off after a question', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    typeIn(form, f.companyName, 'ТОВ «Чернетка»');
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(within(dialog()!).getByRole('button', { name: f.off }));
+    await foreign(router, () => (fund = { ...stored, contract_id: 'c1' }));
+    await waitFor(() => expect(field(form, f.companyName)).toHaveValue(stored.managing_company_name));
+    expect(await sent(form)).toEqual(stored);
+  });
+
+  it('forgets the fund flag when the company is switched off without a question', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(flag(form, f.companyManagesFund));
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(dialog()).toBeNull();
+    await foreign(router, () => (fund = { ...fund, has_managing_company: true, managing_company_name: stored.managing_company_name }));
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeChecked());
+    expect(flag(form, f.companyManagesFund)).not.toBeChecked();
+    expect(await sent(form)).toMatchObject({ company_manages_fund: false });
+  });
+
+  it('takes a fee of only spaces for nothing to ask about', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    const form = await openFund();
+    typeIn(form, f.serviceFee, '  ');
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(dialog()).toBeNull();
+    expect(flag(form, f.companyManagesFund)).not.toBeChecked();
+  });
+
+  it('lets a value typed back during a save that fails follow the next read', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await held;
+      return fakeApi(input, init);
+    }));
+    refusal = problem(500);
+    const router = open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.email, 'new@example.test');
+    save(form);
+    await waitFor(() => expect(form.getByRole('button', { name: uk.settings.save })).toBeDisabled());
+    typeIn(form, r.email, 'old@example.test');
+    answer();
+    expect(await form.findByText(r.failed)).toBeInTheDocument();
+    await foreign(router, () => (requisites = { ...requisites, email: 'foreign@example.test' }));
+    await waitFor(() => expect(field(form, r.email)).toHaveValue('foreign@example.test'));
+  });
+
   it('asks before clearing the fund part, keeps everything on cancel and until the save', async () => {
     fund = { ...stored, contract_id: 'c1' };
     const form = await openFund();

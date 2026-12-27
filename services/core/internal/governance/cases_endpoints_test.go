@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -45,11 +46,12 @@ import (
 // has its own голова (rosterBOnlyEmail), a storage connection, and a справа with one document seeded by SQL.
 
 const (
-	caseHeadEmail = rosterHeadEmail
-	caseWhy       = "спір щодо складу правління"
-	caseTitle1    = "Гідроізоляція покрівлі, будинок 1"
-	caseTitle2    = "Заміна ліфта, будинок 2"
-	caseTitle3    = "Ремонт підʼїзду, будинок 3"
+	caseHeadEmail    = rosterHeadEmail
+	caseAuditorEmail = "auditor@example.test"
+	caseWhy          = "спір щодо складу правління"
+	caseTitle1       = "Гідроізоляція покрівлі, будинок 1"
+	caseTitle2       = "Заміна ліфта, будинок 2"
+	caseTitle3       = "Ремонт підʼїзду, будинок 3"
 
 	mebibyte = 1 << 20
 )
@@ -81,6 +83,9 @@ type caseDrive struct {
 	trashErr    error  // TrashFolder fails with it
 	badRevision bool   // hands out a revision id the files row cannot hold, so the insert fails
 	onUpload    func() // runs after the bytes are stored, before Upload returns
+	openErr     error  // Open fails with it
+	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
+	hang        bool   // Remove and TrashFolder answer only when their context ends
 }
 
 // caseTrash is one TrashFolder call.
@@ -89,7 +94,11 @@ type caseTrash struct {
 	Files []string
 }
 
-func (d *caseDrive) TrashFolder(_ context.Context, path []ports.Folder, files []string) error {
+func (d *caseDrive) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
+	if d.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.trashed = append(d.trashed, caseTrash{path, files})
@@ -112,7 +121,7 @@ func (d *caseDrive) handedOut() []string {
 
 func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	d.mu.Lock()
-	unavailable, wrongSHA := d.unavailable, d.wrongSHA
+	unavailable, wrongSHA := d.unavailable || d.failUpload == len(d.uploads)+1, d.wrongSHA
 	d.mu.Unlock()
 	if unavailable {
 		return ports.StoredFile{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
@@ -145,7 +154,11 @@ func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaTy
 }
 
 // Remove deletes the stored file; an unknown id is not an error (idempotent).
-func (d *caseDrive) Remove(_ context.Context, id string) error {
+func (d *caseDrive) Remove(ctx context.Context, id string) error {
+	if d.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.removed = append(d.removed, id)
@@ -168,6 +181,9 @@ func (d *caseDrive) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	defer d.mu.Unlock()
 	if d.unavailable {
 		return nil, &domain.DomainError{Code: domain.CodeStorageUnavailable}
+	}
+	if d.openErr != nil {
+		return nil, d.openErr
 	}
 	b, ok := d.data[id]
 	if !ok {
@@ -196,6 +212,7 @@ type caseEnv struct {
 	a, b           string
 	cookies        map[string]*http.Cookie
 	files          *caseDrive
+	reader         *readerfake.Reader
 	headA, headB   uuid.UUID
 	foreignCase    uuid.UUID // B's справа
 	foreignDoc     uuid.UUID // B's document of it
@@ -278,6 +295,15 @@ type casePage struct {
 // newCaseEnv serves on the app-role pool; configure changes how that pool connects.
 func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	t.Helper()
+	reader := readerfake.New()
+	e := newCaseEnvReading(t, reader, configure...)
+	e.reader = reader
+	return e
+}
+
+// newCaseEnvReading is newCaseEnv with the given reader of documents; nil leaves reading off.
+func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure ...func(*pgxpool.Config)) *caseEnv {
+	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	if len(configure) > 0 {
 		cfg := pool.Config()
@@ -293,12 +319,13 @@ func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	idm := identity.New(pool)
 	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
-	for name, email := range map[string]string{"head": caseHeadEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
+	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
 	e := &caseEnv{pool: pool, a: a, b: b, cookies: map[string]*http.Cookie{}, files: &caseDrive{data: map[string][]byte{}}}
-	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil })
+	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil }).
+		WithReader(reader)
 	gov.EnableHosted()
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {

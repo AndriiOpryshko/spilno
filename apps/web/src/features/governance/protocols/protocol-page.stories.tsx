@@ -36,6 +36,7 @@ const card: DocumentCard = {
   vat: amount(855000),
   total: amount(5130000),
   amounts_state: 'needs_review',
+  reading_id: null,
 };
 const document: LibraryDocument = {
   id: documentId,

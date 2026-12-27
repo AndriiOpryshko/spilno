@@ -18,6 +18,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** a job kind `governance.apply_drive_restrictions` is added, enqueued in the lock and the withdrawal transaction to set the Drive read-only restriction on the protocol's files ([ADR-0005](./0005-store-files-in-association-owned-google-drive-folder.md)); the nightly job is renamed `governance.verify_protocol_snapshots` because it now covers signed and withdrawn snapshots ([ADR-0007](./0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)) and restores trashed files. The choice of River is unchanged.
 
+> **Amended 2026-12-27:** reading a document runs in the request, not in a job ([ADR-0021](./0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)).
+
 ## Context
 
 ADR-0001 puts slow and scheduled work in a separate worker process. The API must hand it work: answer a conversation turn with a proposal, render the print copy, clean up a file whose transaction failed, and run the nightly integrity check. If the domain write ("turn accepted", "marked готовий до підпису") commits but the job is lost, a draft waits forever for a proposal or a print copy; if the job runs but the write rolled back, it works on data that does not exist.

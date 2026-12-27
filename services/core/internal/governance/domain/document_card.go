@@ -53,37 +53,56 @@ type DocumentCard struct {
 	DocumentDate    *time.Time // a calendar date
 	Net, VAT, Total Amount
 	State           AmountsState
+	ReadingID       *[16]byte // the model's reading the person started from (AC-72)
+}
+
+type textField struct {
+	pointer string
+	value   **string
+	max     int
+}
+
+// textFields are the free texts of a card with their limits, for a typed card and a model's proposal alike.
+func (c *DocumentCard) textFields() []textField {
+	return []textField{
+		{"/number", &c.Number, 100},
+		{"/counterparty", &c.Counterparty, 200},
+		{"/subject", &c.Subject, 500},
+		{"/due_text", &c.DueText, 200},
+		{"/description", &c.Description, 2000},
+	}
+}
+
+// clean trims the value, nil when nothing is left, and says why it cannot be stored.
+func (f textField) clean() string {
+	if *f.value == nil {
+		return ""
+	}
+	v := strings.TrimSpace(**f.value)
+	if v == "" {
+		*f.value = nil
+		return ""
+	}
+	*f.value = &v
+	switch {
+	case !utf8.ValidString(v):
+		return "must be valid UTF-8"
+	case strings.ContainsRune(v, 0):
+		return "must not contain the NUL character"
+	case utf8.RuneCountInString(v) > f.max:
+		return fmt.Sprintf("must be at most %d characters", f.max)
+	}
+	return ""
 }
 
 // Save is the next revision with the fields of in; in's confirmations, revision and state are ignored. An amount
 // that is unchanged keeps its confirmation. Broken fields are all named in one *CodedFieldsError without a code.
 func (c DocumentCard) Save(in DocumentCard) (DocumentCard, error) {
 	var issues []FieldIssue
-	for _, f := range []struct {
-		pointer string
-		value   **string
-		max     int
-	}{
-		{"/number", &in.Number, 100},
-		{"/counterparty", &in.Counterparty, 200},
-		{"/subject", &in.Subject, 500},
-		{"/due_text", &in.DueText, 200},
-		{"/description", &in.Description, 2000},
-	} {
-		if *f.value == nil {
-			continue
+	for _, f := range in.textFields() {
+		if problem := f.clean(); problem != "" {
+			issues = append(issues, FieldIssue{f.pointer, problem})
 		}
-		v := strings.TrimSpace(**f.value)
-		switch {
-		case v == "":
-			*f.value = nil
-			continue
-		case strings.ContainsRune(v, 0):
-			issues = append(issues, FieldIssue{f.pointer, "must not contain the NUL character"})
-		case utf8.RuneCountInString(v) > f.max:
-			issues = append(issues, FieldIssue{f.pointer, fmt.Sprintf("must be at most %d characters", f.max)})
-		}
-		*f.value = &v
 	}
 	for _, a := range []struct {
 		pointer   string

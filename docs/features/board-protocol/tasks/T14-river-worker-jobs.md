@@ -19,6 +19,8 @@ status: "todo"
 
 # T14 — Wire the River client, the cmd/worker binary and the job status endpoints
 
+> **2026-12-27:** reading a document (T47, ADR-0021) runs in the request and takes nothing from here. Tasks D and E decide whether they need the worker.
+
 ## Why
 
 [ADR-0006](../adr/0006-run-background-work-in-worker-via-river-queue.md) (enqueue in the same transaction, ids-only payloads, idempotent handlers); [events.md](../contracts/events.md) (envelope, uniqueness, retry). Slow results reach the SPA by polling getJob ([sad §4](../sad.md)).

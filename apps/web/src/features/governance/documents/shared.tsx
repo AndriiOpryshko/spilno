@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatDate, uk } from '@/i18n/uk';
 
 // «Кошторис № 14» when the card has them, the file name otherwise.
-export const documentTitle = ({ card, file }: { card: DocumentCard; file: FileRef }) =>
+export const documentTitle = ({ card, file }: { card: Pick<DocumentCard, 'kind' | 'number'>; file: FileRef }) =>
   [card.kind && uk.documents.kind[card.kind], card.number && `№ ${card.number}`].filter(Boolean).join(' ') || file.original_name;
 
 // The value once it has stopped changing: a search is not sent for every keystroke.
@@ -88,6 +88,8 @@ function invalidateShown(queryClient: QueryClient, associationId: string, except
 // After a change: the answer becomes the document's cache entry and the rest is read again.
 export function storeDocument(queryClient: QueryClient, associationId: string, response: { data: LibraryDocumentDetail }) {
   const detailKey = getGetDocumentQueryKey(associationId, response.data.id);
+  // A read that started before this change would bring the old revision back. Cancelling takes effect at once.
+  void queryClient.cancelQueries({ queryKey: detailKey, exact: true });
   queryClient.setQueryData(detailKey, response);
   void invalidateShown(queryClient, associationId, detailKey[0]);
 }

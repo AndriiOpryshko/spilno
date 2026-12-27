@@ -38,6 +38,20 @@ func (c *lostAnswer) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// losingCommit makes the pool lose the answer to the first COMMIT after armed is set.
+func losingCommit(armed *atomic.Bool) func(*pgxpool.Config) {
+	return func(cfg *pgxpool.Config) {
+		dial := cfg.ConnConfig.DialFunc
+		cfg.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
+			conn, err := dial(ctx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			return &lostAnswer{Conn: conn, armed: armed}, nil
+		}
+	}
+}
+
 // A recorded document keeps its file when the answer to COMMIT is lost, on both upload paths; a write that
 // definitely failed still removes it.
 func TestUploadKeepsTheFileWhenTheCommitOutcomeIsUnknown(t *testing.T) {
@@ -52,16 +66,7 @@ func TestUploadKeepsTheFileWhenTheCommitOutcomeIsUnknown(t *testing.T) {
 	for path, upload := range paths {
 		t.Run(path, func(t *testing.T) {
 			var armed atomic.Bool
-			e := newCaseEnv(t, func(cfg *pgxpool.Config) {
-				dial := cfg.ConnConfig.DialFunc
-				cfg.ConnConfig.DialFunc = func(ctx context.Context, network, addr string) (net.Conn, error) {
-					conn, err := dial(ctx, network, addr)
-					if err != nil {
-						return nil, err
-					}
-					return &lostAnswer{Conn: conn, armed: &armed}, nil
-				}
-			})
+			e := newCaseEnv(t, losingCommit(&armed))
 			c := e.mustCreate(t, "head", e.a, caseTitle1)
 			e.connectStorage(t, uuid.MustParse(e.a))
 			logs := captureLog(t)

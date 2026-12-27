@@ -28,7 +28,10 @@ const (
 // reported by its SQLSTATE alone: the driver's text names the host, the user and the database.
 func runCheck(ctx context.Context) error {
 	cfg := config.Load()
-	if err := checkDevSignIn(cfg); err != nil {
+	if err := checkDevShims(cfg); err != nil {
+		return err
+	}
+	if _, err := documentReader(cfg); err != nil {
 		return err
 	}
 	if cfg.Hosted {

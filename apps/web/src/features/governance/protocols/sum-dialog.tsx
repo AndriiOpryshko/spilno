@@ -111,7 +111,7 @@ export function SumDialog({
       const bad = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
       setUnread(bad);
       // The operation replaces the whole card: everything but the sums goes back as it is.
-      if (bad.length === 0) save.mutate({ associationId, documentId, data: toInput(base.revision, values) });
+      if (bad.length === 0) save.mutate({ associationId, documentId, data: toInput(base, values) });
     };
 
     return (

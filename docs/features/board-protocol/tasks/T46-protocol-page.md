@@ -21,7 +21,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T46 — Protocol page

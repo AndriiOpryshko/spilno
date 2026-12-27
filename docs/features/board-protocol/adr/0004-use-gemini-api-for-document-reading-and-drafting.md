@@ -16,6 +16,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (Stage 1 rescope):** drafting through the conversation and pre-filling slots moved into Stage 1; reading the signed scan (AC-14d) moved to Stage 2. The port and the only Gemini adapter live in `governance` (`governance/ports.TextModel`, `governance/adapters/gemini`), not in an `assistant` context ([ADR-0014](./0014-keep-board-protocol-in-governance-and-add-only-an-identity-context.md)); a depguard rule keeps the Gemini SDK out of every other package. Targets restated against PRD §6 (p95 ≤ 30 s, files ≤ 20 MB). The choice of Gemini is unchanged.
 
+> **Amended 2026-12-27:** for documents a person asks to read, [ADR-0021](./0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md) replaces the shape below: the port is `DocumentReader`, the request runs in the API, files always go inline, and a person saves the result.
+
 ## Context
 
 Stage 1 drafts a protocol from a conversation (AC-26, AC-28, AC-28b) and pre-fills слоти рішення from the case documents (AC-21, AC-22). The documents are Ukrainian PDFs and scans: contracts, estimates, invoices, acts. PRD §8 allows processing outside the association's own hosting only under an agreement that excludes training on the data. The association's files live in its Google Drive ([ADR-0005](./0005-store-files-in-association-owned-google-drive-folder.md)).

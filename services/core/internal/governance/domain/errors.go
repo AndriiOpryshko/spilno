@@ -68,6 +68,19 @@ const (
 	CodeDocumentCardConflict = "governance.document_card_conflict"
 	// CodeDocumentInUse refuses to delete a document something rests on.
 	CodeDocumentInUse = "governance.document_in_use"
+	// CodeReadingInProgress refuses a second reading of a version while one runs (AC-75).
+	CodeReadingInProgress = "governance.reading_in_progress"
+	// CodeReadingLimitReached refuses a reading over the daily limit of the association (AC-75).
+	CodeReadingLimitReached = "governance.reading_limit_reached"
+	// CodeReadingUnavailable: reading is off, or the provider is over a limit, down or did not answer in time (AC-74).
+	CodeReadingUnavailable = "governance.reading_unavailable"
+	// CodeReadingRefused: the provider does not accept the key, the account or the request itself, so trying again does not
+	// help (AC-74).
+	CodeReadingRefused = "governance.reading_refused"
+	// CodeDocumentUnreadable: the model found nothing it could read in the file (AC-74).
+	CodeDocumentUnreadable = "governance.document_unreadable"
+	// CodeDocumentNotSplittable refuses to split a photo or a document with earlier versions (AC-80).
+	CodeDocumentNotSplittable = "governance.document_not_splittable"
 )
 
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
@@ -138,6 +151,12 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentSuperseded, http.StatusConflict},
 	{CodeDocumentCardConflict, http.StatusConflict},
 	{CodeDocumentInUse, http.StatusConflict},
+	{CodeReadingInProgress, http.StatusConflict},
+	{CodeReadingLimitReached, http.StatusTooManyRequests},
+	{CodeReadingUnavailable, http.StatusServiceUnavailable},
+	{CodeReadingRefused, http.StatusServiceUnavailable},
+	{CodeDocumentUnreadable, http.StatusUnprocessableEntity},
+	{CodeDocumentNotSplittable, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
 }

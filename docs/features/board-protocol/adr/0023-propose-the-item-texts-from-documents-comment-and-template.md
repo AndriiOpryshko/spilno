@@ -128,8 +128,16 @@ Shape:
 | gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
 | gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
 
+**Model** (product owner, 2026-12-27): `gemini-3.8-flash` is the default for readings and proposals, one setting for both.
+On the ten cases it passed 7 against 4, and its three misses were true remarks about numbers no card holds; it costs about
+five times more and takes longer. An installation with `GEMINI_MODEL` set keeps its own. Reading a document on it has not
+been measured.
+
 **Neutral**
-- Estimated price of one proposal, five pages and three templates, about 6,000 tokens in and 3,000 out: $0.01 on flash-lite, $0.03 on 3.8-flash at the 2027 price (prices in ADR-0021).
+- Price of one proposal, measured on the invented cases: about 2,270 tokens in; out, thinking included, about 2,740 on
+  3.8-flash and 750 on flash-lite. That is $0.012 on 3.8-flash until 2026-12-31 and about $0.024 from 2027-01-01, $0.0025 on
+  flash-lite (prices in ADR-0021). Real files with more pages cost more. The limit of 100 a day is then at most about
+  $2.40 for proposals of this size.
 
 ## Links
 

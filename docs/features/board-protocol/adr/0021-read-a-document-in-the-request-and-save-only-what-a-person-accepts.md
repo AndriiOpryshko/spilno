@@ -77,7 +77,10 @@ Shape:
   revision as before (AC-51). A document deleted meanwhile takes its `started` row with it, and the result is dropped.
 - **Limits.** 100 readings in any 24 hours per association, counted under an advisory transaction lock, failed ones
   included; and the monthly cap in AI Studio. Deleting a document removes its readings from the count: the cap covers that.
-- **Configuration.** `GEMINI_API_KEY`, empty turns reading off; `GEMINI_MODEL`, default `gemini-3.5-flash-lite`.
+- **Configuration.** `GEMINI_API_KEY`, empty turns reading off; `GEMINI_MODEL`, default `gemini-3.8-flash`.
+  Since 2026-12-27 ([ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md), «Model»; before it
+  `gemini-3.5-flash-lite`). The one setting serves readings and proposals, so the estimate above that applies to a day of readings is
+  now $1.70. Reading on 3.8-flash has not been measured.
 - **Errors.** A key or an account the provider does not accept, or a request it refuses itself (our schema, model or
   parameters; error class `request`), is `governance.reading_refused` (503): trying again does not help and the file is
   not blamed. A 400 is `governance.document_unreadable` only when Google's

@@ -599,7 +599,7 @@ func TestProposeByHand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.5-flash-lite")})
+	writer, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.8-flash")})
 	if err != nil {
 		t.Fatal(err)
 	}

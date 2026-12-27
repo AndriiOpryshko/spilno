@@ -126,6 +126,7 @@ func (s *DocumentService) startReading(ctx context.Context, association, documen
 func (s *DocumentService) ask(ctx context.Context, job readingJob) ports.ReadingOutcome {
 	data, err := readStored(ctx, job.store, job.fileID, job.file)
 	if err != nil {
+		logUnreadFile(ctx, job.association, job.document, job.fileID, err)
 		return ports.ReadingOutcome{ErrorClass: readStorage}
 	}
 	answer, err := s.reader.Read(ctx, job.file.MediaType, data)

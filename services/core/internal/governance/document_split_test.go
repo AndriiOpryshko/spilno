@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
 
@@ -325,6 +327,116 @@ func TestSplitRefusesADocumentInUse(t *testing.T) {
 		e.sql(t, `UPDATE protocols SET state = 'signed' WHERE id = $1`, p.ID)
 		e.refused(t, "case", func() caseResp { return e.split(t, d) }, 409, "governance.document_in_use")
 	})
+}
+
+// AC-79: a lost answer to the COMMIT of a split removes and trashes nothing, and every file id is in the log.
+func TestSplitKeepsTheFilesWhenTheCommitOutcomeIsUnknown(t *testing.T) {
+	var armed atomic.Bool
+	e := newCaseEnv(t, losingCommit(&armed))
+	e.connectStorage(t, uuid.MustParse(e.a))
+	d := e.twoPages(t)
+	logs := captureLog(t)
+
+	// Armed while the storage holds a part: the next COMMIT is the one that records the split.
+	e.onUploadOnce(func() { armed.Store(true) })
+	got := e.split(t, d)
+	if got.status != http.StatusInternalServerError || armed.Load() {
+		t.Fatalf("split with a lost COMMIT answer: status = %d, still armed = %t; body %s", got.status, armed.Load(), got.body)
+	}
+	if n := e.rows(t, "case_documents"); n != 2 || e.files.stored() != 3 || len(e.files.removed) != 0 || len(e.files.trashed) != 0 {
+		t.Errorf("documents = %d, stored = %d, removed = %v, trashed = %v, want all kept", n, e.files.stored(), e.files.removed, e.files.trashed)
+	}
+	log, ids := logs.String(), e.files.handedOut()
+	for _, id := range []string{ids[0], ids[2], ids[4]} { // the original, then the parts
+		if !strings.Contains(log, id) {
+			t.Errorf("no storage id %q in the log %q", id, log)
+		}
+	}
+}
+
+// AC-79: a storage that answers nothing holds neither a failed nor a finished split past their short bounds.
+func TestSplitDoesNotWaitForAHangingStorage(t *testing.T) {
+	e := newLibEnv(t)
+	d := e.splittable(t, "three.pdf", pdfOf(3, "two_documents"))
+	ranges := [][2]int{{1, 1}, {2, 2}, {3, 3}}
+	logs := captureLog(t)
+	e.files.hang = true
+	e.files.failUpload = len(e.files.uploaded()) + 3
+
+	began := time.Now()
+	wantProblem(t, "a failed split", e.split(t, d, ranges...), 503, "governance.storage_unavailable")
+	if took := time.Since(began); took > 15*time.Second {
+		t.Errorf("the failed split took %s, want one deadline for both removals", took)
+	}
+	ids := e.files.handedOut()
+	for _, id := range []string{ids[2], ids[4]} {
+		if !strings.Contains(logs.String(), id) {
+			t.Errorf("no storage id %q of a part left in the log %q", id, logs.String())
+		}
+	}
+
+	e.files.failUpload = 0
+	began = time.Now()
+	splitOK(t, e.split(t, d, ranges...))
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("the split took %s, want the trashing bounded", took)
+	}
+	if !strings.Contains(logs.String(), ids[0]) {
+		t.Errorf("no storage id of the original left in the log %q", logs.String())
+	}
+}
+
+// AC-74, AC-79: a file that is gone, replaced or unreachable is told apart in the log, by ids only.
+func TestUnreadStoredFileIsLogged(t *testing.T) {
+	e := newLibEnv(t)
+	d := e.twoPages(t)
+	original := e.files.handedOut()[0]
+	data := e.files.data[original]
+	for reason, arm := range map[string]func(){
+		"missing":         func() { delete(e.files.data, original) },
+		"digest_mismatch": func() { e.files.data[original] = casePDF },
+		"storage_failed":  func() { e.files.openErr = errors.New("secret text of the library") },
+	} {
+		arm()
+		for name, ask := range map[string]func() caseResp{
+			"reading": func() caseResp { return e.read(t, d.id) },
+			"split":   func() caseResp { return e.split(t, d) },
+		} {
+			logs := captureLog(t)
+			wantProblem(t, name, ask(), 503, "governance.storage_unavailable")
+			log := logs.String()
+			for _, want := range []string{"reason=" + reason, "document_id=" + d.id, "association_id=" + e.a, "file_id="} {
+				if !strings.Contains(log, want) {
+					t.Errorf("%s, %s: no %q in the log %q", name, reason, want, log)
+				}
+			}
+			if strings.Contains(log, "secret text") || strings.Contains(log, original) {
+				t.Errorf("%s, %s: log = %q", name, reason, log)
+			}
+		}
+		e.files.data[original], e.files.openErr = data, nil
+	}
+}
+
+// AC-78, AC-79: a document that was found but not read is offered with its pages and opens as an empty card.
+func TestSplitKeepsAnUnreadDocument(t *testing.T) {
+	e := newLibEnv(t)
+	e.reader.SetHook(func(_ context.Context, a ports.Reading) (ports.Reading, error) {
+		a.Documents = append(a.Documents, domain.FoundDocument{FirstPage: 3, LastPage: 3, Printed: domain.PrintedDocument{Kind: "other"}})
+		return a, nil
+	})
+	id := e.libPDF(t, "three.pdf", pdfOf(3, "two_documents"))
+	r := readParts(t, e.read(t, id)).Reading
+	if len(r.Parts) != 3 || r.Parts[2] != (partJSON{First: 3, Last: 3}) {
+		t.Fatalf("parts = %+v, want the third with pages only", r.Parts)
+	}
+	got := splitOK(t, e.split(t, splittable{id, r.ID}, [2]int{1, 1}, [2]int{2, 2}, [2]int{3, 3}))
+	if len(got) != 3 || got[0].Reading == nil || got[1].Reading == nil || got[2].Reading != nil {
+		t.Errorf("documents = %+v, want no reading for the third", got)
+	}
+	if n := e.rows(t, "document_readings"); n != 2 {
+		t.Errorf("document_readings = %d, want 2", n)
+	}
 }
 
 // onUploadOnce runs change once, during the first upload from now: after the split's checks, before its transaction.

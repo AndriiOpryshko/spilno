@@ -35,12 +35,23 @@ type ReadingPart struct {
 	ReadingProposal
 }
 
-// PartsOf checks each found document as a hand-typed card would and drops those nothing was read of.
+// PartsOf checks each found document as a hand-typed card would. One nothing was read of is dropped, unless two or
+// more others were read: then it stays with its pages and no values, so that a split does not put them into a
+// neighbour (AC-78).
 func PartsOf(found []FoundDocument) []ReadingPart {
 	var parts []ReadingPart
+	read := 0
 	for _, f := range found {
+		part := ReadingPart{FirstPage: f.FirstPage, LastPage: f.LastPage}
 		if proposal := f.Printed.Proposal(); !proposal.Empty() {
-			parts = append(parts, ReadingPart{FirstPage: f.FirstPage, LastPage: f.LastPage, ReadingProposal: proposal})
+			part.ReadingProposal = proposal
+			read++
+		}
+		parts = append(parts, part)
+	}
+	if read < 2 {
+		if parts = slices.DeleteFunc(parts, func(p ReadingPart) bool { return p.Empty() }); len(parts) == 0 {
+			return nil
 		}
 	}
 	return parts
@@ -94,7 +105,8 @@ func CheckPageRanges(ranges []PageRange, pageCount int) error {
 	return nil
 }
 
-// ProposedFor is, per range, the values of the proposed part with the same pages, nil for a range a person moved.
+// ProposedFor is, per range, the values of the proposed part with the same pages, nil for a range a person moved or
+// a part nothing was read of.
 // Identical ranges take identical parts in order.
 func ProposedFor(ranges []PageRange, parts []ReadingPart) []*ReadingProposal {
 	out := make([]*ReadingProposal, len(ranges))
@@ -102,7 +114,10 @@ func ProposedFor(ranges []PageRange, parts []ReadingPart) []*ReadingProposal {
 	for i, r := range ranges {
 		for n, p := range parts {
 			if !taken[n] && p.FirstPage == r.First && p.LastPage == r.Last {
-				taken[n], out[i] = true, &parts[n].ReadingProposal
+				taken[n] = true
+				if !p.Empty() {
+					out[i] = &parts[n].ReadingProposal
+				}
 				break
 			}
 		}

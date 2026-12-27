@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"github.com/google/uuid"
 
@@ -79,6 +80,21 @@ func (s *FileService) Download(ctx context.Context, association, id uuid.UUID, r
 	return Download{Name: rec.Name, MediaType: rec.MediaType, Body: bytes.NewReader(data), Size: int64(len(data))}, nil
 }
 
+var errStoredDiffers = errors.New("stored bytes differ from the recorded sha256")
+
+// logUnreadFile tells why readStored failed, by ids and a fixed word: the library's text may name a file.
+func logUnreadFile(ctx context.Context, association, document, file uuid.UUID, err error) {
+	reason := "storage_failed"
+	switch {
+	case errors.Is(err, ErrFileNotFound):
+		reason = "missing"
+	case errors.Is(err, errStoredDiffers):
+		reason = "digest_mismatch"
+	}
+	slog.ErrorContext(ctx, "read the stored file of a document failed",
+		"association_id", association, "document_id", document, "file_id", file, "reason", reason)
+}
+
 // readStored returns the file's bytes once their sha256 matched the record. A file the storage does not have is
 // ErrFileNotFound, a failed read *domain.DomainError{Code: CodeStorageUnavailable}.
 func readStored(ctx context.Context, store ports.Files, id uuid.UUID, rec ports.FileRecord) ([]byte, error) {
@@ -100,7 +116,7 @@ func readStored(ctx context.Context, store ports.Files, id uuid.UUID, rec ports.
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != rec.SHA256 {
-		return nil, fmt.Errorf("file %s: stored bytes differ from the recorded sha256", id)
+		return nil, fmt.Errorf("file %s: %w", id, errStoredDiffers)
 	}
 	return data, nil
 }

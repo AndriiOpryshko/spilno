@@ -19,13 +19,18 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
 
-// A split is detached from the request, so a client that leaves does not leave half of it. Both budgets together stay
-// under the 60 s a request is given.
+// A split is detached from the request, so a client that leaves does not leave half of it. The person still waits for
+// it: the files, then the record, then either the removal of a failed split's files or the trashing of the original
+// stay under 60 s together.
 const (
 	// splitFilesTimeout bounds the download, the cutting and the uploads.
-	splitFilesTimeout = 50 * time.Second
+	splitFilesTimeout = 43 * time.Second
 	// splitRecordTimeout bounds the transaction that follows, its waits for locks included.
 	splitRecordTimeout = 5 * time.Second
+	// splitCleanupTimeout bounds the removal of all the parts of a failed split; what is left is logged.
+	splitCleanupTimeout = 10 * time.Second
+	// splitTrashTimeout bounds the trashing of the original; a file left is logged.
+	splitTrashTimeout = 5 * time.Second
 )
 
 // Split is a split of one file as the person asked for it (ADR-0022).
@@ -86,13 +91,15 @@ func (s *DocumentService) Split(ctx context.Context, association, id uuid.UUID, 
 	detached := context.WithoutCancel(ctx)
 	var parts []splitPart
 	remove := func(cause error) {
+		ctx, cancel := context.WithTimeout(detached, splitCleanupTimeout)
+		defer cancel()
 		for _, p := range parts {
-			removeOrphan(detached, store, p.stored.ID, cause)
+			removeOrphanWithin(ctx, store, p.stored.ID, cause)
 		}
 	}
 	files, cancel := context.WithTimeout(detached, splitFilesTimeout)
 	defer cancel()
-	if parts, err = s.storeParts(files, store, folder, plan.doc.File.ID, record, in.Parts); err != nil {
+	if parts, err = s.storeParts(files, store, folder, association, id, plan.doc.File.ID, record, in.Parts); err != nil {
 		remove(err)
 		return nil, err
 	}
@@ -101,10 +108,15 @@ func (s *DocumentService) Split(ctx context.Context, association, id uuid.UUID, 
 	defer cancelRows()
 	out, original, err := s.recordSplit(rows, association, id, in, parts)
 	if err != nil {
+		if errors.Is(err, db.ErrCommitUnknown) {
+			slog.ErrorContext(ctx, "keep the files of a document: its deletion may be committed", "document_id", id, "storage_file_ids", original)
+		}
 		remove(err)
 		return nil, err
 	}
-	if err := trashStored(detached, s.files, association, nil, original); err != nil {
+	trash, cancelTrash := context.WithTimeout(detached, splitTrashTimeout)
+	defer cancelTrash()
+	if err := trashWithin(trash, s.files, association, nil, original); err != nil {
 		slog.ErrorContext(ctx, "trash the file of a split document failed", "document_id", id, "storage_file_ids", original)
 	}
 	slog.InfoContext(ctx, "document split", "document_id", id, "association_id", association, "parts", len(out),
@@ -179,8 +191,8 @@ func (s *DocumentService) splittable(ctx context.Context, association, id uuid.U
 // storeParts cuts the original and stores each part. On an error it returns what was stored already, to be removed.
 //
 // One part is held at a time: the ranges may overlap, and 20 copies of a 20 MB file would not fit.
-func (s *DocumentService) storeParts(ctx context.Context, store ports.Files, folder []ports.Folder, fileID uuid.UUID,
-	record ports.FileRecord, ranges []domain.PageRange,
+func (s *DocumentService) storeParts(ctx context.Context, store ports.Files, folder []ports.Folder,
+	association, document, fileID uuid.UUID, record ports.FileRecord, ranges []domain.PageRange,
 ) (parts []splitPart, err error) {
 	unavailable := &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	unreadable := func(err error) error {
@@ -191,6 +203,7 @@ func (s *DocumentService) storeParts(ctx context.Context, store ports.Files, fol
 	}
 	data, err := readStored(ctx, store, fileID, record)
 	if err != nil {
+		logUnreadFile(ctx, association, document, fileID, err)
 		return nil, unavailable
 	}
 	// The file itself decides, not the number the reading recorded.

@@ -552,7 +552,7 @@ The documents a model found in one file when there are two or more ([ADR-0022](.
 | `reading_id` | UUID | NOT NULL, FK → `document_readings(id)` | UNIQUE with `position`, which also serves reading the parts in order |
 | `position` | INTEGER | NOT NULL | From 1 |
 | `first_page`, `last_page` | INTEGER | NOT NULL | From 1, inclusive; inside `page_count` when it is known |
-| `kind` … `amounts_issue` | as in `document_readings` | NULL | |
+| `kind` … `amounts_issue` | as in `document_readings` | NULL | All NULL: a document found but not read; the split gives it no reading |
 
 ### governance — protocol aggregate
 

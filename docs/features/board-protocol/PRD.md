@@ -510,7 +510,7 @@ Traceability and deliberate decisions:
 ### AC-79 (US-16) — domain invariant
 **Given** the offer to split
 **When** a член правління checks or moves the page borders and presses «Розділити»
-**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. One window then shows all the new documents together (AC-82). A part whose borders were moved has an empty card and can be read again
+**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. One window then shows all the new documents together (AC-82). A part whose borders were moved, or that the model found but could not read, has an empty card and can be read again
 
 ### AC-80 (US-16) — error
 **Given** a photo, a document with earlier versions, or a document a protocol rests on

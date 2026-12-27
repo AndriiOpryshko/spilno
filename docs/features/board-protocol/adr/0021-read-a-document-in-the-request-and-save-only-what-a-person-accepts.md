@@ -80,8 +80,12 @@ Shape:
 - **Configuration.** `GEMINI_API_KEY`, empty turns reading off; `GEMINI_MODEL`, default `gemini-3.5-flash-lite`.
 - **Errors.** A key or an account the provider does not accept, or a request it refuses itself (our schema, model or
   parameters; error class `request`), is `governance.reading_refused` (503): trying again does not help and the file is
-  not blamed. A 400 is `governance.document_unreadable` only when Google's message names the file. A limit, an outage and a timeout are `governance.reading_unavailable`.
-- **Logs.** Reading id, document id, error class, duration, token counts, model. Never the answer, a file name or an SDK
+  not blamed. A 400 is `governance.document_unreadable` only when Google's
+  message names the file. The two phrases it is recognised by have not been checked against the real API: with another
+  wording a damaged file is shown as a refused request. A limit, an outage and a timeout are
+  `governance.reading_unavailable`.
+- **Logs.** Reading id, document id, error class, duration, token counts, model; for a file that cannot be taken from the
+  storage, its id in spilno and a fixed reason (`missing`, `digest_mismatch`, `storage_failed`). Never the answer, a file name or an SDK
   error text, which may quote the request.
 
 ## Consequences
@@ -95,10 +99,13 @@ Shape:
 - One «Зберегти» accepts all fields at once, so a careless save still accepts a wrong number, date or counterparty.
 - Google keeps the request, file included, for 55 days. spilno cannot check that the key belongs to a paid project.
 - Accuracy on Ukrainian documents is unknown until the comparison below.
+- A card names one reading. After «Лише порожні» with a newer reading, a value kept from the older one loses the mark
+  «Заповнила модель» on the saved card; both readings stay stored. Accepted: a mark per field is not worth it.
 
 ## Model comparison
 
-Not run yet. The product owner's documents stay outside the repository; only counts, prices and times go here.
+Not run yet: the product owner supplies 20–30 real documents later (2026-12-27). Two requests with invented files were
+made on his stand; they prove the request and its format, not the accuracy. The documents stay outside the repository; only counts, prices and times go here.
 
 ## Links
 

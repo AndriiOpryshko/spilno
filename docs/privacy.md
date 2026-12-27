@@ -17,14 +17,17 @@ association, and its admin is the Google account named at installation. The admi
 When you press «Заповнити з документа», spilno sends that one file to the Gemini API of Google, which reads it and
 returns the values for the card. Nothing is sent without the press, and with no Gemini key set the button is off:
 the admin of an installation turns reading off by leaving `GEMINI_API_KEY` empty and deploying again.
-spilno is meant to run on the paid tier: there Google does not use the file or the answer to improve its products, and
+spilno has to run with a key of a paid project, and it cannot check that itself: ask the admin of your installation.
+On the paid tier Google does not use the file or the answer to improve its products, and
 keeps them for 55 days to detect abuse ([terms](https://aistudio.google.com/docs/terms),
-[usage policies](https://aistudio.google.com/docs/usage-policies)).
+[usage policies](https://aistudio.google.com/docs/usage-policies)). With an unpaid key Google may
+use them to improve its products.
 
 ## What it is used for
 
-Only to sign you in and to store, show and download the association's documents. The data is not sold, not used for
-advertising and not used to train AI models.
+Only to sign you in, to store, show and download the association's documents, and to read one when you ask. The data is
+not sold and not used for advertising. It is not used to train AI models, as long as the Gemini key is of a paid project
+(see above).
 
 ## Where it is kept
 

@@ -34,3 +34,25 @@ func TestCheckPageRanges(t *testing.T) {
 		}
 	}
 }
+
+// AC-78: beside two documents that were read, one nothing was read of keeps its pages and gets no values.
+func TestPartsOfAnUnreadDocument(t *testing.T) {
+	read := func(page int, number string) FoundDocument {
+		return FoundDocument{FirstPage: page, LastPage: page, Printed: PrintedDocument{Number: number}}
+	}
+	unread := FoundDocument{FirstPage: 3, LastPage: 3, Printed: PrintedDocument{Kind: "other", AmountsIssue: IssueUnreadable}}
+
+	parts := PartsOf([]FoundDocument{read(1, "1"), read(2, "2"), unread})
+	if len(parts) != 3 || parts[2] != (ReadingPart{FirstPage: 3, LastPage: 3}) {
+		t.Fatalf("parts = %+v, want the third with pages only", parts)
+	}
+	if got := ProposedFor([]PageRange{{1, 1}, {2, 2}, {3, 3}}, parts); got[0] == nil || got[1] == nil || got[2] != nil {
+		t.Errorf("proposed = %v, want none for the third", got)
+	}
+	if got := PartsOf([]FoundDocument{read(1, "1"), unread}); len(got) != 1 || got[0].FirstPage != 1 {
+		t.Errorf("one document read = %+v, want it alone", got)
+	}
+	if got := PartsOf([]FoundDocument{unread, unread}); len(got) != 0 {
+		t.Errorf("nothing read = %+v", got)
+	}
+}

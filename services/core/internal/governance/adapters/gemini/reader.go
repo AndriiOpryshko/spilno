@@ -5,13 +5,13 @@
 package gemini
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -26,8 +26,10 @@ const (
 	defaultBaseURL = "https://generativelanguage.googleapis.com/"
 	apiVersion     = "v1beta"
 	// maxOutputTokens guards the cost; an answer cut by it is malformed.
-	maxOutputTokens = 8192
-	defaultPause    = 2 * time.Second
+	maxOutputTokens = 16384
+	// maxResponseBytes is far over an answer of maxOutputTokens: the SDK reads a body whole, however long.
+	maxResponseBytes = 4 << 20
+	defaultPause     = 2 * time.Second
 	// minAttempt is the least time worth a second request.
 	minAttempt = 10 * time.Second
 )
@@ -65,6 +67,9 @@ func New(cfg Config) (*Reader, error) {
 		// A redirect would carry the key header to another address.
 		cfg.HTTPClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	}
+	bounded := *cfg.HTTPClient
+	bounded.Transport = boundedTransport{cmp.Or(bounded.Transport, http.DefaultTransport)}
+	cfg.HTTPClient = &bounded
 	if cfg.RetryPause == 0 {
 		cfg.RetryPause = defaultPause
 	}
@@ -78,6 +83,32 @@ func New(cfg Config) (*Reader, error) {
 		return nil, errors.New("gemini: the client cannot be built")
 	}
 	return &Reader{models: client.Models, model: cfg.Model, pause: cfg.RetryPause}, nil
+}
+
+var errResponseTooLarge = errors.New("gemini: the response is too large")
+
+// boundedTransport makes a response body fail past maxResponseBytes.
+type boundedTransport struct{ next http.RoundTripper }
+
+func (t boundedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	response, err := t.next.RoundTrip(r)
+	if err == nil {
+		response.Body = &boundedBody{ReadCloser: response.Body, left: maxResponseBytes}
+	}
+	return response, err
+}
+
+type boundedBody struct {
+	io.ReadCloser
+	left int
+}
+
+func (b *boundedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if b.left -= n; b.left < 0 {
+		return 0, errResponseTooLarge
+	}
+	return n, err
 }
 
 // Model is the name stored with a reading.
@@ -142,11 +173,8 @@ func classify(ctx context.Context, err error) ports.ReadErrorClass {
 	if timeout, ok := errors.AsType[net.Error](err); ok && timeout.Timeout() {
 		return ports.ReadTimeout
 	}
-	// A *url.Error is the request that never got an answer. A JSON error is not one.
-	if _, ok := errors.AsType[*url.Error](err); ok || errors.Is(err, io.ErrUnexpectedEOF) {
-		return ports.ReadNetwork
-	}
-	if _, ok := errors.AsType[net.Error](err); ok {
+	// A *url.Error, the request that never got an answer, is a net.Error too. A JSON error is not one.
+	if _, ok := errors.AsType[net.Error](err); ok || errors.Is(err, io.ErrUnexpectedEOF) {
 		return ports.ReadNetwork
 	}
 	return ports.ReadMalformed

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -171,7 +172,7 @@ func TestReadSendsTheFileInline(t *testing.T) {
 			if len(b.SystemInstruction.Parts) != 1 || b.SystemInstruction.Parts[0].Text != instruction {
 				t.Error("the system instruction is not sent apart from the document")
 			}
-			if string(b.GenerationConfig["responseMimeType"]) != `"application/json"` || string(b.GenerationConfig["maxOutputTokens"]) != "8192" {
+			if string(b.GenerationConfig["responseMimeType"]) != `"application/json"` || string(b.GenerationConfig["maxOutputTokens"]) != "16384" {
 				t.Errorf("generationConfig = %s / %s", b.GenerationConfig["responseMimeType"], b.GenerationConfig["maxOutputTokens"])
 			}
 			var s struct {
@@ -357,10 +358,10 @@ func TestReadStatuses(t *testing.T) {
 }
 
 func TestReadTimeoutAndNetwork(t *testing.T) {
-	var calls int
+	var calls atomic.Int32
 	release := make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-		calls++
+		calls.Add(1)
 		<-release
 	}))
 	defer slow.Close()
@@ -368,8 +369,8 @@ func TestReadTimeoutAndNetwork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	_, err := newReader(t, slow.URL).Read(ctx, "application/pdf", []byte("x"))
-	if failed := failure(t, err); failed.Class != ports.ReadTimeout || calls != 1 {
-		t.Errorf("class %s after %d calls, want timeout after 1", failed.Class, calls)
+	if failed := failure(t, err); failed.Class != ports.ReadTimeout || calls.Load() != 1 {
+		t.Errorf("class %s after %d calls, want timeout after 1", failed.Class, calls.Load())
 	}
 
 	gone := httptest.NewServer(http.NotFoundHandler())
@@ -512,3 +513,26 @@ func TestNewTakesNothingFromTheEnvironment(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// The SDK reads a body without a bound; one over the reader's is a malformed answer, on a given client too.
+func TestReadBoundsTheResponse(t *testing.T) {
+	huge := recorded(t, "answer.json")
+	huge.body += strings.Repeat(" ", maxResponseBytes)
+	for _, status := range []int{http.StatusOK, http.StatusBadRequest} {
+		huge.status = status
+		p := newProvider(t, huge)
+		for _, client := range []*http.Client{nil, {}} {
+			r, err := New(Config{APIKey: testKey, Model: testModel, BaseURL: p.URL, HTTPClient: client})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = r.Read(context.Background(), "application/pdf", []byte("x"))
+			if err == nil || failure(t, err).Class != ports.ReadMalformed {
+				t.Errorf("status %d, client %v: %v, want malformed", status, client, err)
+			}
+			if client != nil && client.Transport != nil {
+				t.Error("the given client was changed")
+			}
+		}
+	}
+}

@@ -85,6 +85,7 @@ type caseDrive struct {
 	onUpload    func() // runs after the bytes are stored, before Upload returns
 	openErr     error  // Open fails with it
 	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
+	hang        bool   // Remove and TrashFolder answer only when their context ends
 }
 
 // caseTrash is one TrashFolder call.
@@ -93,7 +94,11 @@ type caseTrash struct {
 	Files []string
 }
 
-func (d *caseDrive) TrashFolder(_ context.Context, path []ports.Folder, files []string) error {
+func (d *caseDrive) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
+	if d.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.trashed = append(d.trashed, caseTrash{path, files})
@@ -149,7 +154,11 @@ func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaTy
 }
 
 // Remove deletes the stored file; an unknown id is not an error (idempotent).
-func (d *caseDrive) Remove(_ context.Context, id string) error {
+func (d *caseDrive) Remove(ctx context.Context, id string) error {
+	if d.hang {
+		<-ctx.Done()
+		return ctx.Err()
+	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.removed = append(d.removed, id)

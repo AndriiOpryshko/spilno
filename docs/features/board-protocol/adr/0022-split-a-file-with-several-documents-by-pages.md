@@ -38,11 +38,14 @@ Shape:
 
 - **One request.** The answer is a list of documents, each with its first and last page and its fields. One document
   works as before. With two or more the form is not filled; they are kept as `document_reading_parts` and offered for a split.
+  Beside two that were read, a document found but not read is offered too, with its pages and no values, so that its
+  pages do not end up in another document.
 - **A person decides.** They see each document with its pages and can move the borders. Every page belongs to at least
   one document; two documents on one sheet both take that page. Ranges are checked against the real file in Go.
 - **Values.** A new document whose pages stayed as proposed gets the values as its own successful reading, so its card
-  opens like any other reading: nothing is saved or confirmed. A document with moved borders gets none and can be read again.
-  A copied reading counts towards the daily limit: simpler, and only stricter.
+  opens like any other reading: nothing is saved or confirmed. A document with moved borders, or one that was not read, gets none and can be read again.
+  A copied reading counts towards the daily limit, and the readings of the original stop counting with it; a split
+  calls no model, and the monthly cap covers the rest (ADR-0021).
 - **One window after the split** (product owner, 2026-12-27, after trying it: «в одному вікні підтвердити оби два документа»).
   It shows every new card with its pages; one press saves them and confirms their sums. It uses the operations of one
   document: for each, `saveDocumentCard`, then `confirmDocumentAmount` with the revision that save returned, so only

@@ -655,7 +655,7 @@ paths:
       summary: Cut a PDF with several documents into separate library documents (US-16, AC-79–AC-81)
       description: |
         Creates one document per part and deletes the original, all or nothing. A part with the pages the model proposed
-        gets its values as an unsaved reading. Items of a чернетка that rest on the original rest on the new documents.
+        gets its values, if it has any, as an unsaved reading. Items of a чернетка that rest on the original rest on the new documents.
       requestBody:
         required: true
         content:

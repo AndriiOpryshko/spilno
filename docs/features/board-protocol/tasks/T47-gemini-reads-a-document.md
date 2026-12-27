@@ -30,7 +30,7 @@ Task C of the order in [_epic.md](./_epic.md). [T45](./T45-document-library-and-
 [ADR-0021](../adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md): typing a card by hand is
 the slow part, and a value of a model may reach a protocol only after a person accepted it.
 
-**Satisfies:** [PRD §5](../PRD.md) US-16, AC-69–AC-77 · **Replaces:** [T24](./T24-gemini-textmodel-adapter.md).
+**Satisfies:** [PRD §5](../PRD.md) US-16, AC-69–AC-82 · **Replaces:** [T24](./T24-gemini-textmodel-adapter.md).
 Nothing of [T14](./T14-river-worker-jobs.md) is needed: reading runs in the request.
 
 ## What
@@ -40,7 +40,7 @@ Nothing of [T14](./T14-river-worker-jobs.md) is needed: reading runs in the requ
   readings after the card revisions. A new version copies no `reading_id`.
 - **Contract**: `readDocument`, `DocumentReading`, `reading` and `reading_available` on the detail, `reading_id` on the
   card and its input, from the [delta](../contracts/openapi.yaml); then `mise run gen`. In the live spec the 403 is
-  `MemberOrDisabled`, and a reading also answers 409 `drive_not_connected`. The four new codes are already in `ErrorRegistry`.
+  `MemberOrDisabled`, and a reading also answers 409 `drive_not_connected`. The five codes of a reading are in `ErrorRegistry`.
 - **Core**: the `DocumentReader` port, its fake, `adapters/gemini` with the prompt and the schema, the depguard rule; the
   three steps of ADR-0021 in `app`; the check of a proposal and the reading of a printed sum in `domain` (table tests:
   `51 300,00`, `51300.00`, `51,300.00`, a non-breaking space, `1.234`, letters, a negative one). A `reading_id` that is
@@ -80,6 +80,7 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - [x] A second association can neither split nor see parts
 - [x] AC-82: the window works for two and more documents, on a phone, by keyboard and with a screen reader
 - [x] AC-82: a partly refused press names what is saved, keeps the typed text, and the next press sends only the rest
+- [ ] Before release, on the real API: a photo close to 20 MB (ADR-0021) and a damaged or locked PDF
 - [x] A request Google refuses for its own shape is not shown as an unreadable file
 
 ## Not here

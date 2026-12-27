@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate } from '@tanstack/react-router';
+import { createFileRoute, Navigate, useRouterState } from '@tanstack/react-router';
 
 import { useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { AssociationPicker } from '@/features/identity/shell/association-picker';
@@ -7,8 +7,15 @@ import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 
 export const Route = createFileRoute('/')({
-  component: EntryPage,
+  component: EntryRoute,
 });
+
+// The router keeps this page mounted while the next one loads. Unmounting it as soon as the address changes makes
+// a return to `/` in that moment read and decide again, instead of staying on a page that has already redirected.
+function EntryRoute() {
+  const here = useRouterState({ select: (state) => state.location.pathname === '/' });
+  return here ? <EntryPage /> : <PageSkeleton />;
+}
 
 function EntryPage() {
   const session = useGetSession({ query: { retry: false } });

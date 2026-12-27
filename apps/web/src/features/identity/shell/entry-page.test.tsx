@@ -4,15 +4,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { routeTree } from '@/routeTree.gen';
+import { Route as ApplicationsRoute } from '@/routes/applications.index';
 
 const association = '00000000-0000-7000-8000-000000000001';
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 afterEach(() => vi.unstubAllGlobals());
 
-// The cached list of a person whose заявка was approved meanwhile is empty: «Головна» waits for the fresh one.
-it('leads a newly accepted person into their association, not back to the заявки', async () => {
-  let accepted = false;
+let accepted: boolean;
+
+function openEntry() {
+  accepted = false;
   vi.stubGlobal(
     'fetch',
     vi.fn((input: string) => {
@@ -33,9 +35,31 @@ it('leads a newly accepted person into their association, not back to the зая
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  await waitFor(() => expect(router.state.location.pathname).toBe('/applications'));
+  return router;
+}
+
+// The cached list of a person whose заявка was approved meanwhile is empty: «Головна» waits for the fresh one.
+it('leads a newly accepted person into their association, not back to the заявки', async () => {
+  const router = openEntry();
+  await waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe('/applications'));
 
   accepted = true;
   fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
   await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/cases`));
+});
+
+// The navigation shows as soon as the address changes, while the entry page is still mounted under it.
+it('decides again when «Головна» is pressed before the заявки page has loaded', async () => {
+  const { options } = ApplicationsRoute;
+  options.loader = () => new Promise(() => {});
+  try {
+    const router = openEntry();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/applications'));
+
+    accepted = true;
+    fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/cases`));
+  } finally {
+    delete options.loader;
+  }
 });

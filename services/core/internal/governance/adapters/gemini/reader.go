@@ -152,6 +152,9 @@ func classify(ctx context.Context, err error) ports.ReadErrorClass {
 	return ports.ReadMalformed
 }
 
+// shortcut: Google's wording is not a contract; a message not listed is a refused request, never a bad file.
+var fileMessages = []string{"the document has no pages", "unable to process input image"}
+
 func classifyStatus(api genai.APIError) ports.ReadErrorClass {
 	switch api.Code {
 	case http.StatusBadRequest:
@@ -159,7 +162,12 @@ func classifyStatus(api genai.APIError) ports.ReadErrorClass {
 		if badKey || api.Status == "FAILED_PRECONDITION" {
 			return ports.ReadRefused
 		}
-		return ports.ReadUnreadable
+		// The message is compared here only: it may quote the request, so it is never logged or returned.
+		message := strings.ToLower(api.Message)
+		if slices.ContainsFunc(fileMessages, func(m string) bool { return strings.Contains(message, m) }) {
+			return ports.ReadUnreadable
+		}
+		return ports.ReadRequest
 	case http.StatusRequestEntityTooLarge:
 		return ports.ReadUnreadable
 	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden, http.StatusNotFound:

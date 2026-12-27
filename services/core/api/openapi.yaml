@@ -1510,8 +1510,8 @@ paths:
         "503":
           description: |
             `governance.reading_unavailable`: reading is off, a limit, an outage or a timeout of the provider (AC-74);
-            `governance.reading_refused`: the provider does not accept the key or the account has no money, so trying
-            again does not help (AC-74);
+            `governance.reading_refused`: the provider does not accept the key, the account has no money, or it refused
+            the request itself (schema, model or parameters), so trying again does not help (AC-74);
             `governance.storage_unavailable`: the file could not be taken from the storage.
           content:
             application/problem+json:

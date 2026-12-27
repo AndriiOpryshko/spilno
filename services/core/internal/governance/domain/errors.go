@@ -74,7 +74,8 @@ const (
 	CodeReadingLimitReached = "governance.reading_limit_reached"
 	// CodeReadingUnavailable: reading is off, or the provider is over a limit, down or did not answer in time (AC-74).
 	CodeReadingUnavailable = "governance.reading_unavailable"
-	// CodeReadingRefused: the provider does not accept the key or the account, so trying again does not help (AC-74).
+	// CodeReadingRefused: the provider does not accept the key, the account or the request itself, so trying again does not
+	// help (AC-74).
 	CodeReadingRefused = "governance.reading_refused"
 	// CodeDocumentUnreadable: the model found nothing it could read in the file (AC-74).
 	CodeDocumentUnreadable = "governance.document_unreadable"

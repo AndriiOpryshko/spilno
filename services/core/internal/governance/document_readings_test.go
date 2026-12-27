@@ -430,6 +430,7 @@ func TestReadingFailures(t *testing.T) {
 	}{
 		{&ports.ReadError{Class: ports.ReadUnreadable}, 422, "governance.document_unreadable", "unreadable"},
 		{&ports.ReadError{Class: ports.ReadRefused}, 503, "governance.reading_refused", "refused"},
+		{&ports.ReadError{Class: ports.ReadRequest}, 503, "governance.reading_refused", "request"},
 		{&ports.ReadError{Class: ports.ReadLimit}, 503, "governance.reading_unavailable", "limit"},
 		{&ports.ReadError{Class: ports.ReadProvider}, 503, "governance.reading_unavailable", "provider"},
 		{&ports.ReadError{Class: ports.ReadTimeout}, 503, "governance.reading_unavailable", "timeout"},

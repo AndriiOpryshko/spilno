@@ -65,7 +65,7 @@ func (s *DocumentService) Read(ctx context.Context, association, id uuid.UUID) (
 		return s.Get(ctx, association, id)
 	case ports.ReadUnreadable:
 		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeDocumentUnreadable}
-	case ports.ReadRefused:
+	case ports.ReadRefused, ports.ReadRequest:
 		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeReadingRefused}
 	case readStorage:
 		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}

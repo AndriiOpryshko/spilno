@@ -300,15 +300,20 @@ func TestReadUnusableAnswers(t *testing.T) {
 
 // AC-74: only 429, 500 and 503 are asked again, once.
 func TestReadStatuses(t *testing.T) {
-	apiError := func(code int, status, details string) reply {
-		return reply{code, fmt.Sprintf(`{"error":{"code":%d,"message":"invented","status":%q,"details":[%s]}}`, code, status, details)}
+	withMessage := func(code int, status, message, details string) reply {
+		return reply{code, fmt.Sprintf(`{"error":{"code":%d,"message":%q,"status":%q,"details":[%s]}}`, code, message, status, details)}
 	}
+	apiError := func(code int, status, details string) reply { return withMessage(code, status, "invented", details) }
+	refused := func(message string) reply { return withMessage(400, "INVALID_ARGUMENT", message, "") }
 	for name, tc := range map[string]struct {
 		reply reply
 		calls int
 		class ports.ReadErrorClass
 	}{
-		"400":                 {apiError(400, "INVALID_ARGUMENT", ""), 1, ports.ReadUnreadable},
+		"400":                 {apiError(400, "INVALID_ARGUMENT", ""), 1, ports.ReadRequest},
+		"400 our schema":      {refused("The specified schema produces a constraint that has too many states for serving."), 1, ports.ReadRequest},
+		"400 no pages":        {refused("The document has no pages."), 1, ports.ReadUnreadable},
+		"400 bad image":       {refused("Unable to process input image. Please retry."), 1, ports.ReadUnreadable},
 		"400 bad key":         {apiError(400, "INVALID_ARGUMENT", `{"reason":"API_KEY_INVALID"}`), 1, ports.ReadRefused},
 		"400 precondition":    {apiError(400, "FAILED_PRECONDITION", ""), 1, ports.ReadRefused},
 		"401":                 {apiError(401, "UNAUTHENTICATED", ""), 1, ports.ReadRefused},
@@ -328,6 +333,10 @@ func TestReadStatuses(t *testing.T) {
 			_, err := newReader(t, p.URL).Read(context.Background(), "application/pdf", []byte("x"))
 			if failed := failure(t, err); failed.Class != tc.class {
 				t.Errorf("class %s, want %s", failed.Class, tc.class)
+			}
+			// Nothing of the provider's message travels with the error.
+			if err.Error() != string(tc.class) {
+				t.Errorf("error text %q, want only the class", err.Error())
 			}
 			if n := len(p.calls()); n != tc.calls {
 				t.Errorf("%d calls, want %d", n, tc.calls)

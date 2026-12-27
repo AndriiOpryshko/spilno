@@ -25,6 +25,7 @@ type ReadErrorClass string
 const (
 	ReadUnreadable ReadErrorClass = "unreadable" // nothing can be read from the file
 	ReadRefused    ReadErrorClass = "refused"    // the key, its permission or billing: trying again does not help
+	ReadRequest    ReadErrorClass = "request"    // Google refused the request itself (schema, model, parameters), not the file
 	ReadLimit      ReadErrorClass = "limit"
 	ReadProvider   ReadErrorClass = "provider"
 	ReadTimeout    ReadErrorClass = "timeout"

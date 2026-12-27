@@ -43,7 +43,8 @@ writes into every draft on each card change; option 3 adds a step before each PD
 Shape:
 
 - **Link.** `agenda_item_documents` joins an agenda item to a document. The row names the version that was picked; reads
-  follow `previous_version_id` to the newest version, so a new version needs no write here.
+  follow `previous_version_id` to the newest version, so a new version needs no write here. An upload
+  through a справа may no longer replace a replaced version; of older branches the end uploaded last is the newest.
 - **Fragment.** `{document: <link id>, field: net | vat | total | number | date | counterparty}` beside the kinds of ADR-0011.
 - **Which value the text shows.** The newest card revision, across the versions of the document, whose state is
   `confirmed` or `no_amounts`: the *text card*. All fields come from that one revision. When it is not the current card,

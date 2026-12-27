@@ -26,7 +26,7 @@ status: "todo"
 
 # T46 — Protocol page
 
-Task B of the order in [_epic.md](./_epic.md). Starts after [T45](./T45-document-library-and-card.md) is merged.
+Task B of the order in [_epic.md](./_epic.md). [T45](./T45-document-library-and-card.md) is merged (#95).
 
 ## Why
 
@@ -48,6 +48,9 @@ a sum in its text is read from the confirmed card of a document.
   delta together with its `ErrorRegistry` entry: `errors_test.go` ties the two.
 - **Core**: every change goes through the revision guard of `DraftService`. Pure rules in `domain`: which card the text
   shows, what changed since the wording was saved, «Перед PDF», a typed sum (digits followed by грн, гривень, гривні or ₴).
+- **One line of versions**: `addCaseDocument` refuses a new version of a replaced one with `governance.document_superseded`,
+  as the library does (AC-47, left open by T45), so a linked document has one newest version. Branches made earlier stay;
+  a link to a version that has several newer ends shows the one uploaded last.
 - **Web, «Протоколи»**: a new first item of the menu and the page after sign-in. `OpenProtocols` moves there from the
   registry, titled by the item names, with «Новий протокол». The layout checks access with `listProtocols` instead of `listCases`.
 - **Web, the page**: replaces `DraftView`. Header with date, головуючий, «Змінити дату чи головуючого» and the board; items with
@@ -78,6 +81,7 @@ a sum in its text is read from the confirmed card of a document.
 - [ ] A second association can neither see nor change any of it, including linking its document by id
 - [ ] Two concurrent changes of one protocol: exactly one succeeds; the text the loser typed stays on the screen
 - [ ] A sum confirmed on the card appears in two drafts that use the document, with «було / стало» in each
+- [ ] A new version of a replaced document is refused through a справа too
 - [ ] Stories pass the a11y check; e2e covers new protocol → upload → confirm → text → new version → changed sum → «Перед PDF»
 - [ ] The e2e specs that went through «Справи» go through the new page, none is dropped
 - [ ] No name, number, counterparty, amount or text in logs

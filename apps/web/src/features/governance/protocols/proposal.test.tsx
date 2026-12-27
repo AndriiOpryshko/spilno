@@ -1,0 +1,612 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
+import type { AgendaItem, AgendaItemDocument, ItemProposal, ProposedQuestion, Protocol } from '@/api/gen/model';
+import { uk } from '@/i18n/uk';
+import { routeTree } from '@/routeTree.gen';
+
+// «Запропонувати текст» (US-17) through the real route tree over a fake API.
+const page = uk.protocolPage;
+const t = page.proposal;
+configure({ asyncUtilTimeout: 5000 });
+
+const association = '00000000-0000-7000-8000-000000000001';
+const protocolId = '00000000-0000-7000-8000-00000000a001';
+const itemId = '00000000-0000-7000-8000-00000000a101';
+const memberId = '00000000-0000-7000-8000-00000000b001';
+const linkId = '00000000-0000-7000-8000-00000000e001';
+const otherLink = '00000000-0000-7000-8000-00000000e002';
+const proposalId = '00000000-0000-7000-8000-000000001801';
+const templateId = '00000000-0000-7000-8000-000000001901';
+const base = `/api/governance/associations/${association}`;
+const protocolPath = `${base}/protocols/${protocolId}`;
+const address = `/o/${association}/protocols/${protocolId}`;
+
+const amount = (kopiyky: number) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: null, confirmed_at: null });
+const linked = (id: string, number: string, over: { size?: number; state?: 'confirmed' | 'needs_review' } = {}): AgendaItemDocument => ({
+  id,
+  changed_amounts: [],
+  document: {
+    id: `doc-${id}`,
+    file: { id: `f-${id}`, original_name: 'a.pdf', media_type: 'application/pdf', size_bytes: over.size ?? 10, sha256: 'x', uploaded_by_member_id: memberId, created_at: '2027-01-08T10:00:00Z' },
+    card: {
+      revision: 1,
+      kind: 'estimate',
+      number,
+      document_date: '2027-01-08',
+      counterparty: 'ТОВ Тест Сервіс',
+      counterparty_code: null,
+      subject: null,
+      due_text: null,
+      description: null,
+      currency: 'UAH',
+      net: amount(100),
+      vat: amount(0),
+      total: amount(5130000),
+      amounts_state: over.state ?? 'confirmed',
+      reading_id: null,
+    },
+    used_in: [],
+    created_by_member_id: memberId,
+    created_at: '2027-01-08T10:00:00Z',
+  },
+});
+
+const question = (over: Partial<ProposedQuestion> = {}): ProposedQuestion => ({
+  subject: 'Заміна насоса',
+  item_document_ids: [linkId],
+  report_fragments: [{ text: 'Насос вийшов з ладу.' }],
+  motion_fragments: [{ text: 'Оплатити Ромашка.' }],
+  fragments: [{ text: 'Сплатити ' }, { document: linkId, field: 'total' }, { text: '.' }],
+  remarks: [],
+  ...over,
+});
+const proposal = (over: Partial<ItemProposal> = {}): ItemProposal => ({
+  id: proposalId,
+  template_id: null,
+  finished_at: '2027-01-09T10:00:20Z',
+  clarifications: [],
+  questions: [question()],
+  ...over,
+});
+
+const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
+  id: itemId,
+  position: 1,
+  case_id: null,
+  subject: null,
+  description: null,
+  documents: [linked(linkId, '14')],
+  report_fragments: [],
+  motion_fragments: [],
+  proposal: null,
+  outdated_proposal: false,
+  fragments: [],
+  wording_author_member_id: memberId,
+  wording_revised_at: '2027-01-09T10:00:00Z',
+  slots: [],
+  ...over,
+});
+const draft = (over: Partial<Protocol> = {}, first: Partial<AgendaItem> = {}): Protocol => ({
+  id: protocolId,
+  meeting: { id: 'm1', held_at: '2027-01-12T10:00:00Z', meeting_date: '2027-01-12', chair_board_member_id: memberId },
+  state: 'draft',
+  proposing_available: true,
+  revision: 3,
+  number: null,
+  copied_from_protocol_id: null,
+  created_by_member_id: memberId,
+  created_at: '2027-01-09T10:00:00Z',
+  roster_in_force: [],
+  agenda_items: [item(first)],
+  documents: [],
+  before_pdf: [],
+  poll_rounds: [],
+  print_copies: [],
+  transitions: [],
+  ...over,
+});
+
+const json = (status: number, body: unknown) =>
+  new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
+const problem = (status: number, code?: string) => json(status, { status, code, title: 'SERVER TITLE', detail: 'SERVER DETAIL' });
+
+let protocol: Protocol;
+let templates: { id: string; name: string }[];
+let position: 'member' | 'auditor' | null;
+let admin: boolean;
+// Answers the next request for a proposal; by default it stores `next` on the item and returns it.
+let answer: () => Promise<Response>;
+let next: ItemProposal;
+let applyRefusal: Response | undefined;
+let sent: { method: string; path: string; body?: Record<string, unknown> }[];
+
+const patch = (over: Partial<AgendaItem>) => {
+  protocol = { ...protocol, agenda_items: protocol.agenda_items.map((i) => (i.id === itemId ? { ...i, ...over } : i)) };
+};
+const proposed = () => {
+  patch({ proposal: next });
+  return Promise.resolve(json(200, next));
+};
+
+function fakeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const path = new URL(String(input), 'http://localhost').pathname;
+  const method = init?.method ?? 'GET';
+  const ok = (body: unknown, status = 200) => Promise.resolve(json(status, body));
+  if (path.endsWith('/identity/session')) return ok({ account_id: memberId, email: 'user-1@example.test', is_operator: admin, hosted: false });
+  if (path.endsWith('/identity/memberships')) {
+    return ok({ items: [{ association_id: association, association_name: 'ОСББ', association_state: 'connected', board_member_id: memberId, position }], next_cursor: null });
+  }
+  if (path.endsWith('/decision-templates')) return ok({ items: templates });
+  if (method === 'GET') return path === protocolPath ? ok(protocol) : ok({ items: [], next_cursor: null });
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+  sent.push({ method, path, body });
+  if (path.endsWith('/proposals')) return answer();
+  if (path.endsWith('/apply')) {
+    if (applyRefusal) return Promise.resolve(applyRefusal.clone());
+    const first = protocol.agenda_items[0]!;
+    const { subject, report_fragments, motion_fragments, fragments } = first.proposal!.questions[0]!;
+    patch({ proposal: null, subject: first.subject ?? subject, report_fragments, motion_fragments, fragments, wording_revised_at: '2027-01-09T12:00:00Z' });
+    protocol = { ...protocol, revision: protocol.revision + 1 };
+    return ok(protocol);
+  }
+  if (method === 'DELETE') {
+    patch({ proposal: null });
+    return ok(null, 204);
+  }
+  const { subject, description, report_fragments, motion_fragments, fragments } = body as unknown as AgendaItem;
+  patch({ subject, description, report_fragments, motion_fragments, fragments, proposal: null, wording_revised_at: '2027-01-09T11:00:00Z' });
+  protocol = { ...protocol, revision: protocol.revision + 1 };
+  return ok(protocol);
+}
+
+let client: QueryClient;
+function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createRouter({ routeTree, context: { queryClient: client }, history: createMemoryHistory({ initialEntries: [address] }) });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+const loaded = () => screen.findByRole('heading', { level: 1, name: page.title });
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const press = (name: string | RegExp) => fireEvent.click(button(name));
+const field = (label: string) => screen.getByLabelText<HTMLTextAreaElement>(label);
+const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+const region = () => screen.findByRole('region', { name: t.titleOf(1) });
+const block = () => screen.queryByRole('region', { name: t.titleOf(1) });
+const asked = () => sent.filter((s) => s.path.endsWith('/proposals'));
+const save = async () => {
+  press(page.saveItem(1));
+  await waitFor(() => expect(sent.some((s) => s.path.endsWith('/wording'))).toBe(true));
+  return sent.findLast((s) => s.path.endsWith('/wording'))!.body!;
+};
+const held = () => {
+  let release!: (r: Response | Error) => void;
+  answer = () =>
+    new Promise((resolve, reject) => {
+      release = (r) => (r instanceof Error ? reject(r) : resolve(r));
+    });
+  return (r: Response | Error) => release(r);
+};
+
+beforeEach(() => {
+  protocol = draft();
+  templates = [{ id: templateId, name: 'З фонду' }];
+  position = 'member';
+  admin = false;
+  next = proposal();
+  answer = proposed;
+  applyRefusal = undefined;
+  sent = [];
+  vi.stubGlobal('fetch', vi.fn(fakeApi));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('asking (AC-26, AC-91, AC-92)', () => {
+  it('sends only on a press, with the description as typed and the chosen template', async () => {
+    open();
+    await loaded();
+    const select = await screen.findByLabelText(t.template);
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([t.anyTemplate, 'З фонду']);
+    expect(button(t.ask)).toHaveAccessibleDescription(t.askHint);
+    type(page.description, 'З фонду, насос');
+    expect(asked()).toEqual([]);
+    fireEvent.change(select, { target: { value: templateId } });
+    press(t.ask);
+    await region();
+    expect(asked()[0]!.body).toEqual({ description: 'З фонду, насос', template_id: templateId, refine: null });
+    expect(screen.getByText(t.ready)).toHaveAttribute('role', 'status');
+    expect(field(page.description)).toHaveValue('З фонду, насос');
+  });
+
+  it('has no select without templates and says where they live; asks with null', async () => {
+    templates = [];
+    open();
+    await loaded();
+    expect(await screen.findByRole('link', { name: t.addTemplates })).toHaveAttribute('href', `/o/${association}/settings`);
+    expect(screen.queryByLabelText(t.template)).toBeNull();
+    press(t.ask);
+    await region();
+    expect(asked()[0]!.body).toEqual({ description: null, template_id: null, refine: null });
+    expect(screen.queryByText(t.noTemplate)).toBeNull();
+  });
+
+  it.each([
+    ['no model', draft({ proposing_available: false }), t.off],
+    ['neither a document nor a description', draft({}, { documents: [] }), t.nothing],
+    ['more than 10 documents', draft({}, { documents: Array.from({ length: 11 }, (_, i) => linked(`l${i}`, String(i))) }), t.tooMuch],
+    ['more than 40 MB', draft({}, { documents: [linked(linkId, '1', { size: 21 * 1024 * 1024 }), linked(otherLink, '2', { size: 20 * 1024 * 1024 })] }), t.tooMuch],
+  ])('is inactive with its reason: %s', async (_, value, why) => {
+    protocol = value;
+    open();
+    await loaded();
+    expect(button(t.ask)).toBeDisabled();
+    expect(button(t.ask)).toHaveAccessibleDescription(why);
+  });
+
+  it('a description alone is enough', async () => {
+    protocol = draft({}, { documents: [] });
+    open();
+    await loaded();
+    type(page.description, 'Оплатити');
+    expect(button(t.ask)).toBeEnabled();
+  });
+
+  it('while pending takes no second press and keeps what is typed meanwhile', async () => {
+    const release = held();
+    open();
+    await loaded();
+    press(t.ask);
+    const busy = await screen.findByRole('button', { name: t.asking });
+    expect(busy).toBeDisabled();
+    // Said in the status line, and as the reason on the (i).
+    expect(screen.getAllByText(t.waiting)[0]).toBeInTheDocument();
+    expect(busy).toHaveAccessibleDescription(t.waiting);
+    type(page.text, 'Моє, поки чекаю');
+    type(page.subject, 'Моя назва');
+    patch({ proposal: next });
+    release(json(200, next));
+    await region();
+    expect(field(page.text)).toHaveValue('Моє, поки чекаю');
+    expect(field(page.subject)).toHaveValue('Моя назва');
+    expect(asked()).toHaveLength(1);
+  });
+
+  it('offers a stored proposal without a request', async () => {
+    patch({ proposal: proposal() });
+    open();
+    await loaded();
+    await region();
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    [409, 'governance.proposal_in_progress'],
+    [409, 'governance.proposal_outdated'],
+    [409, 'governance.transition_not_allowed'],
+    [422, 'governance.proposal_input_invalid'],
+    [429, 'governance.reading_limit_reached'],
+    [503, 'governance.reading_unavailable'],
+    [503, 'governance.reading_refused'],
+    [503, 'governance.storage_unavailable'],
+  ])('words a refusal %i %s and keeps what was typed', async (status, code) => {
+    answer = () => Promise.resolve(problem(status, code));
+    open();
+    await loaded();
+    type(page.text, 'Моє');
+    press(t.ask);
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal[code]!);
+    expect(field(page.text)).toHaveValue('Моє');
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it.each([
+    ['drive not connected', () => Promise.resolve(problem(409, 'governance.drive_not_connected')), uk.storage.notConnected],
+    ['404', () => Promise.resolve(problem(404, 'governance.not_found')), t.notFound],
+    ['no answer', () => Promise.reject(new TypeError('network')), t.noAnswer],
+  ])('words %s', async (_, reply, words) => {
+    answer = reply;
+    open();
+    await loaded();
+    press(t.ask);
+    expect(await screen.findByRole('alert')).toHaveTextContent(words);
+  });
+
+  it('after a lost answer offers what the server has made', async () => {
+    answer = () => {
+      patch({ proposal: next });
+      return Promise.reject(new TypeError('network'));
+    };
+    open();
+    await loaded();
+    press(t.ask);
+    await region();
+  });
+});
+
+describe('the proposal (AC-84, AC-85, AC-87, AC-88, AC-91)', () => {
+  const shown = async () => {
+    open();
+    await loaded();
+    return region();
+  };
+
+  it('stands beside the text, lists what to check before the buttons and every document', async () => {
+    patch({
+      documents: [linked(linkId, '14', { state: 'needs_review' }), linked(otherLink, '15')],
+      proposal: proposal({
+        template_id: templateId,
+        questions: [
+          question({
+            remarks: [
+              { part: 'report', kind: 'in_description', text: 'Насос' },
+              { part: 'report', kind: 'in_template', text: 'ладу' },
+              { part: 'decision', kind: 'bad_reference', text: null },
+              { part: 'motion', kind: 'nowhere', text: 'Ромашка' },
+            ],
+          }),
+        ],
+      }),
+    });
+    const r = await shown();
+    expect(await within(r).findByText(t.usedTemplate('З фонду'))).toBeInTheDocument();
+    expect(within(r).getByText('Заміна насоса')).toBeInTheDocument();
+    expect(within(r).getByText(page.unconfirmed)).toBeInTheDocument();
+    const remarks = within(within(r).getByRole('list', { name: t.remarks })).getAllByRole('listitem');
+    expect(remarks.map((x) => x.textContent)).toEqual([
+      `${t.part.motion}: ${t.nowhere('Ромашка')}`,
+      `${t.part.decision}: ${t.badReference}`,
+      `${t.part.report}: ${t.inDescription('Насос')}`,
+      `${t.part.report}: ${t.inTemplate('ладу')}`,
+    ]);
+    expect(r.querySelector('mark')).toHaveTextContent('Ромашка');
+    expect(within(r).getByText(t.readIt)).toBeInTheDocument();
+    expect(remarks[0]!.compareDocumentPosition(within(r).getByRole('button', { name: t.take })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const documents = within(within(r).getByRole('list', { name: t.documentsIn })).getAllByRole('listitem');
+    expect(documents[0]).toHaveTextContent(t.used);
+    expect(documents[1]).toHaveTextContent(t.unused);
+    expect(field(page.text)).toHaveValue('');
+  });
+
+  it('highlights the words of a remark whatever space and apostrophe the text has', async () => {
+    patch({
+      proposal: proposal({
+        questions: [question({ motion_fragments: [{ text: 'Купити в\u00a0ТОВ «Дев’ятка».' }], remarks: [{ part: 'motion', kind: 'nowhere', text: "в ТОВ «Дев'ятка»" }] })],
+      }),
+    });
+    expect((await shown()).querySelector('mark')!.textContent).toBe('в\u00a0ТОВ «Дев’ятка»');
+  });
+
+  it('shows how a computed sum was counted', async () => {
+    patch({ proposal: proposal({ questions: [question({ fragments: [{ computed: { terms: [{ document: linkId, field: 'total', sign: 'plus' }], share: null } }] })] }) });
+    fireEvent.click(within(await shown()).getByRole('button', { name: /як пораховано/ }));
+    expect(await screen.findByRole('dialog', { name: page.calculation.title })).toBeInTheDocument();
+  });
+
+  it('says no template fitted only where templates exist, and hides the name of a named item', async () => {
+    patch({ subject: 'Своя назва', proposal: proposal() });
+    const r = await shown();
+    expect(await within(r).findByText(t.noTemplate)).toBeInTheDocument();
+    expect(within(r).queryByText('Заміна насоса')).toBeNull();
+  });
+
+  it('«Взяти текст» fills the form, the name only when empty; «Зберегти» sends proposal_id', async () => {
+    patch({ proposal: proposal() });
+    const r = await shown();
+    fireEvent.click(within(r).getByRole('button', { name: t.take }));
+    expect(field(page.subject)).toHaveValue('Заміна насоса');
+    expect(field(page.text)).toHaveValue('Сплатити [Кошторис № 14: Сума до сплати].');
+    expect(within(r).getByText(t.taken)).toBeInTheDocument();
+    expect(within(r).queryByText(t.readIt)).toBeNull();
+    fireEvent.click(within(r).getByRole('button', { name: t.show }));
+    expect(within(r).getByText(t.readIt)).toBeInTheDocument();
+    type(page.text, 'Виправлено');
+    expect(within(r).queryByRole('button', { name: t.undo })).toBeNull();
+    expect(await save()).toMatchObject({ proposal_id: proposalId, fragments: [{ text: 'Виправлено' }] });
+    await waitFor(() => expect(block()).toBeNull());
+  });
+
+  it('keeps a typed name, says it replaces, and gives the typed text back', async () => {
+    patch({ proposal: proposal() });
+    await shown();
+    type(page.subject, 'Моя назва');
+    type(page.text, 'Мій текст');
+    press(t.replace);
+    await screen.findByText(t.taken);
+    expect(field(page.subject)).toHaveValue('Моя назва');
+    press(t.undo);
+    expect(field(page.text)).toHaveValue('Мій текст');
+    expect(await save()).toMatchObject({ proposal_id: null, fragments: [{ text: 'Мій текст' }] });
+  });
+
+  it('is «Замінити мій текст» when the form has a text', async () => {
+    patch({ fragments: [{ text: 'Було' }], proposal: proposal() });
+    await shown();
+    expect(button(t.replace)).toBeInTheDocument();
+    press(t.replace);
+    press(t.undo);
+    expect(field(page.text)).toHaveValue('Було');
+    expect(button(page.saveItem(1))).toBeEnabled();
+  });
+
+  it('sends no proposal_id when nothing was taken, or when the taken text was cleared', async () => {
+    patch({ proposal: proposal() });
+    await shown();
+    press(t.take);
+    for (const label of [page.report, page.motion, page.text]) type(label, '');
+    expect(await save()).toMatchObject({ proposal_id: null });
+  });
+
+  it('«Відхилити» stops the offer', async () => {
+    patch({ proposal: proposal() });
+    await shown();
+    press(t.reject);
+    await waitFor(() => expect(block()).toBeNull());
+    expect(sent[0]).toMatchObject({ method: 'DELETE', path: `${protocolPath}/agenda-items/${itemId}/proposals/${proposalId}` });
+  });
+
+  it('says why an outdated proposal is not offered', async () => {
+    patch({ outdated_proposal: true });
+    open();
+    await loaded();
+    expect(screen.getByText(t.outdated)).toBeInTheDocument();
+    expect(block()).toBeNull();
+  });
+});
+
+describe('several questions (AC-89)', () => {
+  const two = () => proposal({ questions: [question(), question({ subject: 'Друге', item_document_ids: [otherLink] })] });
+  beforeEach(() => patch({ documents: [linked(linkId, '14'), linked(otherLink, '15')], proposal: two() }));
+
+  it('lists them and creates the items with the protocol revision in one press', async () => {
+    open();
+    await loaded();
+    const r = await region();
+    expect(within(r).getByRole('heading', { name: t.question(2) })).toBeInTheDocument();
+    expect(within(r).getByText(t.questionDocuments('Кошторис № 15'))).toBeInTheDocument();
+    expect(within(r).getByText(t.applyAbout)).toBeInTheDocument();
+    press('Створити 2 пункти');
+    await screen.findByRole('heading', { name: /Заміна насоса/ });
+    expect(sent[0]).toMatchObject({ path: `${protocolPath}/agenda-items/${itemId}/proposals/${proposalId}/apply`, body: { protocol_revision: 3 } });
+  });
+
+  it('counts five and more in their plural', () => {
+    expect(t.apply(4)).toBe('Створити 4 пункти');
+    expect(t.apply(5)).toBe('Створити 5 пунктів');
+  });
+
+  it.each([
+    ['description', page.description],
+    ['name', page.subject],
+  ])('keeps a typed %s through «Створити», which it does not block', async (key, label) => {
+    open();
+    await loaded();
+    await region();
+    type(label, 'Моє введене');
+    expect(button('Створити 2 пункти')).toBeEnabled();
+    press('Створити 2 пункти');
+    await waitFor(() => expect(block()).toBeNull());
+    await waitFor(() => expect(field(page.text)).toHaveValue('Сплатити [Кошторис № 14: Сума до сплати].'));
+    expect(field(label)).toHaveValue('Моє введене');
+    expect(field(page.report)).toHaveValue('Насос вийшов з ладу.');
+    expect(screen.queryByText(page.theirs)).toBeNull();
+    expect(await save()).toMatchObject({ protocol_revision: 4, proposal_id: null, fragments: question().fragments, [key === 'name' ? 'subject' : key]: 'Моє введене' });
+  });
+
+  it.each([page.report, page.motion, page.text])('is inactive with a typed «%s» and says why', async (label) => {
+    open();
+    await loaded();
+    await region();
+    type(label, 'Моє');
+    expect(button('Створити 2 пункти')).toBeDisabled();
+    expect(button('Створити 2 пункти')).toHaveAccessibleDescription(t.applyDirty);
+  });
+
+  it.each(['governance.draft_revision_conflict', 'governance.transition_not_allowed', 'governance.proposal_outdated'])('words %s and loses nothing', async (code) => {
+    applyRefusal = problem(409, code);
+    open();
+    await loaded();
+    await region();
+    type(page.description, 'Моє');
+    press('Створити 2 пункти');
+    expect(await screen.findByRole('alert')).toHaveTextContent(page.refusal[code]!);
+    expect(field(page.description)).toHaveValue('Моє');
+    expect(field(page.text)).toHaveValue('');
+    expect(block()).not.toBeNull();
+  });
+});
+
+describe('clarifying (AC-97)', () => {
+  const questions = ['Хто платить?', 'З яких грошей?'];
+  beforeEach(() => patch({ proposal: proposal({ clarifications: questions }) }));
+  const ready = async () => {
+    const router = open();
+    await loaded();
+    await region();
+    return router;
+  };
+
+  it('is inactive until something is typed; sends the answers, the wish, the description and the template', async () => {
+    next = proposal({ id: '00000000-0000-7000-8000-000000001802', clarifications: ['Коли?'] });
+    await ready();
+    expect(screen.getByText(t.optional)).toBeInTheDocument();
+    expect(button(t.refine)).toBeDisabled();
+    expect(button(t.refine)).toHaveAccessibleDescription(t.refineEmpty);
+    expect(field(questions[0]!)).toHaveAttribute('maxlength', '500');
+    expect(field(t.change)).toHaveAttribute('maxlength', '1000');
+    type(questions[1]!, 'З фонду');
+    type(t.change, 'Коротше');
+    type(page.description, 'Опис');
+    press(t.refine);
+    await screen.findByLabelText('Коли?');
+    expect(asked()[0]!.body).toEqual({
+      description: 'Опис',
+      template_id: null,
+      refine: { proposal_id: proposalId, answers: [{ clarification: 1, text: 'З фонду' }], change: 'Коротше' },
+    });
+    expect(field(t.change)).toHaveValue('');
+    expect(field('Коли?')).toHaveValue('');
+  });
+
+  it('keeps the earlier proposal and everything typed while pending and after a failure', async () => {
+    const release = held();
+    await ready();
+    type(t.change, 'Коротше');
+    press(t.refine);
+    await screen.findByRole('button', { name: t.asking });
+    expect(block()).not.toBeNull();
+    release(problem(503, 'governance.reading_unavailable'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.reading_unavailable']!);
+    expect(block()).not.toBeNull();
+    expect(field(t.change)).toHaveValue('Коротше');
+  });
+
+  it('asks «Що змінити» even when the model asks nothing', async () => {
+    patch({ proposal: proposal() });
+    await ready();
+    expect(field(t.change)).toBeInTheDocument();
+    expect(screen.queryByText(t.optional)).toBeNull();
+  });
+
+  it('a typed answer holds the person on the page', async () => {
+    const router = await ready();
+    type(questions[0]!, 'Ми');
+    void router.navigate({ to: '/o/$associationId/protocols', params: { associationId: association } });
+    expect(await screen.findByRole('dialog', { name: page.leave.title })).toBeInTheDocument();
+  });
+});
+
+describe('rights (AC-94)', () => {
+  it.each([
+    ['the ревізор', () => void (position = 'auditor')],
+    ['an admin off the board', () => void ((position = null), (admin = true))],
+    ['a protocol out of чернетка', () => void (protocol = draft({ state: 'ready_for_signing' }, { proposal: null }))],
+  ])('has no button and no proposal for %s', async (_, arrange) => {
+    patch({ proposal: proposal() });
+    arrange();
+    open();
+    await loaded();
+    await client.invalidateQueries({ queryKey: getGetProtocolQueryKey(association, protocolId) });
+    expect(screen.queryByRole('button', { name: t.ask })).toBeNull();
+    expect(block()).toBeNull();
+  });
+});
+
+describe('«Перед PDF»', () => {
+  it('words a computed sum that cannot be printed', async () => {
+    protocol = draft({ before_pdf: [{ kind: 'value_missing', blocking: true, agenda_item_id: itemId, item_document_id: null }] });
+    open();
+    await loaded();
+    expect(screen.getByText(`${page.item(1)}: ${page.beforePdf.computedMissing}`)).toBeInTheDocument();
+  });
+});

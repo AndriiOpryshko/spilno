@@ -172,6 +172,18 @@ describe('a new template', () => {
     expect(sent).toEqual([]);
   });
 
+  it('asks for both areas when the share is ticked', async () => {
+    open();
+    await begin(t.fromEmpty);
+    type(t.name, 'Двір');
+    type(t.context, 'Спільний двір.');
+    fireEvent.click(input(t.share));
+    await press(t.save);
+    expect(screen.getByText(t.fieldErrors.share_part)).toBeInTheDocument();
+    expect(screen.getByText(t.fieldErrors.share_whole)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   it('turns the areas into hundredths, shows the percent live and sends the document', async () => {
     open();
     await begin(share.label);

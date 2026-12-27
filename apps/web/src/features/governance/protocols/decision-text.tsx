@@ -121,8 +121,38 @@ function offered(item: AgendaItem, protocol: Protocol): ValueFragment[] {
   return all.filter((f) => fragmentText(f, item, protocol) !== t.missingValue);
 }
 
+// A remark has plain spaces and straight apostrophes; the text may not.
+const wordsPattern = (words: string) =>
+  words
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/\s+/g, '\\s+')
+    .replace(/['’ʼ]/g, "['’ʼ]");
+
+// The given words marked in a plain piece of a text.
+export function marked(text: string, words: string[]) {
+  if (words.length === 0) return text;
+  const pattern = new RegExp(`(${words.map(wordsPattern).join('|')})`);
+  return text.split(pattern).map((piece, i) =>
+    i % 2 ? (
+      <mark key={i} className="bg-warning-subtle font-semibold text-foreground underline decoration-wavy">
+        {piece}
+      </mark>
+    ) : (
+      piece
+    ),
+  );
+}
+
 // The text as it will read, with the values marked, sums that open their window and sums typed by hand.
-function Shown({ value, associationId, item, protocol, onSum }: Shared & { value: TextFragment[]; onSum: (itemDocumentId: string) => void }) {
+// Without `onSum` (a proposal) a sum only shows itself; `highlight` marks words to check.
+export function Shown({
+  value,
+  associationId,
+  item,
+  protocol,
+  onSum,
+  highlight = [],
+}: Shared & { value: TextFragment[]; onSum?: (itemDocumentId: string) => void; highlight?: string[] }) {
   return (
     <p className="text-sm leading-7 break-words whitespace-pre-wrap">
       {value.map((f, i) => {
@@ -133,7 +163,7 @@ function Shown({ value, associationId, item, protocol, onSum }: Shared & { value
                 {piece.text}
               </mark>
             ) : (
-              piece.text
+              <Fragment key={`${i}-${n}`}>{marked(piece.text, highlight)}</Fragment>
             ),
           );
         }
@@ -156,10 +186,12 @@ function Shown({ value, associationId, item, protocol, onSum }: Shared & { value
             </span>
           );
         }
-        if (!('document' in f) || !isSum(f.field)) {
+        if (!('document' in f) || !isSum(f.field) || !onSum) {
           return (
-            <span key={i} className={look(words)}>
-              {words}
+            <span key={i}>
+              <span className={look(words)}>{words}</span>
+              {/* Only a sum is confirmed: a number or a name from the card is not marked. */}
+              {unconfirmed && 'document' in f && isSum(f.field) && unconfirmedMark}
             </span>
           );
         }

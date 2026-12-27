@@ -2,7 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { expect, userEvent, within } from 'storybook/test';
 
-import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Protocol } from '@/api/gen/model';
+import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, ProposedQuestion, Protocol } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
 
@@ -14,6 +14,7 @@ const protocolId = '00000000-0000-7000-8000-00000000a001';
 const memberId = '00000000-0000-7000-8000-00000000b001';
 const documentId = '00000000-0000-7000-8000-00000000d001';
 const linkId = '00000000-0000-7000-8000-00000000e001';
+const templateId = '00000000-0000-7000-8000-000000001901';
 
 // Links need a router; the story itself is the root route's component.
 const withRouter: Decorator = (Story) => {
@@ -107,6 +108,7 @@ const stubApi = (protocol: Protocol | 'fail') => () => {
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId));
     if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
+    if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     return protocol === 'fail' ? Promise.resolve(new Response('boom', { status: 500 })) : ok(protocol);
   };
@@ -247,5 +249,60 @@ export const ThreeTexts: Story = {
     await userEvent.click(canvas.getByRole('button', { name: /як пораховано/ }));
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.calculation.title }));
     await expect(dialog.getByText(/частка 4.000,00 м²/)).toBeVisible();
+  },
+};
+
+// «Запропонувати текст» (US-17). The stories run for a member of the board.
+const question: ProposedQuestion = {
+  subject: 'Заміна насоса',
+  item_document_ids: [linkId],
+  report_fragments: [{ text: 'Насос у котельні вийшов з ладу.' }],
+  motion_fragments: [{ text: 'Замовити роботи у «Приклад-Монтаж».' }],
+  fragments: [{ text: 'Сплатити ' }, { document: linkId, field: 'total' }, { text: ' з ___.' }],
+  remarks: [
+    { part: 'motion', kind: 'nowhere', text: '«Приклад-Монтаж»' },
+    { part: 'report', kind: 'in_description', text: 'котельні' },
+    { part: 'decision', kind: 'bad_reference', text: null },
+  ],
+};
+const proposed = (questions: ProposedQuestion[]): Protocol => ({
+  ...filled,
+  proposing_available: true,
+  before_pdf: [],
+  agenda_items: [
+    {
+      ...item,
+      fragments: [],
+      proposal: { id: '00000000-0000-7000-8000-000000001801', template_id: templateId, finished_at: '2027-01-09T10:00:20Z', clarifications: ['З яких грошей платити?'], questions },
+    },
+  ],
+});
+
+export const ProposalWithRemarks: Story = {
+  beforeEach: stubApi(proposed([question])),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const block = within(await canvas.findByRole('region', { name: t.proposal.titleOf(1) }));
+    await expect(block.getByRole('list', { name: t.proposal.remarks })).toBeVisible();
+    await userEvent.type(block.getByLabelText('З яких грошей платити?'), 'З фонду');
+    await expect(block.getByRole('button', { name: t.proposal.refine })).toBeEnabled();
+    await userEvent.click(block.getByRole('button', { name: t.proposal.take }));
+    await expect(block.getByText(t.proposal.taken)).toBeVisible();
+  },
+};
+
+export const ProposalOfTwoItems: Story = {
+  beforeEach: stubApi(proposed([question, { ...question, subject: 'Друге питання', remarks: [] }])),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: t.proposal.apply(2) })).toBeEnabled();
+  },
+};
+
+export const ModelUnavailable: Story = {
+  beforeEach: stubApi(filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect((await canvas.findAllByRole('button', { name: t.proposal.ask }))[0]).toBeDisabled();
   },
 };

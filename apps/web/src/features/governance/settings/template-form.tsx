@@ -52,7 +52,7 @@ function read(v: Values) {
   let part: number | null = null;
   let whole: number | null = null;
   const basis = v.share ? v.basis : null;
-  if (v.share && (v.share_part.trim() || v.share_whole.trim() || basis)) {
+  if (v.share) {
     const area = (text: string) => {
       const n = readAmount(text);
       return n != null && n >= 1 && n <= maxArea ? n : null;

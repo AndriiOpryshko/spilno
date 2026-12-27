@@ -247,10 +247,10 @@ Added 2026-12-27 ([repo ADR 0009](../../adr/0009-keep-the-associations-requisite
 | AC-36 fund and its record | `api` `TestAssociationFund` | `settings` (money in kopiyky); stories `Filled`; browser |
 | AC-37 one record | `api` `TestAssociationFund`, `TestConcurrentFundSavesMakeOneContract` | `settings` (null for what was cleared) |
 | AC-38 broken fund | `api` `TestAssociationFund`; `internal/finance/domain/fund_test.go` `TestFundNormalize` | `settings` (nothing sent for a bad sum or a partial date; every field worded after a 422); stories `FieldErrors` |
-| AC-39 linked documents | `internal/governance/documents_linked_test.go` `TestLinkedDocumentIsNeitherDeletedNorSplit`; `api` `TestAssociationFund` | - |
-| AC-40 who | `api` `TestAssociationRequisites`, `TestAssociationFund`; `internal/identity/domain/access_test.go`; `cmd/api/installation_test.go` `TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin` | stories `ReadOnly`; browser (the ревізор's fields are disabled; the admin saves both) |
+| AC-39 linked documents | `internal/governance/documents_linked_test.go` `TestLinkedDocumentIsNeitherDeletedNorSplit` (with a document added while the справа is deleted), `TestHoldDocumentIsScopedToItsAssociation`; `internal/finance/app/funds_test.go` `TestFundSaveHoldsDocumentsInIDOrder`; `api` `TestAssociationFund` | - |
+| AC-40 who | `api` `TestAssociationRequisites`, `TestAssociationFund`; `internal/identity/domain/access_test.go`; `cmd/api/installation_test.go` `TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin`, `TestInstallationAssociationIsCorrected` (a вимкнене ОСББ); `internal/platform/isolation_test.go` | stories `ReadOnly`; browser (the ревізор's fields are disabled; the admin saves both) |
 | AC-41 hosted | `cmd/api/installation_test.go` `TestHostedInstallationHasNoOpeningAndNoEditing` | `settings` (a hosted installation shows and reads neither) |
-| AC-42 nothing filled in | `api` `TestAssociationRequisites`, `TestAssociationFund`, `TestContractWithoutAPeriodIsOneOff`; `internal/platform/postgres/fund_migration_test.go` `TestFundMigrationsKeepContracts` | stories `Empty` |
+| AC-42 nothing filled in | `api` `TestAssociationRequisites`, `TestAssociationFund`, `TestContractWithoutAPeriodIsOneOff`; `internal/finance/uah_equivalent_test.go` `TestContractAmountPeriod`; `internal/platform/postgres/fund_migration_test.go` `TestFundMigrationsKeepContracts` | stories `Empty` |
 | AC-43 isolation | `internal/identity/adapters/postgres/requisites_test.go` `TestRequisitesAreScopedToTheirAssociation`; `internal/finance/adapters/postgres/funds_test.go` `TestFundIsScopedToItsAssociation` | - |
 
 ### Quality checks behind the criteria (PRD §6)

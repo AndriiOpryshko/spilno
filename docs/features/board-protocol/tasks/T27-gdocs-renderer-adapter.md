@@ -28,6 +28,7 @@ status: "todo"
 
 ## Definition of Done
 
+- [ ] The template prints the association's name, ЄДРПОУ, address, phone, mail and bank account.
 - [ ] Acceptance: A unit test checks the Docs batchUpdate requests fill the frozen text, meeting date, meeting form, signers and number and leave blank fields for members present and vote counts with no poll result, and a fake Renderer produces a deterministic PDF for tests.
 - [ ] unit test on the generated batchUpdate requests
 - [ ] smoke test against a test Google account behind an env flag

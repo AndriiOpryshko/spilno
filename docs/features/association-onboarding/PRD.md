@@ -442,7 +442,7 @@ Traceability and deviations:
 | `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008), AC-41 |
 | `governance.drive_not_connected` | invariant | Спершу підключіть сховище документів ОСББ | AC-28 |
 | `governance.document_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
-| `governance.case_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
+| `governance.case_in_use` | conflict | (existing, board-protocol; the web app has no text for it and no screen that deletes a справа) | AC-39 |
 
 Objects of another association, and another person's заявка, answer as not existing (same body as `identity.not_current_member`), so their existence is not revealed. The `identity.*` codes are registered in `identity/domain.ErrorRegistry` (with `identity.session_required`, which the board-protocol feature added), `governance.drive_not_connected` in `governance/domain.ErrorRegistry`; each is defined once, with the string above.
 

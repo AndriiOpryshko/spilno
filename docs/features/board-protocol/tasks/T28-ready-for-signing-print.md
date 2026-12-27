@@ -33,6 +33,7 @@ status: "todo"
 
 ## Definition of Done
 
+- [ ] A change of the association's name, ЄДРПОУ, address, phone, mail or bank account after printing leaves the copy unchanged.
 - [ ] Acceptance: Handler and job tests show markProtocolReadyForSigning refuses an incomplete agenda or unconfirmed slot naming all (AC-04, AC-21), otherwise freezes the text, takes the next register number once (concurrent calls give no duplicates), closes an open round (AC-33) and renders the copy; a return to draft voids the copy and keeps the number (AC-14b).
 - [ ] job test with fake Renderer: copy stored, idempotent on retry
 - [ ] `mise run lint` and `mise run test` green

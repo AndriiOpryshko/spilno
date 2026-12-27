@@ -33,6 +33,7 @@ status: "todo"
 
 ## Definition of Done
 
+- [ ] The signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy.
 - [ ] Acceptance: Handler tests show lockProtocolWithSignedCopy locks only from готовий до підпису (AC-40), refuses missing facts naming all (AC-34) or corrections without a note (AC-15), records author and time, writes one `signed` snapshot with fingerprint in the same tx and enqueues apply_drive_restrictions; any later change gets 409 `governance.protocol_locked` (AC-17).
 - [ ] test: snapshot fingerprint recomputed from the row equals the stored one
 - [ ] job test with fake Files: read-only set, idempotent

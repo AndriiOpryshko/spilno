@@ -1869,7 +1869,7 @@ components:
     ProtocolNotDeletable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол або її документ зазначено в даних фонду ОСББ }
     ReadingInProgress:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.reading_in_progress, detail: Модель уже читає цей документ }
     ReadingLimitReached:
@@ -1885,7 +1885,7 @@ components:
     DocumentNotSplittable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_not_splittable, detail: Цей файл не можна розділити. Завантажте документи окремо }
     DocumentInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ уже використано в протоколі, тому його не можна видалити. }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ уже використано в протоколі або зазначено в даних фонду ОСББ, тому його не можна видалити. }
     DocumentInText:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
     DraftRevisionConflict:

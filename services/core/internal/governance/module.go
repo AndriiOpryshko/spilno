@@ -19,6 +19,7 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/filesfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gdrive"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gemini"
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
@@ -148,6 +149,15 @@ func (m *Module) WithFiles(files FilesResolver) *Module {
 
 // DocumentReader asks a model what a document says.
 type DocumentReader = ports.DocumentReader
+
+// NewGeminiReader reads documents with a model of the Gemini API (ADR-0021).
+func NewGeminiReader(apiKey, model string) (DocumentReader, error) {
+	reader, err := gemini.New(gemini.Config{APIKey: apiKey, Model: model})
+	if err != nil {
+		return nil, err
+	}
+	return reader, nil
+}
 
 // NewDevReader is a reader that calls no model, for development (SPILNO_DEV_READER=true).
 func NewDevReader() DocumentReader { return readerfake.New() }

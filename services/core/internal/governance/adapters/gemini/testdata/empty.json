@@ -1,0 +1,9 @@
+{
+  "candidates": [
+    {
+      "content": {"role": "model", "parts": [{"text": "{\"kind\":null,\"number\":null,\"document_date\":null,\"counterparty\":null,\"subject\":null,\"due_text\":null,\"net\":null,\"vat\":null,\"total\":null,\"currency\":null,\"amounts_issue\":null}"}]},
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 700, "candidatesTokenCount": 40}
+}

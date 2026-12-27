@@ -128,6 +128,8 @@ jobs:
           # The sign-in provider is faked: the dev shim takes the callback code as a verified address.
           SPILNO_DEV_SIGN_IN: "true"
           SPILNO_DEV_STORAGE: "true"
+          # Documents are read by the fake: no job reaches Gemini.
+          SPILNO_DEV_READER: "true"
           SPILNO_OPERATOR_EMAIL: operator@example.test
           # Placeholder Google client and token key (32 bytes, base64): the storage line renders, nothing calls Google.
           GOOGLE_OAUTH_CLIENT_ID: e2e-client.invalid

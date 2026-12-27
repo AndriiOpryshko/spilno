@@ -24,6 +24,14 @@ linters:
           allow:
             - $gostd
             - github.com/google/uuid
+        # The Gemini SDK stays behind the DocumentReader port (ADR-0021).
+        gemini-sdk-in-adapter:
+          files:
+            - $all
+            - "!**/internal/governance/adapters/gemini/**"
+          deny:
+            - pkg: google.golang.org/genai
+              desc: only internal/governance/adapters/gemini imports the Gemini SDK
         # One rule per bounded context: outside the context, only its root
         # package (module.go) may be imported. Add a block when a context is added.
         system-private:

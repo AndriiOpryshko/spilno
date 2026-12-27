@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -68,6 +69,24 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 	}
 	idm.EnableStorageConnection(identity.StorageConnectionConfig{Consent: google.Consent{OAuth: cfg.OAuth, DriveURL: driveURL}, Members: gov, PersonalAccount: personalAccount})
 	return true, nil
+}
+
+// maxModelName is what the column of a stored reading holds.
+const maxModelName = 100
+
+// documentReader picks what reads documents: Gemini with a key, the fake of development, or nil (reading is off).
+func documentReader(cfg config.Config) (governance.DocumentReader, error) {
+	switch {
+	case cfg.DevReader && cfg.GeminiAPIKey != "":
+		return nil, errors.New("SPILNO_DEV_READER and GEMINI_API_KEY are both set; keep one reader")
+	case cfg.DevReader:
+		return governance.NewDevReader(), nil
+	case cfg.GeminiAPIKey == "":
+		return nil, nil
+	case utf8.RuneCountInString(cfg.GeminiModel) > maxModelName:
+		return nil, fmt.Errorf("GEMINI_MODEL is longer than %d characters", maxModelName)
+	}
+	return governance.NewGeminiReader(cfg.GeminiAPIKey, cfg.GeminiModel)
 }
 
 func main() {
@@ -203,6 +222,16 @@ func run() error {
 	}
 	if wired && !cfg.DevStorage {
 		gov.WithFiles(driveFiles(idm, gcfg.DriveAPIURL, gcfg.DriveUploadURL))
+	}
+	reader, err := documentReader(cfg)
+	if err != nil {
+		return err
+	}
+	if reader != nil {
+		gov.WithReader(reader)
+		slog.Info("document reading is on", "model", reader.Model())
+	} else {
+		slog.Info("document reading is not configured")
 	}
 	if !wired {
 		slog.Info("google connection is not configured")

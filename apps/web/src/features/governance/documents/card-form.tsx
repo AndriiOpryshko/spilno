@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
-import { useConfirmDocumentAmount, useListBoardMembers, useSaveDocumentCard } from '@/api/gen/endpoints/governance/governance';
+import { getUploadDocumentMutationKey, useConfirmDocumentAmount, useListBoardMembers, useSaveDocumentCard, type UploadDocumentMutationVariables } from '@/api/gen/endpoints/governance/governance';
 import { DocumentKind, type DocumentAmountConfirmationAmount, type DocumentCard, type DocumentCardInput, type LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -22,12 +22,8 @@ import { storeDocument } from './shared';
 
 const t = uk.documents;
 const amounts: DocumentAmountConfirmationAmount[] = ['net', 'vat', 'total'];
-const texts = [
-  { name: 'number', maxLength: 100 },
-  { name: 'counterparty', maxLength: 200 },
-  { name: 'subject', maxLength: 500 },
-  { name: 'due_text', maxLength: 200 },
-] as const;
+// No maxLength here: it would cut pasted text silently; the server refuses and names the field (AC-48).
+const texts = ['number', 'counterparty', 'subject', 'due_text'] as const;
 
 // Kopiyky as they are typed, without going through a float.
 const writeAmount = (kopiyky: number | null) =>
@@ -100,7 +96,12 @@ export function CardForm({
   };
   const save = useSaveDocumentCard({ mutation: { onSuccess } });
   const confirm = useConfirmDocumentAmount({ mutation: { onSuccess } });
-  const busy = save.isPending || confirm.isPending;
+  // A new version of this card: its page opens when the upload ends, so nothing typed meanwhile would survive.
+  const uploading = useIsMutating({
+    mutationKey: getUploadDocumentMutationKey(),
+    predicate: (m) => (m.state.variables as UploadDocumentMutationVariables | undefined)?.data.previous_version_id === detail.id,
+  });
+  const busy = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
 
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
@@ -117,7 +118,7 @@ export function CardForm({
   const code = failed?.info?.code ?? '';
   const named = failed?.status === 422 ? (failed.info?.errors ?? []).map((e) => e.pointer.replace(/^\//, '')) : [];
   const errorOf = (field: string) => {
-    if (unread.includes(field)) return t.badAmount;
+    if (unread.includes(field)) return field === 'document_date' ? t.fieldErrors[field] : t.badAmount;
     return named.includes(field) ? t.fieldErrors[field] : undefined;
   };
   const refusal = (() => {
@@ -125,7 +126,6 @@ export function CardForm({
     if (code === 'identity.association_disabled') return uk.association.disabled(failed.info?.detail ?? '');
     if (t.refusal[code]) return t.refusal[code];
     if (failed.status === 404) return t.notFound;
-    if (failed.status === 503) return t.refusal['governance.storage_unavailable'];
     if (failed.status !== 422) return t.failed;
     if (named.includes('amount')) return t.cannotConfirm;
     // Every named field shows its own text.
@@ -144,10 +144,12 @@ export function CardForm({
     setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), [name]: value } }));
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     reset();
-    const bad = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
+    const bad: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
+    // A partly typed date reads as '' (and fires no change): it must not be saved as «no date».
+    if (e.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) bad.push('document_date');
     setUnread(bad);
     if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base.revision, values) });
   };
@@ -229,10 +231,10 @@ export function CardForm({
             <DateField {...p} disabled={replaced || busy} value={values.document_date} onChange={set('document_date')} />
           ))}
         </div>
-        {texts.map(({ name, maxLength }) => (
+        {texts.map((name) => (
           <div key={name}>
             {field(name, t.fields[name], (p) => (
-              <Input {...p} maxLength={maxLength} disabled={replaced || busy} value={values[name]} onChange={set(name)} />
+              <Input {...p} disabled={replaced || busy} value={values[name]} onChange={set(name)} />
             ))}
           </div>
         ))}
@@ -247,7 +249,7 @@ export function CardForm({
           </p>
         </fieldset>
         {field('description', t.fields.description, (p) => (
-          <Textarea {...p} rows={3} maxLength={2000} disabled={replaced || busy} value={values.description} onChange={set('description')} />
+          <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />
         ))}
         {gone && <RequestFallback error={failed} onRetry={reset} />}
         {!gone && refusal && (

@@ -222,6 +222,23 @@ describe('the menu and the library (AC-45, AC-53)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: t.more })).toBeNull());
   });
 
+  it('keeps the loaded rows when «Показати ще» fails, and pages again', async () => {
+    documents[v1] = document(v1, { card: emptyCard });
+    let fail = true;
+    listAnswer = (params) => {
+      if (!params.get('cursor')) return json(200, { items: [documents[v2]], next_cursor: 'c2' });
+      return fail ? problem(500, undefined) : json(200, { items: [documents[v1]], next_cursor: null });
+    };
+    open(listPath);
+    fireEvent.click(await screen.findByRole('button', { name: t.more }));
+    await screen.findByRole('alert');
+    expect(screen.getByRole('link', { name: /№ 14/ })).toBeInTheDocument();
+    fail = false;
+    click(t.more);
+    expect(await screen.findByRole('link', { name: /koshtorys-1/ })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says that the library is empty', async () => {
     documents = {};
     open(listPath);
@@ -275,6 +292,22 @@ describe('upload (AC-45)', () => {
     click(t.upload);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
   });
+
+  it('reads the library again when the person has left during the upload', async () => {
+    let release: () => void = () => {};
+    const answer = uploadAnswer;
+    uploadAnswer = () => new Promise<Response>((resolve) => (release = () => resolve(answer()))) as unknown as Response;
+    const router = open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(uk.cases.fileLabel, pdf());
+    click(t.upload);
+    await screen.findByRole('button', { name: t.uploading });
+    await act(() => router.navigate({ to: cardPath(v2) }));
+    await screen.findByRole('button', { name: t.save });
+    await act(async () => release());
+    await waitFor(() => expect(queryClient.getQueryData(getGetDocumentQueryKey(association, uploaded))).toBeDefined());
+    expect(router.state.location.pathname).toBe(cardPath(v2));
+  });
 });
 
 describe('versions (AC-47)', () => {
@@ -302,6 +335,25 @@ describe('versions (AC-47)', () => {
     click(t.uploadVersion);
     await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
     expect(bodies).toEqual([{ file: 'new.pdf', previous: v2 }]);
+  });
+
+  it('locks the card while its new version is uploading', async () => {
+    uploadAnswer = () => new Promise<Response>(() => {}) as unknown as Response;
+    await openCard();
+    attach(t.newVersionFile, pdf());
+    click(t.uploadVersion);
+    await waitFor(() => expect(input(t.fields.number)).toBeDisabled());
+    for (const label of [t.type, t.fields.document_date, t.fields.description, t.amount.net]) expect(input(label)).toBeDisabled();
+    expect(screen.getByRole('button', { name: t.save })).toBeDisabled();
+    expect(confirmButton(t.amount.net)).toBeDisabled();
+  });
+
+  it('numbers two versions that replace the same one alike, as the справа does', async () => {
+    const branched = [...versions, { id: uploaded, previous_version_id: v1, created_at: '2027-01-11T09:10:00Z' }];
+    documents = { [v2]: document(v2, { versions: branched }) };
+    await openCard();
+    expect(screen.getByRole('link', { name: t.version(2, '10.01.2027') })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t.version(2, '11.01.2027') })).toBeInTheDocument();
   });
 
   it('explains an upload over a version that is already replaced', async () => {
@@ -369,6 +421,29 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
       expect(input(label)).toHaveAccessibleDescription(t.fieldErrors[field]!);
     }
     expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  it('leaves too long text to the server instead of cutting it', async () => {
+    await openCard();
+    for (const label of [t.fields.number, t.fields.counterparty, t.fields.subject, t.fields.due_text, t.fields.description]) {
+      expect(input(label)).not.toHaveAttribute('maxlength');
+    }
+  });
+
+  it('refuses a partly typed date at its field and sends nothing', async () => {
+    documents = { [v2]: document(v2, { card: card({ document_date: null }) }) };
+    await openCard();
+    Object.defineProperty(input(t.fields.document_date), 'validity', { value: { badInput: true } });
+    click(t.save);
+    expect(input(t.fields.document_date)).toHaveAccessibleDescription(t.fieldErrors.document_date!);
+    expect(bodies).toEqual([]);
+  });
+
+  it('does not blame the storage for a save the server cannot take now', async () => {
+    writeAnswer = () => problem(503, undefined);
+    await openCard();
+    click(t.save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.failed);
   });
 
   it('says how the three amounts add up', async () => {
@@ -488,6 +563,20 @@ describe('the document beside the card (AC-54)', () => {
     const image = await screen.findByRole('img', { name: 'photo.png' });
     await waitFor(() => expect(image.getAttribute('src')).toBe(`blob:${created.length - 1}`));
     expect(created.at(-1)).toContain('image/png');
+  });
+
+  it('says that an image the browser cannot decode cannot be shown, and shows another file', async () => {
+    const d = document(v2);
+    documents = { [v1]: document(v1), [v2]: { ...d, file: { ...d.file, original_name: 'photo.png', media_type: 'image/png' } } };
+    const router = await openCard();
+    fireEvent.error(await screen.findByRole('img', { name: 'photo.png' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.previewFailed);
+    expect(screen.queryByRole('img', { name: 'photo.png' })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.previewRetry })).toBeNull();
+    expect(screen.getByRole('link', { name: t.download })).toBeInTheDocument();
+    await act(() => router.navigate({ to: cardPath(v1) }));
+    expect(await screen.findByTitle('koshtorys-1.pdf')).toBeInTheDocument();
+    expect(screen.queryByText(t.previewFailed)).toBeNull();
   });
 
   it('says that it cannot be shown, retries, and leaves the card usable with a download link', async () => {

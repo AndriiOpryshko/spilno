@@ -14,7 +14,7 @@ export function validateFrom(search: Record<string, unknown>): { from?: string }
   return typeof search.from === 'string' ? { from: search.from } : {};
 }
 
-const linkClass = 'rounded-md px-3 py-2 hover:bg-accent';
+export const linkClass = 'rounded-md px-3 py-2 hover:bg-accent';
 
 const tab = (current: boolean) => ({
   className: cn(linkClass, current && 'bg-accent font-medium'),
@@ -33,7 +33,8 @@ export function BackLink({ to }: { to: '/applications' | '/operator/applications
 // The frame of the settings area. Its own reads only add links: a failed or pending one blocks nothing.
 // `children` keeps its place in the tree, so what was typed survives the session arriving.
 export function SettingsShell({ associationId, children }: { associationId?: string; children: React.ReactNode }) {
-  const session = useGetSession({ query: { retry: false } });
+  // The layouts have just read the session: a second read that failed would replace the page.
+  const session = useGetSession({ query: { retry: false, refetchOnMount: false } });
   const memberships = useAllMemberships({ enabled: session.isSuccess });
   const { pathname, search } = useRouterState({ select: (state) => state.location });
 

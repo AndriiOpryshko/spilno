@@ -144,6 +144,7 @@ export const uk = {
   },
   operator: {
     entry: 'Оператор',
+    sectionNav: 'Розділ оператора',
     navApplications: 'Заявки',
     navAssociations: 'ОСББ',
     more: 'Показати ще',

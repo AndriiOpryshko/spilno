@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 
 import { getStartSignInUrl } from '@/api/gen/endpoints/identity/identity';
-import { Sidebar } from '@/components/app-shell';
+import { AssociationShell, Sidebar } from '@/components/app-shell';
 
 import { isNoAccessProblem, resolveEntry } from './entry';
 import { AssociationPicker } from './association-picker';
@@ -134,6 +134,20 @@ describe('the operator entry navigates inside the app (AC-16)', () => {
 });
 
 describe('Sidebar', () => {
+  const daily = ['Протоколи', 'Документи', 'ОСББ', 'Правління', 'Реєстр протоколів'];
+  const names = (within_: HTMLElement) => within(within_).getAllByRole('link').map((l) => l.textContent);
+
+  it('holds the daily sections and «Налаштування», nothing else, after the link home', async () => {
+    await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" />);
+    expect(names(screen.getByRole('complementary')).slice(1)).toEqual([...daily, 'Налаштування']);
+  });
+
+  it('gives the open mobile menu the same links after «Головна»', async () => {
+    await renderInRouter(<AssociationShell associationId={lypky} associationName="ОСББ «Липки»">{null}</AssociationShell>);
+    fireEvent.click(screen.getByRole('button', { name: 'Меню' }));
+    expect(names(within(screen.getByRole('main')).getByRole('navigation'))).toEqual(['Головна', ...daily, 'Налаштування']);
+  });
+
   it('names the association it belongs to and keeps the id in the protocols link', async () => {
     await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" />);
     const nav = screen.getByRole('complementary');

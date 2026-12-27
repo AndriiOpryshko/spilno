@@ -98,8 +98,8 @@ export function OperatorAssociations() {
   const refresh = () => client.invalidateQueries({ queryKey: getListAssociationsForOperatorQueryKey() });
 
   return (
-    <section className="mx-auto mt-8 flex max-w-2xl flex-col gap-3">
-      <h1 className="text-xl font-semibold">{uk.operator.associationsTitle}</h1>
+    <section className="flex flex-col gap-3">
+      <h1 className="text-2xl font-semibold">{uk.operator.associationsTitle}</h1>
       <ul className="flex flex-col gap-2">
         {items.map((a) => (
           <AssociationRow key={a.id} association={a} onChanged={refresh} />

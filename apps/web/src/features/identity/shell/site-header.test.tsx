@@ -52,6 +52,12 @@ describe('SiteHeader', () => {
     expect(within(nav).getByRole('link', { name: 'Оператор' })).toHaveAttribute('href', '/operator');
   });
 
+  it('stays on an unknown address, so a signed-in person has a way out', async () => {
+    open('/nope');
+    const nav = await screen.findByRole('navigation', { name: 'Навігація сайту' });
+    expect(within(nav).getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
+  });
+
   it('is absent on the sign-in page', async () => {
     open('/sign-in');
     await screen.findByRole('link', { name: 'Увійти' });
@@ -100,9 +106,10 @@ describe('SiteHeader', () => {
     expect(router.state.location.pathname).toBe('/applications');
   });
 
-  it('shows only on the entry and no-access pages', () => {
+  it('shows only where neither the sidebar nor the settings frame is', () => {
     expect(hasSiteHeader('/')).toBe(true);
     expect(hasSiteHeader('/no-access')).toBe(true);
+    expect(hasSiteHeader('/nope')).toBe(true);
     expect(hasSiteHeader('/applications')).toBe(false);
     expect(hasSiteHeader('/operator')).toBe(false);
     expect(hasSiteHeader('/o/1/cases')).toBe(false);

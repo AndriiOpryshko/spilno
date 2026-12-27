@@ -4,13 +4,12 @@ import { useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { BrandMark } from '@/components/app-shell';
 import { uk } from '@/i18n/uk';
 
+import { linkClass } from './settings-shell';
 import { SignOutButton } from './sign-out-button';
 
-const linkClass = 'rounded-md px-3 py-2 hover:bg-accent';
-
-// Only the entry and no-access pages: the others have the sidebar or the settings frame, or are public.
+// These have the sidebar or the settings frame, or are public or in the middle of a redirect.
 export function hasSiteHeader(pathname: string): boolean {
-  return pathname === '/' || pathname === '/no-access';
+  return !['/o', '/applications', '/operator', '/sign-in', '/status', '/storage'].some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
 
 // The navigation of a signed-in person outside an association.

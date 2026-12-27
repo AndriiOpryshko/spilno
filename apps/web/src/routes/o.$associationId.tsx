@@ -47,7 +47,8 @@ function AssociationLayout() {
 
   const membership = memberships.data.data.items.find((m) => m.association_id === associationId);
   // Not on this roster: the same page as for a missing association, nothing is read.
-  if (!membership) return <Navigate to="/no-access" replace />;
+  // A cached list may be older than an approval, so its refresh is awaited first.
+  if (!membership) return memberships.isFetching ? <PageSkeleton /> : <Navigate to="/no-access" replace />;
 
   const notice = disabled && !card.isPending && !card.isFetching ? <SuspendedNotice reason={reason} /> : undefined;
 

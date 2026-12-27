@@ -3,7 +3,7 @@ import { createFileRoute, Link, Navigate, Outlet, retainSearchParams } from '@ta
 import { useGetSession, useListApplicationsForReview } from '@/api/gen/endpoints/identity/identity';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
-import { SettingsShell, validateFrom } from '@/features/identity/shell/settings-shell';
+import { linkClass, SettingsShell, validateFrom } from '@/features/identity/shell/settings-shell';
 import { uk } from '@/i18n/uk';
 
 export const Route = createFileRoute('/operator')({
@@ -12,7 +12,6 @@ export const Route = createFileRoute('/operator')({
   component: OperatorLayout,
 });
 
-const linkClass = 'rounded-md px-3 py-2 hover:bg-accent';
 const activeProps = { className: 'bg-accent font-medium' };
 
 // The one guard for the оператор's section: it only routes. The server still refuses with
@@ -34,7 +33,7 @@ function OperatorLayout() {
         <PageSkeleton />
       ) : (
         <>
-          <nav className="mb-4 flex gap-1 text-sm">
+          <nav aria-label={uk.operator.sectionNav} className="mb-4 flex gap-1 text-sm">
             <Link to="/operator/applications" className={linkClass} activeProps={activeProps}>
               {uk.operator.navApplications}
             </Link>

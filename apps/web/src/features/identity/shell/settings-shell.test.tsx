@@ -22,12 +22,15 @@ let rosters: string[];
 let isOperator: boolean;
 let session: Promise<void>;
 let memberships: number;
+let list: unknown[];
+let filing: () => Response | Promise<Response>;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
 
-async function fakeApi(input: RequestInfo | URL) {
+async function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const path = new URL(String(input), 'http://localhost').pathname.replace(/^\/api/, '');
+  if (path === '/identity/applications' && init?.method === 'POST') return filing();
   if (path === '/identity/session') {
     await session;
     return json(200, { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: isOperator });
@@ -37,7 +40,7 @@ async function fakeApi(input: RequestInfo | URL) {
     const items = rosters.map((id) => ({ association_id: id, association_name: names[id], association_state: 'connected', board_member_id: '00000000-0000-7000-8000-00000000b001', position: 'member' }));
     return json(200, { items, next_cursor: null });
   }
-  if (path === '/identity/applications') return json(200, { items: [application], next_cursor: null });
+  if (path === '/identity/applications') return json(200, { items: list, next_cursor: null });
   if (path === `/identity/applications/${appId}`) return json(200, { application, filings: [], decisions: [] });
   if (path === '/identity/operator/applications') return json(200, { items: [], next_cursor: null });
   if (path === '/identity/operator/associations') return json(200, { items: [], next_cursor: null });
@@ -66,6 +69,8 @@ beforeEach(() => {
   isOperator = false;
   session = Promise.resolve();
   memberships = 200;
+  list = [application];
+  filing = () => json(201, application);
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
@@ -78,6 +83,7 @@ describe('the tabs per person', () => {
     ['a member of one association', [lypky], false, [protocolTab, 'Мої заявки', 'Заявка на підключення']],
     ['a member of several with no `from`', [lypky, sonyachnyi], false, ['Мої заявки', 'Заявка на підключення']],
     ['a person on no roster', [], false, ['Мої заявки', 'Заявка на підключення']],
+    ['the оператор on no roster', [], true, ['Мої заявки', 'Заявка на підключення', 'Оператор']],
     ['the оператор', [lypky], true, [protocolTab, 'Мої заявки', 'Заявка на підключення', 'Оператор']],
   ])('%s', async (_who, roster, operator, expected) => {
     rosters = roster;
@@ -198,5 +204,85 @@ describe('the frame around the content', () => {
     expect(await screen.findByRole('banner')).toBeInTheDocument();
     expect(screen.getByLabelText('Назва ОСББ')).toBe(field);
     expect(field).toHaveValue('ОСББ «Набране»');
+  });
+});
+
+describe('a change of `kind` on /applications/new', () => {
+  const name = () => screen.getByLabelText('Назва ОСББ');
+  const file = () => screen.getByLabelText<HTMLInputElement>(/Витяг/);
+  const fillAndSubmit = async (button: string) => {
+    fireEvent.change(await screen.findByLabelText('Назва ОСББ'), { target: { value: 'ОСББ «Набране»' } });
+    fireEvent.change(file(), { target: { files: [new File(['%PDF-1.7'], 'extract.pdf', { type: 'application/pdf' })] } });
+    fireEvent.click(screen.getByRole('button', { name: button }));
+  };
+  const toConnection = async () => {
+    fireEvent.click((await tabs()).getByRole('link', { name: 'Заявка на підключення' }));
+    await screen.findByRole('button', { name: 'Подати заявку' });
+  };
+
+  it('drops the outcome and the file of the other kind and keeps the typed text', async () => {
+    open('/applications/new?kind=transfer');
+    await fillAndSubmit('Подати запит');
+    await screen.findByRole('status');
+    const chosen = file();
+    await toConnection();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(file()).not.toBe(chosen);
+    expect(name()).toHaveValue('ОСББ «Набране»');
+  });
+
+  it('drops a refusal when its link is followed', async () => {
+    filing = () => json(409, { type: 'about:blank', title: 'x', status: 409, code: 'identity.association_already_connected' });
+    open('/applications/new?kind=connection');
+    await fillAndSubmit('Подати заявку');
+    fireEvent.click(await screen.findByRole('link', { name: 'Подати запит на передачу' }));
+    await screen.findByRole('button', { name: 'Подати запит' });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(name()).toHaveValue('ОСББ «Набране»');
+  });
+
+  it('does not show the late answer of the other kind', async () => {
+    let answer: () => void = () => undefined;
+    filing = () => new Promise((resolve) => (answer = () => resolve(json(201, application))));
+    open('/applications/new?kind=transfer');
+    await fillAndSubmit('Подати запит');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Подати запит' })).toBeDisabled());
+    await toConnection();
+    expect(screen.getByRole('button', { name: 'Подати заявку' })).toBeEnabled();
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('a person approved while the list of their memberships is cached empty', () => {
+  const approved = { ...application, state: 'approved', association_id: lypky };
+  const follow = async () => {
+    rosters = [];
+    list = [approved];
+    const router = open('/applications');
+    await screen.findByRole('link', { name: 'Перейти до ОСББ ОСББ «Тест»' });
+    await screen.findByRole('link', { name: 'Заявка на підключення' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return router;
+  };
+  const click = () => fireEvent.click(screen.getByRole('link', { name: 'Перейти до ОСББ ОСББ «Тест»' }));
+
+  it('lands in the association', async () => {
+    const router = await follow();
+    rosters = [lypky];
+    click();
+    expect(await screen.findByRole('complementary')).toBeInTheDocument();
+    expect(router.state.location.pathname).toMatch(new RegExp(`^/o/${lypky}`));
+  });
+
+  it.each([
+    ['answers with no membership', 200],
+    ['fails', 500],
+  ])('is still refused when the refresh %s', async (_what, status) => {
+    const router = await follow();
+    memberships = status;
+    click();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/no-access'));
   });
 });

@@ -636,6 +636,50 @@ describe('a refused «Оновити пропозицію»', () => {
   });
 });
 
+describe('a full stop after a value that ends with one', () => {
+  const stopped = (): Protocol => {
+    const document = linked(linkId, '14');
+    document.document.card.counterparty = 'ФОП Прикладенко П. П.';
+    return draft(
+      { roster_in_force: [{ id: memberId, full_name: 'Приклад П. П.' }] as Protocol['roster_in_force'] },
+      { documents: [document] },
+    );
+  };
+  const fragments = [
+    { text: 'Доповідач: ' },
+    { meeting: 'chair' as const },
+    { text: '. Повідомив про роботи з ' },
+    { document: linkId, field: 'counterparty' as const },
+    { text: '.' },
+  ];
+  const read = 'Доповідач: Приклад П. П. Повідомив про роботи з ФОП Прикладенко П. П.';
+  const paragraphs = (within_: HTMLElement) => [...within_.querySelectorAll('p')].map((p) => p.textContent);
+
+  it('is not shown in a proposal, with a remark still marked, nor in the text taken from it', async () => {
+    protocol = stopped();
+    patch({ proposal: proposal({ questions: [question({ report_fragments: fragments, remarks: [{ part: 'report', kind: 'nowhere', text: 'Повідомив' }] })] }) });
+    open();
+    await loaded();
+    const r = await region();
+    expect(paragraphs(r)).toContain(read);
+    expect(r.querySelector('mark')).toHaveTextContent('Повідомив');
+    press(t.take);
+    expect(paragraphs(screen.getByRole('group', { name: page.asShownOf(page.report) }))).toContain(read);
+    // The field and what is saved keep the stop.
+    expect(field(page.report).value).toContain('Головуючий]. Повідомив');
+    expect(await save()).toMatchObject({ report_fragments: fragments });
+  });
+
+  it('is not shown in the read-only text', async () => {
+    protocol = stopped();
+    patch({ fragments });
+    position = 'auditor';
+    open();
+    await loaded();
+    expect(paragraphs(document.body)).toContain(read);
+  });
+});
+
 describe('several questions (AC-89)', () => {
   const two = () => proposal({ questions: [question(), question({ subject: 'Друге', item_document_ids: [otherLink] })] });
   beforeEach(() => patch({ documents: [linked(linkId, '14'), linked(otherLink, '15')], proposal: two() }));

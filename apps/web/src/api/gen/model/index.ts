@@ -166,6 +166,7 @@ export * from './slotOrigin';
 export * from './slotStatus';
 export * from './slotValue';
 export * from './slotValueInput';
+export * from './startSignInParams';
 export * from './storageConnection';
 export * from './storageUnavailableResponse';
 export * from './textFragment';

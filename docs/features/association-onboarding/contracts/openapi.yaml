@@ -79,6 +79,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "422": [about:blank]
+        "404": [identity.hosted_only]
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -109,6 +110,7 @@ paths:
         "401": [identity.session_required]
         "409": [identity.association_already_connected, identity.application_already_open, identity.association_not_connected, identity.term_ended]
         "422": [identity.application_invalid, about:blank]
+        "404": [identity.hosted_only]
       requestBody:
         required: true
         content:
@@ -161,7 +163,7 @@ paths:
       description: Another person's application answers 404, the same as a missing one.
       x-problem-types:
         "401": [identity.session_required]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
       responses:
         "200":
           description: The application with its history.
@@ -187,7 +189,7 @@ paths:
         (AC-04b: one open application of a person per code).
       x-problem-types:
         "401": [identity.session_required]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.application_not_pending, identity.association_already_connected, identity.application_already_open, identity.term_ended]
         "422": [identity.application_invalid, about:blank]
       requestBody:
@@ -243,7 +245,7 @@ paths:
       summary: Download the extract the person attached to one filing (ADR-0005)
       x-problem-types:
         "401": [identity.session_required]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
       responses:
         "200": { $ref: "#/components/responses/ExtractFile" }
         "401": { $ref: "#/components/responses/SessionRequired" }
@@ -259,6 +261,7 @@ paths:
         "401": [identity.session_required]
         "403": [identity.not_operator]
         "422": [about:blank]
+        "404": [identity.hosted_only]
       parameters:
         - $ref: "#/components/parameters/ApplicationStateFilter"
         - $ref: "#/components/parameters/Limit"
@@ -284,7 +287,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
       responses:
         "200":
           description: The review view.
@@ -307,7 +310,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
       responses:
         "200": { $ref: "#/components/responses/ExtractFile" }
         "401": { $ref: "#/components/responses/SessionRequired" }
@@ -325,7 +328,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.application_not_pending]
         "422": [about:blank]
       requestBody:
@@ -370,7 +373,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.operator_own_application, identity.signature_not_checked, identity.extract_code_mismatch, identity.mismatch_needs_document, identity.application_not_pending, identity.association_already_connected]
         "422": [about:blank]
       requestBody:
@@ -413,7 +416,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.application_not_pending, identity.operator_own_application]
         "422": [identity.reason_required, about:blank]
       requestBody:
@@ -456,6 +459,7 @@ paths:
         "401": [identity.session_required]
         "403": [identity.not_operator]
         "422": [about:blank]
+        "404": [identity.hosted_only]
       parameters:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
@@ -480,7 +484,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.association_state_unchanged]
         "422": [identity.reason_required, about:blank]
       requestBody:
@@ -522,7 +526,7 @@ paths:
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_operator]
-        "404": [about:blank]
+        "404": [about:blank, identity.hosted_only]
         "409": [identity.association_state_unchanged]
       responses:
         "200":
@@ -616,7 +620,7 @@ paths:
         file is left on an account the app no longer reads (ADR-0008 amendment, PRD §8).
       x-problem-types:
         "401": [identity.session_required]
-        "403": [identity.not_current_member, identity.association_disabled]
+        "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
         "409": [identity.storage_account_personal, identity.storage_has_files]
         "422": [about:blank]
       requestBody:
@@ -653,7 +657,7 @@ paths:
       summary: Redirect a член правління to the storage consent (drive.file, offline) — ADR-0008
       x-problem-types:
         "401": [identity.session_required]
-        "403": [identity.not_current_member, identity.association_disabled]
+        "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
       responses:
         "302":
           description: Redirect to the provider's consent screen.
@@ -783,7 +787,10 @@ components:
             errors: [{ pointer: /protocol_revision, detail: property "protocol_revision" is missing }]
     # new
     NotOperator:
-      description: Only the оператор reaches the back office (`identity.not_operator`, AC-16); a roster membership gives no way in (ADR-0009).
+      description: |
+        Only the оператор reaches the back office (`identity.not_operator`, AC-16); a roster membership gives no way in
+        (ADR-0009). An installation of one association has no заявки and no back office: every `/identity/applications`
+        and `/identity/operator` operation answers `404 identity.hosted_only` there, before anything is read.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -793,6 +800,8 @@ components:
         `identity.not_current_member` — not on this association's roster today (same body for a missing
         association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
         outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is checked first.
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not on the
+        board; the admin may still add and change roster entries and connect the storage.
         The оператор role is not asked here: an оператор off the roster gets `identity.not_current_member` like
         anyone, an оператор on the roster is a member and nothing more (AC-16b, ADR-0009).
       content:
@@ -801,6 +810,7 @@ components:
           examples:
             not_current_member: { $ref: "#/components/examples/NotCurrentMember" }
             association_disabled: { $ref: "#/components/examples/AssociationDisabled" }
+            board_only: { $ref: "#/components/examples/BoardOnly" }
     PayloadTooLarge:
       description: The request body is over the limit of its operation (6 MB for the identity uploads, 21 MB for a case document).
       content:
@@ -836,6 +846,8 @@ components:
       value: { type: about:blank, title: Forbidden, status: 403, code: identity.not_current_member, detail: Доступ мають лише чинні члени правління }
     NotOperator:
       value: { type: about:blank, title: Forbidden, status: 403, code: identity.not_operator, detail: Немає доступу }
+    BoardOnly:
+      value: { type: about:blank, title: Forbidden, status: 403, code: identity.board_only, detail: Only the board may change this. }
     AssociationDisabled:
       value: { type: about:blank, title: Forbidden, status: 403, code: identity.association_disabled, detail: "Доступ призупинено: спір щодо складу правління" }
     ApplicationInvalid:
@@ -1006,11 +1018,14 @@ components:
       description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships, and neither grant widens the other (ADR-0009).
       type: object
       additionalProperties: false
-      required: [account_id, email, is_operator]
+      required: [account_id, email, is_operator, hosted]
       properties:
         account_id: { type: string, format: uuid }
         email: { type: string, format: email, maxLength: 320 }
         is_operator: { type: boolean }
+        hosted:
+          description: The installation serves many associations; false = one, run by the association itself.
+          type: boolean
 
     # enums (closed sets of data-model.md; Go constants, no CHECK)
     ApplicationKind:
@@ -1025,9 +1040,11 @@ components:
       type: string
       enum: [approved, rejected]
     BoardPosition:
-      description: application_filings.position and board_member_revisions.position — голова правління / член правління.
+      description: |
+        application_filings.position and board_member_revisions.position — голова правління / член правління /
+        ревізор (`auditor`, reads what the board reads and changes nothing). A заявка accepts only `head`.
       type: string
-      enum: [head, member]
+      enum: [head, member, auditor]
     DecisionEffect:
       description: What a decision did to a roster entry. `seated` — the approval made the entry голова; `ended` — it ended the entry.
       type: string
@@ -1076,8 +1093,13 @@ components:
         association_id: { type: string, format: uuid }
         association_name: { type: string, maxLength: 200 }
         association_state: { $ref: "#/components/schemas/AssociationState" }
-        board_member_id: { type: string, format: uuid }
-        position: { $ref: "#/components/schemas/BoardPosition" }
+        board_member_id:
+          description: Null for the installation's admin who is not on the roster.
+          type: [string, "null"]
+          format: uuid
+        position:
+          description: Null together with board_member_id.
+          oneOf: [{ $ref: "#/components/schemas/BoardPosition" }, { type: "null" }]
     MembershipPage:
       type: object
       required: [items, next_cursor]

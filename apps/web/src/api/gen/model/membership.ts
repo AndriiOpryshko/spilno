@@ -14,6 +14,11 @@ export interface Membership {
   /** @maxLength 200 */
   association_name: string;
   association_state: AssociationState;
-  board_member_id: string;
-  position: BoardPosition;
+  /**
+     * Null for the installation's admin who is not on the roster.
+     * @nullable
+     */
+  board_member_id: string | null;
+  /** Null together with board_member_id. */
+  position: BoardPosition | null;
 }

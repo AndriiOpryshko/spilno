@@ -12,6 +12,8 @@ import type { Problem } from './problem';
  * `identity.not_current_member` — not on this association's roster today (same body for a missing
  * association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
  * outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is checked first.
+ * `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not on the
+ * board; the admin may still add and change roster entries and connect the storage.
  * The оператор role is not asked here: an оператор off the roster gets `identity.not_current_member` like
  * anyone, an оператор on the roster is a member and nothing more (AC-16b, ADR-0009).
  */

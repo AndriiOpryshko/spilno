@@ -24,7 +24,14 @@ type Dev struct {
 var (
 	_ ports.SignInProvider    = Dev{}
 	_ ports.RedirectAddresser = Dev{}
+	_ ports.AddressPicker     = Dev{}
 )
+
+// ForAddress is the shim signing in email instead.
+func (d Dev) ForAddress(email string) ports.SignInProvider {
+	d.Email = email
+	return d
+}
 
 const devIssuer = "https://dev.spilno.invalid"
 

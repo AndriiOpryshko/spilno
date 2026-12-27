@@ -8,7 +8,8 @@
  */
 
 /**
- * application_filings.position and board_member_revisions.position — голова правління / член правління.
+ * application_filings.position and board_member_revisions.position — голова правління / член правління /
+ * ревізор (`auditor`, reads what the board reads and changes nothing). A заявка accepts only `head`.
  */
 export type BoardPosition = typeof BoardPosition[keyof typeof BoardPosition];
 
@@ -16,4 +17,5 @@ export type BoardPosition = typeof BoardPosition[keyof typeof BoardPosition];
 export const BoardPosition = {
   head: 'head',
   member: 'member',
+  auditor: 'auditor',
 } as const;

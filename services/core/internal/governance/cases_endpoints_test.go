@@ -291,6 +291,7 @@ func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 		t.Cleanup(pool.Close)
 	}
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for name, email := range map[string]string{"head": caseHeadEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
@@ -298,6 +299,7 @@ func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
 	e := &caseEnv{pool: pool, a: a, b: b, cookies: map[string]*http.Cookie{}, files: &caseDrive{data: map[string][]byte{}}}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil })
+	gov.EnableHosted()
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(guardedRoster{gov}))

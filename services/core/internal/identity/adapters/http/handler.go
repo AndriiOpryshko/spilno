@@ -26,7 +26,11 @@ type Handler struct {
 	approvals    *app.Approvals          // nil until EnableApprovals
 	cards        *app.Cards              // nil until EnableCards
 	memberships  *app.Memberships        // nil until EnableMemberships
+	hosted       bool
 }
+
+// EnableHosted makes getSession say that many associations are served.
+func (h *Handler) EnableHosted() { h.hosted = true }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
@@ -93,7 +97,9 @@ type completeSignInResponse struct{ location, session, clear string }
 
 func (r completeSignInResponse) VisitCompleteSignInResponse(w http.ResponseWriter) error {
 	w.Header().Set("Location", r.location)
-	w.Header().Add("Set-Cookie", r.session)
+	if r.session != "" {
+		w.Header().Add("Set-Cookie", r.session)
+	}
 	w.Header().Add("Set-Cookie", r.clear)
 	w.WriteHeader(http.StatusFound)
 	return nil
@@ -123,14 +129,18 @@ func (h *Handler) GetSession(ctx context.Context, _ gen.GetSessionRequestObject)
 	if err != nil {
 		return nil, err
 	}
-	return gen.GetSession200JSONResponse{AccountId: p.AccountID, Email: openapi_types.Email(p.Email), IsOperator: p.IsOperator}, nil
+	return gen.GetSession200JSONResponse{AccountId: p.AccountID, Email: openapi_types.Email(p.Email), IsOperator: p.IsOperator, Hosted: h.hosted}, nil
 }
 
-func (h *Handler) StartSignIn(_ context.Context, _ gen.StartSignInRequestObject) (gen.StartSignInResponseObject, error) {
+func (h *Handler) StartSignIn(_ context.Context, req gen.StartSignInRequestObject) (gen.StartSignInResponseObject, error) {
 	if h.signIn == nil {
 		return nil, httpapi.ErrNotImplemented
 	}
-	loc, sealed, err := h.signIn.Start()
+	var as string
+	if req.Params.As != nil {
+		as = string(*req.Params.As)
+	}
+	loc, sealed, err := h.signIn.Start(as)
 	if err != nil {
 		return nil, err
 	}
@@ -142,6 +152,9 @@ func (h *Handler) CompleteSignIn(ctx context.Context, req gen.CompleteSignInRequ
 		return nil, httpapi.ErrNotImplemented
 	}
 	token, err := h.signIn.Complete(ctx, req.Params.Code, req.Params.State, pendingOf(ctx))
+	if errors.Is(err, domain.ErrNotAdmitted) {
+		return completeSignInResponse{location: "/no-access", clear: h.pendingCookie("", -1)}, nil
+	}
 	if errors.Is(err, domain.ErrSignInRefused) {
 		code := domain.CodeSessionRequired
 		detail := "Sign-in was refused; start it again."

@@ -58,6 +58,7 @@ import type {
   QueueApplicationPage,
   RejectApplicationRequest,
   SessionRequiredResponse,
+  StartSignInParams,
   StorageConnection,
   ValidationFailedResponse
 } from '../../model';
@@ -93,12 +94,19 @@ export type startSignInResponseError = (startSignInResponse302) & {
 
 export type startSignInResponse = (startSignInResponseError)
 
-export const getStartSignInUrl = () => {
+export const getStartSignInUrl = (params?: StartSignInParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/identity/sign-in`
+  return stringifiedParams.length > 0 ? `/api/identity/sign-in?${stringifiedParams}` : `/api/identity/sign-in`
 }
 
 /**
@@ -107,9 +115,9 @@ export const getStartSignInUrl = () => {
  * that the 302 sets and the callback reads.
  * @summary Redirect to the identity provider (OIDC authorization code + PKCE)
  */
-export const startSignIn = async ( options?: RequestInit): Promise<startSignInResponse> => {
+export const startSignIn = async (params?: StartSignInParams, options?: RequestInit): Promise<startSignInResponse> => {
 
-  const res = await fetch(getStartSignInUrl(),
+  const res = await fetch(getStartSignInUrl(params),
   {
     ...options,
     method: 'GET'
@@ -136,23 +144,23 @@ export const startSignIn = async ( options?: RequestInit): Promise<startSignInRe
 
 
 
-export const getStartSignInQueryKey = () => {
+export const getStartSignInQueryKey = (params?: StartSignInParams,) => {
     return [
-    `/api/identity/sign-in`
+    `/api/identity/sign-in`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getStartSignInQueryOptions = <TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
+export const getStartSignInQueryOptions = <TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>(params?: StartSignInParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getStartSignInQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getStartSignInQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof startSignIn>>> = ({ signal }) => startSignIn({ signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof startSignIn>>> = ({ signal }) => startSignIn(params, { signal, ...fetchOptions });
 
 
 
@@ -166,7 +174,7 @@ export type StartSignInQueryError = globalThis.Error & { info?: void; status?: n
 
 
 export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>> & Pick<
+ params: undefined |  StartSignInParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
           Awaited<ReturnType<typeof startSignIn>>,
           TError,
@@ -176,7 +184,7 @@ export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, 
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>> & Pick<
+ params?: StartSignInParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
           Awaited<ReturnType<typeof startSignIn>>,
           TError,
@@ -186,7 +194,7 @@ export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, 
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
+ params?: StartSignInParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
@@ -194,11 +202,11 @@ export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, 
  */
 
 export function useStartSignIn<TData = Awaited<ReturnType<typeof startSignIn>>, TError = globalThis.Error & { info?: void; status?: number }>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
+ params?: StartSignInParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof startSignIn>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getStartSignInQueryOptions(options)
+  const queryOptions = getStartSignInQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -243,8 +251,10 @@ export const getCompleteSignInUrl = (params: CompleteSignInParams,) => {
 }
 
 /**
- * ADR-0003, ADR-0004. Public. Any person with a verified email gets a session, on or off a roster;
- * the associations they belong to come from `listMemberships`. The `state` must match the pending
+ * ADR-0003, ADR-0004. Public. An installation of one association admits its admin and the addresses on its
+ * current roster; anyone else is redirected to `/no-access` with no session. A hosted installation admits
+ * the оператор alone (every verified address with the development sign-in). The associations of the person
+ * come from `listMemberships`. The `state` must match the pending
  * sign-in sealed in the `spilno_signin` cookie that `startSignIn` set; the callback clears that cookie.
  * @summary Finish sign-in, create the session and redirect to the SPA
  */

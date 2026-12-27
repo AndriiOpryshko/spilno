@@ -19,7 +19,7 @@ func TestOpenAssociationSeatsTheOperatorAsHead(t *testing.T) {
 	pool := testdb.NewApp(t)
 	args := []string{"-name", "ОСББ Тест", "-edrpou", "12345678", "-address", "Test street 1", "-head", "Test User", "-term-start", "2026-01-01"}
 	var out bytes.Buffer
-	if err := openAssociation(t.Context(), pool, "operator@example.test", args, &out); err != nil {
+	if err := openAssociation(t.Context(), pool, "operator@example.test", true, args, &out); err != nil {
 		t.Fatal(err)
 	}
 	id, err := uuid.Parse(strings.TrimSpace(strings.TrimPrefix(out.String(), "opened association ")))
@@ -36,7 +36,7 @@ func TestOpenAssociationSeatsTheOperatorAsHead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := openAssociation(t.Context(), pool, "operator@example.test", args, &out); err == nil {
+	if err := openAssociation(t.Context(), pool, "operator@example.test", true, args, &out); err == nil {
 		t.Error("the same ЄДРПОУ code twice: no error")
 	}
 }
@@ -55,7 +55,7 @@ func TestOpenAssociationLeavesNothingWhenRefused(t *testing.T) {
 		"bad code":  {"-name", "A", "-edrpou", "1", "-address", "B", "-head", "Test User", "-term-start", "2026-01-01"},
 		"no term":   {"-name", "A", "-edrpou", "12345678", "-address", "B", "-head", "Test User"},
 	} {
-		if err := openAssociation(t.Context(), pool, "operator@example.test", args, &bytes.Buffer{}); err == nil {
+		if err := openAssociation(t.Context(), pool, "operator@example.test", true, args, &bytes.Buffer{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

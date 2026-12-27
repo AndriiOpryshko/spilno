@@ -43,6 +43,7 @@ func newFileAppEnv(t *testing.T) *fileAppEnv {
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for _, p := range []string{"first", "second", "head"} {
 		people[p] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + p, Email: p + "@example.test", EmailVerified: true}

@@ -33,6 +33,9 @@ const (
 	CodeStorageAccountPersonal      = "identity.storage_account_personal"
 	CodeStorageHasFiles             = "identity.storage_has_files"
 	CodeSessionRequired             = "identity.session_required"
+	// Repo ADR 0007, one association per installation.
+	CodeHostedOnly = "identity.hosted_only"
+	CodeBoardOnly  = "identity.board_only"
 )
 
 // FieldIssue names one broken field by JSON pointer.
@@ -80,4 +83,6 @@ var ErrorRegistry = []ErrorDef{
 	{CodeStorageAccountPersonal, http.StatusConflict},
 	{CodeStorageHasFiles, http.StatusConflict},
 	{CodeSessionRequired, http.StatusUnauthorized},
+	{CodeHostedOnly, http.StatusNotFound},
+	{CodeBoardOnly, http.StatusForbidden},
 }

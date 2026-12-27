@@ -35,6 +35,8 @@ var wantStatus = map[string]int{
 	CodeStorageAccountPersonal:      http.StatusConflict,
 	CodeStorageHasFiles:             http.StatusConflict,
 	CodeSessionRequired:             http.StatusUnauthorized,
+	CodeHostedOnly:                  http.StatusNotFound,
+	CodeBoardOnly:                   http.StatusForbidden,
 }
 
 // prdIdentityCodes returns the identity.* codes of the PRD §5.1 catalogue.
@@ -76,8 +78,9 @@ func TestErrorRegistry_EqualsPRDCatalogueExactlyOnce(t *testing.T) {
 		}
 	}
 	for _, def := range ErrorRegistry {
-		// identity.session_required predates §5.1 (board-protocol ADR-0003); the contract adds it beyond the catalogue.
-		if !inPRD[def.Code] && def.Code != CodeSessionRequired {
+		// identity.session_required predates §5.1 (board-protocol ADR-0003); hosted_only and board_only come from
+		// repo ADR 0007. The contract adds them beyond the catalogue.
+		if !inPRD[def.Code] && def.Code != CodeSessionRequired && def.Code != CodeHostedOnly && def.Code != CodeBoardOnly {
 			t.Errorf("registry code %q is not in PRD §5.1", def.Code)
 		}
 	}
@@ -103,6 +106,8 @@ func TestErrorRegistry_ConstantsMatchCatalogueStrings(t *testing.T) {
 		"CodeStorageAccountPersonal":      "identity.storage_account_personal",
 		"CodeStorageHasFiles":             "identity.storage_has_files",
 		"CodeSessionRequired":             "identity.session_required",
+		"CodeHostedOnly":                  "identity.hosted_only",
+		"CodeBoardOnly":                   "identity.board_only",
 	}
 	got := map[string]string{
 		"CodeApplicationInvalid":          CodeApplicationInvalid,
@@ -123,6 +128,8 @@ func TestErrorRegistry_ConstantsMatchCatalogueStrings(t *testing.T) {
 		"CodeStorageAccountPersonal":      CodeStorageAccountPersonal,
 		"CodeStorageHasFiles":             CodeStorageHasFiles,
 		"CodeSessionRequired":             CodeSessionRequired,
+		"CodeHostedOnly":                  CodeHostedOnly,
+		"CodeBoardOnly":                   CodeBoardOnly,
 	}
 	for name, s := range want {
 		if got[name] != s {

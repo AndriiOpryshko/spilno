@@ -14,6 +14,8 @@ type Actor struct {
 	Email          string
 	AssociationID  string
 	Member         bool   // a current roster entry in AssociationID
+	Position       string // of that entry: head, member or auditor
+	Admin          bool   // the installation's admin, and AssociationID is the installation's association
 	ReadOnly       bool   // AssociationID is disabled
 	DisabledReason string // the reason shown when ReadOnly refuses
 	Operator       bool
@@ -26,16 +28,29 @@ type Decision struct {
 	Reason  string
 }
 
-// Decide is the pure access decision per request.
-func Decide(a Actor, path PathKind, operationID string) Decision {
+// PositionAuditor is the ревізор: on the roster, not on the board.
+const PositionAuditor = "auditor"
+
+// Decide is the pure access decision per request. write says the request's method may change something.
+func Decide(a Actor, path PathKind, operationID string, write bool) Decision {
 	if path == OperatorPath {
 		if a.Operator {
 			return Decision{Allowed: true}
 		}
 		return Decision{Code: CodeNotOperator}
 	}
-	if !a.Member {
+	if !a.Member && !a.Admin {
 		return Decision{Code: CodeNotCurrentMember}
+	}
+	// startStorageConnection is a GET that starts a write.
+	board := a.Member && a.Position != PositionAuditor
+	if !board && (write || operationID == "startStorageConnection") {
+		switch {
+		case a.Admin && (operationID == "createBoardMember" || operationID == "updateBoardMember" ||
+			operationID == "startStorageConnection" || operationID == "completeStorageConnection"):
+		default:
+			return Decision{Code: CodeBoardOnly}
+		}
 	}
 	if a.ReadOnly {
 		switch operationID {

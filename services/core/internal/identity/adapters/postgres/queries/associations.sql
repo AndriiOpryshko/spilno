@@ -16,3 +16,13 @@ UPDATE associations SET state = @state WHERE id = @id;
 INSERT INTO association_state_changes (id, association_id, to_state, reason, changed_by_email)
 VALUES (@id, @association_id, @to_state, @reason, @changed_by_email)
 RETURNING created_at;
+
+-- name: SoleAssociationCandidates :many
+-- Up to two associations of an installation that serves one. The seeded row counts only once it has a code or
+-- board members; the caller's transaction is scoped to it.
+SELECT a.id
+FROM associations a
+WHERE a.id <> @seeded_id
+   OR a.edrpou IS NOT NULL
+   OR EXISTS (SELECT 1 FROM board_members m WHERE m.association_id = a.id)
+LIMIT 2;

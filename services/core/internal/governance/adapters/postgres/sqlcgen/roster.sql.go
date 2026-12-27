@@ -26,7 +26,7 @@ func (q *Queries) ActorEmail(ctx context.Context) (string, error) {
 const currentMemberIDByEmail = `-- name: CurrentMemberIDByEmail :one
 SELECT board_member_id
 FROM (
-  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end
+  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   WHERE association_id = $1
   ORDER BY board_member_id, created_at DESC, id DESC
@@ -34,6 +34,8 @@ FROM (
 WHERE lower(sign_in_email) = lower($2::text)
   AND term_start <= $3::date
   AND (term_end IS NULL OR term_end >= $3::date)
+  AND (NOT $4::boolean OR position <> 'auditor')
+ORDER BY position = 'auditor', board_member_id
 LIMIT 1
 `
 
@@ -41,10 +43,17 @@ type CurrentMemberIDByEmailParams struct {
 	AssociationID pgtype.UUID
 	Email         string
 	OnDate        pgtype.Date
+	BoardOnly     bool
 }
 
+// board_only leaves ревізор entries out: they author nothing.
 func (q *Queries) CurrentMemberIDByEmail(ctx context.Context, arg CurrentMemberIDByEmailParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, currentMemberIDByEmail, arg.AssociationID, arg.Email, arg.OnDate)
+	row := q.db.QueryRow(ctx, currentMemberIDByEmail,
+		arg.AssociationID,
+		arg.Email,
+		arg.OnDate,
+		arg.BoardOnly,
+	)
 	var board_member_id pgtype.UUID
 	err := row.Scan(&board_member_id)
 	return board_member_id, err
@@ -53,7 +62,7 @@ func (q *Queries) CurrentMemberIDByEmail(ctx context.Context, arg CurrentMemberI
 const currentMembership = `-- name: CurrentMembership :one
 SELECT position::text AS position
 FROM (
-  SELECT DISTINCT ON (board_member_id) sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
+  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   WHERE association_id = $1
   ORDER BY board_member_id, created_at DESC, id DESC
@@ -61,6 +70,7 @@ FROM (
 WHERE lower(sign_in_email) = lower($2::text)
   AND term_start <= $3::date
   AND (term_end IS NULL OR term_end >= $3::date)
+ORDER BY position = 'auditor', board_member_id
 LIMIT 1
 `
 
@@ -71,7 +81,8 @@ type CurrentMembershipParams struct {
 }
 
 // The member's latest revision decides; a term is current from term_start
-// through term_end inclusive, an open end is current.
+// through term_end inclusive, an open end is current. Of two current entries with one address a board
+// seat wins over ревізор, then the older entry; MembershipsOf and CurrentMemberIDByEmail choose the same.
 func (q *Queries) CurrentMembership(ctx context.Context, arg CurrentMembershipParams) (string, error) {
 	row := q.db.QueryRow(ctx, currentMembership, arg.AssociationID, arg.Email, arg.OnDate)
 	var position string
@@ -289,16 +300,16 @@ func (q *Queries) MemberSignInAddresses(ctx context.Context, arg MemberSignInAdd
 }
 
 const membershipsOf = `-- name: MembershipsOf :many
-SELECT association_id, position::text AS position
+SELECT DISTINCT ON (association_id) association_id, position::text AS position
 FROM (
-  SELECT DISTINCT ON (board_member_id) association_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
+  SELECT DISTINCT ON (board_member_id) board_member_id, association_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   ORDER BY board_member_id, created_at DESC, id DESC
 ) latest
 WHERE lower(sign_in_email) = lower($1::text)
   AND term_start <= $2::date
   AND (term_end IS NULL OR term_end >= $2::date)
-ORDER BY association_id
+ORDER BY association_id, position = 'auditor', board_member_id
 `
 
 type MembershipsOfParams struct {

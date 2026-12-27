@@ -165,9 +165,11 @@ func (s *DraftService) humanValue(ctx context.Context, association uuid.UUID, re
 		id, err := uuid.Parse(*in.PersonMemberID)
 		found := false
 		if err == nil {
-			if _, found, err = s.roster.Entry(ctx, association, id); err != nil {
+			e, ok, err := s.roster.Entry(ctx, association, id)
+			if err != nil {
 				return ports.SlotValueRecord{}, err
 			}
+			found = ok && e.Entry.Position != domain.PositionAuditor
 		}
 		if !found {
 			foreign("/value/person_member_id", "is not on the roster of this association")

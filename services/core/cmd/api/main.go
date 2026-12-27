@@ -36,9 +36,18 @@ type module interface {
 // rosterOf adapts the governance roster to the port the identity guard asks for.
 type rosterOf struct{ gov *governance.Module }
 
-func (g rosterOf) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error) {
-	_, ok, err := g.gov.CurrentMember(ctx, association, email, date)
-	return ok, err
+func (g rosterOf) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (string, bool, error) {
+	m, ok, err := g.gov.CurrentMember(ctx, association, email, date)
+	return m.Position, ok, err
+}
+
+// admission is who gets a session from a real provider: hosted, the оператор alone; otherwise the admin and
+// whoever is on the roster.
+func admission(cfg config.Config, idm *identity.Module) func(context.Context, string) (bool, error) {
+	if cfg.Hosted {
+		return identity.AdmitOperator(cfg.OperatorEmail)
+	}
+	return idm.AdmitRoster(cfg.OperatorEmail)
 }
 
 // driveFiles resolves an association's Drive storage from its Google connection: nil Files when it has no
@@ -71,6 +80,13 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == checkCommand {
+		if err := runCheck(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, checkCommand+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == openAssociationCommand {
 		if err := runOpenAssociation(context.Background(), os.Args[2:], os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, openAssociationCommand+":", err)
@@ -125,9 +141,17 @@ func run() error {
 	if err := postgres.RequireRLSEnforced(ctx, pool); err != nil {
 		return err
 	}
+	if !cfg.Hosted {
+		if _, _, err := identity.SoleAssociation(ctx, pool); err != nil {
+			return err
+		}
+	}
 
 	r := httpapi.NewRouter()
 	idm := identity.New(pool)
+	if cfg.Hosted {
+		idm.EnableHosted()
+	}
 	if err := idm.RegisterMetrics(); err != nil {
 		return err
 	}
@@ -137,7 +161,11 @@ func run() error {
 		if email == "" {
 			email = "user@example.test"
 		}
-		idm.EnableSignIn(identity.SignInConfig{Provider: identity.DevSignInProvider(email, cfg.WebOrigin+"/api/identity/sign-in/callback"), OperatorEmail: cfg.OperatorEmail})
+		var admit func(context.Context, string) (bool, error) // hosted: everybody
+		if !cfg.Hosted {
+			admit = idm.AdmitRoster(cfg.OperatorEmail)
+		}
+		idm.EnableSignIn(identity.SignInConfig{Provider: identity.DevSignInProvider(email, cfg.WebOrigin+"/api/identity/sign-in/callback"), OperatorEmail: cfg.OperatorEmail, Admit: admit})
 	}
 	if cfg.OperatorPassword != "" {
 		if cfg.DevSignIn {
@@ -147,7 +175,7 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail})
+		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail, Admit: admission(cfg, idm)})
 	}
 	gcfg, err := config.LoadGoogle()
 	if err != nil {
@@ -165,8 +193,9 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail})
-		// One person runs everything here, so their own account may hold the files (repo ADR 0006).
+		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail, Admit: admission(cfg, idm)})
+		// The оператор (hosted) or the admin runs the installation, so their own account may hold the files
+		// (repo ADR 0006, 0007).
 		personalStorage = cfg.OperatorEmail
 	}
 	gov := governance.New(pool, idm.HasStorageConnection, func(ctx context.Context) governance.Access {
@@ -174,6 +203,9 @@ func run() error {
 		return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
 			NotMemberCode: identity.CodeNotCurrentMember, DisabledCode: identity.CodeAssociationDisabled}
 	})
+	if cfg.Hosted {
+		gov.EnableHosted()
+	}
 	if cfg.DevStorage {
 		// Development only: downloads read from an in-memory storage. Without it downloadFile
 		// answers 503 until the Drive adapter exists.

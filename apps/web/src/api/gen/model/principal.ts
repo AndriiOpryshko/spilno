@@ -15,4 +15,6 @@ export interface Principal {
   /** @maxLength 320 */
   email: string;
   is_operator: boolean;
+  /** The installation serves many associations; false = one, run by the association itself. */
+  hosted: boolean;
 }

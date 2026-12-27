@@ -84,7 +84,7 @@ func (h *Handler) UpdateBoardMember(ctx context.Context, req gen.UpdateBoardMemb
 	return gen.UpdateBoardMember200JSONResponse(boardMemberToAPI(e)), nil
 }
 
-// boardMemberInput maps the request body; position and decision are not in it, so they stay unset.
+// boardMemberInput maps the request body; an absent position stays unset, and the decision is never in it.
 func boardMemberInput(b gen.BoardMemberInput) domain.BoardMemberEntry {
 	e := domain.BoardMemberEntry{FullName: b.FullName, Term: domain.Term{Start: b.TermStart.Time}}
 	if b.SignInEmail != nil {
@@ -92,6 +92,9 @@ func boardMemberInput(b gen.BoardMemberInput) domain.BoardMemberEntry {
 	}
 	if b.TermEnd != nil {
 		e.Term.End = b.TermEnd.Time
+	}
+	if b.Position != nil {
+		e.Position = domain.Position(*b.Position)
 	}
 	return e
 }

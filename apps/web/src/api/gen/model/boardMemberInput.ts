@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { BoardPosition } from './boardPosition';
 
 export interface BoardMemberInput {
   /**
@@ -25,4 +26,9 @@ export interface BoardMemberInput {
      * @nullable
      */
   term_end?: string | null;
+  /**
+     * Absent: a new entry is a `member`, a changed one keeps its position. A hosted installation refuses a
+     * position here (`governance.roster_entry_invalid` on `/position`): there it comes from an approval.
+     */
+  position?: BoardPosition;
 }

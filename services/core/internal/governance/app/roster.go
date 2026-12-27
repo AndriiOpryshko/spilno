@@ -19,7 +19,11 @@ type RosterService struct {
 	roster ports.RosterReader
 	writer ports.RosterWriter
 	now    func() time.Time
+	hosted bool // positions come from approvals only
 }
+
+// SetHosted refuses a position in the board's input: many associations are served and approvals set it.
+func (s *RosterService) SetHosted() { s.hosted = true }
 
 func NewRosterService(roster ports.RosterReader, writer ports.RosterWriter) *RosterService {
 	return &RosterService{roster: roster, writer: writer, now: time.Now}
@@ -144,11 +148,15 @@ func (s *RosterService) ListEntries(ctx context.Context, association uuid.UUID, 
 	return page, nil
 }
 
-// AddMember stores a new plain member (no decision) authored by the signed-in member and returns the entry.
-// Every broken field comes back at once as *domain.CodedFieldsError and nothing is saved.
+// AddMember stores a new entry (no decision) authored by the signed-in member, a plain member unless in names a
+// position, and returns it. Every broken field comes back at once as *domain.CodedFieldsError and nothing is saved.
 func (s *RosterService) AddMember(ctx context.Context, association uuid.UUID, in domain.BoardMemberEntry) (ports.RosterEntry, error) {
-	in.Position, in.DecisionID = domain.PositionMember, ""
-	if err := in.Validate(); err != nil {
+	named := in.Position != ""
+	if !named {
+		in.Position = domain.PositionMember
+	}
+	in.DecisionID = ""
+	if err := s.validate(in, named); err != nil {
 		return ports.RosterEntry{}, err
 	}
 	by, err := s.actor(ctx, association)
@@ -165,9 +173,9 @@ func (s *RosterService) AddMember(ctx context.Context, association uuid.UUID, in
 	return s.entry(ctx, association, id)
 }
 
-// ChangeMember saves a new revision of the entry. The position and the decision of the latest revision
-// are kept: they come from an approval, never from this input. ErrRosterEntryNotFound when the
-// association has no such entry.
+// ChangeMember saves a new revision of the entry. The decision of the latest revision is kept, and its position
+// unless in names one, which a hosted installation refuses. ErrRosterEntryNotFound when the association has no
+// such entry.
 func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.UUID, in domain.BoardMemberEntry) (ports.RosterEntry, error) {
 	latest, ok, err := s.writer.LatestEntry(ctx, association, id)
 	if err != nil {
@@ -176,8 +184,12 @@ func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.U
 	if !ok {
 		return ports.RosterEntry{}, ErrRosterEntryNotFound
 	}
-	in.Position, in.DecisionID = latest.Position, latest.DecisionID
-	if err := in.Validate(); err != nil {
+	named := in.Position != ""
+	if !named {
+		in.Position = latest.Position
+	}
+	in.DecisionID = latest.DecisionID
+	if err := s.validate(in, named); err != nil {
 		return ports.RosterEntry{}, err
 	}
 	current, err := s.entry(ctx, association, id)
@@ -195,6 +207,20 @@ func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.U
 		return ports.RosterEntry{}, err
 	}
 	return s.entry(ctx, association, id)
+}
+
+// validate is domain validation plus the hosted refusal of a named position.
+func (s *RosterService) validate(in domain.BoardMemberEntry, named bool) error {
+	err := in.Validate()
+	if !s.hosted || !named {
+		return err
+	}
+	refusal := &domain.CodedFieldsError{Code: domain.CodeRosterEntryInvalid}
+	if broken, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		refusal = broken
+	}
+	refusal.Fields = append(refusal.Fields, domain.FieldIssue{Pointer: "/position", Detail: "comes from an approval, leave it out"})
+	return refusal
 }
 
 // refuseReopeningEnded rejects a change that clears or postpones the term end an approval set on the entry.

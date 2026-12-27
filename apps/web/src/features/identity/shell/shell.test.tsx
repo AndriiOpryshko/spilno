@@ -21,7 +21,7 @@ const membership = (association_id: string, association_name: string) => ({
   board_member_id: '00000000-0000-7000-8000-00000000b001',
   position: 'member' as const,
 });
-const person = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false };
+const person = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false, hosted: true };
 const operator = { ...person, is_operator: true };
 
 // Links need a router; the page under test is the root route's component.

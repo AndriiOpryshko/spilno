@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -198,6 +199,8 @@ func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec port
 		last := page[len(page)-1]
 		after = &ports.EntryKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
+	// The ревізор is on the roster, not on the board.
+	v.Roster = slices.DeleteFunc(v.Roster, func(e ports.RosterEntry) bool { return e.Entry.Position == domain.PositionAuditor })
 	for _, it := range rec.Items {
 		if it.CaseID == nil {
 			continue

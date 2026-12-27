@@ -23,7 +23,8 @@ const (
 	googleTimeout = 15 * time.Second
 )
 
-// Google signs in exactly one Google account through OpenID Connect (repo ADR 0006).
+// Google signs people in through OpenID Connect (repo ADR 0006); the caller's gate decides which of them get a
+// session (repo ADR 0007).
 type Google struct {
 	oauth    oauth2.Config
 	allowed  string
@@ -35,9 +36,13 @@ var (
 	_ ports.SignInProvider    = (*Google)(nil)
 	_ ports.RedirectAddresser = (*Google)(nil)
 	_ ports.SessionKeyer      = (*Google)(nil)
+	_ ports.OpenProvider      = (*Google)(nil)
 )
 
-// NewGoogle lets only allowedEmail in. client carries the id, the secret, the endpoint and the callback address
+// SignsInAnyone marks that any Google account passes Exchange.
+func (g *Google) SignsInAnyone() {}
+
+// NewGoogle ties sessions to allowedEmail, the admin's address. client carries the id, the secret, the endpoint and the callback address
 // as a browser reaches it. keysURL is where the issuer publishes its signing keys; empty means Google's.
 func NewGoogle(client oauth2.Config, allowedEmail, keysURL string) (*Google, error) {
 	email := strings.ToLower(strings.TrimSpace(allowedEmail))
@@ -71,13 +76,11 @@ func (g *Google) AuthCodeURL(state, nonce, codeChallenge string) string {
 		oauth2.SetAuthURLParam("nonce", nonce),
 		oauth2.SetAuthURLParam("code_challenge", codeChallenge),
 		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
-		oauth2.SetAuthURLParam("login_hint", g.allowed),
 		oauth2.SetAuthURLParam("prompt", "select_account"),
 	)
 }
 
-// Exchange verifies the ID token (signature, issuer, audience, expiry, nonce) and refuses every account but the
-// allowed one. Errors never quote Google's answer: it may hold tokens.
+// Exchange verifies the ID token (signature, issuer, audience, expiry, nonce) and the address. Errors never quote Google's answer: it may hold tokens.
 func (g *Google) Exchange(ctx context.Context, code, verifier, nonce string) (ports.ProviderIdentity, error) {
 	token, err := g.oauth.Exchange(context.WithValue(ctx, oauth2.HTTPClient, g.client), code, oauth2.VerifierOption(verifier))
 	if err != nil {
@@ -102,8 +105,8 @@ func (g *Google) Exchange(ctx context.Context, code, verifier, nonce string) (po
 		return ports.ProviderIdentity{}, errors.New("google sign-in: unreadable claims")
 	}
 	email := strings.ToLower(strings.TrimSpace(claims.Email))
-	if !claims.EmailVerified || email != g.allowed {
-		return ports.ProviderIdentity{}, errors.New("google sign-in: this account may not sign in")
+	if !claims.EmailVerified || email == "" {
+		return ports.ProviderIdentity{}, errors.New("google sign-in: the address is not verified")
 	}
 	return ports.ProviderIdentity{
 		Issuer: googleIssuer, Subject: id.Subject, Email: email, EmailVerified: true,

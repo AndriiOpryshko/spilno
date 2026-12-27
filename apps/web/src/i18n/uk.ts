@@ -57,7 +57,7 @@ export const uk = {
       editTitle: 'Зміна запису правління',
       endedTermHint: 'Щоб повернути людину до правління, додайте запис знову',
       formHint: 'Строк повноважень задається датами; порожній кінець строку означає, що строк відкритий.',
-      position: { head: 'голова правління', member: 'член правління' },
+      position: { head: 'голова правління', member: 'член правління', auditor: 'ревізор' },
       term: (start: string, end?: string) => (end ? `${start} — ${end}` : `з ${start}`),
       fullName: 'ПІБ',
       email: 'Електронна пошта',

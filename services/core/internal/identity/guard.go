@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -25,22 +26,43 @@ const (
 
 	notMemberDetail = "You are not a current member of this association."
 	disabledDetail  = "This association is disabled and read-only."
+	boardOnlyDetail = "Only the board may change this."
 )
 
 // Membership is what the guard asks of the roster, on the transaction in ctx.
 type Membership interface {
-	CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error)
+	// CurrentMember returns the position of the person's entry, if they have one on date.
+	CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (position string, ok bool, err error)
+}
+
+// onRoster is the Membership seen by the запит на передачу, which asks only whether there is an entry.
+type onRoster struct{ roster Membership }
+
+func (o onRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error) {
+	_, ok, err := o.roster.CurrentMember(ctx, association, email, date)
+	return ok, err
+}
+
+// hostedOnly reports a route that exists only where many associations are served (SPILNO_HOSTED).
+func hostedOnly(pattern string) bool {
+	return pattern == "/identity/applications" || strings.HasPrefix(pattern, "/identity/applications/") ||
+		strings.HasPrefix(pattern, operatorPrefix)
 }
 
 var errHandlerRefused = errors.New("identity: handler answered 4xx or 5xx")
 
 // Guard is the session, roster and operator middleware. An /identity/operator path needs the
 // оператор; any other path with {association_id} needs a current roster entry there and runs in
-// db.InAssociation; every other path passes through.
+// db.InAssociation; every other path passes through. Unless EnableHosted was called, the applications and the
+// оператор's operations answer 404 and the admin reaches the installation's association without a roster entry.
 func (m *Module) Guard(roster Membership) func(http.Handler) http.Handler {
-	m.applications.UseRoster(roster)
+	m.applications.UseRoster(onRoster{roster})
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !m.hosted && hostedOnly(routePattern(r)) {
+				writeProblem(w, http.StatusNotFound, "Not Found", "", domain.CodeHostedOnly)
+				return
+			}
 			operator := strings.HasPrefix(r.URL.Path, operatorPrefix)
 			rawID := chi.URLParam(r, "association_id")
 			if !operator && rawID == "" {
@@ -58,7 +80,7 @@ func (m *Module) Guard(roster Membership) func(http.Handler) http.Handler {
 			}
 			actor := Actor{AccountID: principal.AccountID.String(), Email: principal.Email, Operator: principal.IsOperator}
 			if operator {
-				if d := domain.Decide(actor, domain.OperatorPath, ""); !d.Allowed {
+				if d := domain.Decide(actor, domain.OperatorPath, "", false); !d.Allowed {
 					writeProblem(w, http.StatusForbidden, "Forbidden", "Only the operator may do this.", d.Code)
 					return
 				}
@@ -79,25 +101,41 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 		return
 	}
 	actor.AssociationID = rawID
+	// The admin is the principal the sign-in names as оператор; the roster is never asked, so no edit of it
+	// takes their access away. Read before the check transaction: it is scoped to another association.
+	if !m.hosted && actor.Operator {
+		sole, found, err := SoleAssociation(r.Context(), m.pool)
+		// With several associations there is no installation's one, so no admin: the roster alone decides.
+		if err != nil && !errors.Is(err, ErrManyAssociations) {
+			slog.ErrorContext(r.Context(), "read the installation's association", "error", err)
+			writeProblem(w, http.StatusInternalServerError, "Internal Server Error", "", "")
+			return
+		}
+		actor.Admin = found && sole == id
+	}
 	refused := false
 	outsideIO := outsideIOOperations[r.Method+" "+routePattern(r)]
 	var buf *bufferedResponse
 	err = db.InAssociation(r.Context(), m.pool, id, actor.Email, func(ctx context.Context) error {
-		ok, err := roster.CurrentMember(ctx, id, actor.Email, kyivday.Today(m.now()))
+		position, ok, err := roster.CurrentMember(ctx, id, actor.Email, kyivday.Today(m.now()))
 		if err != nil {
 			return err
 		}
-		actor.Member = ok
-		if ok {
+		actor.Member, actor.Position = ok, position
+		if ok || actor.Admin {
 			disabled, reason, err := postgres.DisabledState(ctx, id)
 			if err != nil {
 				return err
 			}
 			actor.ReadOnly, actor.DisabledReason = disabled, reason
 		}
-		if d := domain.Decide(actor, domain.AssociationPath, operationID(r)); !d.Allowed {
+		write := r.Method != http.MethodGet && r.Method != http.MethodHead
+		if d := domain.Decide(actor, domain.AssociationPath, operationID(r), write); !d.Allowed {
 			refused = true
 			code, detail = d.Code, notMemberDetail
+			if d.Code == domain.CodeBoardOnly {
+				detail = boardOnlyDetail
+			}
 			if d.Code == domain.CodeAssociationDisabled {
 				detail = d.Reason
 				if detail == "" {
@@ -133,8 +171,13 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 	}
 }
 
-// readOnlyOperations are the operations a disabled association still serves, by method and route.
-var readOnlyOperations = map[string]string{
+// namedOperations are the operations the decision table tells apart, by method and route: the three a disabled
+// association still serves and the four the admin off the board may run.
+var namedOperations = map[string]string{
+	"POST /governance/associations/{association_id}/board-members":                   "createBoardMember",
+	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":  "updateBoardMember",
+	"GET /identity/associations/{association_id}/storage-connection/authorization":   "startStorageConnection",
+	"POST /identity/associations/{association_id}/storage-connection":                "completeStorageConnection",
 	"GET /governance/associations/{association_id}/registry/decisions":               "searchRegistry",
 	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}": "getSignedProtocol",
 	"GET /governance/associations/{association_id}/files/{file_id}":                  "downloadFile",
@@ -168,7 +211,7 @@ func operationID(r *http.Request) string {
 	if rc == nil {
 		return ""
 	}
-	return readOnlyOperations[r.Method+" "+rc.RoutePattern()]
+	return namedOperations[r.Method+" "+rc.RoutePattern()]
 }
 
 func (m *Module) principal(r *http.Request) (domain.Principal, error) {

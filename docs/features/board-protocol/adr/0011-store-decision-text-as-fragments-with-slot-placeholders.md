@@ -18,6 +18,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** a number or fact a **person** types into a plain fragment is saved as typed and only **highlighted** in Stage 1 (with an offer to turn it into a slot); refusing or blocking it is Stage 2. The validator still turns a fact in text **written by the помічник протоколу** into a proposed, unconfirmed slot (AC-28), so the one Stage 1 print gate stays: a value the AI proposed that no person has confirmed (AC-21). Meeting facts: the meeting date and головуючий come from the meeting record; members present and the vote counts are entered from the signed paper with the scan ([ADR-0018](./0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md)) and are blank on the print copy. The decision is unchanged.
 
+> **Amended 2026-12-27** by [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md): two more fragment kinds; a fact in a model's text is reported to the person and does not become a слот рішення.
+
 ## Context
 
 The помічник протоколу writes and rewrites the connecting text of decisions (AC-26, AC-28). That text may hold no amount, date, document reference, name or count that is not a слот рішення or a meeting fact (meeting date and головуючий from the meeting record; members present and vote counts entered from the paper with the scan); a requested change that would add one becomes a new slot to confirm (AC-28). Case documents may carry text meant to steer the proposal (PRD §6.1 abuse case "Instructions hidden in a document"). Шаблони формулювання fix wording whose slots alone may be filled (AC-23). Any number in connecting prose must equal a slot value (CONTEXT "слот рішення").

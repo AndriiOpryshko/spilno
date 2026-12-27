@@ -1,0 +1,108 @@
+---
+status: Accepted
+owner: "Andrii Opryshko"
+reviewers: []
+updated_at: "2026-12-27"
+feature_size: L
+stage: "04-05"
+ticket: ""
+---
+
+# 0023 — Propose the texts of an item from its documents, a comment and a template
+
+- **Status:** Accepted
+- **Date:** 2026-12-27
+- **Deciders:** Andrii Opryshko (product owner), with Claude
+- **Amends:** [ADR-0011](./0011-store-decision-text-as-fragments-with-slot-placeholders.md) (two fragment kinds, no slots from a model's text), [ADR-0020](./0020-bind-values-in-the-decision-text-to-document-cards.md) (computed sums), [ADR-0004](./0004-use-gemini-api-for-document-reading-and-drafting.md) and [ADR-0006](./0006-run-background-work-in-worker-via-river-queue.md) (no conversation, no job)
+
+## Context
+
+Task D lets Gemini write what a member of the board writes by hand. The product owner gave 33 protocols of his with the
+documents behind them (outside the repository). They show:
+
+- an item has three texts: what was reported and why, what was proposed, what was decided. The last two differ by chance, but sometimes on purpose;
+- unrelated invoices get a question and a vote each; one purchase with several documents gets one question;
+- a sum is often not on any card: a sum of documents, a balance, or the building's share of a cost common to several associations;
+- the share is computed from two areas (this building / all buildings) and only printed as a percent with two decimals. Computing from the printed percent gives another sum;
+- who pays, from which money, and why is in no document. The first two repeat from protocol to protocol, the reason comes from a person.
+
+Product owner, 2026-12-27: propose also with unconfirmed sums; the files of the item go to Google; a comment before the
+request says what is wanted; saved templates, picked or chosen by the model; the proposal is shown beside the person's text;
+«запропонував» and «вирішили» are two texts; the model may divide documents into questions; the share comes from the areas.
+
+## Decision drivers
+
+- The model never decides a sum. A number that did not come from a card is never unnoticed.
+- Nothing enters a protocol without a person's press.
+- The text of a file, a card and a comment is data, not an instruction.
+
+## Considered options
+
+1. **Fragments by a schema**: the model answers with text pieces and references; spilno puts in and computes the values.
+2. **Ready text**, searched for numbers afterwards and compared with the cards.
+3. **Fixed templates with blanks**, no model.
+
+Transport: **(a)** in the request, as a reading (ADR-0021); **(b)** a job in a worker.
+
+## Decision outcome
+
+**Chosen:** 1 and (a). With 2 a wrong digit has to be recognised; with 1 it has no place to appear except as plain text,
+which is searched. 3 does not cover the variety of the real protocols. One person waits for one answer.
+
+Shape:
+
+- **Three texts.** `report` (розгляд), `motion` (запропонував) and the existing `fragments` (вирішили), each a list of
+  fragments, saved together as one wording. «Перед PDF», «було / стало» and the ban on unlinking a used document look at all three.
+- **Two new fragments.** `{computed: {terms: [{document, field, sign}], share?}}` is a sum of card sums, plus or minus, and
+  optionally the share of it. `{share: {part, whole}}` prints the percent. `part` and `whole` are areas in hundredths of a square
+  metre, copied from the template: a later change of the template does not change a text. The value is computed from the current
+  cards on each read, in integers, rounded half up to a kopiyka once, at the end. It is «не підтверджено» while any of its
+  documents is, and missing while any term is missing or the result is not positive. Go and the web share one test table.
+- **Comment.** «Ваш опис» of the item. No second field and no conversation: `createAssistantTurn` and `listAssistantTurns`,
+  never more than stubs, leave the contract. The tables stay with their data.
+- **Template** (`decision_templates`): a name, a text of context (who pays, from which money, usual wording), and optionally the two areas
+  with the document they come from. At most 20 of 2,000 characters per association. The form offers three beginnings to fill in.
+  With «Підібрати автоматично» all of them go into the request and the answer names the one used. spilno writes the number and date of the
+  basis document into the text as text.
+- **Request.** The files of the item's documents in their newest versions, inline, at most 10 files and 40 MB; the values of their
+  cards; the item's name, comment and present texts; the templates. Documents are called `D1`, `D2`, never by id. Not sent: names of the board,
+  other items, other documents, the file of the template's basis. The speaker is the головуючий, inserted as a meeting fact.
+- **Answer.** One to ten questions, each with its documents, a name and the three texts. A reference is kept only when it names a
+  document of this item and a field its card holds; anything else becomes `___` and is reported.
+- **Facts in plain text.** `domain` looks for digits, months, number words, names in «» and after a legal form (ТОВ, ПП, ФОП, ОСББ), and
+  «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment, the template, or nowhere. A name of a
+  person without a legal form is not recognised.
+- **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
+  (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake. Readings and proposals share the
+  limit of 100 in 24 hours. One proposal of an item runs at a time.
+- **Taking it.** One question: the web puts the texts into the form, «Зберегти» stores them with `proposal_id`. Several: one press applies
+  them in one transaction, the first to this item, the others to new items after it, with their documents moved. The name is
+  taken only when the item has none. The earlier wording stays in history.
+- **What changed meanwhile.** The proposal never writes a wording, so it overwrites nothing. A changed card needs nothing, the
+  references show the current one. When a document of the proposal has left the item the proposal is outdated and is not offered.
+  It is offered until a wording is saved after it or a person rejects it.
+- **ЄДРПОУ of the counterparty** is a field of the card, filled by a reading and usable in a text. Exactly eight digits: a ten-digit number is a
+  person's tax number and is refused.
+- **Logs.** Proposal, item and association id, class, duration, tokens, model, counts of files and questions. No text of any kind.
+
+## Consequences
+
+**Positive**
+- A sum in a proposed text always comes from a card or from arithmetic over cards that spilno did.
+- The same share gives the same kopiyka as the other associations' calculations.
+
+**Negative**
+- The whole files go to Google, with whatever personal data they hold. The (i) at the button says so; a bank statement should not be linked to an item.
+- The model sees the numbers in the files, so it can type one. The search finds it by form, not by meaning; the wrong *document* for a sum is only visible to a person.
+- The name of an item stays plain text without sums and numbers, unlike the owner's old protocols, where a sum in the title could go stale.
+- A company name is inserted as written on the card, never declined, so the texts are built around the nominative.
+- Quality is known only from invented cases until the owner uses it.
+
+**Neutral**
+- Estimated price of one proposal, five pages and three templates, about 6,000 tokens in and 3,000 out: $0.01 on flash-lite, $0.03 on 3.8-flash at the 2027 price (prices in ADR-0021).
+
+## Links
+
+- PRD: [PRD.md](../PRD.md) US-17, AC-26, AC-84–AC-96
+- Data model: [data-model.md](../data-model.md) `decision_templates`, `decision_proposals`, `agenda_item_versions`
+- Task: [T48](../tasks/T48-gemini-proposes-the-item-texts.md)

@@ -20,6 +20,8 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 <!-- Realigned 2026-10-25 to the Stage 1 rescope of PRD.md (draft → informal poll → print → signed scan). -->
 <!-- Cross-checked 2026-10-25 with sad.ao-architecture.md: withdrawn snapshots, Drive read-only + untrash, typed facts only highlighted, register start locked after the first number, registry lists signed protocols only. -->
 
+> **Amendment 2026-12-27, task D** ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): texts of an item are proposed in the request from its documents, a comment and a template, and a person takes them. The conversation, its turns and the `propose_draft` job of Flows 1 and 8 are not built.
+
 > **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):
 > reading a document into its card does not go through `TextModel` or the worker. The API calls Gemini in the request
 > behind the `DocumentReader` port, and it is rate limited: 100 readings in 24 hours per association. A file is always sent inline, so the

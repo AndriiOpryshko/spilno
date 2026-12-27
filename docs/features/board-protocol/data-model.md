@@ -59,6 +59,10 @@ erDiagram
 
     agenda_items ||--|{ agenda_item_versions : "worded as"
     agenda_items ||--o{ agenda_item_documents : "rests on"
+    agenda_items ||--o{ decision_proposals : "proposed for"
+    decision_templates |o--o{ decision_proposals : "guided"
+    decision_proposals |o--o{ agenda_item_versions : "started from"
+    case_documents |o--o{ decision_templates : "basis of"
     case_documents ||--o{ agenda_item_documents : "used by"
     agenda_items ||--o{ decision_slots : "has"
     decision_slots ||--|{ slot_values : "valued as"
@@ -214,8 +218,35 @@ erDiagram
         int protocol_revision
         varchar subject
         varchar description
+        jsonb report_fragments
+        jsonb motion_fragments
         jsonb fragments
+        uuid proposal_id FK
         uuid author_member_id FK
+        timestamptz created_at
+    }
+    decision_templates {
+        uuid id PK
+        int revision
+        varchar name
+        varchar context
+        bigint share_part
+        bigint share_whole
+        uuid basis_document_id FK
+        uuid changed_by_member_id FK
+        timestamptz created_at
+    }
+    decision_proposals {
+        uuid id PK
+        uuid agenda_item_id FK
+        uuid template_id FK
+        varchar state
+        varchar model
+        jsonb questions
+        varchar error_class
+        timestamptz finished_at
+        timestamptz rejected_at
+        uuid created_by_member_id FK
         timestamptz created_at
     }
     agenda_item_documents {
@@ -512,6 +543,7 @@ Append-only (ADR-0019): every save and every confirmation inserts a full row; th
 | `number` | VARCHAR(100) | NULL | |
 | `document_date` | DATE | NULL | |
 | `counterparty` | VARCHAR(200) | NULL | May name a sole proprietor: never logged |
+| `counterparty_code` | VARCHAR(8) | NULL | ЄДРПОУ, eight digits; a person's ten-digit number is refused in `app` and never logged (AC-96) |
 | `subject` | VARCHAR(500) | NULL | |
 | `due_text` | VARCHAR(200) | NULL | «Строк виконання» as written: a date, a period or a condition |
 | `description` | VARCHAR(2000) | NULL | The person's own note |
@@ -533,7 +565,7 @@ One attempt of a model to read one version ([ADR-0021](./adr/0021-read-a-documen
 | `document_id` | UUID | NOT NULL, FK → `case_documents(id)` | The version that was read |
 | `state` | VARCHAR(16) | NOT NULL | `started` · `succeeded` · `failed`; `started` for over two minutes counts as failed |
 | `model` | VARCHAR(100) | NOT NULL | The model name asked for |
-| `kind`, `number`, `document_date`, `counterparty`, `subject`, `due_text` | as in `document_card_revisions` | NULL | NULL: not in the document |
+| `kind`, `number`, `document_date`, `counterparty`, `counterparty_code`, `subject`, `due_text` | as in `document_card_revisions` | NULL | NULL: not in the document |
 | `net_kopiyky`, `vat_kopiyky`, `total_kopiyky` | BIGINT | NULL | As printed; UAH only |
 | `amounts_issue` | VARCHAR(32) | NULL | `several_totals` · `other_currency` · `unreadable`; then the three amounts are NULL (AC-73) |
 | `error_class` | VARCHAR(32) | NULL | Of a failed one: a fixed word, never the provider's text |
@@ -597,8 +629,41 @@ DELETE and TRUNCATE are rejected by trigger (ADR-0007, PRD §6 Retention).
 | `protocol_revision` | INTEGER | NOT NULL | Revision this wording belongs to |
 | `subject` | VARCHAR(500) | NULL | AC-04: NULL is allowed in a draft, refused at готовий до підпису |
 | `description` | VARCHAR(2000) | NULL | «Ваш опис» (AC-59); never printed |
-| `fragments` | JSONB | NOT NULL | ADR-0011 `[{text} \| {slot} \| {meeting} \| {document, field}]` — polymorphic ordered list, read whole. `document` is an `agenda_item_documents.id` of the same item (ADR-0020) |
+| `report_fragments`, `motion_fragments` | JSONB | NULL | «Розгляд» and «запропонував», the same kinds as `fragments`; NULL reads as empty (AC-95) |
+| `proposal_id` | UUID | NULL, FK → `decision_proposals(id)` | The proposal the person started from (AC-84) |
+| `fragments` | JSONB | NOT NULL | «Вирішили». ADR-0011 `[{text} \| {slot} \| {meeting} \| {document, field} \| {computed: {terms: [{document, field, sign}], share?}} \| {share: {part, whole}}]` (the last two: ADR-0023) — polymorphic ordered list, read whole. `document` is an `agenda_item_documents.id` of the same item (ADR-0020) |
 | `author_member_id` | UUID | NULL, FK → `board_members(id)` | NULL = помічник протоколу |
+
+#### `decision_templates`
+Saved context for a proposal ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md), AC-90). Aggregate root; edited in place under `revision`, hard-deleted. At most 20 per association, counted in `app`.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `revision` | INTEGER | NOT NULL | Guards a concurrent change |
+| `name` | VARCHAR(100) | NOT NULL | |
+| `context` | VARCHAR(2000) | NOT NULL | Goes to Google with a request |
+| `share_part`, `share_whole` | BIGINT | NULL | Areas in hundredths of m², both or none, 0 < part ≤ whole; copied into a text that uses them (AC-86) |
+| `basis_document_id` | UUID | NULL, FK → `case_documents(id)` | The document of the areas; while named it cannot be deleted |
+| `changed_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+#### `decision_proposals`
+One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `agenda_item_id` | UUID | NOT NULL, FK → `agenda_items(id)` | |
+| `template_id` | UUID | NULL, FK → `decision_templates(id)` ON DELETE SET NULL | The one picked or used |
+| `state` | VARCHAR(16) | NOT NULL | `started` · `succeeded` · `failed`; `started` for over two minutes counts as failed |
+| `model` | VARCHAR(100) | NOT NULL | |
+| `questions` | JSONB | NULL | The checked answer, read whole: per question its link ids, name, three texts and remarks |
+| `error_class` | VARCHAR(32) | NULL | A fixed word, never the provider's text |
+| `input_tokens`, `output_tokens`, `duration_ms` | INTEGER | NULL | |
+| `finished_at`, `rejected_at` | TIMESTAMPTZ | NULL | |
+| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `agenda_item_documents`
 Rows are added and removed, never updated (ADR-0020). What the text shows is not stored: it is the current card of the newest version; what it was at the last save is read from the earlier `document_card_revisions`.
@@ -781,6 +846,9 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_agenda_item_versions_item_created` | `(agenda_item_id, created_at DESC, id DESC)` | Current wording of each item (Flow 1 load, AC-29) |
 | `uq_agenda_item_documents_item_document` | `agenda_item_documents (agenda_item_id, document_id)` | Documents of an item (AC-58); refuses the same version twice |
 | `idx_agenda_item_documents_document_id` | `agenda_item_documents (document_id)` | Protocols that use a document (AC-58, AC-62) |
+| `idx_decision_templates_association` | `decision_templates (association_id, created_at, id)` | Templates of an association (AC-90, AC-91) |
+| `idx_decision_proposals_item_created` | `decision_proposals (agenda_item_id, created_at DESC, id DESC)` | Latest proposal of an item, one still running (AC-93) |
+| `idx_decision_proposals_association_created` | `decision_proposals (association_id, created_at)` | Requests of the last 24 hours, together with readings (AC-92) |
 | `idx_decision_slots_agenda_item_id` | `decision_slots (agenda_item_id)` | Slots of a draft; AC-21 gate (Flow 4) |
 | `idx_slot_values_slot_created` | `(slot_id, created_at DESC, id DESC)` | Current and alternative values (AC-22, AC-28b) |
 | `idx_slot_values_source_document` | `slot_values (source_document_id)` | Slots citing a changed document → `needs_review` (AC-09, Flow 3) |
@@ -797,7 +865,7 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |
 
-**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_document_card_revisions_reading`, `idx_document_readings_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
+**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_document_card_revisions_reading`, `idx_decision_templates_basis_document`, `idx_decision_templates_changed_by`, `idx_decision_proposals_template`, `idx_decision_proposals_created_by`, `idx_agenda_item_versions_proposal`, `idx_document_readings_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
 
 **Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
@@ -842,6 +910,11 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 32 | `20261227140001_add_document_card_revisions_reading_id` | Nullable column, no backfill |
 | 33 | `20261227140002_create_idx_document_card_revisions_reading` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 34 | `20261227150000_create_document_reading_parts` | + RLS policy; UPDATE revoked from `spilno_app`; `document_readings.page_count`, nullable |
+| 35 | `20261228100000_create_decision_templates` | + RLS policy |
+| 36 | `20261228100001_create_decision_proposals` | + RLS policy |
+| 37 | `20261228100002_add_agenda_item_versions_report_motion` | `report_fragments`, `motion_fragments`, `proposal_id`: nullable, no backfill |
+| 38 | `20261228100003_create_idx_agenda_item_versions_proposal` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 39 | `20261228100004_add_counterparty_code` | Nullable column on cards, readings and their parts, no backfill |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

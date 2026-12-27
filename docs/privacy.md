@@ -15,17 +15,28 @@ association, and its admin is the Google account named at installation. The admi
 ## What goes to Google Gemini
 
 When you press «Заповнити з документа», spilno sends that one file to the Gemini API of Google, which reads it and
-returns the values for the card. Nothing is sent without the press, and with no Gemini key set the button is off:
-the admin of an installation turns reading off by leaving `GEMINI_API_KEY` empty and deploying again.
+returns the values for the card.
+
+When you press «Запропонувати текст» on an item of a protocol, spilno sends to the same API:
+
+- the files of all documents linked to that item, whole, and the values on their cards;
+- the name of the item, «Ваш опис» and the texts already written in it;
+- the template you picked, or all templates of your association when you leave the choice to the model.
+
+The names of the board, other items and other documents are not sent, unless they stand in one of the above. Do not link
+a document with data of co-owners, such as a bank statement, to an item you ask a text for.
+
+Nothing is sent without the press, and with no Gemini key set both buttons are off:
+the admin of an installation turns this off by leaving `GEMINI_API_KEY` empty and deploying again.
 spilno has to run with a key of a paid project, and it cannot check that itself: ask the admin of your installation.
-On the paid tier Google does not use the file or the answer to improve its products, and
+On the paid tier Google does not use what is sent or the answer to improve its products, and
 keeps them for 55 days to detect abuse ([terms](https://aistudio.google.com/docs/terms),
 [usage policies](https://aistudio.google.com/docs/usage-policies)). With an unpaid key Google may
 use them to improve its products.
 
 ## What it is used for
 
-Only to sign you in, to store, show and download the association's documents, and to read one when you ask. The data is
+Only to sign you in, to store, show and download the association's documents, to read one and to propose the texts of a protocol item when you ask. The data is
 not sold and not used for advertising. It is not used to train AI models, as long as the Gemini key is of a paid project
 (see above).
 
@@ -33,12 +44,12 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 
 - Documents: in the folder `spilno` on the connected Google Drive.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
-- What Gemini read in a document, and the card you saved: in the same database.
+- What Gemini read in a document or proposed for a protocol, the card and texts you saved, and your templates: in the same database.
 - The key Google issues for access to Drive: in the same database, encrypted.
 
 ## Who it is shared with
 
-Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document.
+Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document or propose a text.
 
 ## How to stop it
 

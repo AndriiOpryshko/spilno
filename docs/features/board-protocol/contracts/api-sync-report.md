@@ -197,3 +197,13 @@ Added by hand, not by a `--reconcile` run: `splitDocument`; `parts` and `page_co
 `document_reading_parts` in data-model.md. New code `governance.document_not_splittable` (409).
 Corrected while implementing: `DocumentSplitInput.card_revision` (required), 409 also `governance.document_card_conflict` and
 `governance.drive_not_connected`; `page_count` is set only when several documents were found in a PDF that can be counted.
+
+## Addendum 2026-12-27 — the texts of an item are proposed (ADR-0023, T48)
+
+Added by hand, not by a `--reconcile` run. New: `proposeAgendaItemTexts`, `applyItemProposal`, `rejectItemProposal`,
+`listDecisionTemplates`, `createDecisionTemplate`, `saveDecisionTemplate`, `deleteDecisionTemplate`; `report_fragments`,
+`motion_fragments`, `proposal` and `outdated_proposal` on an item, `proposal_id` on the saved wording, `proposing_available` on a protocol, two fragment kinds, `counterparty_code` on
+the card and the readings. Removed: `createAssistantTurn`, `listAssistantTurns` and their schemas, never more than stubs. Fields follow
+`decision_templates`, `decision_proposals` and `agenda_item_versions` in data-model.md. New codes: `governance.proposal_in_progress`,
+`governance.proposal_outdated`, `governance.template_conflict`, `governance.template_limit_reached` (409), `governance.proposal_input_invalid` (422).
+A ten-digit `counterparty_code` is refused by the pattern; the web words it (AC-96). In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.

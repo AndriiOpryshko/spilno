@@ -15,10 +15,12 @@ files_hint:
   - "services/core/migrations/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "replaced"
 ---
 
 # T25 — Take conversation turns and propose a draft in the propose_draft job
+
+> **Replaced 2026-12-27** by [T48](./T48-gemini-proposes-the-item-texts.md) ([ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): a comment and a button on the item instead of a conversation; no job, no panel.
 
 ## Why
 

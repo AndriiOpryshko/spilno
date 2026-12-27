@@ -130,7 +130,11 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               error={remove.error}
               refusals={t.removeItemRefusals}
               onConfirm={() =>
-                remove.mutate({ associationId, protocolId: protocol.id, agendaItemId: item.id, params: { protocol_revision: protocol.revision } })
+                remove.mutate(
+                  { associationId, protocolId: protocol.id, agendaItemId: item.id, params: { protocol_revision: protocol.revision } },
+                  // The person's own delete: what was typed here goes with the item, not kept as «deleted elsewhere».
+                  { onSuccess: () => setDraft(undefined) },
+                )
               }
               onClose={remove.reset}
             />

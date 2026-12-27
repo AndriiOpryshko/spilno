@@ -351,6 +351,18 @@ describe('the items (AC-57)', () => {
     expect(writes[1]).toMatchObject({ method: 'DELETE', revision: 4, path: `${protocolPath}/agenda-items/${itemId}` });
     expect(screen.getByRole('heading', { name: t.item(1) })).toBeInTheDocument();
   });
+
+  it('lets go of an item the person deletes themselves, with what they typed in it', async () => {
+    open();
+    await loaded();
+    type(t.subject, 'Незбережена назва');
+    press(t.removeItemLabel(1));
+    press(uk.confirmDelete.confirm, await screen.findByRole('dialog', { name: t.removeItemTitle(1) }));
+    await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('group', { name: t.lost.label })).toBeNull());
+    expect(screen.getByText(t.agendaEmpty)).toBeInTheDocument();
+    expect(screen.queryByText(t.lost.deleted)).toBeNull();
+  });
 });
 
 describe('the wording of an item (AC-59, AC-29)', () => {

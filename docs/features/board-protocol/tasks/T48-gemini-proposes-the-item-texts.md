@@ -3,7 +3,7 @@ id: T48
 title: "Gemini proposes the texts of an agenda item"
 layer: "ports"
 deps: ["T46", "T47"]
-acs: ["AC-26", "AC-84", "AC-85", "AC-86", "AC-87", "AC-88", "AC-89", "AC-90", "AC-91", "AC-92", "AC-93", "AC-94", "AC-95", "AC-96"]
+acs: ["AC-26", "AC-84", "AC-85", "AC-86", "AC-87", "AC-88", "AC-89", "AC-90", "AC-91", "AC-92", "AC-93", "AC-94", "AC-95", "AC-96", "AC-97"]
 files_hint:
   - "services/core/migrations/"
   - "services/core/api/openapi.yaml"
@@ -29,7 +29,7 @@ Task D of the order in [_epic.md](./_epic.md). [T46](./T46-protocol-page.md) and
 [ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md): a member of the board links documents, writes a line
 of context and gets the item written as they would by hand, with sums that only come from cards.
 
-**Satisfies:** [PRD §5](../PRD.md) US-17, AC-26, AC-84–AC-96 · **Replaces:** [T25](./T25-assistant-propose-draft.md),
+**Satisfies:** [PRD §5](../PRD.md) US-17, AC-26, AC-84–AC-97 · **Replaces:** [T25](./T25-assistant-propose-draft.md),
 [T39](./T39-ui-assistant-panel.md), the fact validator left of [T17](./T17-text-fragments-proposal-rules.md).
 
 ## Order of work
@@ -43,7 +43,7 @@ of context and gets the item written as they would by hand, with sums that only 
 4. **Templates**: use cases, repository, page in «Налаштування».
 5. **Proposal**: port `DecisionWriter`, the second request of `adapters/gemini`, its fake (`SPILNO_DEV_READER`), fact search in `domain`, the three
    steps in `app`, apply and reject.
-6. **Web of the proposal**: picker and button with their (i), the block beside the text, remarks, other documents' sums, several questions.
+6. **Web of the proposal**: picker and button with their (i), the block beside the text, remarks, other documents' sums, several questions, the model's questions with «Оновити пропозицію» (AC-97).
 
 ## Details
 
@@ -59,13 +59,13 @@ of context and gets the item written as they would by hand, with sums that only 
 ## Not here
 
 - Number, PDF, sums in words, the vote table: task E. Building a computed sum by hand in the editor.
-- A conversation or a history of proposals; proposing for the whole protocol at once.
+- A chat or a list of earlier proposals; proposing for the whole protocol at once.
 - Checks that a document is newer than the meeting, or that two documents' sums agree.
 - Contacts, bank accounts and the fund as data of the association (association-onboarding T137): until then their words live in a template.
 
 ## Definition of Done
 
-- [ ] Each of AC-26, AC-84–AC-96 has a test that fails without the change
+- [ ] Each of AC-26, AC-84–AC-97 has a test that fails without the change
 - [ ] The migrations run over a database with cards, readings and drafts; every earlier text reads as before
 - [ ] A proposal changes no wording, card or revision before a person's press; two at once: one runs; the shared limit holds under concurrency
 - [ ] An invented reference, a typed number, date, name and «без ПДВ» are each reported

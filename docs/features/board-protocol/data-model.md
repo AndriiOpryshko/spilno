@@ -243,6 +243,8 @@ erDiagram
         varchar state
         varchar model
         jsonb questions
+        jsonb clarifications
+        jsonb person_input
         varchar error_class
         timestamptz finished_at
         timestamptz rejected_at
@@ -660,6 +662,8 @@ One request for the texts of an item. Inserted as `started`, updated with the ou
 | `state` | VARCHAR(16) | NOT NULL | `started` · `succeeded` · `failed`; `started` for over two minutes counts as failed |
 | `model` | VARCHAR(100) | NOT NULL | |
 | `questions` | JSONB | NULL | The checked answer, read whole: per question its link ids, name, three texts and remarks |
+| `clarifications` | JSONB | NULL | Up to three questions of the model to the person (AC-97) |
+| `person_input` | JSONB | NULL | Answers and wishes this proposal was made with, earlier rounds included, at most 8,000 characters; never logged |
 | `error_class` | VARCHAR(32) | NULL | A fixed word, never the provider's text |
 | `input_tokens`, `output_tokens`, `duration_ms` | INTEGER | NULL | |
 | `finished_at`, `rejected_at` | TIMESTAMPTZ | NULL | |

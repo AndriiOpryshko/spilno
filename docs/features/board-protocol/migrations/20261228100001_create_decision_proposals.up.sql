@@ -9,6 +9,8 @@ CREATE TABLE IF NOT EXISTS decision_proposals (
     state                 VARCHAR(16)   NOT NULL,
     model                 VARCHAR(100)  NOT NULL,
     questions             JSONB,
+    clarifications        JSONB,
+    person_input          JSONB,
     error_class           VARCHAR(32),
     input_tokens          INTEGER,
     output_tokens         INTEGER,

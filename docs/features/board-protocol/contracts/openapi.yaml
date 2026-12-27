@@ -1048,7 +1048,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ProposalRequest" }
-            example: { description: Оплатити рахунок з фонду. Насос вийшов з ладу., template_id: null }
+            example: { description: Оплатити рахунок з фонду. Насос вийшов з ладу., template_id: null, refine: null }
       responses:
         "200":
           description: The proposal.
@@ -1062,6 +1062,7 @@ paths:
         "409":
           description: |
             `governance.proposal_in_progress`: a proposal of this item is being made (AC-93);
+            `governance.proposal_outdated`: the proposal to refine is no longer offered (AC-93, AC-97);
             `governance.transition_not_allowed`: the protocol is not a чернетка;
             `governance.drive_not_connected`: the files cannot be taken.
           content:
@@ -2020,6 +2021,7 @@ components:
         id: 0192f6a0-0000-7000-8000-000000001801
         template_id: null
         finished_at: "2027-01-09T10:00:20Z"
+        clarifications: [Хто платить за рахунком?]
         questions:
           - subject: Оплата заміни циркуляційного насоса
             item_document_ids: [0192f6a0-0000-7000-8000-000000001301]
@@ -2846,8 +2848,13 @@ components:
     ProposalRequest:
       type: object
       additionalProperties: false
-      required: [description, template_id]
+      required: [description, template_id, refine]
       properties:
+        refine:
+          description: What to change in an offered proposal (AC-97); null for a first one.
+          oneOf:
+            - $ref: "#/components/schemas/ProposalRefinement"
+            - type: "null"
         description:
           description: «Ваш опис» as it stands in the form, saved or not.
           type: [string, "null"]
@@ -2856,12 +2863,38 @@ components:
           description: Null lets the model choose among all templates (AC-91).
           type: [string, "null"]
           format: uuid
+    ProposalRefinement:
+      description: At least one answer or a wish; both empty is a 422.
+      type: object
+      additionalProperties: false
+      required: [proposal_id, answers, change]
+      properties:
+        proposal_id: { type: string, format: uuid }
+        answers:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [clarification, text]
+            properties:
+              clarification: { type: integer, format: int32, minimum: 0, maximum: 2, description: Index in `ItemProposal.clarifications`. }
+              text: { type: string, minLength: 1, maxLength: 500 }
+        change:
+          description: «Що змінити».
+          type: [string, "null"]
+          maxLength: 1000
     ItemProposal:
       description: What the model proposed, already checked (AC-85, AC-87). The item holds it only after a person takes it.
       type: object
       additionalProperties: false
-      required: [id, template_id, questions, finished_at]
+      required: [id, template_id, questions, clarifications, finished_at]
       properties:
+        clarifications:
+          description: What the model asks the person (AC-97); empty when nothing is missing.
+          type: array
+          maxItems: 3
+          items: { type: string, maxLength: 300 }
         id: { type: string, format: uuid }
         template_id:
           description: The template used; null when none fitted or it was deleted.
@@ -3220,7 +3253,7 @@ components:
           description: «Запропонував»; empty when never written (AC-95).
           $ref: "#/components/schemas/TextFragments"
         proposal:
-          description: The latest proposal while it is offered (AC-93); null otherwise and outside чернетка.
+          description: The latest finished proposal while it is offered (AC-93); null otherwise and outside чернетка.
           oneOf:
             - $ref: "#/components/schemas/ItemProposal"
             - type: "null"

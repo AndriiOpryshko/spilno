@@ -127,7 +127,8 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-94, §6.1 | texts, the comment and the provider's error stay out of the log | integration (captured log) | ids, class, counts, duration, tokens only |
 | AC-95 domain invariant | three texts of new and earlier drafts | integration (migrate over existing rows) + unit («Перед PDF», changed sums) + component | the earlier text is in «Вирішили»; all rules look at all three |
 | AC-96 happy path | ЄДРПОУ on the card | unit (8, 7, 10 digits, letters) + integration + component | kept by a confirmation, empty on a new version; the refused number is not in the log |
-| AC-26, AC-84–AC-91 | template, documents, comment, proposal, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
+| AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
+| AC-26, AC-84–AC-91, AC-97 | template, documents, comment, proposal, one refinement, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 

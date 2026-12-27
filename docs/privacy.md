@@ -21,7 +21,8 @@ When you press «Запропонувати текст» on an item of a protoco
 
 - the files of all documents linked to that item, whole, and the values on their cards;
 - the name of the item, «Ваш опис» and the texts already written in it;
-- the template you picked, or all templates of your association when you leave the choice to the model.
+- the template you picked, or all templates of your association when you leave the choice to the model;
+- when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
 The names of the board, other items and other documents are not sent, unless they stand in one of the above. Do not link
 a document with data of co-owners, such as a bank statement, to an item you ask a text for.

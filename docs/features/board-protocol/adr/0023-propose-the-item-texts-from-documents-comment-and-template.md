@@ -58,7 +58,7 @@ Shape:
   metre, copied from the template: a later change of the template does not change a text. The value is computed from the current
   cards on each read, in integers, rounded half up to a kopiyka once, at the end. It is «не підтверджено» while any of its
   documents is, and missing while any term is missing or the result is not positive. Go and the web share one test table.
-- **Comment.** «Ваш опис» of the item. No second field and no conversation: `createAssistantTurn` and `listAssistantTurns`,
+- **Comment.** «Ваш опис» of the item. No conversation: `createAssistantTurn` and `listAssistantTurns`,
   never more than stubs, leave the contract. The tables stay with their data.
 - **Template** (`decision_templates`): a name, a text of context (who pays, from which money, usual wording), and optionally the two areas
   with the document they come from. At most 20 of 2,000 characters per association. The form offers three beginnings to fill in.
@@ -67,10 +67,15 @@ Shape:
 - **Request.** The files of the item's documents in their newest versions, inline, at most 10 files and 40 MB; the values of their
   cards; the item's name, comment and present texts; the templates. Documents are called `D1`, `D2`, never by id. Not sent: names of the board,
   other items, other documents, the file of the template's basis. The speaker is the головуючий, inserted as a meeting fact.
+- **Clarifying instead of a chat** (product owner, 2026-12-27). Beside a proposal the model may ask up to three short questions about what is in
+  no document, comment or template; the unknown place in the text is `___`, never a guess. The person may answer them, write «Що змінити»,
+  and press «Оновити пропозицію»: an ordinary request (same limit, files and checks) that also carries the proposal being refined and what the person
+  wrote in this and earlier rounds, at most 8,000 characters, oldest dropped first. The result is a new proposal; a failed one leaves the earlier one offered. A chat would
+  leave the person to find which message holds the text, and most questions are answered once by a template.
 - **Answer.** One to ten questions, each with its documents, a name and the three texts. A reference is kept only when it names a
   document of this item and a field its card holds; anything else becomes `___` and is reported.
 - **Facts in plain text.** `domain` looks for digits, months, number words, names in «» and after a legal form (ТОВ, ПП, ФОП, ОСББ), and
-  «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment, the template, or nowhere. A name of a
+  «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A name of a
   person without a legal form is not recognised.
 - **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
   (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake. Readings and proposals share the
@@ -103,6 +108,6 @@ Shape:
 
 ## Links
 
-- PRD: [PRD.md](../PRD.md) US-17, AC-26, AC-84–AC-96
+- PRD: [PRD.md](../PRD.md) US-17, AC-26, AC-84–AC-97
 - Data model: [data-model.md](../data-model.md) `decision_templates`, `decision_proposals`, `agenda_item_versions`
 - Task: [T48](../tasks/T48-gemini-proposes-the-item-texts.md)

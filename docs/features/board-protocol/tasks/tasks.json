@@ -1161,9 +1161,10 @@
         "AC-93",
         "AC-94",
         "AC-95",
-        "AC-96"
+        "AC-96",
+        "AC-97"
       ],
-      "dod": "AC-26 and AC-84..AC-96 each have a test; a proposal changes no wording, card or revision before a person takes it; an invented reference, a typed number, date or name is reported; a share is computed from areas to the kopiyka, equal in Go and the web; several questions are applied all or nothing; a second association sees and uses nothing; no text or provider message in the log; tests and CI use only the fake; e2e covers template, documents, comment, proposal, save.",
+      "dod": "AC-26 and AC-84..AC-97 each have a test; a proposal changes no wording, card or revision before a person takes it; an invented reference, a typed number, date or name is reported; a share is computed from areas to the kopiyka, equal in Go and the web; several questions are applied all or nothing; a second association sees and uses nothing; no text or provider message in the log; tests and CI use only the fake; e2e covers template, documents, comment, proposal, save.",
       "files_hint": [
         "services/core/migrations/",
         "services/core/api/openapi.yaml",

@@ -610,6 +610,11 @@ Traceability and deliberate decisions:
 **When** a person fills it, or a model reads it
 **Then** it has «ЄДРПОУ контрагента», optional, exactly eight digits, and a text can show it. Another length is refused, and a ten-digit number with the words that a person's tax number is not entered; a model's value of another form is dropped
 
+### AC-97 (US-17) — happy path
+**Given** a proposal for which the documents, the comment and the template did not say something, or which the person wants different
+**When** it is shown
+**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).

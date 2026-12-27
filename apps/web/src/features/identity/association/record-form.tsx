@@ -1,4 +1,4 @@
-// A record of the settings page read and replaced as a whole: the requisites and the fund.
+// A record read and replaced as a whole: the association's data, its requisites and its fund.
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 
@@ -33,9 +33,13 @@ interface Props<Values> {
   label: string;
   current: Values;
   canWrite: boolean;
-  savedText: string;
+  submitLabel?: string;
+  // Without it the form has no status line.
+  savedText?: string;
   failedText: string;
   errorTexts: Record<keyof Values, string>;
+  // A 409 code that names a field.
+  conflicts?: Record<string, Partial<Record<keyof Values, string>>>;
   // What the form itself cannot read; nothing is sent while there is any.
   check?: (values: Values, form: HTMLFormElement) => Partial<Record<keyof Values, string>>;
   send: (values: Values) => Promise<unknown>;
@@ -46,7 +50,7 @@ interface Props<Values> {
   }) => React.ReactNode;
 }
 
-export function RecordForm<Values extends Record<string, string>>({ label, current, canWrite, savedText, failedText, errorTexts, check, send, children }: Props<Values>) {
+export function RecordForm<Values extends Record<string, string>>({ label, current, canWrite, submitLabel = uk.associationData.save, savedText, failedText, errorTexts, conflicts, check, send, children }: Props<Values>) {
   const save = useMutation({ mutationFn: send });
   // Only what the person changed is kept here; every other field follows the latest read.
   const [edits, setEdits] = useState<Partial<Values>>({});
@@ -76,6 +80,8 @@ export function RecordForm<Values extends Record<string, string>>({ label, curre
       },
       onError: (err) => {
         const { status, info } = err as unknown as Problem;
+        const conflict = status === 409 && info?.code ? conflicts?.[info.code] : undefined;
+        if (conflict) return setErrors(conflict);
         // The reason of a вимкнене ОСББ is the only server text shown.
         if (status === 403 && info?.code === 'identity.association_disabled') return setRefusal(uk.association.disabled(info.detail ?? ''));
         const broken = (info?.errors ?? []).map((x) => x.pointer.replace(/^\//, '')).filter((name) => name in errorTexts);
@@ -96,12 +102,14 @@ export function RecordForm<Values extends Record<string, string>>({ label, curre
       {children({ values, errors, set })}
       {canWrite && (
         <Button type="submit" disabled={save.isPending} className="justify-self-start">
-          {uk.associationData.save}
+          {submitLabel}
         </Button>
       )}
-      <p role="status" className="text-sm font-semibold">
-        {done ? savedText : null}
-      </p>
+      {savedText && (
+        <p role="status" className="text-sm font-semibold">
+          {done ? savedText : null}
+        </p>
+      )}
     </form>
   );
 }

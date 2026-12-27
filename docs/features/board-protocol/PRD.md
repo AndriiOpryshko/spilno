@@ -143,6 +143,13 @@ Traceability and deliberate decisions:
 **When** a член правління asks for the first protocol draft
 **Then** the system refuses, names every missing setting at once and links to the settings; once they are saved, every print copy shows the meeting form and the signers from the settings, and in Stage 1 they block nothing by being compared with the protocol
 
+> **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): the installation's admin saves the settings too (AC-83).
+
+### AC-83 (US-01) — authorization
+**Given** an installation that serves one association and its admin, who is not on the board
+**When** they save the association settings
+**Then** the settings are saved as for a член правління, the revision names no author, and a protocol or a document they try to create or change is still refused (`identity.board_only`)
+
 ### AC-02 (US-01) — error
 **Given** a член правління adding a person to the board roster
 **When** they save the entry without a term start, or with a term end before the term start

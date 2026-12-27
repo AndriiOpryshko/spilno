@@ -9,7 +9,7 @@ A голова правління connects their association to Спільно, 
 ## Scope
 
 - **In:** surfaces `[backend-service, web-frontend]` (sad frontmatter); contexts `identity` (applications, the оператор's queue, association state, storage connection, sign-in and the guards), `governance` (positions on the roster, the roster facade), `finance` (the association on contracts), `platform` (`db.InAssociation`, two database roles, test fixtures); the 20 staged migrations; the contract delta and the path move of ADR-0002 in `services/core/api/openapi.yaml`; the SPA shell, the applicant's pages, the `/operator/` section, the association card and the storage connection.
-- **Out:** everything in PRD §3 (no automatic check of the КЕП or the extract, no periodic re-check of ЄДР, no notifications, one оператор, no co-owners' accounts); editing the association's name and address by the board (named in PRD §9, no AC — api-sync-report §D); a River job (none in this feature); the board-protocol screens and handlers themselves (see «Board-protocol tasks» below), apart from the roster, the registry read, the file download and справи, which the review follow-up brings in (see «Review follow-up»).
+- **Out:** everything in PRD §3 (no automatic check of the КЕП or the extract, no periodic re-check of ЄДР, no notifications, one оператор, no co-owners' accounts); editing the association's name and address by the board (named in PRD §9, no AC — api-sync-report §D; added 2026-12-27 for one's own installation, T136); a River job (none in this feature); the board-protocol screens and handlers themselves (see «Board-protocol tasks» below), apart from the roster, the registry read, the file download and справи, which the review follow-up brings in (see «Review follow-up»).
 
 ## Task map
 
@@ -680,6 +680,16 @@ Each is the default of its task and is named in the task's Notes with the altern
 - **T112 is still not a run against real Google.** It proves the wiring `cmd/api` runs against a fake Google; the real run stays a PRD §8 line.
 - **Two findings rest on reading alone** (R06 in T119, S07 in T127): each task starts by reproducing its finding in a test and records in the review record if it does not reproduce.
 - **T130 changes a generated Go type** (`BoardMemberDecisionEffect`); the roster handler follows in the same commit; the web roster needed only the regenerated model.
+
+## Installation setup (2026-12-27)
+
+For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 is one PR, T137 and T138 are the next two; they have scope only.
+
+| Task | What | Blocked by |
+|---|---|---|
+| [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | — |
+| [T137](./T137-association-contacts-accounts-fund.md) | Contacts, bank accounts, the fund and the managing company | T136 |
+| [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist | T136 |
 
 ## Board-protocol tasks this epic replaces or needs
 

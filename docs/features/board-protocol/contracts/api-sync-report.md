@@ -178,3 +178,8 @@ in the descriptions; its example `DocumentInText` is already in the delta. `spec
 Added by hand, not by a `--reconcile` run: `deleteDocument` (204; 409 `governance.document_in_use`, AC-68);
 `DocumentAmountConfirmation.amount` gains `all` (AC-49); `AgendaItemDocument` drops `text_card`, `text_document_id` and
 `outdated`, the text reads `document.card` (AC-59, AC-60).
+
+## Addendum 2026-12-27 — settings saved by the admin (AC-83, repo ADR 0008)
+
+Added by hand, not by a `--reconcile` run: `AssociationSettings.created_by_member_id` is nullable, as
+`association_settings.created_by_member_id` now is.

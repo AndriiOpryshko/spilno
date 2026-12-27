@@ -546,6 +546,50 @@ paths:
               examples: { association_state_unchanged: { $ref: "#/components/examples/AssociationStateUnchanged" } }
 
   # ─────────────────────── association-scoped (ADR-0002) ───────────────────────
+  /identity/associations:
+    post:
+      operationId: openAssociation
+      tags: [identity]
+      summary: The admin opens the installation's one association (repo ADR 0008)
+      description: |
+        Only where one association is served; with `SPILNO_HOSTED=true` it answers `404 identity.self_hosted_only`
+        before anything is read. Seats no голова. The three values are trimmed.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_operator]
+        "404": [identity.self_hosted_only]
+        "409": [identity.association_already_connected]
+        "422": [identity.application_invalid]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssociationInput" }
+            example: { association_name: ОСББ Тест, edrpou: "12345678", association_address: Test street 1 }
+      responses:
+        "201":
+          description: Opened.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationData" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotOperator" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: The installation already has its association (`identity.association_already_connected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Every broken field at once (`identity.application_invalid`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
   /identity/associations/{association_id}:
     parameters:
       - $ref: "#/components/parameters/AssociationId"
@@ -568,6 +612,49 @@ paths:
               examples: { card: { $ref: "#/components/examples/AssociationCard" } }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
+
+    put:
+      operationId: updateAssociation
+      tags: [identity]
+      summary: Correct the name, code and address of the installation's association (repo ADR 0008)
+      description: |
+        Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+        `404 identity.self_hosted_only`. The three values are trimmed; no history, the last save wins.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+        "409": [identity.association_already_connected]
+        "422": [identity.application_invalid]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssociationInput" }
+            example: { association_name: ОСББ Тест, edrpou: "12345678", association_address: Test street 1 }
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationData" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: Another association has this code (`identity.association_already_connected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Every broken field at once (`identity.application_invalid`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
   /identity/associations/{association_id}/extracts/{extract_id}:
     parameters:
@@ -791,6 +878,7 @@ components:
         Only the оператор reaches the back office (`identity.not_operator`, AC-16); a roster membership gives no way in
         (ADR-0009). An installation of one association has no заявки and no back office: every `/identity/applications`
         and `/identity/operator` operation answers `404 identity.hosted_only` there, before anything is read.
+        `openAssociation` asks for this role too, on such an installation only.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -801,7 +889,8 @@ components:
         association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
         outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is checked first.
         `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not on the
-        board; the admin may still add and change roster entries and connect the storage.
+        board; the admin may still add and change roster entries, connect the storage, save the protocol settings and
+        correct the association's name, code and address.
         With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
         `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more (AC-16b,
         ADR-0009). Otherwise the оператор is the installation's admin, who is never `identity.not_current_member` in
@@ -1451,6 +1540,23 @@ components:
         signer_full_name: { type: [string, "null"], maxLength: 200 }
         extract_id: { type: [string, "null"], format: uuid }
         extract_dated_on: { type: [string, "null"], format: date }
+    AssociationInput:
+      type: object
+      additionalProperties: false
+      required: [association_name, edrpou, association_address]
+      properties:
+        association_name: { type: string }
+        edrpou: { type: string }
+        association_address: { type: string }
+    AssociationData:
+      type: object
+      additionalProperties: false
+      required: [id, name, edrpou, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 200 }
+        edrpou: { type: string }
+        address: { type: string, maxLength: 500 }
     AssociationCard:
       type: object
       additionalProperties: false

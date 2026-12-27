@@ -8,7 +8,7 @@ feature_size: "M"
 
 # Test plan — association-onboarding
 
-> **Inputs:** [PRD](./PRD.md) §5 (43 acceptance criteria), §5.1 error catalogue, §6 NFRs, §10 roles and states ·
+> **Inputs:** [PRD](./PRD.md) §5 (50 acceptance criteria), §5.1 error catalogue, §6 NFRs, §10 roles and states ·
 > [sad.md](./sad.md) §6 flows 1-12 and the coverage table, §10 quality scenarios · [data-model.md](./data-model.md) ·
 > [contracts/openapi.yaml](./contracts/openapi.yaml) · `target_surfaces: [backend-service, web-frontend]`, so the UI tiers apply.
 
@@ -221,6 +221,20 @@ that names it is covered inside that flow, not by a separate browser test.
 | AC-29 | the card renders the chain | component + visual-regression (association card) | all parts present in both variants (with an extract, connected by hand) |
 | AC-29 | a member opens the card and the extract (Flow US-09) | e2e-through-UI | the card opens from the sidebar; the extract downloads; after a transfer the chain has both decisions and both extracts |
 | AC-29 | the card keeps the chain after a roster edit (Flow US-05) | integration + e2e-through-UI | after the previous голова's name is corrected the card names them as ended under the corrected name, once, and the new голова as the голова правління |
+
+### US-10 — set up one's own installation
+
+Added 2026-12-27 ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). Go tests are in `services/core`, web ones in `apps/web`, written in the same change.
+
+| AC (PRD §5) | Go tests | Web (component: `src/features/identity/`, browser: `e2e/self-hosted.spec.ts`) |
+|---|---|---|
+| AC-31 happy path | `cmd/api/installation_test.go` `TestInstallationAdminOpensTheAssociation` | component; `e2e/self-hosted.spec.ts` |
+| AC-31b once | the same test; `TestOpeningRefusedOverASeededRosterRow`, `TestConcurrentOpeningsMakeOneAssociation`, `TestOpenAssociationOfAnInstallation` | component |
+| AC-31c who | `TestInstallationAdminOpensTheAssociation`, `TestHostedInstallationHasNoOpeningAndNoEditing` | component |
+| AC-32 edit | `TestInstallationAssociationIsCorrected` | component; `e2e/self-hosted.spec.ts` |
+| AC-32b refusals | `TestInstallationAssociationIsCorrected`, `TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin`, `TestHostedInstallationHasNoOpeningAndNoEditing` | component; `e2e/self-hosted.spec.ts` |
+| AC-32c every field | `TestInstallationAdminOpensTheAssociation`, `TestInstallationAssociationIsCorrected` | component |
+| AC-33 account before the first file | `internal/identity/storage_test.go` `TestStorageConnectionRefusesAnotherAccountWhileFilesExist` (`has_files`), `TestStorageConnectionAcceptsTheSameAccountOrAnotherWithoutFiles`; `internal/platform/google/consent_test.go` (the account choice) | component |
 
 ### Quality checks behind the criteria (PRD §6)
 

@@ -443,7 +443,7 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 | `meeting_form` | VARCHAR(500) | NOT NULL | The meeting form the charter allows for the board |
 | `signers` | VARCHAR(500) | NOT NULL | Who signs the protocol, as printed on the copy <!-- TBD: free text vs a list of roles — PRD §8 «Which meeting forms … and who signs» is open; free text until it is answered --> |
 | `register_start_number` | INTEGER | NOT NULL | The number the register continues from |
-| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+| `created_by_member_id` | UUID | NULL, FK → `board_members(id)` | NULL: saved by the installation's admin off the board (AC-83) |
 
 #### `protocol_registers`
 | Column | Type | Constraints | Notes |
@@ -801,6 +801,7 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 28 | `20261227130000_create_agenda_item_documents` | + RLS policy; UPDATE revoked from `spilno_app` |
 | 29 | `20261227130001_backfill_agenda_item_documents` | Links the newest version of each справа document to the items of open protocols (AC-66); ids from `uuidv7()`. Down is a no-op, 28 drops the rows |
 | 30 | `20261227130002_add_agenda_item_versions_description` | Nullable column, no backfill |
+| 35 | `20261227160000_make_association_settings_author_optional` | AC-83: `created_by_member_id` DROP NOT NULL, no rows change; live `00063` (`00059`–`00062` belong to #99, which merges first) |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

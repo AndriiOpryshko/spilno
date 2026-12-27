@@ -41,6 +41,7 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC-42 domain invariant | missing settings are named all at once | unit | the meeting form, signers and register start that are missing are listed together |
 | AC-42 | first draft is refused until settings are saved, then the print copy carries the meeting form and signers | integration | refused with a link to the settings; after saving, the print copy shows them and nothing is compared against them |
 | AC-42 | settings gap sends the member to the settings page | e2e-through-UI | the refusal lists the gaps and its link opens the settings |
+| AC-83 authorization | the admin off the board saves the settings (`cmd/api/installation_test.go` `TestInstallationAdminOffTheBoardSavesTheSettings`; `platform/postgres/settings_author_migration_test.go`) | integration | saved with no author; a protocol and a document are refused `identity.board_only`; the migration keeps the revisions |
 | AC-02 error | roster entry without a term start or with the end before the start names every broken field | unit + contract | rejected; each broken field is named in one answer |
 
 ### US-12 / US-09 — conversational drafting and pre-fill

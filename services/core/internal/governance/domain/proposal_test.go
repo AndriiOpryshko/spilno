@@ -236,3 +236,78 @@ func TestPiecesOf(t *testing.T) {
 		t.Errorf("pieces = %+v, want %+v", got, want)
 	}
 }
+
+// A number beside an inserted sum changes the sum: it is «nowhere» even when a person or the template wrote it.
+func TestCheckAnswerBesideASum(t *testing.T) {
+	src := proposalSource()
+	src.Comment = "1 тис грн, половина, ½, 000, п'ять, 5 травня"
+	sum := cardValue("D1", "total")
+	computed := pieceSum(false, sumTerm("D2", "total", "plus"), sumTerm("D1", "total", "minus"))
+	for name, tc := range map[string]struct {
+		pieces []Piece
+		want   []string
+	}{
+		"a digit before":           {[]Piece{pieceText("1"), sum}, []string{"nowhere 1"}},
+		"thousands after":          {[]Piece{sum, pieceText(" тис. грн")}, []string{"nowhere тис"}},
+		"half before":              {[]Piece{pieceText("половина "), computed}, []string{"nowhere половина"}},
+		"half a sum":               {[]Piece{pieceText("пів "), sum}, []string{"nowhere пів"}},
+		"zeros after":              {[]Piece{sum, pieceText("000")}, []string{"nowhere 000"}},
+		"a symbol":                 {[]Piece{sum, pieceText(" ½")}, []string{"nowhere ½"}},
+		"times":                    {[]Piece{sum, pieceText(" × п'ять")}, []string{"nowhere п'ять"}},
+		"cyrillic x":               {[]Piece{pieceText("п'ять х "), sum}, []string{"nowhere п'ять"}},
+		"in brackets":              {[]Piece{sum, pieceText(" – (п'ять)")}, []string{"nowhere п'ять"}},
+		"after one said elsewhere": {[]Piece{pieceText("1 раз. "), sum, pieceText(" 1")}, []string{"nowhere 1"}},
+		"words between":            {[]Piece{sum, pieceText(" грн, тис")}, []string{"in_description тис"}},
+		"a date is no number":      {[]Piece{sum, pieceText(" 5 травня")}, []string{"in_description 5 травня"}},
+		"no number":                {[]Piece{sum, pieceText(" за пів року")}, nil},
+		"the percent as a value":   {[]Piece{sum, pieceText(" ("), {Kind: PieceSharePercent}, pieceText(")")}, nil},
+		"beside another value":     {[]Piece{cardValue("D1", "number"), pieceText(" 000")}, []string{"in_description 000"}},
+	} {
+		got, err := CheckAnswer(RawAnswer{Template: "T1", Questions: []RawQuestion{{Decision: tc.pieces}}}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var remarks []string
+		for _, r := range got.Questions[0].Remarks {
+			remarks = append(remarks, string(r.Kind)+" "+*r.Text)
+		}
+		if !slices.Equal(remarks, tc.want) {
+			t.Errorf("%s: remarks = %q, want %q", name, remarks, tc.want)
+		}
+	}
+}
+
+// One document's money is counted once in a sum: its net, its VAT or both.
+func TestCheckAnswerSumCountsOnce(t *testing.T) {
+	src := proposalSource()
+	for i := range src.Documents {
+		c := &src.Documents[i].Card
+		total := int64(i+1) * 1200
+		c.Total, c.VAT, c.Net = Amount{Kopiyky: new(total)}, Amount{Kopiyky: new(total / 6)}, Amount{Kopiyky: new(total - total/6)}
+	}
+	term := func(s string) PieceTerm { // «-D1.vat»
+		sign := map[byte]string{'+': "plus", '-': "minus"}[s[0]]
+		return sumTerm(s[1:3], s[4:], sign)
+	}
+	for sum, want := range map[string]bool{
+		"+D1.total": true, "+D1.net +D1.vat": true, "+D1.total -D1.vat": true, "+D1.total -D1.net": true,
+		"+D1.total +D2.total": true, "+D2.total -D1.total": true, "+D2.total -D1.total +D1.vat": true,
+		"+D1.total +D1.total": false, "+D1.total +D1.vat": false, "+D1.total +D1.net": false, "+D2.total +D1.net -D1.vat": false,
+		"+D2.total +D1.total -D1.total": false, "+D2.total +D1.total -D1.net -D1.vat": false,
+		"+D2.total +D1.vat +D1.vat": false,
+	} {
+		var terms []PieceTerm
+		for _, s := range strings.Fields(sum) {
+			terms = append(terms, term(s))
+		}
+		got, err := CheckAnswer(RawAnswer{Questions: []RawQuestion{{Decision: []Piece{pieceSum(false, terms...)}}}}, src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q := got.Questions[0]
+		bad := slices.ContainsFunc(q.Remarks, func(r Remark) bool { return r.Kind == RemarkBadReference })
+		if bad == want || (q.Texts.Decision[0].Text == Unknown) == want {
+			t.Errorf("%s: kept %v, want %v: %+v", sum, !bad, want, q)
+		}
+	}
+}

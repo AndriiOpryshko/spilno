@@ -21,6 +21,9 @@ import (
 type typedFact struct {
 	at    int
 	words string
+	// beside is a number standing right beside an inserted sum, where it changes the sum; besideOnly is no fact
+	// anywhere else.
+	beside, besideOnly bool
 	// keys are the normalised forms: the first is the fact itself, the rest are looser ones a source also gives.
 	keys []string
 }
@@ -42,7 +45,16 @@ var (
 			"сорок сорока дев'яносто дев'яноста сто ста двісті двохсот триста трьохсот чотириста чотирьохсот",
 			"п'ятсот п'ятисот шістсот шестисот сімсот семисот вісімсот восьмисот дев'ятсот дев'ятисот",
 			"тисяча тисячі тисячу тисяч тисячею тисячам тисячами тисячах",
-			"мільйон мільйона мільйони мільйонів мільйонам мільйонами мільярд мільярда мільярди мільярдів",
+			"мільйон мільйона мільйону мільйоном мільйони мільйонів мільйонам мільйонами мільйонах",
+			"мільярд мільярда мільярду мільярдом мільярди мільярдів мільярдам мільярдами мільярдах",
+			"трильйон трильйона трильйону трильйоном трильйони трильйонів трильйонам трильйонами трильйонах",
+			"тис млн млрд трлн нуль нуля нулю нулем нулі нулів нулям нулями",
+			"половина половини половині половину половиною половин",
+			"третина третини третині третину третиною третин чверть чверті чвертю чвертей",
+			"півтора півтори півтораста подвійно удвічі вдвічі утричі втричі удвоє вдвоє утроє втроє",
+			"подвійний подвійна подвійне подвійні подвійного подвійної подвійному подвійним подвійною подвійну подвійних подвійними",
+			"сотня сотні сотню сотнею сотень сотням сотнями сотнях",
+			"десяток десятка десятку десятком десятки десятків десяткам десятками",
 		}
 		// The numbers that decline as «п'ять» does.
 		for _, stem := range strings.Fields("п'ят дев'ят десят одинадцят дванадцят тринадцят чотирнадцят п'ятнадцят шістнадцят сімнадцят вісімнадцят дев'ятнадцят двадцят тридцят") {
@@ -54,13 +66,14 @@ var (
 		return wordValues(words...)
 	}()
 
-	numericDate = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})`)
-	wordedDate  = regexp.MustCompile(`[«"]?(\d{1,2})[»"]?(?:-?го)? (\p{L}+)(?: (\d{4})(?: ?(?:року|р\.))?)?`)
-	monthAlone  = regexp.MustCompile(`(\p{L}+)(?: (\d{4})(?: ?(?:року|році|рік|р\.))?)?`)
-	legalName   = regexp.MustCompile(`(ПрАТ|ТОВ|ПП|ФОП|ОСББ|АТ|КП) (\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2})`)
-	noVAT       = regexp.MustCompile(`(?i)без (?:урахування )?пдв`)
-	number      = regexp.MustCompile(`(?:№ ?)?(\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,/–-]\d+)*)( ?%| відсотк\p{L}*| процент\p{L}*)?`)
-	word        = regexp.MustCompile(`\p{L}+(?:'\p{L}+)*`)
+	numericDate  = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})`)
+	wordedDate   = regexp.MustCompile(`[«"]?(\d{1,2})[»"]?(?:-?го)? (\p{L}+)(?: (\d{4})(?: ?(?:року|р\.))?)?`)
+	monthAlone   = regexp.MustCompile(`(\p{L}+)(?: (\d{4})(?: ?(?:року|році|рік|р\.))?)?`)
+	legalName    = regexp.MustCompile(`(ПрАТ|ТзОВ|ТОВ|ПП|ФОП|ОСББ|АТ|КП|[Тт]овариств(?:о|а|у|ом|і)) [«"]?(\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2})`)
+	noVAT        = regexp.MustCompile(`(?i)без (?:урахування )?(?:пдв|податку на додану вартість)`)
+	numberSymbol = regexp.MustCompile(`[\p{No}\p{Nl}]+`) // ½, ², Ⅳ
+	number       = regexp.MustCompile(`(?:№ ?)?(\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,/–-]\d+)*)( ?%| відсотк\p{L}*| процент\p{L}*)?`)
+	word         = regexp.MustCompile(`\p{L}+(?:'\p{L}+)*`)
 )
 
 // wordValues maps every word of the n-th line to n, from 1.
@@ -75,7 +88,7 @@ func wordValues(lines ...string) map[string]int {
 }
 
 func legalForm(w string) bool {
-	return slices.ContainsFunc([]string{"прат", "тов", "пп", "фоп", "осбб", "ат", "кп"}, func(f string) bool { return strings.EqualFold(f, w) })
+	return slices.ContainsFunc([]string{"прат", "тзов", "тов", "пп", "фоп", "осбб", "ат", "кп"}, func(f string) bool { return strings.EqualFold(f, w) })
 }
 
 // plain makes one kind of space, apostrophe, straight quote and digit of the many.
@@ -111,13 +124,38 @@ func asciiDigit(r rune) rune {
 	return r
 }
 
+// sumMark stands in a text where an inserted sum is.
+const sumMark = "\uE000"
+
+// besideSum reports whether only spaces, a dash, a multiplication sign or an opening bracket part s[from:to] from a sum.
+func besideSum(s string, from, to int) bool {
+	const between = " -‐‑‒–—―−×*xXхХ([{"
+	return strings.HasSuffix(strings.TrimRight(s[:from], between), sumMark) ||
+		strings.HasPrefix(strings.TrimLeft(s[to:], between), sumMark)
+}
+
+// markedText is typedText with sumMark where a sum stands.
+func markedText(fragments []Fragment) string {
+	var out strings.Builder
+	for _, f := range fragments {
+		switch {
+		case f.Computed != nil || f.Document != "" && (f.Field == FieldNet || f.Field == FieldVAT || f.Field == FieldTotal):
+			out.WriteString(sumMark)
+		case f.isValue():
+			out.WriteByte('|')
+		}
+		out.WriteString(f.Text)
+	}
+	return out.String()
+}
+
 // findFacts lists the facts of text in their order; «без ПДВ» is one only with withVAT.
 func findFacts(text string, withVAT bool) []typedFact {
 	s := plain(text)
 	rest := []byte(s) // what is found is masked, so that a date is not also three numbers
 	var out []typedFact
 	take := func(from, to int, keys ...string) {
-		out = append(out, typedFact{from, cutAtWord(s[from:to], 500), keys})
+		out = append(out, typedFact{at: from, words: cutAtWord(s[from:to], 500), keys: keys})
 		for i := from; i < to; i++ {
 			rest[i] = '|'
 		}
@@ -197,6 +235,12 @@ func findFacts(text string, withVAT bool) []typedFact {
 	if withVAT {
 		each(noVAT, func(m []int, _ func(int) string) { take(m[0], m[1], "no_vat") })
 	}
+	// amount takes a number: beside a sum it changes it.
+	amount := func(from, to int, key string) {
+		take(from, to, key)
+		out[len(out)-1].beside = besideSum(s, from, to)
+	}
+	each(numberSymbol, func(m []int, g func(int) string) { amount(m[0], m[1], "s:"+g(0)) })
 	each(number, func(m []int, g func(int) string) {
 		value := g(1)
 		key := "n:" + strings.ReplaceAll(value, " ", "")
@@ -206,7 +250,7 @@ func findFacts(text string, withVAT bool) []typedFact {
 		if g(2) != "" {
 			key += "%"
 		}
-		take(m[0], m[1], key)
+		amount(m[0], m[1], key)
 	})
 
 	// Number words next to each other are one number.
@@ -215,7 +259,7 @@ func findFacts(text string, withVAT bool) []typedFact {
 	var run []string
 	flush := func() {
 		if run != nil {
-			take(from, to, "w:"+strings.Join(run, " "))
+			amount(from, to, "w:"+strings.Join(run, " "))
 			run = nil
 		}
 	}
@@ -223,6 +267,10 @@ func findFacts(text string, withVAT bool) []typedFact {
 		w := strings.ToLower(current[m[0]:m[1]])
 		if numberWords[w] == 0 {
 			flush()
+			if w == "пів" && besideSum(s, m[0], m[1]) { // «пів року» is no number
+				amount(m[0], m[1], "w:"+w)
+				out[len(out)-1].besideOnly = true
+			}
 			continue
 		}
 		if run != nil && current[to:m[0]] != " " && current[to:m[0]] != "-" {
@@ -239,20 +287,25 @@ func findFacts(text string, withVAT bool) []typedFact {
 	return out
 }
 
-// quoted are the outermost spans in «» or "", as byte ranges.
+// quoted are the outermost spans in «» or "", as byte ranges. A « never closed is closed at the end of the first
+// quote inside it, and the rest is searched again, so that one missing » hides no company.
 func quoted(s string) [][2]int {
 	var out [][2]int
 	depth, from, straight := 0, 0, -1
+	inner := 0 // the end of the first quote inside the open one
 	for i, r := range s {
 		switch {
 		case r == '«':
 			if depth == 0 {
-				from = i
+				from, inner = i, 0
 			}
 			depth++
 		case r == '»' && depth > 0:
-			if depth--; depth == 0 {
+			switch depth--; {
+			case depth == 0:
 				out, straight = append(out, [2]int{from, i + len("»")}), -1
+			case depth == 1 && inner == 0:
+				inner = i + len("»")
 			}
 		case r == '"' && depth == 0:
 			if straight < 0 {
@@ -261,6 +314,16 @@ func quoted(s string) [][2]int {
 				out, straight = append(out, [2]int{straight, i + 1}), -1
 			}
 		}
+	}
+	if depth == 0 {
+		return out
+	}
+	next := from + len("«")
+	if inner > 0 {
+		out, next = append(out, [2]int{from, inner}), inner
+	}
+	for _, q := range quoted(s[next:]) {
+		out = append(out, [2]int{next + q[0], next + q[1]})
 	}
 	return out
 }
@@ -307,14 +370,19 @@ func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
 // remarks are the facts of one text, each once.
 func (k knownFacts) remarks(part, text string, withVAT bool) []Remark {
 	var out []Remark
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	for _, f := range findFacts(text, withVAT) {
-		if seen[f.keys[0]] {
+		i, again := seen[f.keys[0]]
+		if again {
+			if f.beside {
+				out[i].Kind, out[i].Text = RemarkNowhere, &f.words
+			}
 			continue
 		}
-		seen[f.keys[0]] = true
+		seen[f.keys[0]] = len(out)
 		kind := RemarkNowhere
 		switch {
+		case f.beside:
 		case k.description[f.keys[0]]:
 			kind = RemarkInDescription
 		case k.template[f.keys[0]]:

@@ -230,8 +230,8 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 			subject = *name
 		}
 		for _, p := range []struct{ part, text string }{
-			{PartSubject, subject}, {PartReport, typedText(texts.Report)},
-			{PartMotion, typedText(texts.Motion)}, {PartDecision, typedText(texts.Decision)},
+			{PartSubject, subject}, {PartReport, markedText(texts.Report)},
+			{PartMotion, markedText(texts.Motion)}, {PartDecision, markedText(texts.Decision)},
 		} {
 			pq.Remarks = append(pq.Remarks, sources.remarks(p.part, p.text, vat)...)
 		}
@@ -284,7 +284,7 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 			c.Terms = append(c.Terms, ComputedTerm{Document: d.Link, Field: field, Sign: t.Sign})
 			terms = append(terms, SumTerm{d.Card.amount(AmountName(field)).Kopiyky, t.Sign})
 		}
-		if ComputeSum(terms, c.Share) == nil {
+		if !countsOnce(c.Terms) || ComputeSum(terms, c.Share) == nil {
 			return Fragment{}, false
 		}
 		if len(c.Terms) == 1 && c.Share == nil && c.Terms[0].Sign == "plus" {
@@ -311,6 +311,38 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		}
 	}
 	return Fragment{}, false
+}
+
+// countsOnce reports whether a sum takes each document's money once: its net, its VAT or both, with one sign, and
+// no field twice. It binds a model only; a saved text is not looked at.
+func countsOnce(terms []ComputedTerm) bool {
+	seen := map[cardRef]bool{}
+	money := map[string][2]int{} // net and VAT of a document, total is both
+	for _, t := range terms {
+		ref := cardRef{t.Document, t.Field}
+		if seen[ref] {
+			return false
+		}
+		seen[ref] = true
+		sign := 1
+		if t.Sign == "minus" {
+			sign = -1
+		}
+		m := money[t.Document]
+		if t.Field != FieldVAT {
+			m[0] += sign
+		}
+		if t.Field != FieldNet {
+			m[1] += sign
+		}
+		money[t.Document] = m
+	}
+	for _, m := range money {
+		if m == [2]int{} || m[0]*m[1] < 0 || max(m[0], -m[0], m[1], -m[1]) > 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // textDate is how a date is written in a text.

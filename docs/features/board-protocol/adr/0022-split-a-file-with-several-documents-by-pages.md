@@ -50,7 +50,10 @@ Shape:
 - **Not split:** a photo (there is nothing to cut) and a document with earlier versions (its history belongs to one document).
 - **Library.** `github.com/pdfcpu/pdfcpu` v0.16.4 (2026-10-27, Apache-2.0, pure Go), behind a port, imported by one
   adapter (depguard). Tried on the owner's file: 2 pages, 19.5 MB, 13 ms a page, pages unchanged. It parses an untrusted
-  file, so it runs with a deadline and without its configuration folder, and a panic is an unreadable file.
+  file, so it runs with a deadline and without its configuration folder, one file at a time, and a panic is an
+  unreadable file. The library copies everything a kept page refers to, so before cutting, links, bookmarks, form
+  definitions, metadata and unused shared resources are dropped and the other pages are emptied: a new file keeps what
+  draws its pages, nothing of the others.
 
 ## Consequences
 

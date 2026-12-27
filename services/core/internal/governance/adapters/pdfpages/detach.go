@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"maps"
-	"regexp"
 	"slices"
 
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
@@ -24,7 +23,9 @@ var (
 	// Inside resources and appearances.
 	droppedKeys = []string{"Metadata", "PieceInfo", "OPI", "Alternates", "StructParent", "StructParents", "AF", "Ref"}
 
-	nameToken = regexp.MustCompile(`/[^\x00\t\n\f\r ()<>\[\]{}/%]+`)
+	// endsName are PDF's white space and delimiters.
+	endsName = [256]bool{0: true, '\t': true, '\n': true, '\f': true, '\r': true, ' ': true,
+		'(': true, ')': true, '<': true, '>': true, '[': true, ']': true, '{': true, '}': true, '/': true, '%': true}
 )
 
 var errTooDeep = errors.New("pdfpages: resources nested too deeply")
@@ -103,15 +104,27 @@ func keep(d types.Dict, keys []string) {
 
 // names are the name tokens of a content stream. It may take too many, never too few.
 func names(content []byte) map[string]bool {
-	out := map[string]bool{}
-	// One token at a time: a small file can inflate to tens of millions of them.
-	for at := nameToken.FindIndex(content); at != nil; at = nameToken.FindIndex(content) {
-		token := content[at[0]+1 : at[1]]
-		content = content[at[1]:]
-		if bytes.IndexByte(token, '#') < 0 && out[string(token)] {
-			continue
+	out, escaped := map[string]bool{}, map[string]bool{}
+	// One token at a time: a small file can inflate to tens of millions of them. By hand, because a regexp takes most
+	// of the child's time on such a file.
+	for at := bytes.IndexByte(content, '/'); at >= 0; at = bytes.IndexByte(content, '/') {
+		content = content[at+1:]
+		n := 0
+		for n < len(content) && !endsName[content[n]] {
+			n++
 		}
-		out[decoded(string(token))] = true
+		token := content[:n]
+		content = content[n:]
+		switch {
+		case n == 0:
+		case bytes.IndexByte(token, '#') < 0:
+			if !out[string(token)] {
+				out[string(token)] = true
+			}
+		case !escaped[string(token)]:
+			escaped[string(token)] = true
+			out[decoded(string(token))] = true
+		}
 	}
 	return out
 }

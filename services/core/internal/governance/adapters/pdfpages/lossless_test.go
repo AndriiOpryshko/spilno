@@ -3,7 +3,10 @@ package pdfpages
 // What a viewer draws from the original must be in the new file, or the file is refused: the original goes to the trash.
 
 import (
+	"bytes"
 	"context"
+	"maps"
+	"regexp"
 	"testing"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -119,5 +122,32 @@ func TestCutRefusesAFieldOnlyTheFormDraws(t *testing.T) {
 				t.Errorf("cut = %v, want refused %v", err, tc.refused)
 			}
 		})
+	}
+}
+
+// names scans by hand; the rules are those of this expression: a slash, then all up to white space or a delimiter.
+func TestNamesFollowTheTokenRules(t *testing.T) {
+	rule := regexp.MustCompile(`/[^\x00\t\n\f\r ()<>\[\]{}/%]+`)
+	inputs := []string{"", "/", "//", "// /", "no names", "/a", "x /last", "/a/a/b", "//a", "/a /a#20b /a#20b /#41 /A /bad#z /cut# /nul#00",
+		"/é /\xff\xfe /a\vb /a\x01b", "(/in-a-string) % /in-a-comment"}
+	for _, end := range []string{"\x00", "\t", "\n", "\f", "\r", " ", "(", ")", "<", ">", "[", "]", "{", "}", "/", "%"} {
+		inputs = append(inputs, "/a"+end+"b /c", "/"+end, end+"/d"+end)
+	}
+	for c := range 256 {
+		inputs = append(inputs, "/x"+string([]byte{byte(c)})+"y")
+	}
+	for _, in := range inputs {
+		want := map[string]bool{}
+		for _, token := range rule.FindAll([]byte(in), -1) {
+			want[decoded(string(token[1:]))] = true
+		}
+		if got := names([]byte(in)); !maps.Equal(got, want) {
+			t.Errorf("names(%q) = %v, want %v", in, got, want)
+		}
+	}
+	// A name already seen costs nothing.
+	repeated := bytes.Repeat([]byte("/a /b#20c "), 1000)
+	if n := testing.AllocsPerRun(10, func() { names(repeated) }); n > 20 {
+		t.Errorf("%v allocations for two names", n)
 	}
 }

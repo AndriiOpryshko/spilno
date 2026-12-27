@@ -430,6 +430,23 @@ describe('RosterScreen: change a член правління (AC-09)', () => {
     expect(await screen.findByText(/31\.12\.2026|31 грудня 2026/)).toBeInTheDocument();
   });
 
+  it('sends nothing while the term end is partly typed (AC-49)', async () => {
+    await renderScreen();
+    fireEvent.click((await entryOf(plainMember.full_name)).getByRole('button', { name: /Змінити/ }));
+    const end = screen.getByLabelText(/Кінець строку/);
+    Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.fund.partialDate);
+    expect(writes()).toEqual([]);
+
+    Object.defineProperty(end, 'validity', { value: { badInput: false } });
+    fireEvent.change(end, { target: { value: '2026-12-31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toMatchObject({ term_end: '2026-12-31' });
+  });
+
   it('names every field the server refused on a change, in Ukrainian', async () => {
     refuseWrite = () =>
       problem(422, 'governance.roster_entry_invalid', 'The request is invalid', [

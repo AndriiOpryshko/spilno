@@ -104,12 +104,18 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
     setSummary(uk.applications.invalid(t.fieldNames.extract ?? ''));
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldErrors({});
     setRefusal(undefined);
     setSummary(undefined);
     setFiled(false);
+    // A partly typed date reads as '' and must not be sent as «no end».
+    if (e.currentTarget.querySelector<HTMLInputElement>('#filing-term_end')?.validity.badInput) {
+      setFieldErrors({ term_end: uk.fund.partialDate });
+      setSummary(uk.applications.invalid(t.fieldNames.term_end ?? ''));
+      return;
+    }
     // A refused file is never sent: the other fields go without it, the server names what else is broken
     // and the extract's own message is put under «Витяг».
     const sendable = extract && !extractRefused(extract) ? extract : undefined;

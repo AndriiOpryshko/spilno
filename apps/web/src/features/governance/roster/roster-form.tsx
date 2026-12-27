@@ -41,10 +41,12 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
 
   const set = (name: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues((v) => ({ ...v, [name]: e.target.value }));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldErrors({});
     setRefusal(undefined);
+    // A partly typed date reads as '' and must not be saved as «no end».
+    if (e.currentTarget.querySelector<HTMLInputElement>('#roster-term_end')?.validity.badInput) return setFieldErrors({ term_end: uk.fund.partialDate });
     const data = {
       full_name: values.full_name,
       sign_in_email: values.sign_in_email || null,

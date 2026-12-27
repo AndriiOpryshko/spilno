@@ -26,6 +26,7 @@ T137 marked the required fields of the first-run and settings forms only; a pers
 - The filing and refiling form, the оператор's check, decision and disabling forms, the roster form.
 - The «Новий протокол» and meeting dialogs, the document upload.
 - Fixes from the review of 4c55e57: a reverted settings edit no longer hides a later save; Back keeps the tab; a blank fee asks for no date.
+- A partly typed term end in the filing and roster forms is refused at its field; nothing is sent.
 
 Not here: the document card, the amounts, the split window and the agenda item (after PR #105).
 

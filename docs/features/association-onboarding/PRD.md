@@ -446,7 +446,7 @@ Traceability and deviations:
 ### AC-49 (US-01..US-06) — happy path (required fields are marked, the other forms)
 **Given** the form of a заявка or a запит (filing and refiling), the оператор's check, decision and disabling forms, or the form of a roster entry
 **When** a person fills it in
-**Then** the fields the server refuses when empty are marked as in AC-48: in the decision, the document it relies on only while the names differ, and the reason of a rejection; the reason of a disabling; in the roster form, the name and the term start (an ended entry only the name). Optional fields (the term end, the email, the position) and the «the signature is valid» checkbox are not marked
+**Then** the fields the server refuses when empty are marked as in AC-48: in the decision, the document it relies on only while the names differ, and the reason of a rejection; the reason of a disabling; in the roster form, the name and the term start (an ended entry only the name). Optional fields (the term end, the email, the position) and the «the signature is valid» checkbox are not marked. A partly typed term end is refused at its field and nothing is sent
 
 ## 5.1 Error catalogue
 

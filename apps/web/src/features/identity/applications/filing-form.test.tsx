@@ -100,6 +100,26 @@ describe('FilingForm', () => {
     expect(body.get('term_end')).toBeNull();
   });
 
+  it('sends nothing while the term end is partly typed (AC-49)', async () => {
+    const fetchMock = stubApi(() => filed('connection'));
+    await renderForm('connection');
+    fillValid();
+    const end = screen.getByLabelText(/Кінець строку/);
+    Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
+    submit();
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.fund.partialDate);
+    expect(screen.getByRole('alert')).toHaveTextContent(uk.applications.invalid('Кінець строку'));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    Object.defineProperty(end, 'validity', { value: { badInput: false } });
+    fireEvent.change(end, { target: { value: '2027-12-31' } });
+    submit();
+    expect(await screen.findByText('Заявку подано, очікує розгляду оператором')).toBeInTheDocument();
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect((calls[0]![1].body as FormData).get('term_end')).toBe('2027-12-31');
+  });
+
   it('shows the success message of a запит на передачу (AC-17)', async () => {
     const fetchMock = stubApi(() => filed('transfer'));
     await renderForm('transfer');

@@ -129,7 +129,7 @@ func (Cases) AddDocument(ctx context.Context, association uuid.UUID, d ports.New
 		doc.PreviousVersionID = uuidOf(*d.PreviousVersionID)
 	}
 	if err := q.InsertCaseDocument(ctx, doc); err != nil {
-		return ports.CaseDocumentRecord{}, err
+		return ports.CaseDocumentRecord{}, referenced(err, domain.ErrCaseNotFound) // deleted during the upload
 	}
 	r, err := q.GetCaseDocument(ctx, sqlcgen.GetCaseDocumentParams{AssociationID: uuidOf(association), ID: uuidOf(d.ID)})
 	if err != nil {
@@ -159,22 +159,24 @@ func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
 	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
 	if err != nil {
-		return nil, referenced(err, domain.CodeCaseInUse)
+		return nil, referenced(err, inUse)
 	}
 	stored, err := q.DeleteFiles(ctx, sqlcgen.DeleteFilesParams{AssociationID: uuidOf(association), Ids: files})
 	if err != nil {
-		return nil, referenced(err, domain.CodeCaseInUse)
+		return nil, referenced(err, inUse)
 	}
 	err = q.DeleteCase(ctx, sqlcgen.DeleteCaseParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
-	return stored, referenced(err, domain.CodeCaseInUse)
+	return stored, referenced(err, inUse)
 }
 
-// referenced gives the refusal of a foreign key, another record refers to a deleted row, the problem code.
-func referenced(err error, code string) error {
+// referenced puts refusal in place of a foreign key violation: a deleted row is still referred to, or a new one
+// refers to a row that is gone.
+func referenced(err, refusal error) error {
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return &domain.DomainError{Code: code}
+		return refusal
 	}
 	return err
 }

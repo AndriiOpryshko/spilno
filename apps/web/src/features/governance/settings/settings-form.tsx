@@ -198,7 +198,11 @@ function Fields({
             aria-invalid={p['aria-invalid']}
             aria-describedby={p['aria-describedby']}
             value={values[name]}
-            onChange={(e) => edit(name, e.target.value)}
+            onChange={(e) => {
+              // Stays an own text while it is empty or equal to a ready answer.
+              setOwn((v) => ({ ...v, [name]: true }));
+              edit(name, e.target.value);
+            }}
           />
         )}
       </>

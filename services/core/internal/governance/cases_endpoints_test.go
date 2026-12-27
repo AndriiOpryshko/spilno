@@ -79,6 +79,7 @@ type caseDrive struct {
 	removed     []string // storage ids Remove was asked for
 	trashed     []caseTrash
 	trashErr    error  // TrashFolder fails with it
+	badRevision bool   // hands out a revision id the files row cannot hold, so the insert fails
 	onUpload    func() // runs after the bytes are stored, before Upload returns
 }
 
@@ -127,6 +128,9 @@ func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaTy
 	defer d.mu.Unlock()
 	n := len(d.uploads) + 1
 	id, rev := fmt.Sprintf("gdrv-case-file-%d-%s", n, uuid.NewString()), fmt.Sprintf("gdrv-case-rev-%d-%s", n, uuid.NewString())
+	if d.badRevision {
+		rev += strings.Repeat("x", 200)
+	}
 	d.data[id] = b
 	d.ids = append(d.ids, id, rev)
 	d.uploads = append(d.uploads, caseUpload{Name: name, MediaType: mediaType, Data: b, Path: path})
@@ -974,16 +978,6 @@ func (e *caseEnv) openTransactions(t *testing.T) int {
 	return n
 }
 
-// deleteCase removes a справа behind the service's back, so the document insert that follows an upload fails.
-func (e *caseEnv) deleteCase(t *testing.T, assoc, id uuid.UUID) {
-	t.Helper()
-	e.seed(t, assoc, func(ctx context.Context, tx db.DBTX) {
-		if _, err := tx.Exec(ctx, `DELETE FROM cases WHERE id = $1`, id); err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
 // captureLog routes the default slog logger into the returned buffer for the test.
 func captureLog(t *testing.T) *syncBuffer {
 	t.Helper()
@@ -1043,7 +1037,7 @@ func TestAddCaseDocumentRemovesTheUploadedFileWhenTheWriteFails(t *testing.T) {
 	c := e.mustCreate(t, "head", e.a, caseTitle1)
 	e.connectStorage(t, uuid.MustParse(e.a))
 
-	e.files.onUpload = func() { e.deleteCase(t, uuid.MustParse(e.a), uuid.MustParse(c.ID)) }
+	e.files.badRevision = true
 	got := e.upload(t, "head", e.a, c.ID, "kosztorys.pdf", "application/pdf", casePDF, nil)
 	if got.status < 500 || got.status > 599 {
 		t.Fatalf("upload whose insert fails: status = %d, want a 5xx problem; body %s", got.status, got.body)
@@ -1066,7 +1060,7 @@ func TestAddCaseDocumentLogsAFailedRemovalWithTheStorageIDOnly(t *testing.T) {
 	logs := captureLog(t)
 
 	e.files.removeErr = errors.New("drive is down")
-	e.files.onUpload = func() { e.deleteCase(t, uuid.MustParse(e.a), uuid.MustParse(c.ID)) }
+	e.files.badRevision = true
 	got := e.upload(t, "head", e.a, c.ID, "secret-kosztorys.pdf", "application/pdf", casePDF, nil)
 	if got.status < 500 || got.status > 599 {
 		t.Fatalf("upload whose insert and removal fail: status = %d, want 5xx; body %s", got.status, got.body)
@@ -1186,11 +1180,36 @@ func TestDeleteCase(t *testing.T) {
 	t.Run("an empty справа needs no storage", func(t *testing.T) {
 		e := newCaseEnv(t)
 		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		e.files.trashErr = &domain.DomainError{Code: domain.CodeStorageUnavailable}
 		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
 			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
 		}
-		if len(e.files.trashed) != 0 {
-			t.Errorf("trashed = %+v, want no storage call", e.files.trashed)
+	})
+	t.Run("an empty справа takes the folder of a failed upload with it", func(t *testing.T) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if len(e.files.trashed) != 1 || len(e.files.trashed[0].Path) != 2 || len(e.files.trashed[0].Files) != 0 {
+			t.Errorf("trashed = %+v, want the folder of the справа alone", e.files.trashed)
+		}
+	})
+	t.Run("an upload that the deletion overtakes finds no справа", func(t *testing.T) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		e.files.onUpload = func() {
+			if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+				t.Errorf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+			}
+		}
+		if got := e.upload(t, "head", e.a, c.ID, "a.pdf", "application/pdf", casePDF, nil); got.status != http.StatusNotFound {
+			t.Errorf("addCaseDocument: status = %d, want 404; body %s", got.status, got.body)
+		}
+		if len(e.files.removed) != 1 {
+			t.Errorf("removed = %v, want the uploaded file gone from the storage", e.files.removed)
 		}
 	})
 	t.Run("a storage failure does not bring the справа back", func(t *testing.T) {

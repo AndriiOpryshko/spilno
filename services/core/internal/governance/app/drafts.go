@@ -17,9 +17,6 @@ import (
 // ErrProtocolNotFound is returned when the association has no protocol with the id.
 var ErrProtocolNotFound = errors.New("protocol not found")
 
-// ErrCaseNotFound is returned when the association has no справа with the id.
-var ErrCaseNotFound = errors.New("case not found")
-
 // DraftService opens protocol drafts from справи and reads protocols (sad Flow 1); every call runs on the
 // transaction in ctx.
 type DraftService struct {
@@ -53,7 +50,7 @@ type ProtocolView struct {
 
 // AddFromCase opens the meeting's draft with the справа as its first agenda item or, when the meeting has
 // a draft already, adds the справа to it as a new item (AC-03c); a справа already on it changes nothing.
-// It returns domain.ErrMeetingNotFound or ErrCaseNotFound for what the association lacks,
+// It returns domain.ErrMeetingNotFound or domain.ErrCaseNotFound for what the association lacks,
 // *domain.CodedFieldsError governance.settings_missing while the settings are incomplete (AC-42) and
 // *domain.DomainError governance.protocol_locked when the meeting's protocol is signed,
 // governance.transition_not_allowed while it is out of draft and governance.draft_revision_conflict when
@@ -68,7 +65,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		return ProtocolView{}, err
 	}
 	if !ok {
-		return ProtocolView{}, ErrCaseNotFound
+		return ProtocolView{}, domain.ErrCaseNotFound
 	}
 	if _, err := s.settings.Current(ctx, association); err != nil {
 		return ProtocolView{}, err

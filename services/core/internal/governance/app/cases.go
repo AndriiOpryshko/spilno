@@ -202,7 +202,7 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 		stored, err = s.repo.Delete(ctx, association, id)
 		return err
 	})
-	if err != nil || len(stored) == 0 {
+	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
@@ -212,7 +212,11 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 		store, err = resolveFiles(ctx, s.files, association)
 		return err
 	})
+	if err != nil && len(stored) == 0 {
+		return nil // no storage and no files: nothing to clean
+	}
 	if err == nil {
+		// With no files too: an upload that failed leaves its folder.
 		err = store.TrashFolder(ctx, folder, stored)
 	}
 	if err != nil {

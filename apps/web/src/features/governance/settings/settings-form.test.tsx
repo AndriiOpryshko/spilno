@@ -245,7 +245,11 @@ describe('choices and hints', () => {
     open();
     await meetingForm();
     expect(screen.getByLabelText(t.signers)).toHaveValue('other');
-    expect(screen.getByLabelText(t.ownText(t.signers))).toHaveValue('Голова Test User');
+    const own = screen.getByLabelText(t.ownText(t.signers));
+    expect(own).toHaveValue('Голова Test User');
+    // Clearing it to type another one keeps the field.
+    type(own, '');
+    expect(screen.getByLabelText(t.ownText(t.signers))).toBe(own);
   });
 });
 

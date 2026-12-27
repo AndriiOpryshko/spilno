@@ -71,7 +71,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 			ID: uuidOf(it.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), CaseID: optUUIDOf(it.CaseID),
 			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID),
 		}); err != nil {
-			return err
+			return referenced(err, domain.ErrCaseNotFound) // the only row here that may go meanwhile
 		}
 		for _, v := range it.Versions {
 			if err := q.InsertAgendaItemVersion(ctx, sqlcgen.InsertAgendaItemVersionParams{
@@ -193,7 +193,7 @@ func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, exp
 	}
 	return referenced(q.DeleteProtocolDraft(ctx, sqlcgen.DeleteProtocolDraftParams{
 		AssociationID: uuidOf(association), ID: uuidOf(id),
-	}), domain.CodeProtocolNotDeletable)
+	}), &domain.DomainError{Code: domain.CodeProtocolNotDeletable})
 }
 
 // load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.

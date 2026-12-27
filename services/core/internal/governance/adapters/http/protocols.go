@@ -25,7 +25,7 @@ func (h *Handler) AddAgendaItemFromCase(ctx context.Context, req gen.AddAgendaIt
 		return gen.AddAgendaItemFromCase404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFound("no meeting with id " + req.MeetingId.String()),
 		}, nil
-	case errors.Is(err, app.ErrCaseNotFound):
+	case errors.Is(err, domain.ErrCaseNotFound):
 		return gen.AddAgendaItemFromCase404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFound("no case with id " + req.Body.CaseId.String()),
 		}, nil

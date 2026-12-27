@@ -133,6 +133,16 @@ func TestProtocolRepository(t *testing.T) {
 		})
 	})
 
+	t.Run("an item of a справа deleted meanwhile is refused as one that is not there", func(t *testing.T) {
+		err := inAssocOn(t, testdb.NewApp(t), assoc, func(ctx context.Context, tx db.DBTX) error {
+			member := newMember(t, ctx, tx)
+			return repo.Create(ctx, assoc, draftWithItem(newMeeting(t, ctx, tx, assoc), member, newID()))
+		})
+		if !errors.Is(err, domain.ErrCaseNotFound) {
+			t.Fatalf("Create = %v, want ErrCaseNotFound", err)
+		}
+	})
+
 	t.Run("a save at the stored revision adds a wording, a confirmation and a transition", func(t *testing.T) {
 		inAssoc(t, func(ctx context.Context, tx db.DBTX) {
 			member := newMember(t, ctx, tx)

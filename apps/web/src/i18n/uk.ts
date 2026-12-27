@@ -268,6 +268,7 @@ export const uk = {
     hint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий. Після першого файлу змінити акаунт не можна.',
     // Where one association is served: the settings page and the reconnect link of the line.
     title: 'Сховище',
+    unavailable: 'Сховище недоступне: Google на сервері не налаштовано',
     reconnectHint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий. Після першого файлу інший акаунт підключити не можна, той самий можна завжди.',
     reconnectOrChange: 'Підключити знову або змінити акаунт',
     reconnectSame: 'Підключити той самий акаунт знову',

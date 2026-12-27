@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -61,6 +61,35 @@ describe('StorageLine (AC-27, AC-09)', () => {
     expect(await screen.findByText('сховище не підключене')).toBeInTheDocument();
     const connect = screen.getByRole('link', { name: 'Підключити сховище' });
     expect(connect.getAttribute('href')).toBe(`/api/identity/associations/${associationId}/storage-connection/authorization`);
+  });
+});
+
+describe('a storage status that is refused', () => {
+  const problem = (status: number, code?: string) => json(status, { type: 'about:blank', title: 'x', status, code, detail: 'server text' }, 'application/problem+json');
+
+  // The skeleton is on screen while the request is sent, so its removal means the answer was rendered.
+  const answered = async (status: number, code?: string) => {
+    const fetchMock = stubApi(() => problem(status, code));
+    renderRoutes(`/o/${associationId}/association`, () => <></>);
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/storage-connection'))).toBe(true));
+    await waitFor(() => expect(document.querySelector('[data-slot="skeleton"]')).toBeNull());
+  };
+
+  it('shows nothing for a disabled association: the layout owns the notice', async () => {
+    await answered(403, 'identity.association_disabled');
+    expect(document.body.textContent).toBe('');
+  });
+
+  it('says in one line, with no retry, that Google is not configured', async () => {
+    await answered(501);
+    expect(screen.getByText(uk.storage.unavailable)).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('can read again after any other failure', async () => {
+    await answered(500);
+    expect(screen.getByRole('button', { name: uk.association.retry })).toBeInTheDocument();
   });
 });
 

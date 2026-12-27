@@ -17,7 +17,14 @@ export const storageFlowKey = 'storage-flow-association-id';
 export function StorageLine({ associationId }: { associationId: string }) {
   const connection = useGetStorageConnection(associationId);
   const { canManage, selfHosted } = useRights(associationId);
-  if (connection.isError) return <RequestFallback error={connection.error} onRetry={() => void connection.refetch()} />;
+  if (connection.isError) {
+    const { status, info } = connection.error as { status?: number; info?: { code?: string } };
+    // The layout owns the suspended notice of a вимкнене ОСББ.
+    if (status === 403 && info?.code === 'identity.association_disabled') return null;
+    // No Google on this server: reading again cannot help.
+    if (status === 501) return <p>{uk.storage.unavailable}</p>;
+    return <RequestFallback error={connection.error} onRetry={() => void connection.refetch()} />;
+  }
   if (!connection.data) return <Skeleton className="h-5 w-48" />;
   const { connected, google_account_email: email, has_files: hasFiles } = connection.data.data;
   const start = (label: string) => (

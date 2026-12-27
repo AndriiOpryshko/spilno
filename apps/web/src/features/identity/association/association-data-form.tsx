@@ -7,7 +7,6 @@ import { useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { AssociationForm } from './association-form';
-import { AssociationProblemNotice } from './suspended-notice';
 
 const t = uk.associationData;
 
@@ -17,12 +16,11 @@ export function AssociationDataForm({ associationId }: { associationId: string }
   const update = useUpdateAssociation();
   const { canManage } = useRights(associationId);
 
-  const error = card.error as { status?: number; info?: { code?: string; detail?: string } } | null;
+  const error = card.error as { status?: number; info?: { code?: string } } | null;
   // A failed re-read keeps the typed values on screen, unless the access itself is gone.
   if (error && (!card.data || error.status === 401 || error.status === 403)) {
     // The layout owns the suspended notice of a вимкнене ОСББ.
     if (error.status === 403 && error.info?.code === 'identity.association_disabled') return null;
-    if (error.status === 409 && error.info?.code === 'governance.drive_not_connected') return <AssociationProblemNotice error={error} associationId={associationId} />;
     return <RequestFallback error={error} onRetry={() => void card.refetch()} />;
   }
   if (!card.data) return <PageSkeleton />;

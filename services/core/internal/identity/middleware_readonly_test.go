@@ -98,6 +98,14 @@ func TestGuardMakesADisabledAssociationReadOnly(t *testing.T) {
 					}
 					continue
 				}
+				// Does not exist where many associations are served; TestInstallationAssociationIsCorrected
+				// covers it on a disabled one.
+				if opID == "updateAssociation" || opID == "UpdateAssociation" {
+					if got.status != http.StatusNotFound || got.code() != "identity.self_hosted_only" {
+						t.Errorf("%s where many are served: status = %d code = %q, want 404 identity.self_hosted_only", opID, got.status, got.code())
+					}
+					continue
+				}
 				refusedN++
 				if got.status != http.StatusForbidden || got.code() != "identity.association_disabled" {
 					t.Errorf("%s (%s %s) on a disabled association: status = %d code = %q, want 403 identity.association_disabled", opID, m, path, got.status, got.code())

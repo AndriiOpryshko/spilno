@@ -197,7 +197,7 @@ func assertNoDriveRequest(t *testing.T, drive *driveFake) {
 // holding some other scope, Then the link starts with
 // https://accounts.example.test/auth? and its query has response_type=code,
 // client_id=client-1, redirect_uri=http://127.0.0.1:8085/callback,
-// state=state-1, access_type=offline, prompt=consent and scope equal to
+// state=state-1, access_type=offline, prompt="select_account consent" and scope equal to
 // drive.file alone; and OAuth.Scopes is unchanged.
 func TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly(t *testing.T) {
 	cfg := oauthClient("https://accounts.example.test/token")
@@ -220,7 +220,7 @@ func TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly(t *testing.T)
 		"redirect_uri":  exampleRedirectURL,
 		"state":         "state-1",
 		"access_type":   "offline",
-		"prompt":        "consent",
+		"prompt":        "select_account consent",
 		"scope":         ScopeDriveFile,
 	}
 	for name, value := range want {

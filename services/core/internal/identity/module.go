@@ -5,10 +5,12 @@
 package identity
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	identityhttp "github.com/AndriiOpryshko/spilno/services/core/internal/identity/adapters/http"
@@ -67,6 +69,11 @@ func New(pool *pgxpool.Pool) *Module {
 	h.EnableRejections(app.NewRejections(postgres.NewRejections(pool)))
 	cards := app.NewCards(postgres.NewCards(pool))
 	h.EnableCards(cards)
+	// The browser's opening seats no голова. Where many associations are served the guard answers 404 first.
+	h.EnableInstallation(func(ctx context.Context, name, edrpou, address, email string) (uuid.UUID, error) {
+		return OpenAssociation(ctx, pool, NewAssociation{Name: name, Edrpou: edrpou, Address: address}, email, false,
+			func(context.Context, uuid.UUID) error { return nil })
+	}, postgres.NewAssociations(pool).Update, ErrAssociationExists)
 	return &Module{handler: h, pool: pool, applications: applications, pgApps: pgApps, cards: cards, now: time.Now}
 }
 

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,7 +36,8 @@ func (s *SettingsService) Current(ctx context.Context, association uuid.UUID) (p
 	return rec, nil
 }
 
-// Save stores in as the new current revision, authored by the signed-in member. Every invalid or missing
+// Save stores in as the new current revision, authored by the signed-in member; by no one when the admin off the
+// board saves. Every invalid or missing
 // setting comes back at once as *domain.CodedFieldsError governance.settings_invalid; a new start number
 // after the first protocol number was issued is *domain.DomainError governance.register_start_locked
 // (ADR-0017). Either refusal saves nothing.
@@ -64,12 +64,10 @@ func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in do
 			return ports.SettingsRecord{}, err
 		}
 	}
-	by, ok, err := s.roster.ActorEntryID(ctx, association, kyivday.Today(s.now()))
+	// uuid.Nil without a board entry, as for a roster revision; the guard let nobody else write.
+	by, _, err := s.roster.ActorEntryID(ctx, association, kyivday.Today(s.now()))
 	if err != nil {
 		return ports.SettingsRecord{}, err
-	}
-	if !ok {
-		return ports.SettingsRecord{}, fmt.Errorf("the signed-in person has no current roster entry")
 	}
 	id, err := uuid.NewV7()
 	if err != nil {

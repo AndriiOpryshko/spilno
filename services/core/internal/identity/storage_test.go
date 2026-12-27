@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -673,7 +674,23 @@ func TestStorageConnectionRefusesAnotherAccountWhileFilesExist(t *testing.T) { /
 	if status, body := env.complete(t, "member", env.a, "c1", env.start(t, "member", env.a)); status != 201 {
 		t.Fatalf("first connection: status %d, body %s", status, body)
 	}
+	wantHasFiles := func(want bool) {
+		t.Helper()
+		_, _, body := env.do(t, "member", "GET", storageT33Path(env.a), "")
+		if !strings.Contains(string(body), fmt.Sprintf(`"has_files":%t`, want)) {
+			t.Errorf("status = %s, want has_files %t", body, want)
+		}
+	}
+	wantHasFiles(false)
 	fileID, content := env.seedFile(t, env.files[env.a], env.a, "member@example.test")
+	wantHasFiles(true)
+	// The completion answers outside the guard's transaction; it reads the files too.
+	if status, body := env.complete(t, "member", env.a, "c1b", env.start(t, "member", env.a)); status != 201 || !strings.Contains(string(body), `"has_files":true`) {
+		t.Errorf("same account again = %d %s, want 201 with has_files true", status, body)
+	}
+	if _, _, body := env.do(t, "other", "GET", storageT33Path(env.b), ""); strings.Contains(string(body), `"has_files":true`) {
+		t.Errorf("unconnected = %s, want has_files false", body)
+	}
 	if status, body := env.download(t, "member", env.a, fileID); status != 200 || !bytes.Equal(body, content) {
 		t.Fatalf("download before the refusal: status %d, body %q; want 200 and the stored bytes", status, body)
 	}

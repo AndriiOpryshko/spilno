@@ -54,8 +54,8 @@ func (c Consent) AuthURL(state string) string {
 	cfg := *c.OAuth
 	cfg.Scopes = requiredScopes()
 	// Without offline access and a forced consent Google returns no refresh
-	// token on a repeated consent.
-	return cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.ApprovalForce)
+	// token on a repeated consent. select_account lets the person connect another account than the signed-in one.
+	return cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "select_account consent"))
 }
 
 // Complete exchanges the authorization code and prepares the account: reads its email, finds or creates the folder.

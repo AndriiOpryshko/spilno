@@ -27,7 +27,7 @@ func TestStorageHasFilesCodeIsRegisteredOnceAsAConflict(t *testing.T) { // AC-27
 	if found != 1 {
 		t.Errorf("registry holds %s %d times, want exactly once", storageHasFilesCode, found)
 	}
-	if got, want := len(ErrorRegistry), 20; got != want {
+	if got, want := len(ErrorRegistry), 21; got != want {
 		t.Errorf("registry holds %d identity codes, want %d", got, want)
 	}
 }

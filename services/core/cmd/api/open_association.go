@@ -100,17 +100,8 @@ func openAssociation(ctx context.Context, pool *pgxpool.Pool, operatorEmail stri
 			return errors.New("-term-end must be a date like 2026-01-31")
 		}
 	}
-	if !hosted {
-		_, found, err := identity.SoleAssociation(ctx, pool)
-		if err != nil {
-			return err
-		}
-		if found {
-			return errors.New("this installation already has its association; set SPILNO_HOSTED=true to serve many; nothing was changed")
-		}
-	}
 	gov := governance.New(pool, nil, nil)
-	id, err := identity.OpenAssociation(ctx, pool, a, operatorEmail, func(ctx context.Context, association uuid.UUID) error {
+	id, err := identity.OpenAssociation(ctx, pool, a, operatorEmail, hosted, func(ctx context.Context, association uuid.UUID) error {
 		if !seated {
 			return nil
 		}

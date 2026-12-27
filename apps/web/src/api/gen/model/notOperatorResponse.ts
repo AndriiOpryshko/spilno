@@ -12,5 +12,6 @@ import type { Problem } from './problem';
  * Only the оператор reaches the back office (`identity.not_operator`, AC-16); a roster membership gives no way in
  * (ADR-0009). An installation of one association has no заявки and no back office: every `/identity/applications`
  * and `/identity/operator` operation answers `404 identity.hosted_only` there, before anything is read.
+ * `openAssociation` asks for this role too, on such an installation only.
  */
 export type NotOperatorResponse = Problem;

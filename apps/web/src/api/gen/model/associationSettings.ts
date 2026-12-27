@@ -16,6 +16,10 @@ export interface AssociationSettings {
   register_start_number: number;
   /** protocol_registers.next_number — the number the next first print takes; differs from register_start_number once a number was issued. */
   next_number: number;
-  created_by_member_id: string;
+  /**
+     * Null when the admin who is not on the board saved this revision.
+     * @nullable
+     */
+  created_by_member_id: string | null;
   created_at: string;
 }

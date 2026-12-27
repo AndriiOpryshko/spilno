@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/google/uuid"
+
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -53,13 +55,17 @@ func settingsMissingProblem(e *domain.CodedFieldsError) gen.Problem {
 }
 
 func settingsToAPI(r ports.SettingsRecord) gen.AssociationSettings {
+	var author *uuid.UUID
+	if r.CreatedByMemberID != uuid.Nil {
+		author = &r.CreatedByMemberID
+	}
 	return gen.AssociationSettings{
 		Id:                  r.ID,
 		MeetingForm:         r.Settings.MeetingForm,
 		Signers:             r.Settings.Signers,
 		RegisterStartNumber: int32(r.Settings.RegisterStartNumber),
 		NextNumber:          int32(r.NextNumber),
-		CreatedByMemberId:   r.CreatedByMemberID,
+		CreatedByMemberId:   author,
 		CreatedAt:           r.CreatedAt,
 	}
 }

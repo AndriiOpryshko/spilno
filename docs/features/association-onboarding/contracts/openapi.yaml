@@ -985,7 +985,7 @@ components:
         history:
           - { kind: connected, occurred_at: "2026-11-11T08:05:00Z", decision_id: 00000000-0000-7000-8000-00000000f002, filed_at: "2026-11-10T09:00:00Z", reason: null, head_full_name: Тестовий Голова Правління, ended_head_full_name: null, signer_full_name: Тестовий Голова Правління, extract_id: 00000000-0000-7000-8000-00000000e001, extract_dated_on: "2026-11-08" }
     StorageConnection:
-      value: { connected: true, google_account_email: osbb-1@example.test, connected_by_member_id: 00000000-0000-7000-8000-00000000b001, connected_at: "2026-11-11T09:00:00Z" }
+      value: { connected: true, google_account_email: osbb-1@example.test, connected_by_member_id: 00000000-0000-7000-8000-00000000b001, connected_at: "2026-11-11T09:00:00Z", has_files: false }
 
   schemas:
     # copies of repo components (same shape)
@@ -1475,9 +1475,12 @@ components:
     StorageConnection:
       type: object
       additionalProperties: false
-      required: [connected, google_account_email, connected_by_member_id, connected_at]
+      required: [connected, google_account_email, connected_by_member_id, connected_at, has_files]
       properties:
         connected: { type: boolean }
+        has_files:
+          description: The association has a stored file, so only the connected account may be connected again; false when not connected.
+          type: boolean
         google_account_email: { type: [string, "null"], format: email, maxLength: 320 }
         connected_by_member_id: { type: [string, "null"], format: uuid }
         connected_at: { type: [string, "null"], format: date-time }

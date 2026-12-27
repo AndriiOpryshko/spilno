@@ -10,11 +10,13 @@ import { SettingsForm } from './settings-form';
 
 const id = '00000000-0000-7000-8000-000000000001';
 const t = uk.settings;
+const [inPerson, online] = t.options.meeting_form;
+const [headOnly, chairAndSecretary] = t.options.signers;
 
 const saved = {
   id: '00000000-0000-7000-8000-000000000a01',
-  meeting_form: 'Очна',
-  signers: 'Головуючий і секретар',
+  meeting_form: inPerson,
+  signers: chairAndSecretary,
   register_start_number: 31,
   next_number: 31,
   created_by_member_id: '00000000-0000-7000-8000-00000000b001',
@@ -79,18 +81,18 @@ afterEach(() => {
 
 describe('SettingsForm (T37a B1)', () => {
   it('fills the form from the saved settings and saves the changes', async () => {
-    write = () => json(200, { ...saved, meeting_form: 'Заочна' });
+    write = () => json(200, { ...saved, meeting_form: online });
     open();
-    expect(await meetingForm()).toHaveValue('Очна');
+    expect(await meetingForm()).toHaveValue(inPerson);
     expect(screen.getByLabelText(t.signers)).toHaveValue(saved.signers);
     expect(number()).toHaveValue(31);
     expect(number()).not.toHaveAttribute('readonly');
 
-    type(await meetingForm(), 'Заочна');
+    type(await meetingForm(), online);
     save();
 
     expect(await screen.findByText(t.saved)).toBeInTheDocument();
-    expect(bodies).toEqual([{ meeting_form: 'Заочна', signers: saved.signers, register_start_number: 31 }]);
+    expect(bodies).toEqual([{ meeting_form: online, signers: saved.signers, register_start_number: 31 }]);
   });
 
   it('takes governance.settings_missing on the read as an empty form', async () => {
@@ -209,6 +211,44 @@ describe('SettingsForm (T37a B1)', () => {
   });
 });
 
+describe('choices and hints', () => {
+  it('offers ready answers and explains every field', async () => {
+    read = () => problem(409, 'governance.settings_missing');
+    open();
+    const select = await meetingForm();
+    expect([...(select as HTMLSelectElement).options].map((o) => o.text)).toEqual([t.choose, ...t.options.meeting_form, t.other]);
+    expect(select).toHaveAccessibleDescription(t.hints.meeting_form);
+    expect(screen.getByLabelText(t.signers)).toHaveAccessibleDescription(t.hints.signers);
+    expect(number()).toHaveAccessibleDescription(t.hints.register_start_number);
+    expect(screen.queryByLabelText(t.ownText(t.meetingForm))).toBeNull();
+  });
+
+  it('takes an own text and saves it', async () => {
+    open();
+    type(await meetingForm(), 'other');
+    const own = screen.getByLabelText(t.ownText(t.meetingForm));
+    expect(own).toHaveValue('');
+    type(own, 'Письмове опитування');
+    save();
+    await waitFor(() => expect(bodies).toEqual([{ meeting_form: 'Письмове опитування', signers: chairAndSecretary, register_start_number: 31 }]));
+  });
+
+  it('keeps the own text field open while the text typed equals a ready answer', async () => {
+    open();
+    type(await meetingForm(), 'other');
+    type(screen.getByLabelText(t.ownText(t.meetingForm)), inPerson);
+    expect(screen.getByLabelText(t.ownText(t.meetingForm))).toHaveValue(inPerson);
+  });
+
+  it('shows a saved text that is not on the list as an own one', async () => {
+    read = () => json(200, { ...saved, signers: 'Голова Test User' });
+    open();
+    await meetingForm();
+    expect(screen.getByLabelText(t.signers)).toHaveValue('other');
+    expect(screen.getByLabelText(t.ownText(t.signers))).toHaveValue('Голова Test User');
+  });
+});
+
 describe('a re-read behind the form (review T37a)', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
 
@@ -218,30 +258,30 @@ describe('a re-read behind the form (review T37a)', () => {
   ])('keeps the empty form and what was typed while %s', async (_, answer) => {
     read = () => problem(409, 'governance.settings_missing');
     open();
-    type(await meetingForm(), 'Очна');
+    type(await meetingForm(), inPerson);
     read = answer;
     delay = 50;
 
     const done = client.refetchQueries();
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Очна');
+    expect(screen.getByLabelText(t.meetingForm)).toHaveValue(inPerson);
     await done;
     await settle();
-    expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Очна');
+    expect(screen.getByLabelText(t.meetingForm)).toHaveValue(inPerson);
   });
 
   it('brings the fresh values into the untouched fields of a cached form and saves them', async () => {
     client.setQueryData(getGetAssociationSettingsQueryKey(id), { data: saved, status: 200, headers: new Headers() });
-    read = () => json(200, { ...saved, meeting_form: 'Заочна', register_start_number: 40, next_number: 40 });
+    read = () => json(200, { ...saved, meeting_form: online, register_start_number: 40, next_number: 40 });
     delay = 50;
     open();
-    type(await screen.findByLabelText(t.signers), 'Тільки головуючий');
-    expect(await meetingForm()).toHaveValue('Очна');
+    type(await screen.findByLabelText(t.signers), headOnly);
+    expect(await meetingForm()).toHaveValue(inPerson);
 
-    await waitFor(() => expect(screen.getByLabelText(t.meetingForm)).toHaveValue('Заочна'));
+    await waitFor(() => expect(screen.getByLabelText(t.meetingForm)).toHaveValue(online));
     expect(number()).toHaveValue(40);
-    expect(screen.getByLabelText(t.signers)).toHaveValue('Тільки головуючий');
+    expect(screen.getByLabelText(t.signers)).toHaveValue(headOnly);
     save();
-    await waitFor(() => expect(bodies).toEqual([{ meeting_form: 'Заочна', signers: 'Тільки головуючий', register_start_number: 40 }]));
+    await waitFor(() => expect(bodies).toEqual([{ meeting_form: online, signers: headOnly, register_start_number: 40 }]));
   });
 });

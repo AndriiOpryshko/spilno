@@ -8,6 +8,7 @@ import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectClass } from '@/components/ui/select-class';
 import { Textarea } from '@/components/ui/textarea';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
@@ -77,9 +78,6 @@ const valueInput = (kind: SlotKind, v: Values): SlotValueInput => {
       return { text_value: v.text_value, ...source };
   }
 };
-
-const selectClass =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive';
 
 // Add a slot to an agenda item or correct one, in one dialog; mounted only while it is open.
 export function SlotForm({ associationId, protocolId, revision, documents, members, onClose, onReload, slot, agendaItemId }: SlotFormProps) {

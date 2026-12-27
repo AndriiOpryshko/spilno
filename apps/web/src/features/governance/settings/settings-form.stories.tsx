@@ -65,6 +65,15 @@ export const Filled: Story = {
   },
 };
 
+export const OwnText: Story = {
+  beforeEach: stubFetch(missing),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(await canvas.findByLabelText(uk.settings.signers), uk.settings.other);
+    await expect(canvas.getByLabelText(uk.settings.ownText(uk.settings.signers))).toBeInTheDocument();
+  },
+};
+
 export const WithErrors: Story = {
   beforeEach: stubFetch(missing, () =>
     json(422, {

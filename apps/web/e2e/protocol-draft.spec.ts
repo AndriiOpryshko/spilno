@@ -20,8 +20,8 @@ test('a board member creates a protocol draft from the browser and adds a second
   const { f, head } = await connected(browser, newFiling());
 
   await head.getByRole('link', { name: 'Налаштування', exact: true }).click();
-  await head.getByLabel('Форма засідання').fill('Засідання правління в очній формі');
-  await head.getByLabel('Хто підписує протокол').fill('Головуючий і секретар засідання');
+  await head.getByLabel('Форма засідання').selectOption('Засідання правління в очній формі');
+  await head.getByLabel('Хто підписує протокол').selectOption('Головуючий і секретар засідання');
   await head.getByLabel('Перший номер у реєстрі протоколів').fill('31');
   await head.getByRole('button', { name: 'Зберегти' }).click();
   await expect(head.getByText('Налаштування збережено')).toBeVisible();

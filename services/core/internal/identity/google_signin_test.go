@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
@@ -204,6 +206,46 @@ func TestGoogleSignInSendsAPersonNotAdmittedToNoAccess(t *testing.T) {
 				t.Errorf("accounts and sessions = %d, %v; want none", n, err)
 			}
 		})
+	}
+}
+
+// Repo ADR 0007: with the roster as the gate, a person on it signs in through Google and a stranger does not.
+func TestGoogleSignInAdmitsTheRoster(t *testing.T) {
+	pool, association, _ := testdb.NewTwoAssociations(t)
+	roster := identity.New(pool)
+	roster.EnableMemberships(identity.MembershipsConfig{
+		MembershipsOf: func(_ context.Context, email string, _ time.Time) ([]identity.RosterSeat, error) {
+			if email != "member@example.test" {
+				return nil, nil
+			}
+			return []identity.RosterSeat{{AssociationID: uuid.MustParse(association), Position: "member"}}, nil
+		},
+		CurrentMemberID: func(context.Context, uuid.UUID, string, time.Time) (uuid.UUID, bool, error) {
+			return uuid.New(), true, nil
+		},
+	})
+	g := newFakeGoogle(t)
+	p, err := identity.GoogleSignInProvider(g.client(), allowedGmail, "http://localhost:8082", g.URL+"/keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := providerServerOn(t, pool, p, roster.AdmitRoster(allowedGmail))
+	stored := func() (n int) {
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM accounts").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	g.claims = map[string]any{"email": "stranger@example.test", "sub": "google-sub-2"}
+	resp := g.signIn(t, srv)
+	if resp.Header.Get("Location") != "/no-access" || sessionCookieOf(resp) != nil || stored() != 0 {
+		t.Errorf("stranger: to %q, cookie %v, %d accounts; want /no-access and nothing stored", resp.Header.Get("Location"), sessionCookieOf(resp), stored())
+	}
+	g.claims = map[string]any{"email": "member@example.test", "sub": "google-sub-3"}
+	resp = g.signIn(t, srv)
+	if resp.Header.Get("Location") == "/no-access" || sessionCookieOf(resp) == nil || stored() != 1 {
+		t.Errorf("member: to %q, cookie %v, %d accounts; want a session", resp.Header.Get("Location"), sessionCookieOf(resp), stored())
 	}
 }
 

@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 
-import { getListCasesQueryKey, useDeleteCase } from '@/api/gen/endpoints/governance/governance';
+import { getListCasesQueryKey, getListDocumentsQueryKey, useDeleteCase } from '@/api/gen/endpoints/governance/governance';
 import type { CaseDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from './confirm-delete';
+import { underKeys } from './documents/shared';
 
 const t = uk.cases.remove;
 const refusals = { 'governance.case_in_use': t.inUse, failed: t.failed };
@@ -22,6 +23,8 @@ export function DeleteCase({ associationId, detail, onDeleted }: { associationId
       {
         onSuccess: () => {
           void queryClient.invalidateQueries({ queryKey: getListCasesQueryKey(associationId), refetchType: 'none' });
+          // Its documents are deleted with it: a cached card must not be shown again.
+          queryClient.removeQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
           onDeleted();
         },
       },

@@ -178,7 +178,7 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 	}
 	doc, err := s.recordDocument(ctx, association, caseID, by, mediaType, stored, up)
 	if err != nil {
-		removeOrphan(ctx, store, stored.ID)
+		removeOrphan(ctx, store, stored.ID, err)
 		return ports.CaseDocumentRecord{}, err
 	}
 	return doc, nil
@@ -238,10 +238,7 @@ func caseFolder(c ports.CaseRecord) []ports.Folder {
 // recordDocument writes the files row, the document row and the copied card in one transaction. A previous
 // version that was already replaced is accepted here: it starts a branch.
 func (s *CaseService) recordDocument(ctx context.Context, association, caseID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (doc ports.CaseDocumentRecord, err error) {
-	d, err := newDocument(&caseID, by, mediaType, stored, up)
-	if err != nil {
-		return doc, err
-	}
+	d := newDocument(&caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) (e error) {
 		if up.PreviousVersionID != nil {
 			// So that the copied card is the one the last concurrent save left. A row that is gone means a deleted
@@ -261,9 +258,13 @@ func (s *CaseService) recordDocument(ctx context.Context, association, caseID, b
 // storageCleanupTimeout bounds the storage calls that follow a finished or failed write.
 const storageCleanupTimeout = 30 * time.Second
 
-// removeOrphan deletes an uploaded file whose record was not written, best effort; a failure is logged
-// with the storage id only.
-func removeOrphan(ctx context.Context, store ports.Files, id string) {
+// removeOrphan deletes an uploaded file whose record failed with cause, best effort. When the record may have been
+// committed after all, the file stays. Both are logged with the storage id only.
+func removeOrphan(ctx context.Context, store ports.Files, id string, cause error) {
+	if errors.Is(cause, db.ErrCommitUnknown) {
+		slog.ErrorContext(ctx, "keep the uploaded file: its record may be committed", "storage_file_id", id)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
 	defer cancel()
 	if err := store.Remove(ctx, id); err != nil {

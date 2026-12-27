@@ -13,7 +13,7 @@ import { isDisabledProblem, useAssociationName } from '../cases-screen';
 import { InlineAlert } from '../inline-alert';
 import { CardForm } from './card-form';
 import { DocumentPreview } from './document-preview';
-import { documentTitle, StateBadge } from './shared';
+import { documentTitle, StateBadge, versionOf } from './shared';
 
 const t = uk.documents;
 
@@ -98,14 +98,14 @@ function Versions({ associationId, detail }: { associationId: string; detail: Li
   return (
     <nav aria-label={t.versions}>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-        {detail.versions.map((v, i) => (
+        {detail.versions.map((v) => (
           <li key={v.id}>
             <Link
               className={v.id === detail.id ? 'font-semibold' : 'underline'}
               to="/o/$associationId/documents/$documentId"
               params={{ associationId, documentId: v.id }}
             >
-              {t.version(i + 1, formatDate(v.created_at))}
+              {t.version(versionOf(v, detail.versions), formatDate(v.created_at))}
             </Link>
           </li>
         ))}

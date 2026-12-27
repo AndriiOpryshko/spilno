@@ -527,23 +527,30 @@ func TestListDocumentsSearchAndPages(t *testing.T) {
 	under := add("x_y.pdf", map[string]any{"kind": "contract"})
 	v1 := add("old.pdf", map[string]any{"number": "СТАРИЙ-1"})
 	copied := e.libAdd(t, "new.pdf", v1).ID
+	// macOS hands out decomposed names (NFD): «й» is «и» + U+0306, «ї» is «і» + U+0308.
+	decomposed := add("Акт приймання\u0438\u0306.pdf", nil)
+	composedNumber := add("c.pdf", map[string]any{"number": "Ї-5"})
+	decomposedParty := add("d.pdf", map[string]any{"counterparty": "Водіи\u0306"})
 
 	q := func(s string) string { return "q=" + url.QueryEscape(s) }
 	for query, want := range map[string][]string{
-		"":                              {copied, under, percent, bySupplier, byNumber, byName},
+		"":                              {decomposedParty, composedNumber, decomposed, copied, under, percent, bySupplier, byNumber, byName},
 		q("насос"):                      {byName},
 		q("рф-77"):                      {byNumber},
 		q("приклад-СЕРВІС"):             {bySupplier},
 		q("%"):                          {percent},
 		q("_"):                          {under},
 		q("old"):                        nil,
+		q("приймання\u0439"):            {decomposed},      // NFC query, NFD file name
+		q("\u0456\u0308-5"):             {composedNumber},  // NFD query, NFC number
+		q("воді\u0439"):                 {decomposedParty}, // NFC query, NFD counterparty
 		q("старий"):                     {copied},
 		"kind=invoice":                  {bySupplier, byNumber},
-		"unconfirmed=true":              {copied, bySupplier, byName},
+		"unconfirmed=true":              {decomposed, copied, bySupplier, byName},
 		"unconfirmed=false&kind=act":    {percent},
 		"unconfirmed=true&kind=invoice": {bySupplier},
 		"kind=estimate":                 nil,
-		q("pdf") + "&unconfirmed=true":  {copied, bySupplier, byName},
+		q("pdf") + "&unconfirmed=true":  {decomposed, copied, bySupplier, byName},
 		q("немає такого") + "&kind=other": nil,
 	} {
 		for _, limit := range []string{"1", "2", "100"} {

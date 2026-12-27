@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
-	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
@@ -186,10 +185,7 @@ func documentConflict(code string) gen.Problem {
 }
 
 func documentNotFound(id uuid.UUID) gen.NotFoundApplicationProblemPlusJSONResponse {
-	return gen.NotFoundApplicationProblemPlusJSONResponse{
-		Type: "about:blank", Title: "Not Found", Status: http.StatusNotFound,
-		Detail: ptr("no document with id " + id.String()),
-	}
+	return notFound("no document with id " + id.String())
 }
 
 func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
@@ -208,12 +204,10 @@ func cardToAPI(c domain.DocumentCard) gen.DocumentCard {
 		Revision: c.Revision, Number: c.Number, Counterparty: c.Counterparty, Subject: c.Subject, DueText: c.DueText,
 		Description: c.Description, Currency: "UAH", AmountsState: gen.DocumentAmountsState(c.State),
 		Net: amountToAPI(c.Net), Vat: amountToAPI(c.VAT), Total: amountToAPI(c.Total),
+		DocumentDate: datePtr(c.DocumentDate),
 	}
 	if c.Kind != nil {
 		out.Kind = ptr(gen.DocumentKind(*c.Kind))
-	}
-	if c.DocumentDate != nil {
-		out.DocumentDate = &openapi_types.Date{Time: *c.DocumentDate}
 	}
 	return out
 }

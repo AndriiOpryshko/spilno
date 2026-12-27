@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 
 import { getDownloadFileUrl, useDownloadFile } from '@/api/gen/endpoints/governance/governance';
 import type { FileRef } from '@/api/gen/model';
@@ -19,6 +19,9 @@ export function DocumentPreview({ associationId, file }: { associationId: string
   // A stored file never changes.
   const query = useDownloadFile(associationId, file.id, { query: { enabled: showable, retry: false, staleTime: Infinity } });
   const bytes = query.data?.data;
+  // The id of the image the browser could not decode, so another file starts afresh.
+  const [brokenId, setBrokenId] = useState<string>();
+  const broken = brokenId === file.id;
 
   // The URL lives exactly as long as the element that shows it.
   const attach = useCallback(
@@ -35,11 +38,11 @@ export function DocumentPreview({ associationId, file }: { associationId: string
   return (
     // From lg up it is as tall as the window under the top bar and stays there while the fields scroll.
     <section aria-label={t.preview} className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:flex lg:h-[calc(100svh-7rem)] lg:flex-col lg:self-start">
-      {!showable || (query.isError && !bytes) ? (
+      {!showable || broken || (query.isError && !bytes) ? (
         <InlineAlert
           title={t.previewFailed}
           action={
-            showable && (
+            showable && !broken && (
               <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
                 {t.previewRetry}
               </Button>
@@ -56,7 +59,7 @@ export function DocumentPreview({ associationId, file }: { associationId: string
       ) : (
         // A tall photo scrolls inside its box, so the box takes the keyboard focus.
         <div key={file.id} role="group" aria-label={file.original_name} tabIndex={0} className="overflow-hidden rounded-lg border bg-card lg:min-h-0 lg:overflow-y-auto">
-          <img ref={attach} alt={file.original_name} className="w-full" />
+          <img ref={attach} alt={file.original_name} className="w-full" onError={() => setBrokenId(file.id)} />
         </div>
       )}
       <a className="inline-block text-sm underline lg:self-start" href={getDownloadFileUrl(associationId, file.id)}>

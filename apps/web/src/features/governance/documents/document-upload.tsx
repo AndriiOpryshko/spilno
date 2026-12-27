@@ -36,7 +36,8 @@ export function DocumentUpload({
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File>();
   const [refusal, setRefusal] = useState<Refusal>();
-  const upload = useUploadDocument();
+  // On the hook, not on mutate: the list is read again even when the person has left during the upload.
+  const upload = useUploadDocument({ mutation: { onSuccess: (response) => storeDocument(queryClient, associationId, response) } });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,10 +48,7 @@ export function DocumentUpload({
     upload.mutate(
       { associationId, data: { file, ...(previousVersionId && { previous_version_id: previousVersionId }) } },
       {
-        onSuccess: (response) => {
-          storeDocument(queryClient, associationId, response);
-          onUploaded(response.data);
-        },
+        onSuccess: (response) => onUploaded(response.data),
         onError: (err) => {
           const problem = (err ?? {}) as ProblemError;
           setRefusal(problem.status === 413 ? 'invalid' : problem);

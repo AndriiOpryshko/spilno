@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
-import { getDownloadFileUrl, getGetCaseQueryKey, useAddCaseDocument } from '@/api/gen/endpoints/governance/governance';
+import { getDownloadFileUrl, getGetCaseQueryKey, getListDocumentsQueryKey, useAddCaseDocument } from '@/api/gen/endpoints/governance/governance';
 import type { CaseDocument } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -10,18 +10,8 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Label } from '@/components/ui/label';
 import { formatDate, uk } from '@/i18n/uk';
 
+import { underKeys, versionOf } from './documents/shared';
 import { allowedTypes, checkFile, type ProblemError, type Refusal, UploadRefusal } from './upload-refusal';
-
-// The version number of a document: how many documents lead to it through previous_version_id.
-function versionOf(doc: CaseDocument, all: CaseDocument[]) {
-  let n = 1;
-  let previous = doc.previous_version_id;
-  while (previous && n <= all.length) {
-    n += 1;
-    previous = all.find((d) => d.id === previous)?.previous_version_id ?? null;
-  }
-  return n;
-}
 
 // The documents of a справа with their versions, and the upload of a new one (AC-09, AC-28).
 export function CaseDocuments({ associationId, caseId, documents }: { associationId: string; caseId: string; documents: CaseDocument[] }) {
@@ -32,7 +22,15 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
   const [refusal, setRefusal] = useState<Refusal | undefined>();
   const [previous, setPrevious] = useState<CaseDocument | undefined>();
   const [documentDate, setDocumentDate] = useState('');
-  const upload = useAddCaseDocument();
+  // On the hook, not on mutate: it also runs when the person has left the page. The library lists the same files.
+  const upload = useAddCaseDocument({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getGetCaseQueryKey(associationId, caseId) });
+        void queryClient.invalidateQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
+      },
+    },
+  });
 
   const startVersion = (doc: CaseDocument) => {
     setPrevious(doc);
@@ -56,10 +54,7 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
     upload.mutate(
       { associationId, caseId, data: { file, ...(previous && { previous_version_id: previous.id }), ...(documentDate && { document_date: documentDate }) } },
       {
-        onSuccess: () => {
-          resetForm();
-          void queryClient.invalidateQueries({ queryKey: getGetCaseQueryKey(associationId, caseId) });
-        },
+        onSuccess: resetForm,
         onError: (err) => setRefusal((err as ProblemError) ?? {}),
       },
     );

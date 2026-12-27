@@ -101,7 +101,8 @@ export function LibraryScreen() {
             <p className="text-[13px] text-muted-foreground">{filtered ? t.noMatchHint : t.emptyHint}</p>
           </div>
         )}
-        {query.isSuccess && items.length > 0 && (
+        {/* A failed «Показати ще» or refetch keeps the loaded rows under the error. */}
+        {!disabled && items.length > 0 && (
           <ul aria-label={t.title} aria-busy={query.isPlaceholderData} className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_3px_rgba(22,22,40,0.05)]">
             {items.map((d) => (
               <li key={d.id} className="border-b last:border-b-0">
@@ -110,7 +111,7 @@ export function LibraryScreen() {
             ))}
           </ul>
         )}
-        {query.isSuccess && query.hasNextPage && (
+        {!disabled && query.hasNextPage && (
           <Button variant="outline" disabled={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>
             {query.isFetchingNextPage ? t.loadingMore : t.more}
           </Button>

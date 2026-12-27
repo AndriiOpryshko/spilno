@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -107,7 +106,6 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 		caseID    *uuid.UUID
 		folder    = []ports.Folder{{Key: "documents", Name: "Документи"}}
 	)
-	up.DocumentDate = nil
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
 		if by, err = currentMember(ctx, s.roster, association, s.now()); err != nil {
@@ -153,7 +151,7 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 	}
 	out, err := s.record(ctx, association, caseID, by, mediaType, stored, up)
 	if err != nil {
-		removeOrphan(ctx, store, stored.ID)
+		removeOrphan(ctx, store, stored.ID, err)
 		return DocumentDetail{}, err
 	}
 	return out, nil
@@ -161,10 +159,7 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 
 // record writes the file, the document and the copied card in one transaction.
 func (s *DocumentService) record(ctx context.Context, association uuid.UUID, caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (out DocumentDetail, err error) {
-	d, err := newDocument(caseID, by, mediaType, stored, up)
-	if err != nil {
-		return out, err
-	}
+	d := newDocument(caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) error {
 		if previous := up.PreviousVersionID; previous != nil {
 			// The lock comes first: a concurrent upload or card save has committed when the checks below read.
@@ -268,19 +263,11 @@ func copyCard(ctx context.Context, repo ports.DocumentRepository, association uu
 }
 
 // newDocument is the upload as the rows to write, with fresh ids.
-func newDocument(caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (ports.NewCaseDocument, error) {
-	docID, err := uuid.NewV7()
-	if err != nil {
-		return ports.NewCaseDocument{}, fmt.Errorf("document id: %w", err)
-	}
-	fileID, err := uuid.NewV7()
-	if err != nil {
-		return ports.NewCaseDocument{}, fmt.Errorf("file id: %w", err)
-	}
+func newDocument(caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) ports.NewCaseDocument {
 	return ports.NewCaseDocument{
-		ID: docID, FileID: fileID, CaseID: caseID,
+		ID: newID(), FileID: newID(), CaseID: caseID,
 		PreviousVersionID: up.PreviousVersionID, DocumentDate: up.DocumentDate, ByMemberID: by,
 		DriveFileID: stored.ID, DriveRevisionID: stored.Revision,
 		SHA256: stored.SHA256, Size: stored.Size, MediaType: mediaType, Name: up.Name,
-	}, nil
+	}
 }

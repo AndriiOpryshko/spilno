@@ -17,7 +17,7 @@ import (
 )
 
 // Cases stores справи and their documents on the transaction in ctx.
-type Cases struct{}
+type Cases struct{ Linked ports.LinkedDocuments }
 
 var _ ports.CaseRepository = Cases{}
 
@@ -152,15 +152,21 @@ func (Cases) Protocols(ctx context.Context, association, caseID uuid.UUID) ([]uu
 	return out, nil
 }
 
-func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
 	// The rows are locked first, so a card saved meanwhile cannot outlive the cards deleted below.
-	if err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	ids, err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
+	if err != nil {
 		return nil, err
+	}
+	if linked, err := linkedElsewhere(ctx, c.Linked, association, ids); err != nil {
+		return nil, err
+	} else if linked {
+		return nil, inUse
 	}
 	if err := q.DeleteCaseDocumentCards(ctx, sqlcgen.DeleteCaseDocumentCardsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
 		return nil, err

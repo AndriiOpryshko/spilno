@@ -2,6 +2,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net/http"
@@ -16,12 +17,13 @@ import (
 
 type Handler struct {
 	contracts *app.ContractService
+	funds     *app.FundService
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
-func NewHandler(contracts *app.ContractService) *Handler {
-	return &Handler{contracts: contracts}
+func NewHandler(contracts *app.ContractService, funds *app.FundService) *Handler {
+	return &Handler{contracts: contracts, funds: funds}
 }
 
 func (h *Handler) CreateContract(ctx context.Context, req gen.CreateContractRequestObject) (gen.CreateContractResponseObject, error) {
@@ -36,6 +38,9 @@ func (h *Handler) CreateContract(ctx context.Context, req gen.CreateContractRequ
 	}
 	if b.EndsAt != nil {
 		terms.EndsAt = &b.EndsAt.Time
+	}
+	if b.AmountPeriod != nil {
+		terms.AmountPeriod = domain.AmountPeriod(*b.AmountPeriod)
 	}
 	c, err := h.contracts.Create(ctx, terms)
 	if v, ok := errors.AsType[*domain.ValidationError](err); ok {
@@ -169,13 +174,25 @@ func equivalentConflict(code, detail string) gen.ResolveContractUahEquivalent409
 	}
 }
 
-// bodyPointers maps domain fields to their JSON pointer in NewContract, the
+// bodyPointers maps domain fields to their JSON pointer in NewContract and AssociationFundInput, the
 // same pointer shape the request validator reports.
 var bodyPointers = map[string]string{
 	domain.FieldCounterparty: "/counterparty",
 	domain.FieldAmountCents:  "/amount_cents",
 	domain.FieldCurrency:     "/currency",
 	domain.FieldEndsAt:       "/ends_at",
+	domain.FieldAmountPeriod: "/amount_period",
+
+	domain.FieldName:                  "/name",
+	domain.FieldIBAN:                  "/iban",
+	domain.FieldBankName:              "/bank_name",
+	domain.FieldContribution:          "/contribution_kopiyky",
+	domain.FieldServiceFee:            "/service_fee_kopiyky",
+	domain.FieldAgreementSignedOn:     "/agreement_signed_on",
+	domain.FieldManagingCompanyName:   "/managing_company_name",
+	domain.FieldManagingCompanyEDRPOU: "/managing_company_edrpou",
+	domain.FieldContractDocument:      "/contract_document_id",
+	domain.FieldAgreementDocument:     "/agreement_document_id",
 }
 
 func validationProblem(v *domain.ValidationError) gen.UnprocessableEntityApplicationProblemPlusJSONResponse {
@@ -198,6 +215,7 @@ func toAPI(c domain.Contract) gen.Contract {
 		AmountCents:  c.AmountCents,
 		Currency:     gen.Currency(c.Currency),
 		SignedAt:     openapi_types.Date{Time: c.SignedAt},
+		AmountPeriod: gen.AmountPeriod(cmp.Or(c.AmountPeriod, domain.AmountOneOff)),
 		CreatedAt:    c.CreatedAt.UTC(),
 		UpdatedAt:    c.UpdatedAt.UTC(),
 	}

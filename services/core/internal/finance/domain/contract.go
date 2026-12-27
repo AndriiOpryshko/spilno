@@ -33,6 +33,14 @@ func (c Currency) Valid() bool {
 
 const MaxCounterpartyLen = 200
 
+// AmountPeriod says what AmountCents is: the whole contract's value, or what is paid every month. Empty is one-off.
+type AmountPeriod string
+
+const (
+	AmountOneOff AmountPeriod = "one_off"
+	AmountMonth  AmountPeriod = "month"
+)
+
 // Field names reported in a ValidationError.
 const (
 	FieldCounterparty = "counterparty"
@@ -49,7 +57,8 @@ type ContractTerms struct {
 	Currency     Currency
 	SignedAt     time.Time
 	// EndsAt is the last day of the contract; nil means open-ended.
-	EndsAt *time.Time
+	EndsAt       *time.Time
+	AmountPeriod AmountPeriod
 }
 
 // Validate checks every invariant and reports all broken ones at once as a
@@ -57,16 +66,19 @@ type ContractTerms struct {
 func (t ContractTerms) Validate() error {
 	var v ValidationError
 	if n := utf8.RuneCountInString(t.Counterparty); isBlank(t.Counterparty) || n < 1 || n > MaxCounterpartyLen {
-		v.add(FieldCounterparty, fmt.Sprintf("must be 1 to %d characters", MaxCounterpartyLen))
+		v.Add(FieldCounterparty, fmt.Sprintf("must be 1 to %d characters", MaxCounterpartyLen))
 	}
 	if t.AmountCents <= 0 {
-		v.add(FieldAmountCents, "must be greater than 0")
+		v.Add(FieldAmountCents, "must be greater than 0")
 	}
 	if !t.Currency.Valid() {
-		v.add(FieldCurrency, "must be one of UAH, EUR, USD")
+		v.Add(FieldCurrency, "must be one of UAH, EUR, USD")
+	}
+	if t.AmountPeriod != "" && t.AmountPeriod != AmountOneOff && t.AmountPeriod != AmountMonth {
+		v.Add(FieldAmountPeriod, "must be one of one_off, month")
 	}
 	if t.EndsAt != nil && dateOf(*t.EndsAt).Before(dateOf(t.SignedAt)) {
-		v.add(FieldEndsAt, "must be on or after signed_at")
+		v.Add(FieldEndsAt, "must be on or after signed_at")
 	}
 	if len(v.Fields) > 0 {
 		return &v
@@ -103,7 +115,8 @@ func (e *ValidationError) Error() string {
 	return "invalid contract: " + strings.Join(parts, "; ")
 }
 
-func (e *ValidationError) add(field, detail string) {
+// Add names one more broken field.
+func (e *ValidationError) Add(field, detail string) {
 	e.Fields = append(e.Fields, FieldError{Field: field, Detail: detail})
 }
 

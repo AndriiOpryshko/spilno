@@ -1,7 +1,15 @@
 -- name: CreateContract :one
-INSERT INTO contracts (counterparty, amount_cents, currency, signed_at, ends_at, association_id, uah_amount_kopiyky, uah_rate_micros)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO contracts (counterparty, amount_cents, currency, signed_at, ends_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
+
+-- name: UpdateContractTerms :exec
+-- Only for the fund's own contract, which is in UAH: the equivalent columns stay empty.
+UPDATE contracts SET counterparty = $3, amount_cents = $4, currency = $5, signed_at = $6, ends_at = $7, amount_period = $8
+WHERE id = $1 AND association_id = $2;
+
+-- name: DeleteContract :exec
+DELETE FROM contracts WHERE id = $1 AND association_id = $2;
 
 -- name: SetContractUAHEquivalent :one
 -- Sets the equivalent only on a contract that has none.

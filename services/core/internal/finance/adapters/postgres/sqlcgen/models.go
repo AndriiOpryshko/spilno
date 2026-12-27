@@ -187,6 +187,29 @@ type Association struct {
 	ConfirmedByDecisionID pgtype.UUID
 }
 
+type AssociationFund struct {
+	AssociationID         pgtype.UUID
+	Name                  pgtype.Text
+	Iban                  pgtype.Text
+	BankName              pgtype.Text
+	ContributionKopiyky   pgtype.Int8
+	ManagingCompanyName   pgtype.Text
+	ManagingCompanyEdrpou pgtype.Text
+	ContractDocumentID    pgtype.UUID
+	AgreementDocumentID   pgtype.UUID
+	ContractID            pgtype.UUID
+	CreatedAt             pgtype.Timestamptz
+}
+
+type AssociationRequisite struct {
+	AssociationID pgtype.UUID
+	Phone         pgtype.Text
+	Email         pgtype.Text
+	Iban          pgtype.Text
+	BankName      pgtype.Text
+	CreatedAt     pgtype.Timestamptz
+}
+
 type AssociationSetting struct {
 	ID                  pgtype.UUID
 	AssociationID       pgtype.UUID
@@ -259,6 +282,7 @@ type Contract struct {
 	AssociationID    pgtype.UUID
 	UahAmountKopiyky pgtype.Int8
 	UahRateMicros    pgtype.Int8
+	AmountPeriod     pgtype.Text
 }
 
 type DecisionSlot struct {

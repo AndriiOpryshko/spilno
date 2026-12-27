@@ -73,6 +73,8 @@ type ReadingOutcome struct {
 
 // DocumentRepository stores the library on the transaction in ctx (db.InAssociation).
 type DocumentRepository interface {
+	// Hold reports whether the version exists and keeps it until the transaction ends.
+	Hold(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// List returns up to limit latest versions, newest first, strictly after the key (from the top when nil).
 	List(ctx context.Context, association uuid.UUID, filter DocumentFilter, after *MeetingKey, limit int) ([]LibraryDocument, error)
 	// Get returns false when the association has no document version with the id.
@@ -113,3 +115,7 @@ type DocumentRepository interface {
 	// Uses returns, per document, the protocols that are not withdrawn and rest on any version of it.
 	Uses(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (map[uuid.UUID][]DocumentUse, error)
 }
+
+// LinkedDocuments reports whether another context links any of the association's documents, on the transaction in
+// ctx. It is asked after the documents are locked, so a link being written has committed by then. Nil links nothing.
+type LinkedDocuments func(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error)

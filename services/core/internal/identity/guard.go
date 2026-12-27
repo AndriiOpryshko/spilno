@@ -51,7 +51,13 @@ func hostedOnly(pattern string) bool {
 
 // selfHostedOnly is its twin, by method and route: getAssociationCard shares a route with updateAssociation.
 func selfHostedOnly(pattern string) bool {
-	return pattern == "POST /identity/associations" || pattern == "PUT /identity/associations/{association_id}"
+	switch pattern {
+	case "POST /identity/associations", "PUT /identity/associations/{association_id}",
+		"GET /identity/associations/{association_id}/requisites", "PUT /identity/associations/{association_id}/requisites",
+		"GET /finance/associations/{association_id}/fund", "PUT /finance/associations/{association_id}/fund":
+		return true
+	}
+	return false
 }
 
 var errHandlerRefused = errors.New("identity: handler answered 4xx or 5xx")
@@ -60,7 +66,8 @@ var errHandlerRefused = errors.New("identity: handler answered 4xx or 5xx")
 // оператор; any other path with {association_id} needs a current roster entry there and runs in
 // db.InAssociation; every other path passes through. Unless EnableHosted was called, the applications and the
 // оператор's operations answer 404 and the admin reaches the installation's association without a roster entry;
-// with it, opening and editing the association answer 404.
+// with it, opening and editing the association, its requisites and
+// its fund answer 404.
 func (m *Module) Guard(roster Membership) func(http.Handler) http.Handler {
 	m.applications.UseRoster(onRoster{roster})
 	return func(next http.Handler) http.Handler {
@@ -182,7 +189,7 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 }
 
 // namedOperations are the operations the decision table tells apart, by method and route: the three a disabled
-// association still serves and the six the admin off the board may run.
+// association still serves and the eight the admin off the board may run.
 var namedOperations = map[string]string{
 	"POST /governance/associations/{association_id}/board-members":                   "createBoardMember",
 	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":  "updateBoardMember",
@@ -190,6 +197,8 @@ var namedOperations = map[string]string{
 	"POST /identity/associations/{association_id}/storage-connection":                "completeStorageConnection",
 	"PUT /governance/associations/{association_id}/settings":                         "saveAssociationSettings",
 	"PUT /identity/associations/{association_id}":                                    "updateAssociation",
+	"PUT /identity/associations/{association_id}/requisites":                         "updateAssociationRequisites",
+	"PUT /finance/associations/{association_id}/fund":                                "updateAssociationFund",
 	"GET /governance/associations/{association_id}/registry/decisions":               "searchRegistry",
 	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}": "getSignedProtocol",
 	"GET /governance/associations/{association_id}/files/{file_id}":                  "downloadFile",

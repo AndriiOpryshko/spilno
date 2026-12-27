@@ -12,9 +12,9 @@ import (
 )
 
 const createContract = `-- name: CreateContract :one
-INSERT INTO contracts (counterparty, amount_cents, currency, signed_at, ends_at, association_id, uah_amount_kopiyky, uah_rate_micros)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros
+INSERT INTO contracts (counterparty, amount_cents, currency, signed_at, ends_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period
 `
 
 type CreateContractParams struct {
@@ -26,6 +26,7 @@ type CreateContractParams struct {
 	AssociationID    pgtype.UUID
 	UahAmountKopiyky pgtype.Int8
 	UahRateMicros    pgtype.Int8
+	AmountPeriod     pgtype.Text
 }
 
 func (q *Queries) CreateContract(ctx context.Context, arg CreateContractParams) (Contract, error) {
@@ -38,6 +39,7 @@ func (q *Queries) CreateContract(ctx context.Context, arg CreateContractParams) 
 		arg.AssociationID,
 		arg.UahAmountKopiyky,
 		arg.UahRateMicros,
+		arg.AmountPeriod,
 	)
 	var i Contract
 	err := row.Scan(
@@ -52,12 +54,27 @@ func (q *Queries) CreateContract(ctx context.Context, arg CreateContractParams) 
 		&i.AssociationID,
 		&i.UahAmountKopiyky,
 		&i.UahRateMicros,
+		&i.AmountPeriod,
 	)
 	return i, err
 }
 
+const deleteContract = `-- name: DeleteContract :exec
+DELETE FROM contracts WHERE id = $1 AND association_id = $2
+`
+
+type DeleteContractParams struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+}
+
+func (q *Queries) DeleteContract(ctx context.Context, arg DeleteContractParams) error {
+	_, err := q.db.Exec(ctx, deleteContract, arg.ID, arg.AssociationID)
+	return err
+}
+
 const getContract = `-- name: GetContract :one
-SELECT id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros FROM contracts WHERE id = $1 AND association_id = $2
+SELECT id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period FROM contracts WHERE id = $1 AND association_id = $2
 `
 
 type GetContractParams struct {
@@ -80,12 +97,13 @@ func (q *Queries) GetContract(ctx context.Context, arg GetContractParams) (Contr
 		&i.AssociationID,
 		&i.UahAmountKopiyky,
 		&i.UahRateMicros,
+		&i.AmountPeriod,
 	)
 	return i, err
 }
 
 const listContracts = `-- name: ListContracts :many
-SELECT id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros FROM contracts
+SELECT id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period FROM contracts
 WHERE association_id = $1
   AND (NOT $2::boolean
    OR (uah_amount_kopiyky IS NULL AND currency <> 'UAH'))
@@ -133,6 +151,7 @@ func (q *Queries) ListContracts(ctx context.Context, arg ListContractsParams) ([
 			&i.AssociationID,
 			&i.UahAmountKopiyky,
 			&i.UahRateMicros,
+			&i.AmountPeriod,
 		); err != nil {
 			return nil, err
 		}
@@ -147,7 +166,7 @@ func (q *Queries) ListContracts(ctx context.Context, arg ListContractsParams) ([
 const setContractUAHEquivalent = `-- name: SetContractUAHEquivalent :one
 UPDATE contracts SET uah_amount_kopiyky = $3, uah_rate_micros = $4
 WHERE id = $1 AND association_id = $2 AND uah_amount_kopiyky IS NULL
-RETURNING id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros
+RETURNING id, counterparty, amount_cents, currency, signed_at, ends_at, created_at, updated_at, association_id, uah_amount_kopiyky, uah_rate_micros, amount_period
 `
 
 type SetContractUAHEquivalentParams struct {
@@ -178,6 +197,38 @@ func (q *Queries) SetContractUAHEquivalent(ctx context.Context, arg SetContractU
 		&i.AssociationID,
 		&i.UahAmountKopiyky,
 		&i.UahRateMicros,
+		&i.AmountPeriod,
 	)
 	return i, err
+}
+
+const updateContractTerms = `-- name: UpdateContractTerms :exec
+UPDATE contracts SET counterparty = $3, amount_cents = $4, currency = $5, signed_at = $6, ends_at = $7, amount_period = $8
+WHERE id = $1 AND association_id = $2
+`
+
+type UpdateContractTermsParams struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+	Counterparty  string
+	AmountCents   int64
+	Currency      string
+	SignedAt      pgtype.Date
+	EndsAt        pgtype.Date
+	AmountPeriod  pgtype.Text
+}
+
+// Only for the fund's own contract, which is in UAH: the equivalent columns stay empty.
+func (q *Queries) UpdateContractTerms(ctx context.Context, arg UpdateContractTermsParams) error {
+	_, err := q.db.Exec(ctx, updateContractTerms,
+		arg.ID,
+		arg.AssociationID,
+		arg.Counterparty,
+		arg.AmountCents,
+		arg.Currency,
+		arg.SignedAt,
+		arg.EndsAt,
+		arg.AmountPeriod,
+	)
+	return err
 }

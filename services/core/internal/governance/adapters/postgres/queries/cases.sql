@@ -49,7 +49,7 @@ INSERT INTO case_documents (id, association_id, case_id, file_id, previous_versi
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(case_id), sqlc.arg(file_id), sqlc.narg(previous_version_id),
         sqlc.narg(document_date), sqlc.arg(created_by_member_id));
 
--- name: LockCaseDocuments :exec
+-- name: LockCaseDocuments :many
 SELECT id FROM case_documents
 WHERE association_id = sqlc.arg(association_id) AND case_id = sqlc.arg(case_id)
 ORDER BY id

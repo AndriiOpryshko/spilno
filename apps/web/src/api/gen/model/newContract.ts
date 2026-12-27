@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { AmountPeriod } from './amountPeriod';
 import type { Currency } from './currency';
 
 export interface NewContract {
@@ -26,4 +27,5 @@ export interface NewContract {
      * @nullable
      */
   ends_at?: string | null;
+  amount_period?: AmountPeriod;
 }

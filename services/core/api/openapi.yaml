@@ -143,6 +143,71 @@ paths:
         "409": { $ref: "#/components/responses/UahEquivalentConflict" }
         "422": { $ref: "#/components/responses/UnprocessableEntity" }
         "503": { $ref: "#/components/responses/RateUnavailable" }
+  /finance/associations/{association_id}/fund:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    get:
+      operationId: getAssociationFund
+      tags: [finance]
+      summary: The association's fund, managing company and agreement
+      description: |
+        Every member of the roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it
+        answers `404 identity.self_hosted_only`.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+      responses:
+        "200":
+          description: The values; every one is null when nothing was saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationFund" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    put:
+      operationId: updateAssociationFund
+      tags: [finance]
+      summary: Save the association's fund, managing company and agreement
+      description: |
+        Board members and the admin. Replaces every value: one left out or blank is cleared. No history, the last save
+        wins. `service_fee_kopiyky` and `agreement_signed_on` come together and need `managing_company_name`: they are
+        kept as a monthly UAH contract (`contract_id`), which an edit updates and clearing both deletes. A document id
+        must be in the association's library; a linked document cannot be deleted or split.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+        "422": [about:blank]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssociationFundInput" }
+            example: { name: Test fund, iban: UA983000000000000000000000001, bank_name: Test Bank, contribution_kopiyky: 500, service_fee_kopiyky: 50000, agreement_signed_on: "2026-01-01", managing_company_name: Test company, managing_company_edrpou: "12345678" }
+      responses:
+        "200":
+          description: Saved; the values as stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationFund" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Every broken field at once.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
   /governance/associations/{association_id}/meetings:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -936,6 +1001,70 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
         "409":
           description: Another association has this code (`identity.association_already_connected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: Every broken field at once (`identity.application_invalid`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+
+  /identity/associations/{association_id}/requisites:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: getAssociationRequisites
+      tags: [identity]
+      summary: The association's phone, mail and bank account
+      description: |
+        Every member of the roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it
+        answers `404 identity.self_hosted_only`.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+      responses:
+        "200":
+          description: The values; every one is null when nothing was saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationRequisites" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    put:
+      operationId: updateAssociationRequisites
+      tags: [identity]
+      summary: Save the association's phone, mail and bank account
+      description: |
+        Board members and the admin. Replaces all four: one left out or blank is cleared. No history, the last save
+        wins. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+        "422": [identity.application_invalid]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AssociationRequisitesInput" }
+            example: { phone: "+380000000000", email: osbb@example.test, iban: UA983000000000000000000000001, bank_name: Test Bank }
+      responses:
+        "200":
+          description: Saved; the values as stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AssociationRequisites" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2842,6 +2971,7 @@ components:
         currency: EUR
         signed_at: "2026-10-20"
         ends_at: null
+        amount_period: one_off
         uah_equivalent: { amount_kopiyky: 6316388, rate: "50.5311", rate_date: "2026-10-20", source: NBU }
         created_at: "2026-10-20T09:00:00Z"
         updated_at: "2026-10-20T09:00:00Z"
@@ -3440,6 +3570,54 @@ components:
         name: { type: string, maxLength: 200 }
         edrpou: { type: string }
         address: { type: string, maxLength: 500 }
+
+    AssociationRequisitesInput:
+      type: object
+      additionalProperties: false
+      properties:
+        phone: { type: [string, "null"], description: "Stored as +380XXXXXXXXX." }
+        email: { type: [string, "null"] }
+        iban: { type: [string, "null"], description: "UA and 27 digits." }
+        bank_name: { type: [string, "null"] }
+    AssociationRequisites:
+      type: object
+      additionalProperties: false
+      required: [phone, email, iban, bank_name]
+      properties:
+        phone: { type: [string, "null"], description: "Stored as +380XXXXXXXXX." }
+        email: { type: [string, "null"] }
+        iban: { type: [string, "null"], description: "UA and 27 digits." }
+        bank_name: { type: [string, "null"] }
+    AssociationFundInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: [string, "null"] }
+        iban: { type: [string, "null"], description: "UA and 27 digits." }
+        bank_name: { type: [string, "null"] }
+        contribution_kopiyky: { type: [integer, "null"], format: int64, description: "Contribution per square metre a month." }
+        service_fee_kopiyky: { type: [integer, "null"], format: int64, description: "Service fee a month." }
+        agreement_signed_on: { type: [string, "null"], format: date, description: "Signing date of the addendum." }
+        managing_company_name: { type: [string, "null"] }
+        managing_company_edrpou: { type: [string, "null"], description: "8 digits." }
+        contract_document_id: { type: [string, "null"], format: uuid, description: "The main contract in the library." }
+        agreement_document_id: { type: [string, "null"], format: uuid, description: "The addendum in the library." }
+    AssociationFund:
+      type: object
+      additionalProperties: false
+      required: [name, iban, bank_name, contribution_kopiyky, service_fee_kopiyky, agreement_signed_on, managing_company_name, managing_company_edrpou, contract_document_id, agreement_document_id, contract_id]
+      properties:
+        name: { type: [string, "null"] }
+        iban: { type: [string, "null"], description: "UA and 27 digits." }
+        bank_name: { type: [string, "null"] }
+        contribution_kopiyky: { type: [integer, "null"], format: int64, description: "Contribution per square metre a month." }
+        service_fee_kopiyky: { type: [integer, "null"], format: int64, description: "Service fee a month." }
+        agreement_signed_on: { type: [string, "null"], format: date, description: "Signing date of the addendum." }
+        managing_company_name: { type: [string, "null"] }
+        managing_company_edrpou: { type: [string, "null"], description: "8 digits." }
+        contract_document_id: { type: [string, "null"], format: uuid, description: "The main contract in the library." }
+        agreement_document_id: { type: [string, "null"], format: uuid, description: "The addendum in the library." }
+        contract_id: { type: [string, "null"], format: uuid, description: "The finance contract holding the service fee." }
 
     # ── settings & roster ──
     AssociationSettingsInput:
@@ -4581,9 +4759,14 @@ components:
           type: [string, "null"]
           format: date
           description: Last day of the contract; on or after signed_at. Null for open-ended.
+        amount_period: { $ref: "#/components/schemas/AmountPeriod" }
+    AmountPeriod:
+      description: Whether amount_cents is the whole contract's value or what is paid every month.
+      type: string
+      enum: [one_off, month]
     Contract:
       type: object
-      required: [id, counterparty, amount_cents, currency, signed_at, ends_at, uah_equivalent, created_at, updated_at]
+      required: [id, counterparty, amount_cents, currency, signed_at, ends_at, amount_period, uah_equivalent, created_at, updated_at]
       properties:
         id: { type: string, format: uuid }
         counterparty: { type: string }
@@ -4591,6 +4774,7 @@ components:
         currency: { $ref: "#/components/schemas/Currency" }
         signed_at: { type: string, format: date }
         ends_at: { type: [string, "null"], format: date }
+        amount_period: { $ref: "#/components/schemas/AmountPeriod" }
         uah_equivalent:
           description: Null for a UAH contract and while the rate has not been read (AC-03, AC-04).
           oneOf:

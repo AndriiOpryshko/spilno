@@ -48,7 +48,8 @@ func Decide(a Actor, path PathKind, operationID string, write bool) Decision {
 		switch {
 		case a.Admin && (operationID == "createBoardMember" || operationID == "updateBoardMember" ||
 			operationID == "startStorageConnection" || operationID == "completeStorageConnection" ||
-			operationID == "saveAssociationSettings" || operationID == "updateAssociation"):
+			operationID == "saveAssociationSettings" || operationID == "updateAssociation" ||
+			operationID == "updateAssociationRequisites" || operationID == "updateAssociationFund"):
 		default:
 			return Decision{Code: CodeBoardOnly}
 		}

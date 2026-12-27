@@ -37,6 +37,7 @@ type Module struct {
 	files     *app.FileService
 	cases     *app.CaseService
 	documents *app.DocumentService
+	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
 // Membership is a person's current seat on one association's board.
@@ -56,19 +57,40 @@ type Term = domain.Term
 // read-only and why, and which problem codes a refused download answers with (no actor: the download is
 // refused); cmd/api passes it from the identity guard's actor and identity's codes.
 func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, error), access func(context.Context) Access) *Module {
+	m := &Module{}
+	linked := func(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error) {
+		if m.linked == nil {
+			return false, nil
+		}
+		return m.linked(ctx, association, documents)
+	}
 	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
-	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
+	cases := app.NewCaseService(postgres.Cases{Linked: linked}, postgres.NewDocuments(), postgres.NewRoster())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
 		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
+	documents := app.NewDocumentService(postgres.Documents{Linked: linked}, postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
 	}, hasStorage, access)
-	return &Module{handler: handler, roster: roster, files: files, cases: cases, documents: documents}
+	m.handler, m.roster, m.files, m.cases, m.documents = handler, roster, files, cases, documents
+	return m
+}
+
+// WithDocumentLinks wires who else links a document of the library: a linked one cannot be deleted or split. Call it
+// before Routes.
+func (m *Module) WithDocumentLinks(linked func(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error)) *Module {
+	m.linked = linked
+	return m
+}
+
+// HoldDocument reports whether the association's library has the document and keeps it there until the transaction
+// in ctx ends (db.InAssociation).
+func (m *Module) HoldDocument(ctx context.Context, association, id uuid.UUID) (bool, error) {
+	return postgres.NewDocuments().Hold(ctx, association, id)
 }
 
 // EnableHosted refuses a position in the board's roster input: positions come from approvals there.

@@ -69,7 +69,8 @@ func emptyInstallation(t *testing.T, hosted bool) *installation {
 	pool := testdb.NewApp(t)
 	e := &installation{t: t, pool: pool}
 	idm := identity.New(pool)
-	gov := governance.New(pool, func(context.Context, uuid.UUID) (bool, error) { return true, nil }, consentActorAccess)
+	gov := governance.New(pool, func(context.Context, uuid.UUID) (bool, error) { return true, nil }, consentActorAccess).
+		WithFiles(governance.NewDevFiles())
 	if hosted {
 		idm.EnableHosted()
 		gov.EnableHosted()
@@ -87,7 +88,7 @@ func emptyInstallation(t *testing.T, hosted bool) *installation {
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(rosterOf{gov}))
-		for _, m := range []module{finance.New(pool, finance.Config{}), gov, idm} {
+		for _, m := range []module{financeOf(pool, finance.Config{}, gov), gov, idm} {
 			if err := m.Routes(r); err != nil {
 				t.Fatal(err)
 			}
@@ -440,7 +441,7 @@ func TestRunRefusesSeveralAssociations(t *testing.T) {
 }
 
 // Every association-scoped operation of the contract: a ревізор passes the reads and gets identity.board_only on
-// the rest; the admin off the board the same, but for six.
+// the rest; the admin off the board the same, but for eight.
 func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
 	if err != nil {
@@ -453,6 +454,7 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 	adminMay := map[string]bool{
 		"createBoardMember": true, "updateBoardMember": true, "startStorageConnection": true, "completeStorageConnection": true,
 		"saveAssociationSettings": true, "updateAssociation": true,
+		"updateAssociationRequisites": true, "updateAssociationFund": true,
 	}
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	seen, allowed := 0, 0
@@ -481,7 +483,7 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 		}
 	}
 	if seen < 30 || allowed != len(adminMay) {
-		t.Fatalf("walked %d operations and %d of the admin's six; the walk is broken", seen, allowed)
+		t.Fatalf("walked %d operations and %d of the admin's eight; the walk is broken", seen, allowed)
 	}
 }
 
@@ -725,6 +727,10 @@ func TestHostedInstallationHasNoOpeningAndNoEditing(t *testing.T) {
 		body := association("A", "12345678", "B")
 		e.refusedAs(404, "identity.self_hosted_only", "POST", "/identity/associations", c, body)
 		e.refusedAs(404, "identity.self_hosted_only", "PUT", "/identity/associations/"+uuid.NewString(), c, body)
+		for _, path := range []string{"/identity/associations/" + uuid.NewString() + "/requisites", "/finance/associations/" + uuid.NewString() + "/fund"} {
+			e.refusedAs(404, "identity.self_hosted_only", "GET", path, c, nil)
+			e.refusedAs(404, "identity.self_hosted_only", "PUT", path, c, map[string]any{})
+		}
 	}
 }
 

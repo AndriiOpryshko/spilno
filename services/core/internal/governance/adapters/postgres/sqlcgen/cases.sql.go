@@ -491,7 +491,7 @@ func (q *Queries) ListCases(ctx context.Context, arg ListCasesParams) ([]ListCas
 	return items, nil
 }
 
-const lockCaseDocuments = `-- name: LockCaseDocuments :exec
+const lockCaseDocuments = `-- name: LockCaseDocuments :many
 SELECT id FROM case_documents
 WHERE association_id = $1 AND case_id = $2
 ORDER BY id
@@ -503,7 +503,22 @@ type LockCaseDocumentsParams struct {
 	CaseID        pgtype.UUID
 }
 
-func (q *Queries) LockCaseDocuments(ctx context.Context, arg LockCaseDocumentsParams) error {
-	_, err := q.db.Exec(ctx, lockCaseDocuments, arg.AssociationID, arg.CaseID)
-	return err
+func (q *Queries) LockCaseDocuments(ctx context.Context, arg LockCaseDocumentsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockCaseDocuments, arg.AssociationID, arg.CaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

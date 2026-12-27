@@ -105,8 +105,8 @@ func driveGuardMultipart(t *testing.T, fields map[string]string, fileField strin
 	return &buf, w.FormDataContentType()
 }
 
-// AC-28: with no storage connection both operations answer 409 governance.drive_not_connected;
-// with one createAssistantTurn reaches the handler's current behaviour (501 until board-protocol T25);
+// AC-28: with no storage connection these operations answer 409 governance.drive_not_connected;
+// with one uploadDocument (until T45) and createAssistantTurn reach the handler's current behaviour (501 until board-protocol T25);
 // addCaseDocument is served since association-onboarding T65 and is covered by cases_endpoints_test.go.
 func TestDriveNotConnectedRefusesDocumentsAndAssistantTurns(t *testing.T) {
 	srv, assocWith, assocWithout := driveGuardServer(t)
@@ -118,6 +118,7 @@ func TestDriveNotConnectedRefusesDocumentsAndAssistantTurns(t *testing.T) {
 		stubbed    bool // still answers 501 once the storage is connected
 	}{
 		{"addCaseDocument", "/cases/" + caseID + "/documents", nil, "file", false},
+		{"uploadDocument", "/documents", nil, "file", true},
 		{"createAssistantTurn", "/meetings/" + meetingID + "/assistant-turns", map[string]string{"message": "Підготуйте проєкт"}, "", true},
 	}
 	for _, op := range ops {

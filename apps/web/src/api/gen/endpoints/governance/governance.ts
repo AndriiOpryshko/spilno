@@ -44,10 +44,17 @@ import type {
   CasePage,
   DecisionSlotInput,
   DeleteProtocolDraftParams,
+  DocumentAmountConfirmation,
+  DocumentCardConflictResponse,
+  DocumentCardInput,
   Job,
+  LibraryDocumentDetail,
+  LibraryDocumentPage,
+  LibraryDocumentUpload,
   ListAssistantTurnsParams,
   ListBoardMembersParams,
   ListCasesParams,
+  ListDocumentsParams,
   ListMeetingsParams,
   ListProtocolsParams,
   Meeting,
@@ -2087,7 +2094,733 @@ export function useDownloadFile<TData = Awaited<ReturnType<typeof downloadFile>>
 
 
 
-export type createAssistantTurnResponse202 = {
+export type listDocumentsResponse200 = {
+  data: LibraryDocumentPage
+  status: 200
+}
+
+export type listDocumentsResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type listDocumentsResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type listDocumentsResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type listDocumentsResponseSuccess = (listDocumentsResponse200) & {
+  headers: Headers;
+};
+export type listDocumentsResponseError = (listDocumentsResponse401 | listDocumentsResponse403 | listDocumentsResponse422) & {
+  headers: Headers;
+};
+
+export const getListDocumentsUrl = (associationId: string,
+    params?: ListDocumentsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/documents?${stringifiedParams}` : `/api/governance/associations/${associationId}/documents`
+}
+
+/**
+ * @summary List the association's documents, the latest version of each, newest first (US-14, AC-45, AC-46, AC-53)
+ */
+export const listDocuments = async (associationId: string,
+    params?: ListDocumentsParams, options?: RequestInit): Promise<listDocumentsResponseSuccess> => {
+
+  const res = await fetch(getListDocumentsUrl(associationId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listDocumentsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listDocumentsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: listDocumentsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listDocumentsResponseSuccess
+}
+
+
+
+
+
+export const getListDocumentsQueryKey = (associationId: string,
+    params?: ListDocumentsParams,) => {
+    return [
+    `/api/governance/associations/${associationId}/documents`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListDocumentsQueryOptions = <TData = Awaited<ReturnType<typeof listDocuments>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(associationId: string,
+    params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListDocumentsQueryKey(associationId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDocuments>>> = ({ signal }) => listDocuments(associationId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListDocumentsQueryResult = NonNullable<Awaited<ReturnType<typeof listDocuments>>>
+export type ListDocumentsQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }
+
+
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params: undefined |  ListDocumentsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocuments>>,
+          TError,
+          Awaited<ReturnType<typeof listDocuments>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listDocuments>>,
+          TError,
+          Awaited<ReturnType<typeof listDocuments>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary List the association's documents, the latest version of each, newest first (US-14, AC-45, AC-46, AC-53)
+ */
+
+export function useListDocuments<TData = Awaited<ReturnType<typeof listDocuments>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListDocumentsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDocuments>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListDocumentsQueryOptions(associationId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type uploadDocumentResponse201 = {
+  data: LibraryDocumentDetail
+  status: 201
+}
+
+export type uploadDocumentResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type uploadDocumentResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type uploadDocumentResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type uploadDocumentResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type uploadDocumentResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type uploadDocumentResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type uploadDocumentResponseSuccess = (uploadDocumentResponse201) & {
+  headers: Headers;
+};
+export type uploadDocumentResponseError = (uploadDocumentResponse401 | uploadDocumentResponse403 | uploadDocumentResponse409 | uploadDocumentResponse413 | uploadDocumentResponse422 | uploadDocumentResponse503) & {
+  headers: Headers;
+};
+
+export const getUploadDocumentUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents`
+}
+
+/**
+ * The file is stored before the transaction (Flow 8). A new version starts its card from the previous one,
+ * without the date, the amounts and the confirmations, and stays with the справа of the previous version if it has one.
+ * @summary Upload a document to the library, or a newer version of one (US-14, AC-45, AC-47)
+ */
+export const uploadDocument = async (associationId: string,
+    libraryDocumentUpload: LibraryDocumentUpload, options?: RequestInit): Promise<uploadDocumentResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`file`, libraryDocumentUpload.file instanceof Blob ? libraryDocumentUpload.file : new Blob([libraryDocumentUpload.file], { type: 'application/pdf, image/jpeg, image/png' }));
+if(libraryDocumentUpload.previous_version_id !== undefined) {
+ formData.append(`previous_version_id`, libraryDocumentUpload.previous_version_id);
+ }
+
+  const res = await fetch(getUploadDocumentUrl(associationId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: uploadDocumentResponseError['data'], status?: number} = new globalThis.Error();
+    const data : uploadDocumentResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: uploadDocumentResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as uploadDocumentResponseSuccess
+}
+
+
+
+
+
+export const getUploadDocumentMutationKey = () => ['uploadDocument'] as const;
+
+export const getUploadDocumentMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext> => {
+
+const mutationKey = getUploadDocumentMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof uploadDocument>>, UploadDocumentMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  uploadDocument(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UploadDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof uploadDocument>>>
+    export type UploadDocumentMutationBody = LibraryDocumentUpload
+    export type UploadDocumentMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number }
+    export type UploadDocumentMutationVariables = {associationId: string;data: LibraryDocumentUpload}
+
+    /**
+ * @summary Upload a document to the library, or a newer version of one (US-14, AC-45, AC-47)
+ */
+export const useUploadDocument = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof uploadDocument>>, TError,UploadDocumentMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof uploadDocument>>,
+        TError,
+        UploadDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUploadDocumentMutationOptions(options), queryClient);
+    }
+    export type getDocumentResponse200 = {
+  data: LibraryDocumentDetail
+  status: 200
+}
+
+export type getDocumentResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type getDocumentResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type getDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getDocumentResponseSuccess = (getDocumentResponse200) & {
+  headers: Headers;
+};
+export type getDocumentResponseError = (getDocumentResponse401 | getDocumentResponse403 | getDocumentResponse404) & {
+  headers: Headers;
+};
+
+export const getGetDocumentUrl = (associationId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents/${documentId}`
+}
+
+/**
+ * @summary Open one version of a document with its card and the list of versions (US-14, AC-46, AC-47)
+ */
+export const getDocument = async (associationId: string,
+    documentId: string, options?: RequestInit): Promise<getDocumentResponseSuccess> => {
+
+  const res = await fetch(getGetDocumentUrl(associationId,documentId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getDocumentResponseError['data'], status?: number} = new globalThis.Error();
+    const data : getDocumentResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: getDocumentResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getDocumentResponseSuccess
+}
+
+
+
+
+
+export const getGetDocumentQueryKey = (associationId: string,
+    documentId: string,) => {
+    return [
+    `/api/governance/associations/${associationId}/documents/${documentId}`
+    ] as const;
+    }
+
+
+export const getGetDocumentQueryOptions = <TData = Awaited<ReturnType<typeof getDocument>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(associationId: string,
+    documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetDocumentQueryKey(associationId,documentId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDocument>>> = ({ signal }) => getDocument(associationId,documentId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined && documentId !== null && documentId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetDocumentQueryResult = NonNullable<Awaited<ReturnType<typeof getDocument>>>
+export type GetDocumentQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }
+
+
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string,
+    documentId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocument>>,
+          TError,
+          Awaited<ReturnType<typeof getDocument>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string,
+    documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getDocument>>,
+          TError,
+          Awaited<ReturnType<typeof getDocument>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string,
+    documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Open one version of a document with its card and the list of versions (US-14, AC-46, AC-47)
+ */
+
+export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string,
+    documentId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getDocument>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetDocumentQueryOptions(associationId,documentId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type saveDocumentCardResponse200 = {
+  data: LibraryDocumentDetail
+  status: 200
+}
+
+export type saveDocumentCardResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type saveDocumentCardResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type saveDocumentCardResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type saveDocumentCardResponse409 = {
+  data: DocumentCardConflictResponse
+  status: 409
+}
+
+export type saveDocumentCardResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type saveDocumentCardResponseSuccess = (saveDocumentCardResponse200) & {
+  headers: Headers;
+};
+export type saveDocumentCardResponseError = (saveDocumentCardResponse401 | saveDocumentCardResponse403 | saveDocumentCardResponse404 | saveDocumentCardResponse409 | saveDocumentCardResponse422) & {
+  headers: Headers;
+};
+
+export const getSaveDocumentCardUrl = (associationId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents/${documentId}/card`
+}
+
+/**
+ * Replaces every field. An amount that changed loses its confirmation; an unchanged one keeps it.
+ * @summary Save the card of the latest version of a document (US-14, AC-48, AC-49, AC-50, AC-51)
+ */
+export const saveDocumentCard = async (associationId: string,
+    documentId: string,
+    documentCardInput: DocumentCardInput, options?: RequestInit): Promise<saveDocumentCardResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSaveDocumentCardUrl(associationId,documentId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentCardInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: saveDocumentCardResponseError['data'], status?: number} = new globalThis.Error();
+    const data : saveDocumentCardResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: saveDocumentCardResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveDocumentCardResponseSuccess
+}
+
+
+
+
+
+export const getSaveDocumentCardMutationKey = () => ['saveDocumentCard'] as const;
+
+export const getSaveDocumentCardMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDocumentCard>>, TError,SaveDocumentCardMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof saveDocumentCard>>, TError,SaveDocumentCardMutationVariables, TContext> => {
+
+const mutationKey = getSaveDocumentCardMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveDocumentCard>>, SaveDocumentCardMutationVariables> = (props) => {
+          const {associationId,documentId,data} = props ?? {};
+
+          return  saveDocumentCard(associationId,documentId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveDocumentCardMutationResult = NonNullable<Awaited<ReturnType<typeof saveDocumentCard>>>
+    export type SaveDocumentCardMutationBody = DocumentCardInput
+    export type SaveDocumentCardMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number }
+    export type SaveDocumentCardMutationVariables = {associationId: string;documentId: string;data: DocumentCardInput}
+
+    /**
+ * @summary Save the card of the latest version of a document (US-14, AC-48, AC-49, AC-50, AC-51)
+ */
+export const useSaveDocumentCard = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDocumentCard>>, TError,SaveDocumentCardMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveDocumentCard>>,
+        TError,
+        SaveDocumentCardMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveDocumentCardMutationOptions(options), queryClient);
+    }
+    export type confirmDocumentAmountResponse200 = {
+  data: LibraryDocumentDetail
+  status: 200
+}
+
+export type confirmDocumentAmountResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type confirmDocumentAmountResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type confirmDocumentAmountResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type confirmDocumentAmountResponse409 = {
+  data: DocumentCardConflictResponse
+  status: 409
+}
+
+export type confirmDocumentAmountResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type confirmDocumentAmountResponseSuccess = (confirmDocumentAmountResponse200) & {
+  headers: Headers;
+};
+export type confirmDocumentAmountResponseError = (confirmDocumentAmountResponse401 | confirmDocumentAmountResponse403 | confirmDocumentAmountResponse404 | confirmDocumentAmountResponse409 | confirmDocumentAmountResponse422) & {
+  headers: Headers;
+};
+
+export const getConfirmDocumentAmountUrl = (associationId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents/${documentId}/card/confirmations`
+}
+
+/**
+ * Confirms the value of the named card revision. An empty amount is a 422 at `/amount`.
+ * @summary Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
+ */
+export const confirmDocumentAmount = async (associationId: string,
+    documentId: string,
+    documentAmountConfirmation: DocumentAmountConfirmation, options?: RequestInit): Promise<confirmDocumentAmountResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getConfirmDocumentAmountUrl(associationId,documentId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(documentAmountConfirmation)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: confirmDocumentAmountResponseError['data'], status?: number} = new globalThis.Error();
+    const data : confirmDocumentAmountResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: confirmDocumentAmountResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as confirmDocumentAmountResponseSuccess
+}
+
+
+
+
+
+export const getConfirmDocumentAmountMutationKey = () => ['confirmDocumentAmount'] as const;
+
+export const getConfirmDocumentAmountMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmDocumentAmount>>, TError,ConfirmDocumentAmountMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof confirmDocumentAmount>>, TError,ConfirmDocumentAmountMutationVariables, TContext> => {
+
+const mutationKey = getConfirmDocumentAmountMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof confirmDocumentAmount>>, ConfirmDocumentAmountMutationVariables> = (props) => {
+          const {associationId,documentId,data} = props ?? {};
+
+          return  confirmDocumentAmount(associationId,documentId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ConfirmDocumentAmountMutationResult = NonNullable<Awaited<ReturnType<typeof confirmDocumentAmount>>>
+    export type ConfirmDocumentAmountMutationBody = DocumentAmountConfirmation
+    export type ConfirmDocumentAmountMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number }
+    export type ConfirmDocumentAmountMutationVariables = {associationId: string;documentId: string;data: DocumentAmountConfirmation}
+
+    /**
+ * @summary Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
+ */
+export const useConfirmDocumentAmount = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmDocumentAmount>>, TError,ConfirmDocumentAmountMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof confirmDocumentAmount>>,
+        TError,
+        ConfirmDocumentAmountMutationVariables,
+        TContext
+      > => {
+      return useMutation(getConfirmDocumentAmountMutationOptions(options), queryClient);
+    }
+    export type createAssistantTurnResponse202 = {
   data: AssistantTurnAccepted
   status: 202
 }

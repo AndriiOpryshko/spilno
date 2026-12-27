@@ -162,6 +162,6 @@ Empty (scenario A).
 
 Added by hand, not by a `--reconcile` run: `listDocuments`, `uploadDocument`, `getDocument`, `saveDocumentCard`,
 `confirmDocumentAmount`. Fields and bounds follow `document_card_revisions` in data-model.md; `amounts_state` adds
-`no_card` for a version without a revision. New codes `governance.document_superseded` and
+`no_card` for a version whose card no person has saved. New codes `governance.document_superseded` and
 `governance.document_card_conflict` (409) are in `ErrorRegistry`. The operations use the live association-scoped paths,
 unlike the older ones of this delta. The verdict above covers run 4 only.

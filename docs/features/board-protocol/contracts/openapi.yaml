@@ -2023,8 +2023,9 @@ components:
       enum: [estimate, invoice, contract, act, other]
     DocumentAmountsState:
       description: |
-        `no_card`: nothing saved yet; `no_amounts`: a saved card without amounts; `confirmed`: every amount present is
-        confirmed and, with all three present, net + vat = total; `needs_review`: anything else (AC-50).
+        `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that no
+        person has saved since; `no_amounts`: a card saved by a person without amounts; `confirmed`: every amount present
+        is confirmed and, with all three present, net + vat = total; `needs_review`: anything else (AC-50).
       type: string
       enum: [no_card, no_amounts, needs_review, confirmed]
     LibraryDocumentUpload:
@@ -2049,7 +2050,7 @@ components:
         confirmed_by_member_id: { type: [string, "null"], format: uuid }
         confirmed_at: { type: [string, "null"], format: date-time }
     DocumentCard:
-      description: Revision 0 is a card nobody has saved; its date is the one given at a справа upload, if any.
+      description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
       type: object
       additionalProperties: false
       required: [revision, kind, number, document_date, counterparty, subject, due_text, description, currency, net, vat, total, amounts_state]

@@ -57,11 +57,12 @@ type protocolResp struct {
 
 type protocolSummaryPage struct {
 	Items []struct {
-		ID          string `json:"id"`
-		MeetingID   string `json:"meeting_id"`
-		MeetingDate string `json:"meeting_date"`
-		State       string `json:"state"`
-		Revision    int    `json:"revision"`
+		ID          string   `json:"id"`
+		MeetingID   string   `json:"meeting_id"`
+		MeetingDate string   `json:"meeting_date"`
+		State       string   `json:"state"`
+		Revision    int      `json:"revision"`
+		CaseTitles  []string `json:"case_titles"`
 	} `json:"items"`
 	NextCursor *string `json:"next_cursor"`
 }
@@ -282,6 +283,9 @@ func TestAddAgendaItemFromCaseAddsToTheMeetingsDraft(t *testing.T) {
 	}
 	if page := e.listProtocols(t, "head", e.a, ""); len(page.Items) != 1 {
 		t.Errorf("protocols = %d, want 1", len(page.Items))
+	} else if got := page.Items[0].CaseTitles; len(got) != 2 || got[0] != *second.AgendaItems[0].Subject || got[1] != *second.AgendaItems[1].Subject {
+		// A new item takes the title of its справа as the subject.
+		t.Errorf("case_titles = %q, want both справи in agenda order", got)
 	}
 }
 

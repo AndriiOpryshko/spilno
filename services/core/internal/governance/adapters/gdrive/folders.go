@@ -104,3 +104,44 @@ func readJSON(ctx context.Context, resp *http.Response, out any) error {
 	}
 	return nil
 }
+
+// TrashFolder moves the folder at the end of path to the trash, then those of files that are not in it. The files
+// inside are not trashed one by one: a person who restores the folder gets them back with it.
+func (f *Files) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
+	id := f.cfg.FolderID
+	for _, step := range path {
+		var err error
+		if id, err = f.findFolder(ctx, id, step.Key); err != nil && !errors.Is(err, ports.ErrFileNotFound) {
+			return err
+		}
+		if id == "" {
+			break
+		}
+	}
+	if id != "" && len(path) > 0 {
+		if err := f.trash(ctx, id); err != nil {
+			return err
+		}
+	}
+	for _, file := range files {
+		st, err := f.Stat(ctx, file)
+		if errors.Is(err, ports.ErrFileNotFound) || (err == nil && st.Trashed) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := f.trash(ctx, file); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f *Files) trash(ctx context.Context, id string) error {
+	err := f.patch(ctx, id, map[string]any{"trashed": true})
+	if errors.Is(err, ports.ErrFileNotFound) {
+		return nil
+	}
+	return err
+}

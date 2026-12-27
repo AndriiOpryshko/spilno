@@ -48,3 +48,24 @@ VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(drive_file_id), sqlc.ar
 INSERT INTO case_documents (id, association_id, case_id, file_id, previous_version_id, document_date, created_by_member_id)
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(case_id), sqlc.arg(file_id), sqlc.narg(previous_version_id),
         sqlc.narg(document_date), sqlc.arg(created_by_member_id));
+
+-- name: DeleteCaseDocuments :many
+DELETE FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND case_id = sqlc.arg(case_id)
+RETURNING file_id;
+
+-- name: DeleteFiles :many
+DELETE FROM files
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
+RETURNING drive_file_id;
+
+-- name: DeleteCase :exec
+DELETE FROM cases WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);
+
+-- name: ListCaseProtocols :many
+-- Served by idx_agenda_items_case_id.
+SELECT p.id FROM protocols p
+WHERE p.association_id = sqlc.arg(association_id)
+  AND EXISTS (SELECT 1 FROM agenda_items a
+              WHERE a.association_id = p.association_id AND a.protocol_id = p.id AND a.case_id = sqlc.arg(case_id))
+ORDER BY p.created_at DESC, p.id DESC;

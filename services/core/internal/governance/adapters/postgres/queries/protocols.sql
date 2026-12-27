@@ -46,7 +46,11 @@ ORDER BY created_at, id;
 -- name: ListProtocols :many
 -- Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
 -- from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
-SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at
+SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at,
+       ARRAY(SELECT c.title FROM agenda_items a
+             JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
+             WHERE a.protocol_id = p.id AND a.association_id = p.association_id
+             ORDER BY a.position)::text[] AS case_titles
 FROM protocols p
 JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
 WHERE p.association_id = sqlc.arg(association_id)

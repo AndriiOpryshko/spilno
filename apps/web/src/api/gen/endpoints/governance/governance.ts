@@ -1650,7 +1650,130 @@ export function useGetCase<TData = Awaited<ReturnType<typeof getCase>>, TError =
 
 
 
-export type addCaseDocumentResponse201 = {
+export type deleteCaseResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteCaseResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteCaseResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteCaseResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteCaseResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type deleteCaseResponseSuccess = (deleteCaseResponse204) & {
+  headers: Headers;
+};
+export type deleteCaseResponseError = (deleteCaseResponse401 | deleteCaseResponse403 | deleteCaseResponse404 | deleteCaseResponse409) & {
+  headers: Headers;
+};
+
+export const getDeleteCaseUrl = (associationId: string,
+    caseId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/cases/${caseId}`
+}
+
+/**
+ * Deletes the справа and every document version in it. The files go to the trash of the association's
+ * storage, where a person can restore them; when the storage cannot be reached they stay where they are.
+ * @summary Delete a справа no protocol was started from (AC-43)
+ */
+export const deleteCase = async (associationId: string,
+    caseId: string, options?: RequestInit): Promise<deleteCaseResponseSuccess> => {
+
+  const res = await fetch(getDeleteCaseUrl(associationId,caseId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteCaseResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteCaseResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteCaseResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteCaseResponseSuccess
+}
+
+
+
+
+
+export const getDeleteCaseMutationKey = () => ['deleteCase'] as const;
+
+export const getDeleteCaseMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCase>>, TError,DeleteCaseMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteCase>>, TError,DeleteCaseMutationVariables, TContext> => {
+
+const mutationKey = getDeleteCaseMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteCase>>, DeleteCaseMutationVariables> = (props) => {
+          const {associationId,caseId} = props ?? {};
+
+          return  deleteCase(associationId,caseId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteCaseMutationResult = NonNullable<Awaited<ReturnType<typeof deleteCase>>>
+
+    export type DeleteCaseMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type DeleteCaseMutationVariables = {associationId: string;caseId: string}
+
+    /**
+ * @summary Delete a справа no protocol was started from (AC-43)
+ */
+export const useDeleteCase = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteCase>>, TError,DeleteCaseMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteCase>>,
+        TError,
+        DeleteCaseMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteCaseMutationOptions(options), queryClient);
+    }
+    export type addCaseDocumentResponse201 = {
   data: CaseDocument
   status: 201
 }

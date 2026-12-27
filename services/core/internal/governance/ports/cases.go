@@ -61,4 +61,10 @@ type CaseRepository interface {
 	HasDocument(ctx context.Context, association, caseID, document uuid.UUID) (bool, error)
 	// AddDocument stores the files row and the document row and returns the document.
 	AddDocument(ctx context.Context, association uuid.UUID, d NewCaseDocument) (CaseDocumentRecord, error)
+	// Protocols returns the ids of the protocols started from the справа, newest first.
+	Protocols(ctx context.Context, association, caseID uuid.UUID) ([]uuid.UUID, error)
+	// Delete removes the справа with its documents and their files rows and returns the storage ids of the
+	// files. A справа something else refers to is *domain.DomainError{Code: CodeCaseInUse}; the transaction
+	// is then lost.
+	Delete(ctx context.Context, association, id uuid.UUID) ([]string, error)
 }

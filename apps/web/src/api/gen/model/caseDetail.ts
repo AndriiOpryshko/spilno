@@ -18,4 +18,6 @@ export interface CaseDetail {
   created_by_member_id: string;
   created_at: string;
   documents: CaseDocument[];
+  /** Protocols started from the справа, newest first; while there is one the справа cannot be deleted (AC-43). */
+  protocol_ids: string[];
 }

@@ -171,6 +171,21 @@ func (f *Fake) Remove(_ context.Context, id string) error {
 	return nil
 }
 
+// TrashFolder implements ports.Files; the fake keeps no folders, so it trashes the files.
+func (f *Fake) TrashFolder(_ context.Context, _ []ports.Folder, files []string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.unavailable {
+		return unavailable()
+	}
+	for _, id := range files {
+		if fl, ok := f.files[id]; ok {
+			fl.status.Trashed = true
+		}
+	}
+	return nil
+}
+
 func (f *Fake) checkAvailable() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()

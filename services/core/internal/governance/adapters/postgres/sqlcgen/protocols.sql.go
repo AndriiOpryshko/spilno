@@ -208,7 +208,11 @@ func (q *Queries) ListProtocolTransitions(ctx context.Context, arg ListProtocolT
 }
 
 const listProtocols = `-- name: ListProtocols :many
-SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at
+SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at,
+       ARRAY(SELECT c.title FROM agenda_items a
+             JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
+             WHERE a.protocol_id = p.id AND a.association_id = p.association_id
+             ORDER BY a.position)::text[] AS case_titles
 FROM protocols p
 JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
 WHERE p.association_id = $1
@@ -235,6 +239,7 @@ type ListProtocolsRow struct {
 	Revision      int32
 	Number        pgtype.Int4
 	CreatedAt     pgtype.Timestamptz
+	CaseTitles    []string
 }
 
 // Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
@@ -262,6 +267,7 @@ func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([
 			&i.Revision,
 			&i.Number,
 			&i.CreatedAt,
+			&i.CaseTitles,
 		); err != nil {
 			return nil, err
 		}

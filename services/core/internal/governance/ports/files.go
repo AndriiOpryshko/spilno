@@ -61,4 +61,7 @@ type Files interface {
 	Untrash(ctx context.Context, id string) error
 	// Remove deletes the file; idempotent, a file that is not there is not an error.
 	Remove(ctx context.Context, id string) error
+	// TrashFolder moves the folder at the end of path to the storage's trash with everything in it, and
+	// those of the files that lie elsewhere. What is not there is not an error; nothing is created.
+	TrashFolder(ctx context.Context, path []Folder, files []string) error
 }

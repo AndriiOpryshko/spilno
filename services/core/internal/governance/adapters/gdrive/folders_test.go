@@ -72,3 +72,42 @@ func TestFiles_Upload_StoresNothingWhenTheFolderCannotBeReached(t *testing.T) {
 		}
 	}
 }
+
+func TestFiles_TrashFolder_TakesTheFolderAndTheFilesOutsideIt(t *testing.T) {
+	f, d := newFiles(t)
+	inside, _ := d.file(uploadTo(t, f, roofCase, "a.pdf"))
+	loose := uploadTo(t, f, nil, "old.pdf") // stored before the cases had folders
+	other, _ := d.file(uploadTo(t, f, liftCase, "c.pdf"))
+	if err := f.TrashFolder(t.Context(), roofCase, []string{inside.ID, loose, "file-gone"}); err != nil {
+		t.Fatalf("TrashFolder: %v", err)
+	}
+	trashed := func(id string) bool {
+		got, ok := d.file(id)
+		return ok && got.Trashed
+	}
+	if !trashed(inside.Parents[0]) || !trashed(loose) {
+		t.Error("the case folder and the file outside it must be in the trash")
+	}
+	if trashed(inside.ID) {
+		t.Error("a file in the folder was trashed by itself: restoring the folder would not bring it back")
+	}
+	if trashed(other.ID) || trashed(other.Parents[0]) {
+		t.Error("another case was touched")
+	}
+}
+
+func TestFiles_TrashFolder_CreatesNothingWhenThereIsNoFolder(t *testing.T) {
+	f, d := newFiles(t)
+	if err := f.TrashFolder(t.Context(), roofCase, nil); err != nil {
+		t.Fatalf("TrashFolder: %v", err)
+	}
+	if d.len() != 0 {
+		t.Errorf("Drive holds %d items, want none", d.len())
+	}
+}
+
+func TestFiles_TrashFolder_ReportsAnOutage(t *testing.T) {
+	f, d := newFiles(t)
+	d.answerEverything(http.StatusServiceUnavailable)
+	assertStorageUnavailable(t, "TrashFolder", f.TrashFolder(t.Context(), roofCase, nil))
+}

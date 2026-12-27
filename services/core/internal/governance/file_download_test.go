@@ -144,6 +144,8 @@ func (d *driveFiles) Stat(_ context.Context, id string) (ports.FileStatus, error
 	return ports.FileStatus{StoredFile: ports.StoredFile{ID: id, Revision: "rev-" + id, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(b)), MediaType: "application/pdf"}}, nil
 }
 
+func (d *driveFiles) TrashFolder(context.Context, []ports.Folder, []string) error { return nil }
+
 func (d *driveFiles) Upload(context.Context, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
 	return ports.StoredFile{}, nil
 }

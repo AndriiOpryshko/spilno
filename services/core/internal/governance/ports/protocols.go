@@ -93,6 +93,7 @@ type ProtocolSummary struct {
 	Revision      int
 	Number        *int
 	CreatedAt     time.Time
+	CaseTitles    []string // of the справи on the agenda, in agenda order; never nil
 }
 
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every

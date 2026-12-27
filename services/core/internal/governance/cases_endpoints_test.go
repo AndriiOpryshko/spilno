@@ -77,7 +77,22 @@ type caseDrive struct {
 	wrongSHA    bool     // Upload fails with ports.ErrChecksumMismatch and keeps nothing
 	removeErr   error    // Remove fails with it and keeps the file
 	removed     []string // storage ids Remove was asked for
-	onUpload    func()   // runs after the bytes are stored, before Upload returns
+	trashed     []caseTrash
+	trashErr    error  // TrashFolder fails with it
+	onUpload    func() // runs after the bytes are stored, before Upload returns
+}
+
+// caseTrash is one TrashFolder call.
+type caseTrash struct {
+	Path  []ports.Folder
+	Files []string
+}
+
+func (d *caseDrive) TrashFolder(_ context.Context, path []ports.Folder, files []string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.trashed = append(d.trashed, caseTrash{path, files})
+	return d.trashErr
 }
 
 var _ ports.Files = (*caseDrive)(nil)
@@ -1128,4 +1143,111 @@ func TestOversizeChunkedBodiesAnswer413(t *testing.T) {
 	if n := len(e.files.uploaded()); n != 0 {
 		t.Errorf("uploads reaching the storage = %d, want 0", n)
 	}
+}
+
+// AC-43: a справа without a protocol goes with its documents, and its files go to the storage's trash.
+func TestDeleteCase(t *testing.T) {
+	del := func(t *testing.T, e *caseEnv, assoc, id string) caseResp {
+		return e.json(t, "head", "DELETE", caseBase(assoc)+"/"+id, "")
+	}
+	withDocuments := func(t *testing.T) (*caseEnv, caseJSON) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		v1 := decodeCase[caseDoc](t, e.upload(t, "head", e.a, c.ID, "a.pdf", "application/pdf", casePDF, nil))
+		if got := e.upload(t, "head", e.a, c.ID, "b.pdf", "application/pdf", casePDF, map[string]string{"previous_version_id": v1.ID}); got.status != http.StatusCreated {
+			t.Fatalf("second version: status = %d; body %s", got.status, got.body)
+		}
+		return e, c
+	}
+	rows := func(t *testing.T, e *caseEnv) [3]int {
+		return [3]int{e.count(t, e.a, "cases"), e.count(t, e.a, "case_documents"), e.count(t, e.a, "files")}
+	}
+
+	t.Run("deletes the documents and trashes the folder", func(t *testing.T) {
+		e, c := withDocuments(t)
+		other := e.mustCreate(t, "head", e.a, "Ліфт")
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if got := rows(t, e); got != [3]int{1, 0, 0} {
+			t.Errorf("cases, documents, files = %v, want only the other справа left", got)
+		}
+		if got := e.open(t, "head", e.a, other.ID); got.status != http.StatusOK {
+			t.Errorf("the other справа: status = %d, want 200", got.status)
+		}
+		ids := e.files.handedOut()
+		want := []string{ids[0], ids[2]} // file ids; the odd ones are revisions
+		if len(e.files.trashed) != 1 || !slices.Equal(e.files.trashed[0].Path, e.files.uploaded()[0].Path) ||
+			!slices.Equal(slices.Sorted(slices.Values(e.files.trashed[0].Files)), slices.Sorted(slices.Values(want))) {
+			t.Errorf("trashed = %+v, want the folder of the uploads and files %v", e.files.trashed, want)
+		}
+	})
+	t.Run("an empty справа needs no storage", func(t *testing.T) {
+		e := newCaseEnv(t)
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if len(e.files.trashed) != 0 {
+			t.Errorf("trashed = %+v, want no storage call", e.files.trashed)
+		}
+	})
+	t.Run("a storage failure does not bring the справа back", func(t *testing.T) {
+		e, c := withDocuments(t)
+		e.files.trashErr = &domain.DomainError{Code: domain.CodeStorageUnavailable}
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if got := rows(t, e); got != [3]int{} {
+			t.Errorf("cases, documents, files = %v, want none", got)
+		}
+	})
+	t.Run("refuses a справа with a protocol and changes nothing", func(t *testing.T) {
+		e, c := withDocuments(t)
+		aid := uuid.MustParse(e.a)
+		protocols := func() []string {
+			return decodeCase[struct {
+				IDs []string `json:"protocol_ids"`
+			}](t, e.open(t, "head", e.a, c.ID)).IDs
+		}
+		if got := protocols(); got == nil || len(got) != 0 {
+			t.Errorf("protocol_ids = %#v, want an empty list before there is a protocol", got)
+		}
+		protocol := uuid.Must(uuid.NewV7())
+		e.seed(t, aid, func(ctx context.Context, tx db.DBTX) {
+			meeting := uuid.Must(uuid.NewV7())
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO meetings (id, association_id, title, held_at) VALUES ($1, $2, 'Засідання', now())`, []any{meeting, aid}},
+				{`INSERT INTO protocols (id, association_id, meeting_id, state, revision, created_by_member_id) VALUES ($1, $2, $3, 'draft', 1, $4)`, []any{protocol, aid, meeting, e.headA}},
+				{`INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position) VALUES ($1, $2, $3, $4, 1)`, []any{uuid.Must(uuid.NewV7()), aid, protocol, c.ID}},
+			} {
+				if _, err := tx.Exec(ctx, q.sql, q.args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		if got := protocols(); !slices.Equal(got, []string{protocol.String()}) {
+			t.Errorf("protocol_ids = %v, want %s: the screen says why the справа cannot be deleted", got, protocol)
+		}
+		got := del(t, e, e.a, c.ID)
+		if got.status != http.StatusConflict || got.code() != "governance.case_in_use" {
+			t.Fatalf("deleteCase: status = %d code = %q, want 409 governance.case_in_use; body %s", got.status, got.code(), got.body)
+		}
+		if got := rows(t, e); got != [3]int{1, 2, 2} || len(e.files.trashed) != 0 {
+			t.Errorf("cases, documents, files = %v, trashed = %+v, want everything kept", got, e.files.trashed)
+		}
+	})
+	t.Run("another association's справа is not found", func(t *testing.T) {
+		e := newCaseEnv(t)
+		if got := del(t, e, e.a, e.foreignCase.String()); got.status != http.StatusNotFound {
+			t.Fatalf("deleteCase: status = %d, want 404; body %s", got.status, got.body)
+		}
+		if n := e.count(t, e.b, "cases"); n != 1 {
+			t.Errorf("B's cases = %d, want 1", n)
+		}
+	})
 }

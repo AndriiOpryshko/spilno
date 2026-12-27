@@ -171,6 +171,7 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		out[i] = ports.ProtocolSummary{
 			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
 			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
+			CaseTitles: r.CaseTitles,
 		}
 	}
 	return out, nil

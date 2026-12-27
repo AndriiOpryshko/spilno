@@ -349,6 +349,17 @@ func (d *driveFake) rename(id, name string) {
 	d.files[id].Name = name
 }
 
+// inTrash reports a file trashed by itself or with a folder above it, as Drive does.
+func (d *driveFake) inTrash(f *driveFile) bool {
+	for f != nil && !f.Trashed {
+		if len(f.Parents) == 0 {
+			return false
+		}
+		f = d.files[f.Parents[0]]
+	}
+	return f != nil
+}
+
 // answerFile is files.get, files.update and files.delete on one file.
 func (d *driveFake) answerFile(r *http.Request, body []byte) driveAnswer {
 	id := strings.TrimPrefix(r.URL.Path, driveFilesPath)
@@ -362,7 +373,9 @@ func (d *driveFake) answerFile(r *http.Request, body []byte) driveAnswer {
 		if q.Get("alt") == "media" {
 			return driveAnswer{status: http.StatusOK, contentType: f.MimeType, body: f.Data}
 		}
-		return f.answer(q.Get("fields"))
+		seen := *f
+		seen.Trashed = d.inTrash(f)
+		return seen.answer(q.Get("fields"))
 	case http.MethodPatch:
 		var patch struct {
 			Trashed             *bool               `json:"trashed"`

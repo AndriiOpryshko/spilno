@@ -17,4 +17,6 @@ export interface ProtocolSummary {
   /** @nullable */
   number: number | null;
   created_at: string;
+  /** Titles of the справи on the agenda, in agenda order. */
+  case_titles: string[];
 }

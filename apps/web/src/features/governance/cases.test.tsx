@@ -6,7 +6,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAddCaseDocumentUrl, getDownloadFileUrl, getGetCaseUrl, getListCasesUrl } from '@/api/gen/endpoints/governance/governance';
+import { getAddCaseDocumentUrl, getDeleteCaseUrl, getDownloadFileUrl, getGetCaseUrl, getListCasesUrl } from '@/api/gen/endpoints/governance/governance';
 import { formatDate, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -77,6 +77,8 @@ const cases = [
 let disabledFromStart: boolean;
 let documents: ReturnType<typeof doc>[];
 let uploadAnswer: () => Response;
+let deleteAnswer: () => Response;
+let protocolIds: string[];
 let calls: string[];
 let uploads: Array<{ path: string; file: File | null; previous: string | null; date: string | null }>;
 let listPages: Record<string, { items: typeof cases; next_cursor: string | null }>;
@@ -116,8 +118,9 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
       uploads.push({ path, file: file instanceof Blob ? (file as File) : null, previous: (form.get('previous_version_id') as string | null) ?? null, date: (form.get('document_date') as string | null) ?? null });
       return Promise.resolve(uploadAnswer());
     }
+    if (init?.method === 'DELETE' && path === getDeleteCaseUrl(lypky, roofId)) return Promise.resolve(deleteAnswer());
     if (path === getListCasesUrl(lypky)) return Promise.resolve(json(200, listPages[url.searchParams.get('cursor') ?? ''] ?? { items: cases, next_cursor: null }));
-    if (path === getGetCaseUrl(lypky, roofId)) return Promise.resolve(json(200, { ...cases[0], documents }));
+    if (path === getGetCaseUrl(lypky, roofId)) return Promise.resolve(json(200, { ...cases[0], documents, protocol_ids: protocolIds }));
     return Promise.resolve(problem(404, 'governance.not_found', 'not found'));
   }
   return Promise.resolve(json(404, {}));
@@ -163,6 +166,8 @@ beforeEach(() => {
   uploads = [];
   listPages = {};
   documents = [doc(estimateV1, v1File, 'kosztorys-v1.pdf', null, '2026-10-01'), doc(estimateV2, v2File, 'kosztorys-v2.pdf', estimateV1, '2026-10-18')];
+  protocolIds = [];
+  deleteAnswer = () => new Response(null, { status: 204 });
   uploadAnswer = () => {
     documents = [...documents, doc(newDoc, newFile, 'kosztorys.pdf', null, '2026-10-19')];
     return json(201, documents.at(-1));
@@ -327,6 +332,25 @@ describe('uploading a document (AC-09, AC-28)', () => {
     expect(uploads[0]?.previous).toBe(estimateV2);
   });
 
+  it('«Нова версія» opens the file picker at once and the form says what is being replaced', async () => {
+    await openCase();
+    await screen.findByText('kosztorys-v2.pdf');
+    const picker = vi.spyOn(screen.getByLabelText(/Файл/), 'click');
+
+    fireEvent.click(screen.getByRole('button', { name: uk.cases.newVersionFor('kosztorys-v2.pdf') }));
+
+    expect(picker).toHaveBeenCalledOnce();
+    expect(screen.getByRole('heading', { name: uk.cases.newVersionTitle('kosztorys-v2.pdf') })).toBeInTheDocument();
+    // The picker was closed without a file: the alert asks for the new version, not for «a file».
+    fireEvent.click(screen.getByRole('button', { name: uk.cases.addVersion }));
+    await alertWith(new RegExp(uk.cases.chooseVersion));
+
+    fireEvent.click(screen.getByRole('button', { name: uk.cases.cancelNewVersion }));
+    expect(screen.getByRole('heading', { name: uk.cases.addTitle })).toBeInTheDocument();
+    expect(screen.queryAllByRole('alert')).toEqual([]);
+    expect(uploads).toEqual([]);
+  });
+
   it('sends the document date of the form as document_date (F4.3)', async () => {
     await openCase();
     await screen.findByText('kosztorys-v2.pdf');
@@ -453,6 +477,60 @@ describe('uploading a document (AC-09, AC-28)', () => {
     await alertWith(new RegExp(`Доступ призупинено: ${reason}`));
     expect(uploads).toHaveLength(1);
     expect(screen.queryByText('kosztorys.pdf')).toBeNull();
+  });
+});
+
+describe('deleting a справа (AC-43)', () => {
+  const askToDelete = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: uk.cases.remove.action }));
+    return screen.findByRole('dialog');
+  };
+  const deletes = () => calls.filter((c) => c.startsWith('DELETE'));
+
+  it('asks first, then deletes and returns to the list', async () => {
+    const router = open(casePath);
+    const dialog = await askToDelete();
+    expect(dialog).toHaveTextContent('кошик');
+    expect(deletes()).toEqual([]);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.confirm }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(deletes()).toEqual([`DELETE ${getDeleteCaseUrl(lypky, roofId)}`]);
+  });
+
+  it('deletes nothing when the person changes their mind', async () => {
+    open(casePath);
+    const dialog = await askToDelete();
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deletes()).toEqual([]);
+  });
+
+  it('cannot be started while there is a protocol: says why on the button, and leads to the protocol', async () => {
+    protocolIds = ['00000000-0000-7000-8000-000000000e01'];
+    open(casePath);
+    const button = await screen.findByRole('button', { name: uk.cases.remove.action });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', uk.cases.remove.inUse);
+    expect(button).toHaveAccessibleDescription(uk.cases.remove.inUse);
+    expect(screen.getByRole('link', { name: uk.cases.openProtocol }).getAttribute('href')).toBe(`/o/${lypky}/protocols/${protocolIds[0]}`);
+
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it.each([
+    ['a protocol was started from it', () => problem(409, 'governance.case_in_use', 'in use'), uk.cases.remove.inUse],
+    ['the server failed', () => problem(500, 'internal', 'boom'), uk.cases.remove.failed],
+    ['the ОСББ was disabled meanwhile', () => problem(403, 'identity.association_disabled', reason), uk.association.disabled(reason)],
+  ])('stays and says why when %s', async (_, answer, text) => {
+    deleteAnswer = answer;
+    const router = open(casePath);
+    const dialog = await askToDelete();
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.cases.remove.confirm }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(text);
+    expect(router.state.location.pathname).toBe(casePath);
   });
 });
 

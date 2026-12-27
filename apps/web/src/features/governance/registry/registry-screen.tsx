@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { getSearchRegistryQueryKey, searchRegistry } from '@/api/gen/endpoints/governance/governance';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 import { TopBar } from '@/components/app-shell';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
@@ -12,6 +13,7 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { StatusGlyph } from '../status-glyph';
 import { emptyFilters, type FilterValues, invalidFields, isFiltered, toSearchParams } from './filters';
+import { OpenProtocols } from './open-protocols';
 import { RegistryFilters } from './registry-filters';
 import { pageRows, RegistryResults } from './registry-results';
 
@@ -45,8 +47,14 @@ export function RegistryScreen() {
         <header className="space-y-1">
           <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{uk.registry.eyebrow}</p>
           <h1 className="text-[26px] font-semibold lg:text-[28px]">{uk.registry.title}</h1>
-          <p className="text-sm text-muted-foreground">{uk.registry.intro}</p>
         </header>
+
+        <OpenProtocols associationId={associationId} />
+
+        <div className="flex items-center gap-1">
+          <h2 className="text-lg font-semibold">{uk.registry.signedTitle}</h2>
+          <InfoHint>{uk.registry.intro}</InfoHint>
+        </div>
 
         <RegistryFilters values={form} onChange={setForm} onSubmit={() => setApplied(form)} invalid={refused.fields} pending={query.isFetching && !query.isFetchingNextPage} />
 

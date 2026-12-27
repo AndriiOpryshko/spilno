@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
@@ -47,7 +48,7 @@ func (Settings) Insert(ctx context.Context, association, id uuid.UUID, s domain.
 	}
 	return q.InsertSettings(ctx, sqlcgen.InsertSettingsParams{
 		ID: uuidOf(id), AssociationID: uuidOf(association), MeetingForm: s.MeetingForm, Signers: s.Signers,
-		RegisterStartNumber: int32(s.RegisterStartNumber), CreatedByMemberID: uuidOf(by),
+		RegisterStartNumber: int32(s.RegisterStartNumber), CreatedByMemberID: pgtype.UUID{Bytes: by, Valid: by != uuid.Nil}, // Nil is NULL
 	})
 }
 

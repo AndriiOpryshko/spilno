@@ -22,9 +22,13 @@ func (h *Handler) storageStatus(ctx context.Context, c ports.GoogleConnection) (
 	if err != nil {
 		return gen.StorageConnection{}, err
 	}
+	hasFiles, err := h.storage.HasFiles(ctx, c.AssociationID)
+	if err != nil {
+		return gen.StorageConnection{}, err
+	}
 	email := openapi_types.Email(c.AccountEmail)
 	at := c.CreatedAt
-	return gen.StorageConnection{Connected: true, GoogleAccountEmail: &email, ConnectedByMemberId: by, ConnectedAt: &at}, nil
+	return gen.StorageConnection{Connected: true, HasFiles: hasFiles, GoogleAccountEmail: &email, ConnectedByMemberId: by, ConnectedAt: &at}, nil
 }
 
 func (h *Handler) GetStorageConnection(ctx context.Context, req gen.GetStorageConnectionRequestObject) (gen.GetStorageConnectionResponseObject, error) {

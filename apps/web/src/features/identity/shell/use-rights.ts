@@ -7,7 +7,8 @@ import { useAllMemberships } from './use-all-memberships';
 // What the signed-in person may write in one association; the server enforces the same (`identity.board_only`).
 export function rightsOf(session: Principal | undefined, membership: Membership | undefined) {
   const canEdit = membership?.position === 'head' || membership?.position === 'member';
-  // The admin of a one-association installation manages the roster and the storage without a board seat.
+  // The admin of a one-association installation manages the roster, the storage, the association's data and the
+  // protocol settings without a board seat.
   const canManage = canEdit || (!!membership && session?.hosted === false && session.is_operator);
   return { canEdit, canManage };
 }

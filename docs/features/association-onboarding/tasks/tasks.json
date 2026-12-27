@@ -3005,6 +3005,58 @@
         "docs/features/board-protocol/tasks/tracker.md",
         "CLAUDE.md"
       ]
+    },
+    {
+      "id": "T136",
+      "title": "Set up the association in the browser",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-31",
+        "AC-31b",
+        "AC-31c",
+        "AC-32",
+        "AC-32b",
+        "AC-32c",
+        "AC-33"
+      ],
+      "dod": "The admin of an installation without an association opens it in the browser, the board and the admin correct its data, the admin off the board saves the protocol settings, and the storage account changes until the first file exists; `mise run lint`, `mise run test` and `mise run e2e` are green.",
+      "files_hint": [
+        "services/core/",
+        "apps/web/src/features/identity/",
+        "apps/web/e2e/self-hosted.spec.ts",
+        "docs/"
+      ]
+    },
+    {
+      "id": "T137",
+      "title": "Keep the contacts, bank accounts, fund and managing company of the association",
+      "layer": "app",
+      "deps": [
+        "T136"
+      ],
+      "acs": [],
+      "dod": "The association's contacts, bank accounts, fund, managing company and its contract are kept as listed in the task's scope.",
+      "files_hint": [
+        "services/core/",
+        "apps/web/src/"
+      ]
+    },
+    {
+      "id": "T138",
+      "title": "Change the Drive account when files exist and move the files",
+      "layer": "app",
+      "deps": [
+        "T136"
+      ],
+      "acs": [
+        "AC-27b"
+      ],
+      "dod": "The storage account changes while files exist, every file is moved to the new account, and AC-27b says so.",
+      "files_hint": [
+        "services/core/",
+        "apps/web/src/features/identity/storage/"
+      ]
     }
   ]
 }

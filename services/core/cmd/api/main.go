@@ -90,7 +90,7 @@ func driveFiles(idm *identity.Module, apiURL, uploadURL string) governance.Files
 
 // wireGoogle turns the Google connection and the storage connection operations on when the
 // configuration is present; without it both stay off and the operations answer 501.
-func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.GoogleConfig, driveURL, personalAccount string) (bool, error) {
+func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.GoogleConfig, driveURL, personalAccount string, chooseAccount bool) (bool, error) {
 	if gc == nil {
 		return false, nil
 	}
@@ -107,7 +107,7 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 	if err := idm.EnableGoogle(cfg); err != nil {
 		return false, err
 	}
-	idm.EnableStorageConnection(identity.StorageConnectionConfig{Consent: google.Consent{OAuth: cfg.OAuth, DriveURL: driveURL}, Members: gov, PersonalAccount: personalAccount})
+	idm.EnableStorageConnection(identity.StorageConnectionConfig{Consent: google.Consent{OAuth: cfg.OAuth, DriveURL: driveURL, ChooseAccount: chooseAccount}, Members: gov, PersonalAccount: personalAccount})
 	return true, nil
 }
 
@@ -280,7 +280,7 @@ func run() error {
 	if gcfg != nil {
 		gc = &identity.GoogleConfig{KeyID: gcfg.TokenKeyID, Key: gcfg.TokenKey, OAuth: gcfg.OAuth(cfg.WebOrigin + "/storage/callback")}
 	}
-	wired, err := wireGoogle(idm, gov, gc, gcfgDriveURL(gcfg), personalStorage)
+	wired, err := wireGoogle(idm, gov, gc, gcfgDriveURL(gcfg), personalStorage, !cfg.Hosted)
 	if err != nil {
 		return err
 	}

@@ -36,6 +36,8 @@ const (
 	// Repo ADR 0007, one association per installation.
 	CodeHostedOnly = "identity.hosted_only"
 	CodeBoardOnly  = "identity.board_only"
+	// CodeSelfHostedOnly is its counterpart: opening and editing the association exist only without SPILNO_HOSTED.
+	CodeSelfHostedOnly = "identity.self_hosted_only"
 )
 
 // FieldIssue names one broken field by JSON pointer.
@@ -85,4 +87,5 @@ var ErrorRegistry = []ErrorDef{
 	{CodeSessionRequired, http.StatusUnauthorized},
 	{CodeHostedOnly, http.StatusNotFound},
 	{CodeBoardOnly, http.StatusForbidden},
+	{CodeSelfHostedOnly, http.StatusNotFound},
 }

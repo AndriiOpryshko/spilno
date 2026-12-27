@@ -132,14 +132,8 @@ func fieldErrors(in []domain.FieldIssue) *[]gen.FieldError {
 }
 
 func fileProblem(code, detail string, errs *[]gen.FieldError) gen.FileApplicationResponseObject {
-	status := http.StatusConflict
-	for _, d := range domain.ErrorRegistry {
-		if d.Code == code {
-			status = d.Status
-		}
-	}
-	p := gen.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: &detail, Code: &code, Errors: errs}
-	if status == http.StatusUnprocessableEntity {
+	p := codedProblem(code, detail, errs)
+	if p.Status == http.StatusUnprocessableEntity {
 		return gen.FileApplication422ApplicationProblemPlusJSONResponse(p)
 	}
 	return gen.FileApplication409ApplicationProblemPlusJSONResponse(p)
@@ -287,7 +281,7 @@ func (h *Handler) RefileApplication(ctx context.Context, req gen.RefileApplicati
 		return gen.RefileApplication404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: applicationNotFound()}, nil
 	case errors.As(err, &fe):
 		detail := "The application is not valid."
-		return gen.RefileApplication422ApplicationProblemPlusJSONResponse(refileProblem(fe.Code, detail, fieldErrors(fe.Fields))), nil
+		return gen.RefileApplication422ApplicationProblemPlusJSONResponse(codedProblem(fe.Code, detail, fieldErrors(fe.Fields))), nil
 	case errors.As(err, &ce):
 		return refileRefusal(ce.Code), nil
 	case err != nil:
@@ -296,7 +290,8 @@ func (h *Handler) RefileApplication(ctx context.Context, req gen.RefileApplicati
 	return gen.RefileApplication201JSONResponse(myApplicationBody(out)), nil
 }
 
-func refileProblem(code, detail string, errs *[]gen.FieldError) gen.Problem {
+// codedProblem takes the status the registry gives code; 409 for a code it does not list.
+func codedProblem(code, detail string, errs *[]gen.FieldError) gen.Problem {
 	status := http.StatusConflict
 	for _, d := range domain.ErrorRegistry {
 		if d.Code == code {
@@ -307,7 +302,7 @@ func refileProblem(code, detail string, errs *[]gen.FieldError) gen.Problem {
 }
 
 func refileRefusal(code string) gen.RefileApplicationResponseObject {
-	p := refileProblem(code, "The application cannot be filed again.", nil)
+	p := codedProblem(code, "The application cannot be filed again.", nil)
 	if p.Status == http.StatusUnprocessableEntity {
 		return gen.RefileApplication422ApplicationProblemPlusJSONResponse(p)
 	}

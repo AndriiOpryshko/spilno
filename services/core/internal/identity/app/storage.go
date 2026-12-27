@@ -161,6 +161,11 @@ func (s *StorageConnections) Get(ctx context.Context, association uuid.UUID) (po
 	return s.repo.Get(ctx, association)
 }
 
+// HasFiles reports whether the association has a stored file, which ties it to the connected account.
+func (s *StorageConnections) HasFiles(ctx context.Context, association uuid.UUID) (bool, error) {
+	return s.members.HasFiles(ctx, association)
+}
+
 // ConnectedBy returns the board member who connected the storage, or nil when that person
 // is no longer on the roster.
 func (s *StorageConnections) ConnectedBy(ctx context.Context, c ports.GoogleConnection) (*uuid.UUID, error) {

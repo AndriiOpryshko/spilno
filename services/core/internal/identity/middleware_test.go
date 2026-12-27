@@ -224,6 +224,13 @@ func TestGuardCoversEveryAssociationScopedOperation(t *testing.T) {
 				url := strings.Replace(path, "{association_id}", e.b, 1)
 				url = param.ReplaceAllString(url, uuid.NewString())
 				got := e.call(t, "member", m, url)
+				// Where many associations are served the operation does not exist, for anyone.
+				if m == "PUT" && path == "/identity/associations/{association_id}" {
+					if got.status != http.StatusNotFound || got.code() != "identity.self_hosted_only" {
+						t.Errorf("%s %s where many are served: status = %d code = %q, want 404 identity.self_hosted_only", m, path, got.status, got.code())
+					}
+					continue
+				}
 				if got.status != http.StatusForbidden || got.code() != "identity.not_current_member" {
 					t.Errorf("%s %s as a member of A only: status = %d code = %q, want 403 identity.not_current_member", m, path, got.status, got.code())
 				}

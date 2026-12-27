@@ -11,6 +11,8 @@
 
 **Note 2026-12-27 (repo ADR 0007; no full `--reconcile` was run, the verdict above is from run 6):** the contract changed. `/identity/applications*` and `/identity/operator/*` list `404 identity.hosted_only`; the storage connection and its consent list `403 identity.board_only` (`MemberOrDisabled` and the example `BoardOnly`); `Principal` gains the required `hosted`; `BoardPosition` gains `auditor`; `Membership.board_member_id` and `position` are nullable; the descriptions of `NotOperator`, `MemberOrDisabled` and `Principal` say what differs without `SPILNO_HOSTED=true`. In the live contract only: `updateBoardMember` answers 422 on `/position` for a change between `auditor` and the board.
 
+**Note 2026-12-27 ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md); no `--reconcile` run, the verdict above is from run 6 and does not cover this change):** added to the delta by copying the live contract: `openAssociation`, `updateAssociation`, `AssociationInput`, `AssociationData`, the descriptions of `NotOperator` and `MemberOrDisabled`; `StorageConnection.has_files` was added to the delta by this change. New code `identity.self_hosted_only` (404). Origins: `id`, `name`, `edrpou`, `address` are the `associations` columns; `has_files` is derived from `files`. Not in the contract: a `422` of these operations carries `identity.application_invalid`, the code of a filing, whose PRD §5.1 message speaks of a заявка. spectral (`spectral:oas`): the delta has 1 error, older than this change and also in the live contract: `examples.Principal` lacks the required `hosted`; the board-protocol delta has 0 errors.
+
 ## A. Field origins
 
 | schema_path | origin | confidence |

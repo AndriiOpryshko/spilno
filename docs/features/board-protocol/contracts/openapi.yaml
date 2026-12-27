@@ -2212,7 +2212,10 @@ components:
           description: protocol_registers.next_number — the number the next first print takes; differs from register_start_number once a number was issued.
           type: integer
           format: int32
-        created_by_member_id: { type: string, format: uuid }
+        created_by_member_id:
+          description: Null when the admin who is not on the board saved this revision.
+          type: [string, "null"]
+          format: uuid
         created_at: { type: string, format: date-time }
     BoardMemberInput:
       type: object

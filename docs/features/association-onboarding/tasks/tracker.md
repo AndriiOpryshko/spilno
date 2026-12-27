@@ -140,8 +140,11 @@
 | [T133](./T133-e2e-third-review-fixes.md) | Prove the third review's fixes end to end by clicking | tests | Andrii Opryshko | M | T116, T117, T127 | done |
 | [T134](./T134-refresh-visual-baselines-third-review.md) | Refresh the visual baseline of the association card | tests | Andrii Opryshko | S | T116, T117, T118, T121 | done |
 | [T135](./T135-sync-docs-after-third-review.md) | Bring the test plan, the trackers and the review record in line with the third follow-up | docs | Andrii Opryshko | M | T113, T115, T119, T120, T123, T125, T126, T128, T131, T132, T133, T134 | done |
+| [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | wiring | Andrii Opryshko | L | — | in_progress |
+| [T137](./T137-association-contacts-accounts-fund.md) | Keep the contacts, bank accounts, fund and managing company of the association | app | Andrii Opryshko | L | T136 | todo |
+| [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist and move the files | app | Andrii Opryshko | M | T136 | todo |
 
-**Total:** 135 tasks, ~71 person-days: T01–T49 (~29.5, done, merged in PR #48), the review follow-up T50–T85 (~19.25, done, PRs #52–#55, [review of 2026-11-10](../_review/review-2026-11-10.md) with the commit that closed each finding), the second follow-up T86–T111 (~13, done, PR #56, [review of 2026-11-17](../_review/review-2026-11-17.md) with the commit that closed each finding) and the third follow-up T112–T135 (~9.25, done, [second re-review of 2026-11-17](../_review/review-2026-11-17-2.md) with the commit that closed each finding; the gate stays CHANGES REQUESTED until the review runs again).
+**Total:** 138 tasks, ~73.5 person-days: T01–T49 (~29.5, done, merged in PR #48), the review follow-up T50–T85 (~19.25, done, PRs #52–#55, [review of 2026-11-10](../_review/review-2026-11-10.md) with the commit that closed each finding), the second follow-up T86–T111 (~13, done, PR #56, [review of 2026-11-17](../_review/review-2026-11-17.md) with the commit that closed each finding) and the third follow-up T112–T135 (~9.25, done, [second re-review of 2026-11-17](../_review/review-2026-11-17-2.md) with the commit that closed each finding; the gate stays CHANGES REQUESTED until the review runs again); T136–T138 (~2.5, installation setup).
 
 ## Known gaps (found during implementation)
 

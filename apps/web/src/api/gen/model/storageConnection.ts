@@ -9,6 +9,8 @@
 
 export interface StorageConnection {
   connected: boolean;
+  /** The association has a stored file, so only the connected account may be connected again; false when not connected. */
+  has_files: boolean;
   /**
      * @maxLength 320
      * @nullable

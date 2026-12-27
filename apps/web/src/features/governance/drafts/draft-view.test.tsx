@@ -83,6 +83,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     return Promise.resolve(sent === protocol.revision ? json(201, {}) : problem(409, 'governance.draft_revision_conflict'));
   }
   if (init?.method === 'DELETE') {
+    if (pendingDeletion) return pendingDeletion;
     const sent = Number(new URL(String(input), 'http://localhost').searchParams.get('protocol_revision'));
     if (path !== getDeleteProtocolDraftUrl(associationId, protocolId, { protocol_revision: sent }).split('?')[0]) return Promise.resolve(json(404, {}));
     return Promise.resolve(sent === protocol.revision ? (deletion?.clone() ?? new Response(null, { status: 204 })) : problem(409, 'governance.draft_revision_conflict'));
@@ -114,9 +115,11 @@ function open() {
 const loaded = () => screen.findByRole('heading', { level: 1, name: uk.draft.title });
 
 let deletion: Response | undefined;
+let pendingDeletion: Promise<Response> | undefined;
 
 beforeEach(() => {
   deletion = undefined;
+  pendingDeletion = undefined;
   protocol = base;
   failure = undefined;
   calls = [];
@@ -284,6 +287,18 @@ describe('deleting a чернетка (AC-44)', () => {
     expect(dialog).toHaveTextContent(remove.text);
     expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false);
     confirm(dialog);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+  });
+
+  it('goes to the registry although Escape is pressed while the draft is being deleted', async () => {
+    let answer: (r: Response) => void = () => {};
+    pendingDeletion = new Promise((resolve) => (answer = resolve));
+    const router = open();
+    const dialog = await ask();
+    confirm(dialog);
+    await within(dialog).findByRole('button', { name: uk.confirmDelete.deleting });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    answer(new Response(null, { status: 204 }));
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
   });
 

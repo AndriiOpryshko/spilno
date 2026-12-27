@@ -51,11 +51,11 @@ export function OpenProtocols({ associationId }: { associationId: string }) {
       ) : (
         <ul aria-labelledby="open-protocols-title" className="overflow-hidden rounded-lg border bg-card">
           {items.map((p) => (
-            <li key={p.id} className="flex min-w-0 flex-1 basis-72 flex-wrap items-center border-b pr-4 last:border-b-0">
+            <li key={p.id} className="flex flex-wrap items-center border-b pr-4 last:border-b-0">
               <Link
                 to="/o/$associationId/protocols/$protocolId"
                 params={{ associationId, protocolId: p.id }}
-                className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex min-w-0 flex-1 basis-72 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="min-w-0 space-y-1">
                   <span className="block text-sm font-medium">{p.case_titles.join(' · ') || t.untitled}</span>

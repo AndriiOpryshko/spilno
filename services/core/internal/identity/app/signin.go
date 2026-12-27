@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/url"
 	"sync"
 	"time"
@@ -179,6 +180,8 @@ func (s *SignIn) Complete(ctx context.Context, code, state, sealed string) (stri
 	}
 	id, err := s.provider.Exchange(ctx, code, p.Verifier, p.Nonce)
 	if err != nil || !id.EmailVerified || id.Email == "" {
+		// The person gets one answer for every reason; the server's log is where the оператор finds which it was.
+		slog.WarnContext(ctx, "sign-in refused", "error", err)
 		return "", domain.ErrSignInRefused
 	}
 	return s.openSession(ctx, id)

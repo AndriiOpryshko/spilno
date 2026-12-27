@@ -41,7 +41,9 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, re
     );
   }
 
+  // Not while the request runs: closing forgets it, and nobody would hear that the thing is gone.
   const close = () => {
+    if (pending) return;
     setAsking(false);
     onClose();
   };
@@ -56,7 +58,7 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, re
           <DialogDescription>{text}</DialogDescription>
           {refusal && <InlineAlert title={refusal} />}
           <DialogFooter>
-            <Button variant="outline" onClick={close}>
+            <Button variant="outline" disabled={pending} onClick={close}>
               {t.cancel}
             </Button>
             <Button variant="destructive" disabled={pending} onClick={onConfirm}>

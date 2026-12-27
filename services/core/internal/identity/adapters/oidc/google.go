@@ -23,9 +23,6 @@ const (
 	googleTimeout = 15 * time.Second
 )
 
-// ErrNotAllowed is returned for a verified Google account other than the allowed one.
-var ErrNotAllowed = errors.New("google sign-in: this account may not sign in")
-
 // Google signs in exactly one Google account through OpenID Connect (repo ADR 0006).
 type Google struct {
 	oauth    oauth2.Config
@@ -106,7 +103,7 @@ func (g *Google) Exchange(ctx context.Context, code, verifier, nonce string) (po
 	}
 	email := strings.ToLower(strings.TrimSpace(claims.Email))
 	if !claims.EmailVerified || email != g.allowed {
-		return ports.ProviderIdentity{}, ErrNotAllowed
+		return ports.ProviderIdentity{}, errors.New("google sign-in: this account may not sign in")
 	}
 	return ports.ProviderIdentity{
 		Issuer: googleIssuer, Subject: id.Subject, Email: email, EmailVerified: true,

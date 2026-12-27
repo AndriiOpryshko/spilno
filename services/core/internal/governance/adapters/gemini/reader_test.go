@@ -188,8 +188,9 @@ func TestReadSendsTheFileInline(t *testing.T) {
 				t.Fatal(err)
 			}
 			list := s.Properties.Documents
-			if list.MaxItems != 20 || len(list.Items.Properties) != 13 {
-				t.Errorf("maxItems %d, %d schema fields, want 20 and 13", list.MaxItems, len(list.Items.Properties))
+			// Gemini answers 400 to the schema with maxItems.
+			if list.MaxItems != 0 || len(list.Items.Properties) != 13 {
+				t.Errorf("maxItems %d, %d schema fields, want none and 13", list.MaxItems, len(list.Items.Properties))
 			}
 			for name, field := range list.Items.Properties {
 				want := "[string null]"

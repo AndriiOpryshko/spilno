@@ -1,7 +1,5 @@
 package gemini
 
-import "github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
-
 // instruction is the system instruction: it travels apart from the document, which is data only (AC-77).
 const instruction = `You read one file: estimates, invoices, contracts or acts in Ukrainian, given as a PDF, a scan or a photo.
 A file usually holds one document. It may hold several separate documents, each with its own title, number and total.
@@ -22,6 +20,7 @@ currency: the ISO code, UAH for "грн" or "₴", null when none is printed.
 amounts_issue: several_totals when several numbers could be the total to pay, other_currency when the sums are not in hryvnias, unreadable when any digit is not certain; in each of these cases net, vat and total are null. Otherwise null.`
 
 // schema is the JSON schema of the answer: a list of documents, every field of one may be null.
+// No maxItems: Gemini refuses the schema with it («too many states», 400); the use case checks the number.
 func schema() map[string]any {
 	text := func(description string, values ...any) map[string]any {
 		field := map[string]any{"type": []any{"string", "null"}, "description": description}
@@ -56,7 +55,7 @@ func schema() map[string]any {
 	}
 	return map[string]any{
 		"type":       "object",
-		"properties": map[string]any{"documents": map[string]any{"type": "array", "maxItems": domain.MaxDocumentsInFile, "items": document}},
+		"properties": map[string]any{"documents": map[string]any{"type": "array", "items": document}},
 		"required":   []any{"documents"},
 	}
 }

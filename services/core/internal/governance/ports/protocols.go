@@ -56,7 +56,9 @@ type AgendaItemVersionRecord struct {
 	ProtocolRevision int
 	Subject          *string
 	Description      *string         // «Ваш опис», never printed
-	Fragments        json.RawMessage // the ADR-0011 fragment list, stored whole
+	Fragments        json.RawMessage // «Вирішили»: the ADR-0011 fragment list, stored whole
+	Report, Motion   json.RawMessage // «Розгляд» and «Запропонував»; empty when never written
+	ProposalID       *uuid.UUID      // the proposal the wording was started from
 	AuthorMemberID   *uuid.UUID      // nil for the помічник протоколу
 	At               time.Time
 }
@@ -126,6 +128,8 @@ type ProtocolRepository interface {
 	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the
 	// current status of every slot.
 	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
+	// HasProposal reports whether the agenda item has a proposal with the id.
+	HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error)
 	// Unlink removes the link from the agenda item.
 	Unlink(ctx context.Context, association, item, link uuid.UUID) error
 	// DeleteItem removes the agenda item with every row it holds; domain.ErrAgendaItemVoted when a poll vote is on

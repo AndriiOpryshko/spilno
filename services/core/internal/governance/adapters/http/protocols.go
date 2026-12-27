@@ -219,11 +219,19 @@ func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (g
 		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),
-		// The other two texts and the proposal arrive with the later pieces of board-protocol T48.
+		// The proposal arrives with a later piece of board-protocol T48.
 		ReportFragments: gen.TextFragments{}, MotionFragments: gen.TextFragments{},
 	}
-	if err := json.Unmarshal(cur.Fragments, &out.Fragments); err != nil {
-		return gen.AgendaItem{}, fmt.Errorf("agenda item %s fragments: %w", it.ID, err)
+	for _, t := range []struct {
+		stored json.RawMessage
+		to     any
+	}{{cur.Report, &out.ReportFragments}, {cur.Motion, &out.MotionFragments}, {cur.Fragments, &out.Fragments}} {
+		if len(t.stored) == 0 { // never written (AC-95)
+			continue
+		}
+		if err := json.Unmarshal(t.stored, t.to); err != nil {
+			return gen.AgendaItem{}, fmt.Errorf("agenda item %s fragments: %w", it.ID, err)
+		}
 	}
 	for i, s := range it.Slots {
 		out.Slots[i] = slotToAPI(s)

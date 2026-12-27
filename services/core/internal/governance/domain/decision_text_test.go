@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -23,6 +24,12 @@ var (
 
 func txt(s string) Fragment                 { return Fragment{Text: s} }
 func val(link string, f TextField) Fragment { return Fragment{Document: link, Field: f} }
+
+// checkDecision is CheckWording of «Вирішили» alone.
+func checkDecision(subject, description *string, fragments []Fragment, links, slots []string) (*string, *string, []Fragment, error) {
+	s, d, texts, err := CheckWording(subject, description, Texts{Decision: fragments}, links, slots)
+	return s, d, texts.Decision, err
+}
 
 func TestParseFragments(t *testing.T) {
 	for _, raw := range []string{"", "null", "[]"} {
@@ -45,7 +52,7 @@ func TestParseFragments(t *testing.T) {
 }
 
 func TestCheckWording(t *testing.T) {
-	subject, description, got, err := CheckWording(str("  Ремонт "), str("   "), []Fragment{
+	subject, description, got, err := checkDecision(str("  Ремонт "), str("   "), []Fragment{
 		txt("a"), txt(""), txt("b"), val(strings.ToUpper(linkA), FieldTotal), txt(""),
 		{Slot: strings.ToUpper(slotA)}, {Meeting: "chair"}, txt("c"),
 	}, []string{linkA}, []string{slotA})
@@ -53,7 +60,7 @@ func TestCheckWording(t *testing.T) {
 	if err != nil || subject == nil || *subject != "Ремонт" || description != nil || !slices.Equal(got, want) {
 		t.Fatalf("got %v %v %v %v", subject, description, got, err)
 	}
-	if _, _, _, err := CheckWording(str(strings.Repeat("я", 500)), str(strings.Repeat("я", 2000)), nil, nil, nil); err != nil {
+	if _, _, _, err := checkDecision(str(strings.Repeat("я", 500)), str(strings.Repeat("я", 2000)), nil, nil, nil); err != nil {
 		t.Errorf("at the limits: %v", err)
 	}
 
@@ -71,7 +78,7 @@ func TestCheckWording(t *testing.T) {
 		{"two kinds at once", nil, nil, []Fragment{txt(""), {Text: "a", Slot: slotA}, {Slot: slotA, Meeting: "date"}},
 			[]string{"/fragments/1", "/fragments/2"}},
 	} {
-		_, _, out, err := CheckWording(tc.subject, tc.description, tc.fragments, []string{linkA}, []string{slotA})
+		_, _, out, err := checkDecision(tc.subject, tc.description, tc.fragments, []string{linkA}, []string{slotA})
 		var fe *CodedFieldsError
 		if !errors.As(err, &fe) || fe.Code != "" || !slices.Equal(fe.Pointers(), tc.want) || out != nil {
 			t.Errorf("%s: got %v", tc.name, err)
@@ -130,8 +137,8 @@ func TestDocumentValuesInText(t *testing.T) {
 
 func TestCardValueMissing(t *testing.T) {
 	full := amounts(kop(1), kop(0), kop(1))
-	full.Number, full.Counterparty, full.DocumentDate = str("1"), str("x"), &cardTime
-	for _, f := range []TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty} {
+	full.Number, full.Counterparty, full.DocumentDate, full.CounterpartyCode = str("1"), str("x"), &cardTime, str("12345678")
+	for _, f := range []TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty, FieldCounterpartyCode} {
 		if CardValueMissing(full, f) || !CardValueMissing(DocumentCard{}, f) {
 			t.Errorf("field %s", f)
 		}
@@ -163,7 +170,7 @@ func TestBeforePDF(t *testing.T) {
 	good := card(AmountsConfirmed, kop(1))
 	doc := func(id [16]byte, c DocumentCard) PDFDocument { return PDFDocument{ID: id, Card: c} }
 	one := func(subject *string, fragments []Fragment, docs ...PDFDocument) PDFInput {
-		return PDFInput{HasChair: true, Items: []PDFItem{{ID: item, Subject: subject, Fragments: fragments, Documents: docs}}}
+		return PDFInput{HasChair: true, Items: []PDFItem{{ID: item, Subject: subject, Texts: Texts{Decision: fragments}, Documents: docs}}}
 	}
 	line := func(kind PDFIssueKind, doc *[16]byte) PDFIssue {
 		return PDFIssue{Kind: kind, Blocking: kind != IssueTypedAmount, AgendaItemID: &item, ItemDocumentID: doc}
@@ -197,6 +204,98 @@ func TestBeforePDF(t *testing.T) {
 			[]PDFIssue{line(IssueCardMissing, &linkAID), line(IssueValueMissing, &linkAID)}},
 	} {
 		if got := BeforePDF(tc.in); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %+v", tc.name, got)
+		}
+	}
+}
+
+func sum(share *Share, terms ...ComputedTerm) Fragment {
+	return Fragment{Computed: &Computed{Terms: terms, Share: share}}
+}
+func term(link string, f TextField, sign string) ComputedTerm { return ComputedTerm{link, f, sign} }
+
+// AC-85, AC-86: the JSON of the contract, checked and stored.
+func TestComputedFragments(t *testing.T) {
+	raw := `[{"computed":{"terms":[{"document":"` + linkA + `","field":"total","sign":"plus"}],"share":null}},` +
+		`{"computed":{"terms":[{"document":"` + linkA + `","field":"vat","sign":"minus"}],"share":{"part":1,"whole":2}}},{"share":{"part":2,"whole":2}}]`
+	parsed, err := ParseFragments(json.RawMessage(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, _ := json.Marshal(parsed); string(out) != raw {
+		t.Errorf("round trip %s", out)
+	}
+	upper := sum(nil, term(strings.ToUpper(linkA), FieldNet, "plus"))
+	_, _, got, err := checkDecision(nil, nil, []Fragment{upper}, []string{linkA}, nil)
+	if err != nil || got[0].Computed.Terms[0].Document != linkA || upper.Computed.Terms[0].Document == linkA {
+		t.Errorf("lower case: %+v %v", got, err)
+	}
+
+	ok := term(linkA, FieldTotal, "plus")
+	many := make([]ComputedTerm, 21)
+	for i := range many {
+		many[i] = ok
+	}
+	bad := []Fragment{
+		sum(nil), sum(nil, many...), sum(nil, term(linkB, FieldTotal, "plus")), sum(nil, term(linkA, FieldNumber, "plus")),
+		sum(nil, term(linkA, FieldTotal, "times")), sum(&Share{0, 1}, ok), sum(&Share{2, 1}, ok), {Share: &Share{1, 100000000000}},
+		{Text: "a", Share: &Share{1, 2}}, {Field: FieldNet, Computed: &Computed{Terms: []ComputedTerm{ok}}},
+	}
+	_, _, _, err = CheckWording(nil, nil, Texts{Report: bad, Motion: []Fragment{sum(nil)}, Decision: []Fragment{sum(nil)}}, []string{linkA}, nil)
+	var fe *CodedFieldsError
+	want := []string{}
+	for i := range bad {
+		want = append(want, fmt.Sprintf("/report_fragments/%d", i))
+	}
+	want = append(want, "/motion_fragments/0", "/fragments/0")
+	if !errors.As(err, &fe) || !slices.Equal(fe.Pointers(), want) {
+		t.Errorf("got %v", err)
+	}
+
+	text := []Fragment{sum(nil, term(linkA, FieldVAT, "plus"), term(linkB, FieldTotal, "minus"))}
+	if !UsesDocument(text, linkA) || !UsesDocument(text, linkB) || UsesDocument(text, slotA) ||
+		!slices.Equal(ShownAmounts(text, linkA), []AmountName{AmountVAT}) || !slices.Equal(ShownAmounts(text, linkB), []AmountName{AmountTotal}) {
+		t.Error("a term is not counted for its document")
+	}
+}
+
+// AC-64, AC-85, AC-95: «Перед PDF» over the three texts and computed sums.
+func TestBeforePDFOfThreeTexts(t *testing.T) {
+	item := [16]byte{9}
+	card := func(state AmountsState, total *int64) DocumentCard {
+		c := amounts(nil, nil, total)
+		c.State = state
+		return c
+	}
+	a, b := PDFDocument{ID: linkAID, Card: card(AmountsConfirmed, kop(100))}, PDFDocument{ID: linkBID, Card: card(AmountsConfirmed, kop(100))}
+	line := func(kind PDFIssueKind, doc *[16]byte) PDFIssue {
+		return PDFIssue{Kind: kind, Blocking: kind != IssueTypedAmount, AgendaItemID: &item, ItemDocumentID: doc}
+	}
+	x := []Fragment{txt("x")}
+	balance := sum(nil, term(linkA, FieldTotal, "plus"), term(linkB, FieldTotal, "minus"))
+	unconfirmed := PDFDocument{ID: linkBID, Card: card(AmountsNeedsReview, kop(1))}
+	for _, tc := range []struct {
+		name  string
+		texts Texts
+		docs  []PDFDocument
+		want  []PDFIssue
+	}{
+		{"only «Вирішили» blocks", Texts{Report: x, Motion: x}, nil, []PDFIssue{line(IssueTextMissing, nil)}},
+		{"the other two may be empty", Texts{Decision: x}, nil, []PDFIssue{}},
+		{"a computed sum is a value", Texts{Decision: []Fragment{sum(nil, term(linkA, FieldTotal, "plus"))}}, []PDFDocument{a}, []PDFIssue{}},
+		{"a percent is a value", Texts{Decision: []Fragment{{Share: &Share{1, 2}}}}, nil, []PDFIssue{}},
+		{"missing in «Розгляд»", Texts{Report: []Fragment{val(linkA, FieldNumber)}, Decision: x}, []PDFDocument{a}, []PDFIssue{line(IssueValueMissing, &linkAID)}},
+		{"missing in «Запропонував»", Texts{Motion: []Fragment{val(linkA, FieldCounterpartyCode)}, Decision: x}, []PDFDocument{a}, []PDFIssue{line(IssueValueMissing, &linkAID)}},
+		{"a missing term", Texts{Motion: []Fragment{sum(nil, term(linkA, FieldTotal, "plus"), term(linkB, FieldVAT, "plus"))}, Decision: x},
+			[]PDFDocument{a, b}, []PDFIssue{line(IssueValueMissing, &linkBID)}},
+		{"no result is the item's", Texts{Report: []Fragment{balance}, Decision: []Fragment{balance}}, []PDFDocument{a, b}, []PDFIssue{line(IssueValueMissing, nil)}},
+		{"an unconfirmed term", Texts{Motion: []Fragment{sum(nil, term(linkB, FieldTotal, "plus"))}, Decision: x}, []PDFDocument{unconfirmed},
+			[]PDFIssue{line(IssueAmountsUnconfirmed, &linkBID)}},
+		{"typed in two texts, said once", Texts{Report: []Fragment{txt("5 грн")}, Motion: []Fragment{txt("5 грн")}, Decision: x}, nil, []PDFIssue{line(IssueTypedAmount, nil)}},
+		{"texts are not joined", Texts{Report: []Fragment{txt("п. 5")}, Motion: []Fragment{txt("грн")}, Decision: x}, nil, []PDFIssue{}},
+	} {
+		got := BeforePDF(PDFInput{HasChair: true, Items: []PDFItem{{ID: item, Subject: str("a"), Texts: tc.texts, Documents: tc.docs}}})
+		if !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%s: got %+v", tc.name, got)
 		}
 	}

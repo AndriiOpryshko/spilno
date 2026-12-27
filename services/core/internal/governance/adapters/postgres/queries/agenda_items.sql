@@ -15,20 +15,29 @@ ORDER BY position;
 
 -- name: InsertAgendaItemVersion :exec
 INSERT INTO agenda_item_versions (id, association_id, agenda_item_id, protocol_revision, subject, fragments,
-                                  author_member_id, created_at, description)
+                                  author_member_id, created_at, description, report_fragments, motion_fragments,
+                                  proposal_id)
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(agenda_item_id), sqlc.arg(protocol_revision),
         sqlc.narg(subject), sqlc.arg(fragments), sqlc.narg(author_member_id),
-        COALESCE(sqlc.narg(created_at)::timestamptz, now()), sqlc.narg(description))
+        COALESCE(sqlc.narg(created_at)::timestamptz, now()), sqlc.narg(description),
+        sqlc.narg(report_fragments), sqlc.narg(motion_fragments), sqlc.narg(proposal_id))
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListAgendaItemVersions :many
 -- Every wording of the protocol's items, oldest first per item. Served by
 -- uq_agenda_items_protocol_position and idx_agenda_item_versions_item_created.
-SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at, v.description
+SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at, v.description,
+       v.report_fragments, v.motion_fragments, v.proposal_id
 FROM agenda_item_versions v
 JOIN agenda_items i ON i.id = v.agenda_item_id AND i.association_id = v.association_id
 WHERE v.association_id = sqlc.arg(association_id) AND i.protocol_id = sqlc.arg(protocol_id)
 ORDER BY v.agenda_item_id, v.created_at, v.id;
+
+-- name: ProposalOfItem :one
+SELECT EXISTS (
+    SELECT 1 FROM decision_proposals
+    WHERE association_id = sqlc.arg(association_id) AND agenda_item_id = sqlc.arg(agenda_item_id) AND id = sqlc.arg(id)
+)::bool;
 
 -- name: InsertAgendaItemDocument :exec
 -- A document the item already has stays as it is (ADR-0020).
@@ -65,6 +74,8 @@ WITH items AS (
     DELETE FROM decision_slots WHERE decision_slots.association_id = sqlc.arg(association_id) AND decision_slots.id IN (SELECT slots.id FROM slots)
 ), d4 AS (
     DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = sqlc.arg(association_id) AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d6 AS (
+    DELETE FROM decision_proposals WHERE decision_proposals.association_id = sqlc.arg(association_id) AND decision_proposals.agenda_item_id IN (SELECT items.id FROM items)
 ), d5 AS (
     DELETE FROM agenda_item_documents WHERE agenda_item_documents.association_id = sqlc.arg(association_id) AND agenda_item_documents.agenda_item_id IN (SELECT items.id FROM items)
 )

@@ -35,15 +35,17 @@ type pageDoc struct {
 }
 
 type pageItem struct {
-	ID          string              `json:"id"`
-	Position    int                 `json:"position"`
-	Subject     *string             `json:"subject"`
-	Description *string             `json:"description"`
-	Fragments   []map[string]string `json:"fragments"`
-	Slots       []json.RawMessage   `json:"slots"`
-	Author      *string             `json:"wording_author_member_id"`
-	RevisedAt   time.Time           `json:"wording_revised_at"`
-	Documents   []pageDoc           `json:"documents"`
+	ID          string            `json:"id"`
+	Position    int               `json:"position"`
+	Subject     *string           `json:"subject"`
+	Description *string           `json:"description"`
+	Report      []map[string]any  `json:"report_fragments"`
+	Motion      []map[string]any  `json:"motion_fragments"`
+	Fragments   []map[string]any  `json:"fragments"`
+	Slots       []json.RawMessage `json:"slots"`
+	Author      *string           `json:"wording_author_member_id"`
+	RevisedAt   time.Time         `json:"wording_revised_at"`
+	Documents   []pageDoc         `json:"documents"`
 }
 
 type pageIssue struct {

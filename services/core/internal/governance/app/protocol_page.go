@@ -207,11 +207,11 @@ func (s *DraftService) UnlinkDocument(ctx context.Context, association, protocol
 	}
 	return s.change(ctx, association, &rec, revision,
 		func(draftChange) error {
-			_, fragments, err := currentWording(item)
+			_, texts, err := currentWording(item)
 			if err != nil {
 				return err
 			}
-			if domain.UsesDocument(fragments, linkID.String()) {
+			if domain.UsesDocument(texts.All(), linkID.String()) {
 				return &domain.DomainError{Code: domain.CodeDocumentInText}
 			}
 			return nil
@@ -222,7 +222,8 @@ func (s *DraftService) UnlinkDocument(ctx context.Context, association, protocol
 // Wording is a wording of an agenda item as the caller sent it.
 type Wording struct {
 	Subject, Description *string
-	Fragments            []domain.Fragment
+	Texts                domain.Texts
+	ProposalID           *uuid.UUID // the proposal of this item the person started from
 }
 
 // SaveWording stores in as the item's new current wording; the earlier ones are kept (AC-29, AC-59). Broken
@@ -241,31 +242,52 @@ func (s *DraftService) SaveWording(ctx context.Context, association, protocolID,
 		for _, slot := range item.Slots {
 			slots = append(slots, slot.ID.String())
 		}
-		subject, description, fragments, err := domain.CheckWording(in.Subject, in.Description, in.Fragments, links, slots)
-		if err != nil {
+		subject, description, texts, err := domain.CheckWording(in.Subject, in.Description, in.Texts, links, slots)
+		var broken *domain.CodedFieldsError
+		if err != nil && !errors.As(err, &broken) {
 			return err
 		}
-		raw, err := json.Marshal(append([]domain.Fragment{}, fragments...)) // [] rather than null
-		if err != nil {
-			return err
+		if in.ProposalID != nil {
+			found, err := s.protocols.HasProposal(ctx, association, itemID, *in.ProposalID)
+			if err != nil {
+				return err
+			}
+			if !found {
+				if broken == nil {
+					broken = &domain.CodedFieldsError{}
+				}
+				broken.Fields = append(broken.Fields, domain.FieldIssue{Pointer: "/proposal_id", Detail: "is not a proposal of this item"})
+			}
+		}
+		if broken != nil {
+			return broken
 		}
 		// A zero At is Postgres now(), the clock that stamps card revisions: ChangedAmounts compares the two.
-		item.Versions = append(item.Versions, ports.AgendaItemVersionRecord{
-			ID: newID(), ProtocolRevision: c.revision, Subject: subject, Description: description, Fragments: raw,
-			AuthorMemberID: &c.by,
-		})
+		version := ports.AgendaItemVersionRecord{
+			ID: newID(), ProtocolRevision: c.revision, Subject: subject, Description: description,
+			ProposalID: in.ProposalID, AuthorMemberID: &c.by,
+		}
+		for _, t := range []struct {
+			to        *json.RawMessage
+			fragments []domain.Fragment
+		}{{&version.Report, texts.Report}, {&version.Motion, texts.Motion}, {&version.Fragments, texts.Decision}} {
+			if *t.to, err = json.Marshal(append([]domain.Fragment{}, t.fragments...)); err != nil { // [] rather than null
+				return err
+			}
+		}
+		item.Versions = append(item.Versions, version)
 		return nil
 	})
 }
 
-// currentWording is the item's latest wording and its parsed text.
-func currentWording(item ports.AgendaItemRecord) (ports.AgendaItemVersionRecord, []domain.Fragment, error) {
+// currentWording is the item's latest wording and its parsed texts.
+func currentWording(item ports.AgendaItemRecord) (ports.AgendaItemVersionRecord, domain.Texts, error) {
 	if len(item.Versions) == 0 {
-		return ports.AgendaItemVersionRecord{}, nil, fmt.Errorf("agenda item %s has no wording", item.ID)
+		return ports.AgendaItemVersionRecord{}, domain.Texts{}, fmt.Errorf("agenda item %s has no wording", item.ID)
 	}
 	cur := item.Versions[len(item.Versions)-1]
-	fragments, err := domain.ParseFragments(cur.Fragments)
-	return cur, fragments, err
+	texts, err := domain.ParseTexts(cur.Report, cur.Motion, cur.Fragments)
+	return cur, texts, err
 }
 
 // ItemDocument is a document an item rests on, in its newest version, with what the text shows of it (ADR-0020).
@@ -333,11 +355,12 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 	in := domain.PDFInput{HasChair: chair != nil && slices.ContainsFunc(v.Roster, func(e ports.RosterEntry) bool { return e.ID == uuid.UUID(*chair) })}
 	v.ItemDocuments = map[uuid.UUID][]ItemDocument{}
 	for _, it := range v.Protocol.Items {
-		cur, fragments, err := currentWording(it)
+		cur, texts, err := currentWording(it)
 		if err != nil {
 			return err
 		}
-		item := domain.PDFItem{ID: it.ID, Subject: cur.Subject, Fragments: fragments}
+		item := domain.PDFItem{ID: it.ID, Subject: cur.Subject, Texts: texts}
+		fragments := texts.All()
 		for _, l := range it.Links {
 			d, ok := linked[l.DocumentID]
 			if !ok {

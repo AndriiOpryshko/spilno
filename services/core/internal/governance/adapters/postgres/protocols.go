@@ -37,6 +37,16 @@ func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.Prot
 	return appendRows(ctx, q, association, p)
 }
 
+func (Protocols) HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.ProposalOfItem(ctx, sqlcgen.ProposalOfItemParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item), ID: uuidOf(proposal),
+	})
+}
+
 func (Protocols) Save(ctx context.Context, association uuid.UUID, p ports.ProtocolRecord, expectedRevision int) error {
 	q, err := queries(ctx)
 	if err != nil {
@@ -78,6 +88,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 				ID: uuidOf(v.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), ProtocolRevision: int32(v.ProtocolRevision),
 				Subject: textOf(v.Subject), Fragments: v.Fragments, AuthorMemberID: optUUIDOf(v.AuthorMemberID),
 				CreatedAt: atOf(v.At), Description: textOf(v.Description),
+				ReportFragments: v.Report, MotionFragments: v.Motion, ProposalID: optUUIDOf(v.ProposalID),
 			}); err != nil {
 				return err
 			}
@@ -318,6 +329,7 @@ func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r 
 			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
 			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
 			Description: textPtr(v.Description),
+			Report:      v.ReportFragments, Motion: v.MotionFragments, ProposalID: optUUIDPtr(v.ProposalID),
 		})
 	}
 

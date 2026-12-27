@@ -17,8 +17,8 @@ const t = uk.documents;
 export type AmountName = Exclude<DocumentAmountConfirmationAmount, 'all'>;
 export const amounts: AmountName[] = ['net', 'vat', 'total'];
 
-// Kopiyky as they are typed, without going through a float.
-const writeAmount = (kopiyky: number | null) =>
+// Kopiyky as they are typed, without going through a float. Areas in hundredths of a square metre are typed alike.
+export const writeAmount = (kopiyky: number | null) =>
   kopiyky === null ? '' : `${Math.trunc(kopiyky / 100).toLocaleString('uk-UA')},${String(kopiyky % 100).padStart(2, '0')}`;
 
 export const fromCard = (card: DocumentCard) => ({

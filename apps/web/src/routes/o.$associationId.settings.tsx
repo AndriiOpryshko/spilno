@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useId } from 'react';
 
+import { DecisionTemplates } from '@/features/governance/settings/decision-templates';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
 import { useRights } from '@/features/identity/shell/use-rights';
@@ -15,6 +16,11 @@ function SettingsPage() {
   const { associationId } = Route.useParams();
   const { selfHosted } = useRights(associationId);
   const protocol = <SettingsForm key={associationId} associationId={associationId} />;
+  const templates = (
+    <Section title={uk.decisionTemplates.title}>
+      <DecisionTemplates key={associationId} associationId={associationId} />
+    </Section>
+  );
 
   if (!selfHosted) {
     return (
@@ -24,6 +30,7 @@ function SettingsPage() {
           <p className="text-sm text-muted-foreground">{uk.settings.intro}</p>
         </header>
         {protocol}
+        {templates}
       </div>
     );
   }
@@ -34,6 +41,7 @@ function SettingsPage() {
         <AssociationDataForm key={associationId} associationId={associationId} />
       </Section>
       <Section title={uk.settings.title}>{protocol}</Section>
+      {templates}
       <Section title={uk.storage.title}>
         <StorageLine associationId={associationId} />
       </Section>

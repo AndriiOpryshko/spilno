@@ -843,6 +843,8 @@ describe('deleting a document', () => {
       init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.document_in_use')) : fakeApi(url, init)));
     await remove();
     expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+    // No protocol is named: a decision template may be what holds it.
+    expect(screen.getByRole('alert')).toHaveTextContent('шаблон рішень');
   });
 
   it('keeps the dialog with the reason open when the refreshed card turns out to be in use', async () => {

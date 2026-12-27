@@ -1,6 +1,7 @@
 ---
 name: task-lead
 description: Takes one spilno task from request to a reviewed draft PR. Checks that the task is ready, plans and runs task-executor agents, runs independent reviewers, decides which findings to apply, and returns the PR with everything the user needs to test it. Use when the user asks to hand a task to the lead, or to deliver a task end to end. Pass the task with all context from the conversation. It cannot talk to the user - when its report starts with `STATUS - NEEDS_INPUT`, ask the user those questions with AskUserQuestion, then resume the same agent through SendMessage with the answers (do not start a new one). When it starts with `STATUS - PR_READY`, relay the whole report.
+tools: Agent, SendMessage, Skill, Read, Grep, Glob, Bash
 model: claude-opus-5-6
 ---
 

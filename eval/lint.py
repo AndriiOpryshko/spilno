@@ -18,6 +18,8 @@ TDD_TOOLS = {"Read", "Write", "Edit", "Bash", "Glob", "Grep"}
 EXPECTED_TOOLS = {
     "codebase-keeper": {"Read", "Grep", "Glob", "Write", "Edit"},
     "race-hunter": {"Read", "Grep", "Glob"},
+    "task-executor": TDD_TOOLS,
+    "task-lead": {"Agent", "SendMessage", "Skill", "Read", "Grep", "Glob", "Bash"},
     "tdd-implementer": TDD_TOOLS,
     "tdd-refactorer": TDD_TOOLS,
     "tdd-test-writer": TDD_TOOLS,
@@ -29,6 +31,15 @@ EXPECTED_TOOLS = {
 REQUIRED_TEXT = {
     "codebase-keeper": {
         ".claude/hooks/agent-memory-only.sh": "it has Write; the hook keeps it inside its own memory",
+    },
+    "task-executor": {
+        "Do not commit, push, stash or switch branches": "parallel executors share one worktree; the lead commits",
+        "Never weaken or skip a test": "a green run must mean the criterion is met",
+    },
+    "task-lead": {
+        "It is not permission to merge, mark the PR ready, force-push or touch `main`": "merging is the user's",
+        "**report only**": "reviewers run in parallel on one tree, and simplify applies fixes by default",
+        "`STATUS - NEEDS_INPUT`": "the main session reads this line to ask the user",
     },
     "tdd-implementer": {
         "Do not modify, add, rename or delete any `*_test.go` file": "tests are frozen after RED",

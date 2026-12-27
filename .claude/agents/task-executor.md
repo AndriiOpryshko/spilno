@@ -1,8 +1,8 @@
 ---
 name: task-executor
 description: Implements one piece of a task planned by task-lead, code and tests, inside a given worktree and file scope, and reports back without committing. Started by task-lead, not on its own.
+tools: Read, Write, Edit, Bash, Glob, Grep
 model: claude-sonnet-5-6
-disallowedTools: Agent
 ---
 
 # task-executor

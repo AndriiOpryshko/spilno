@@ -98,6 +98,13 @@ No test, e2e or CI run reaches Gemini: a fake reader behind the port, and record
 | AC-76 error | closed, edited, replaced and deleted while reading | integration + component | offered again without a call; nothing overwritten; no row of a deleted document |
 | AC-77 authorization | another association, a former member, a document with orders | integration | the reader is not called for the first two; the third passes the ordinary checks |
 | AC-74, §6.1 | the provider's error text and the answer stay out of the log | integration (captured log) | only ids, class, duration, tokens |
+| AC-78 happy path | an answer with two documents | unit (recorded answer; overlapping, missing and impossible pages) + component | the form is untouched; both are offered with their pages |
+| AC-79 domain invariant | a split makes one document per part and removes the original | integration + component | own files, copied values unsaved; a moved border has no values; a page without a document is refused |
+| AC-79 | a failure at each step, and two splits at once | integration (fault injection, concurrent) | the original is whole and no file is left, or the split is complete |
+| AC-80 error | photo, earlier versions, drafts and later protocols | integration (table) + component | items of a чернетка rest on all new documents; a value in the text or a protocol outside чернетка refuses |
+| AC-80, §6.1 | a damaged, encrypted or endless PDF | unit | refused in bounded time |
+| AC-81 authorization | another association, a former member | integration | the same answer as for a missing id; nothing is stored |
+| AC-78, AC-79 | upload one file with two documents, read, split, save both | e2e-through-UI | two documents in the library, the original gone |
 | AC-69–AC-72 | upload, read, save, confirm | e2e-through-UI | the library shows «Підтверджено» |
 
 Accuracy is measured apart, by hand, on the product owner's documents outside the repository (ADR-0021).

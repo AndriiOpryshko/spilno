@@ -3,7 +3,7 @@ id: T47
 title: "Gemini reads a document and fills the card form"
 layer: "ports"
 deps: ["T45", "T46"]
-acs: ["AC-69", "AC-70", "AC-71", "AC-72", "AC-73", "AC-74", "AC-75", "AC-76", "AC-77"]
+acs: ["AC-69", "AC-70", "AC-71", "AC-72", "AC-73", "AC-74", "AC-75", "AC-76", "AC-77", "AC-78", "AC-79", "AC-80", "AC-81"]
 files_hint:
   - "services/core/migrations/"
   - "services/core/api/openapi.yaml"
@@ -58,9 +58,30 @@ Nothing of [T14](./T14-river-worker-jobs.md) is needed: reading runs in the requ
 - **Sketch**: view `v-document` of `spilno-release/03-screens.html` (outside the repo); its three confirm buttons are
   outdated, AC-49 wins.
 
+## Added 2026-12-27 (product owner, after trying it with a real file)
+
+A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-documents-by-pages.md), AC-78–AC-81.
+
+- **Reading**: the schema of the answer becomes a list of documents with pages. One document behaves as before.
+- **Migration** 34, a new goose file: 00059–00061 already ran on the stand and are not edited. Every place that deletes
+  readings deletes their parts first.
+- **Contract**: `splitDocument`, `parts` and `page_count` on `DocumentReading`, the code `governance.document_not_splittable`
+  (already in `ErrorRegistry`).
+- **Core**: a port that counts and cuts pages, its pdfcpu adapter and a depguard rule; the use case in the order of the ADR.
+- **Web**: the offer with the found documents, their editable pages and the preview beside them; hints on (i); after the
+  split the first card with links to the others, its form filled and not saved.
+- **Prompt**: the term goes to `due_text` and not into `subject`. The first real reading put «Строк виконання: 10 днів»
+  into the subject and left the term empty.
+
+- [ ] Each AC-78–AC-81 has a test that fails without the change
+- [ ] A failure at any step leaves the original whole and no stray file or document; two splits at once: one succeeds
+- [ ] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
+- [ ] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
+- [ ] A second association can neither split nor see parts
+
 ## Not here
 
-- Reading right after an upload, several documents at once, reading in the background.
+- Reading right after an upload, several files at once, reading in the background.
 - Computing or correcting a printed sum; currencies other than UAH; filling «Ваш опис».
 - Proposing the decision text: task D. A screen of spending or of past readings.
 

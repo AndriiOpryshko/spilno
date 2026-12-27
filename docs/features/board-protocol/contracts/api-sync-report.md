@@ -190,3 +190,8 @@ Added in the implementation (T47): `LibraryDocumentDetail.card_reading`, the rea
 card keeps its marks after a newer reading that was not saved; `governance.reading_refused` (503) for a key the provider
 does not accept or an account without money, apart from `governance.reading_unavailable`. `unsaved` is false once a card
 revision was created after the reading finished, and always false for a replaced version.
+
+## Addendum 2026-12-27 — a file with several documents (ADR-0022, T47)
+
+Added by hand, not by a `--reconcile` run: `splitDocument`; `parts` and `page_count` on `DocumentReading`. Fields follow
+`document_reading_parts` in data-model.md. New code `governance.document_not_splittable` (409).

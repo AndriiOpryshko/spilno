@@ -645,6 +645,55 @@ paths:
                 reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
                 reading_refused: { $ref: "#/components/examples/ReadingRefused" }
                 storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
+  /governance/associations/{association_id}/documents/{document_id}/split:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: splitDocument
+      tags: [governance]
+      summary: Cut a PDF with several documents into separate library documents (US-16, AC-79–AC-81)
+      description: |
+        Creates one document per part and deletes the original, all or nothing. A part with the pages the model proposed
+        gets its values as an unsaved reading. Items of a чернетка that rest on the original rest on the new documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentSplitInput" }
+            example: { reading_id: 0192f6a0-0000-7000-8000-000000000f01, parts: [{ first_page: 1, last_page: 1 }, { first_page: 2, last_page: 3 }] }
+      responses:
+        "201":
+          description: The new documents in the order of the parts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentSplitResult" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.document_not_splittable`: a photo, or a document with earlier versions;
+            `governance.document_superseded`: a newer version replaced this one;
+            `governance.document_in_text`: the text of a чернетка holds a value of the document;
+            `governance.document_in_use`: something else rests on it, as in `deleteDocument`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                document_not_splittable: { $ref: "#/components/examples/DocumentNotSplittable" }
+                document_superseded: { $ref: "#/components/examples/DocumentSuperseded" }
+                document_in_text: { $ref: "#/components/examples/DocumentInText" }
+                document_in_use: { $ref: "#/components/examples/DocumentInUse" }
+        "422":
+          description: |
+            A page outside the file or in no part, at `/parts`; a `reading_id` that is not the latest successful reading
+            with parts, at `/reading_id`; or `governance.document_unreadable`, the file cannot be cut.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { document_unreadable: { $ref: "#/components/examples/DocumentUnreadable" } }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
 
   # ─────────── governance: protocol page (ADR-0020) ───────────
   /governance/associations/{association_id}/protocols:
@@ -1827,6 +1876,8 @@ components:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_refused, detail: Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну }
     DocumentUnreadable:
       value: { type: about:blank, title: Validation failed, status: 422, code: governance.document_unreadable, detail: У документі не вдалося нічого прочитати. Заповніть картку вручну }
+    DocumentNotSplittable:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_not_splittable, detail: Цей файл не можна розділити. Завантажте документи окремо }
     DocumentInUse:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ уже використано в протоколі, тому його не можна видалити. }
     DocumentInText:
@@ -2382,7 +2433,7 @@ components:
         not in the document.
       type: object
       additionalProperties: false
-      required: [id, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, unsaved, finished_at]
+      required: [id, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, page_count, parts, unsaved, finished_at]
       properties:
         id: { type: string, format: uuid }
         kind:
@@ -2402,12 +2453,70 @@ components:
           oneOf:
             - $ref: "#/components/schemas/DocumentAmountsIssue"
             - type: "null"
+        page_count:
+          description: Pages of a PDF; null for a photo.
+          type: [integer, "null"]
+          minimum: 1
+        parts:
+          description: Two or more documents found in the file, in page order; the values above are then null. Empty for one document (AC-78).
+          type: array
+          items: { $ref: "#/components/schemas/DocumentReadingPart" }
         unsaved:
           description: |
             The card has not changed since this reading, so the form offers it (AC-76). False once a card revision was
             created after the reading finished, and always false for a replaced version.
           type: boolean
         finished_at: { type: string, format: date-time }
+    DocumentReadingPart:
+      type: object
+      additionalProperties: false
+      required: [first_page, last_page, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue]
+      properties:
+        first_page: { type: integer, minimum: 1 }
+        last_page: { type: integer, minimum: 1 }
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number: { type: [string, "null"], maxLength: 100 }
+        document_date: { type: [string, "null"], format: date }
+        counterparty: { type: [string, "null"], maxLength: 200 }
+        subject: { type: [string, "null"], maxLength: 500 }
+        due_text: { type: [string, "null"], maxLength: 200 }
+        net_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        vat_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        total_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        amounts_issue:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentAmountsIssue"
+            - type: "null"
+    PageRange:
+      description: Pages of the file from 1, both ends included.
+      type: object
+      additionalProperties: false
+      required: [first_page, last_page]
+      properties:
+        first_page: { type: integer, minimum: 1 }
+        last_page: { type: integer, minimum: 1 }
+    DocumentSplitInput:
+      type: object
+      additionalProperties: false
+      required: [reading_id, parts]
+      properties:
+        reading_id: { type: string, format: uuid }
+        parts:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items: { $ref: "#/components/schemas/PageRange" }
+    DocumentSplitResult:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LibraryDocumentDetail" }
     DocumentCardInput:
       description: |
         Every field of the card; null or an omitted field empties it. `card_revision` is the revision the person saw,

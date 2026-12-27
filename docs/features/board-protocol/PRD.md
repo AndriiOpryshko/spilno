@@ -501,6 +501,26 @@ Traceability and deliberate decisions:
 **When** a reading is asked for
 **Then** the first two are refused as in AC-52 and nothing is sent to Google; the text of a document is only data: the answer passes the checks of a hand-typed card and changes nothing by itself
 
+### AC-78 (US-16) — happy path
+**Given** a PDF that holds two or more different documents, for example an invoice and an estimate
+**When** the model reads it
+**Then** the form stays as it was, and the screen names every document found, with its type, number, sum and pages, and offers «Розділити»; closing changes nothing, the offer stays, and the card can still be filled by hand
+
+### AC-79 (US-16) — domain invariant
+**Given** the offer to split
+**When** a член правління checks or moves the page borders and presses «Розділити»
+**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. The first new document opens and links to the others. Each card opens with its form already filled by the model, not saved and not confirmed; a part whose borders were moved opens empty and can be read again
+
+### AC-80 (US-16) — error
+**Given** a photo, a document with earlier versions, or a document a protocol rests on
+**When** the model finds several documents in it, or a split is asked for
+**Then** a photo and a document with earlier versions are not split, and the screen says to upload the documents separately; in a чернетка every item that rested on the original rests on all the new documents; a split is refused, with the reason, while the text of a чернетка holds a value of the original or a protocol outside чернетка uses it
+
+### AC-81 (US-16) — authorization
+**Given** a person who is not a current член правління, or a document of another association
+**When** a split is asked for
+**Then** it is refused as in AC-52 and no file is created
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).

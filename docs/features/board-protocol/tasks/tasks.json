@@ -1117,7 +1117,11 @@
         "AC-74",
         "AC-75",
         "AC-76",
-        "AC-77"
+        "AC-77",
+        "AC-78",
+        "AC-79",
+        "AC-80",
+        "AC-81"
       ],
       "dod": "AC-69..AC-77 each have a test; a reading never changes a card or a draft before a person saves; two readings at once and the 101st of a day are refused; nothing is left of a document deleted while read; a second association reads and sees nothing; an SDK import outside adapters/gemini fails lint; no answer or provider text in the log; tests and CI use only the fake; e2e covers upload, read, save, confirm.",
       "files_hint": [

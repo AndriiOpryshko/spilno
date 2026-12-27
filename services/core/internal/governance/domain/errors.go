@@ -78,6 +78,8 @@ const (
 	CodeReadingRefused = "governance.reading_refused"
 	// CodeDocumentUnreadable: the model found nothing it could read in the file (AC-74).
 	CodeDocumentUnreadable = "governance.document_unreadable"
+	// CodeDocumentNotSplittable refuses to split a photo or a document with earlier versions (AC-80).
+	CodeDocumentNotSplittable = "governance.document_not_splittable"
 )
 
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
@@ -153,6 +155,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeReadingUnavailable, http.StatusServiceUnavailable},
 	{CodeReadingRefused, http.StatusServiceUnavailable},
 	{CodeDocumentUnreadable, http.StatusUnprocessableEntity},
+	{CodeDocumentNotSplittable, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
 }

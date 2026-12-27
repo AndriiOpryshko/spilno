@@ -34,7 +34,7 @@ func writeRequest() ports.WriteRequest {
 		Templates: []domain.LabelledTemplate{{Label: "T1", Template: domain.DecisionTemplate{
 			ID: who, Name: "З фонду", Context: "Платимо з фонду", Revision: 88, SharePart: &part, ShareWhole: &whole, BasisDocumentID: &who, ChangedByMemberID: who,
 		}, BasisNumber: new("3"), BasisDate: &at}},
-		Earlier: &ports.EarlierProposal{Questions: []domain.RawQuestion{{Documents: []string{"D1"}}}, Clarifications: []string{"Хто платить?"}},
+		Earlier: &ports.EarlierProposal{Template: "T1", Questions: []domain.RawQuestion{{Documents: []string{"D1"}}}, Clarifications: []string{"Хто платить?"}},
 		Rounds:  []domain.PersonRound{{Answers: []domain.PersonAnswer{{Question: "Хто платить?", Answer: "ОСББ"}}, Change: "коротше"}},
 	}
 }
@@ -104,6 +104,12 @@ func TestWriteRequestHoldsOnlyWhatIsAllowed(t *testing.T) {
 	if first["counterparty"] != orders || item["comment"] != "Оплатити з фонду" || first["total"] != "51300.05" || first["date"] != "2026-12-01" ||
 		data["meeting_date"] != "2027-01-09" || template["building_area_m2"] != "4000.00" || template["basis_number"] != "3" {
 		t.Errorf("data = %s", text)
+	}
+	if earlier := data["earlier_proposal"].(map[string]any); earlier["template"] != "T1" {
+		t.Errorf("earlier = %v", earlier)
+	}
+	if none, err := json.Marshal(dataOf(ports.WriteRequest{Earlier: &ports.EarlierProposal{}})); err != nil || !strings.Contains(string(none), `"template":null`) {
+		t.Errorf("no template = %s, %v", none, err)
 	}
 	if len(data) != 6 || len(first) != 12 || len(template) != 7 {
 		t.Errorf("unexpected fields: %s", text)

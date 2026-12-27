@@ -154,17 +154,13 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 		}
 
 		comment, issues := typedLine("/description", in.Description, nil)
-		templates, err := s.labelledTemplates(ctx, association, in.TemplateID)
-		if err != nil {
-			return err
-		}
-		if in.TemplateID != nil && len(templates) == 0 {
-			issues = append(issues, domain.FieldIssue{Pointer: "/template_id", Detail: "is not a template of this association"})
-		}
 		var (
 			earlier *ports.EarlierProposal
 			rounds  []domain.PersonRound
+			refined *uuid.UUID // the template of the proposal being refined
 		)
+		// A refinement keeps the template, and so the share, of what it refines unless the person picks one.
+		picked, noTemplate := in.TemplateID, false
 		labels := map[string]string{} // link id to D1, D2
 		for n, l := range item.Links {
 			labels[l.ID.String()] = fmt.Sprintf("D%d", n+1)
@@ -196,7 +192,25 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 			if round.Change == "" && len(round.Answers) == 0 && len(issues) == 0 {
 				issues = append(issues, domain.FieldIssue{Pointer: "/refine/change", Detail: "an answer or a wish is required"})
 			}
-			earlier, rounds = earlierOf(p, labels), domain.AddRound(p.Rounds, round)
+			earlier, rounds, refined = earlierOf(p, labels), domain.AddRound(p.Rounds, round), p.TemplateID
+			if picked == nil {
+				// A share with no template left is of a deleted one: another building's areas must not replace it.
+				picked, noTemplate = p.TemplateID, p.TemplateID == nil && holdsShare(p)
+			}
+		}
+		var templates []domain.LabelledTemplate
+		if !noTemplate {
+			if templates, err = s.labelledTemplates(ctx, association, picked); err != nil {
+				return err
+			}
+		}
+		if in.TemplateID != nil && len(templates) == 0 {
+			issues = append(issues, domain.FieldIssue{Pointer: "/template_id", Detail: "is not a template of this association"})
+		}
+		for _, t := range templates {
+			if refined != nil && t.Template.ID == *refined {
+				earlier.Template = t.Label
+			}
 		}
 		if len(issues) > 0 {
 			return &domain.CodedFieldsError{Fields: issues}
@@ -218,11 +232,7 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 			if len(versions) == 0 {
 				return domain.ErrDocumentNotFound // unlinked and deleted since the protocol was read
 			}
-			doc, ok, err := d.documents.Get(ctx, association, versions[len(versions)-1].ID) // oldest first
-			if err != nil || !ok {
-				return errors.Join(err, domain.ErrDocumentNotFound)
-			}
-			record, err := s.catalog.Find(ctx, association, doc.File.ID)
+			doc, record, err := s.withFile(ctx, association, versions[len(versions)-1].ID) // oldest first
 			if err != nil {
 				return err
 			}
@@ -281,6 +291,22 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 		})
 	})
 	return job, err
+}
+
+// withFile is the document and the record of its file.
+func (s *ProposalService) withFile(ctx context.Context, association, id uuid.UUID) (ports.LibraryDocument, ports.FileRecord, error) {
+	doc, ok, err := s.drafts.documents.Get(ctx, association, id)
+	if err != nil {
+		return doc, ports.FileRecord{}, err
+	}
+	if !ok {
+		return doc, ports.FileRecord{}, domain.ErrDocumentNotFound
+	}
+	record, err := s.catalog.Find(ctx, association, doc.File.ID)
+	if errors.Is(err, ports.ErrFileNotFound) { // deleted with its file since it was read
+		err = domain.ErrDocumentNotFound
+	}
+	return doc, record, err
 }
 
 // typedLine is what a person typed, trimmed; "" for nil.
@@ -354,6 +380,15 @@ func earlierOf(p ports.ItemProposal, labels map[string]string) *ports.EarlierPro
 		out.Questions = append(out.Questions, raw)
 	}
 	return out
+}
+
+// holdsShare reports whether a text of the proposal takes a share of areas.
+func holdsShare(p ports.ItemProposal) bool {
+	return slices.ContainsFunc(p.Questions, func(q domain.ProposedQuestion) bool {
+		return slices.ContainsFunc(q.Texts.All(), func(f domain.Fragment) bool {
+			return f.Share != nil || f.Computed != nil && f.Computed.Share != nil
+		})
+	})
 }
 
 // restsOnLinks reports whether the item still has every document the proposal rests on (AC-93).

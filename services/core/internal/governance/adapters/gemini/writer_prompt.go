@@ -16,6 +16,8 @@ A text is a list of pieces:
 - {"kind":"basis","field":"number"} or "date": of the document the used template's areas come from.
 - {"kind":"meeting","field":"date"} or "chair": the date of the meeting, the chair of the meeting.
 
+A sum counts each document's money once: of one document take its net, its VAT or both (the total is both, so total minus vat is the net), never the total added to its own net or vat and never a value twice.
+
 Never write a sum, a number, a date, a counterparty or its code as text: use a piece that refers to it. Never compute anything yourself: use sum pieces.
 Refer only to documents and fields you were given. What you do not know is "___" in a text, never a guess.
 Then ask in clarifications at most three short questions in Ukrainian about what no document, comment, template or earlier answer says (who pays, from which money, why). Ask none when nothing is missing.
@@ -30,7 +32,7 @@ Short, official, close to the wording of the item's present texts when there are
 Never put a case ending on an inserted value: build the phrase so that the nominative fits, for example "Постачальник: " followed by the counterparty.
 name: a short name of the question, without sums, numbers or dates.
 
-On a refinement, change only what the answers and the wish in the last round ask for and keep the rest of earlier_proposal as it is.`
+On a refinement, change only what the answers and the wish in the last round ask for and keep the rest of earlier_proposal as it is. Keep its template too: earlier_proposal.template is its label, null when it used none or it is not given to you now.`
 
 // writerSchema is the JSON schema of a proposal. Flat and with few enums: Gemini refuses a schema with «too many
 // states», and one with maxItems; the lengths and counts are checked in domain.CheckAnswer.

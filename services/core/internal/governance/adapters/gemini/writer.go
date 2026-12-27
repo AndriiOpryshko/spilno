@@ -85,6 +85,7 @@ type sentTemplate struct {
 }
 
 type sentEarlier struct {
+	Template       *string              `json:"template"` // T1, null when it used none or it is not sent
 	Questions      []domain.RawQuestion `json:"questions"`
 	Clarifications []string             `json:"clarifications"`
 }
@@ -130,7 +131,10 @@ func dataOf(request ports.WriteRequest) sentData {
 		})
 	}
 	if e := request.Earlier; e != nil {
-		out.Earlier = &sentEarlier{e.Questions, e.Clarifications}
+		out.Earlier = &sentEarlier{Questions: e.Questions, Clarifications: e.Clarifications}
+		if e.Template != "" {
+			out.Earlier.Template = &e.Template
+		}
 	}
 	return out
 }

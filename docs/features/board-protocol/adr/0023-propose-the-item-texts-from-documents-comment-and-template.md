@@ -62,7 +62,9 @@ Shape:
   never more than stubs, leave the contract. The tables stay with their data.
 - **Template** (`decision_templates`): a name, a text of context (who pays, from which money, usual wording), and optionally the two areas
   with the document they come from. At most 20 of 2,000 characters per association. The form offers three beginnings to fill in.
-  With «Підібрати автоматично» all of them go into the request and the answer names the one used. spilno writes the number and date of the
+  With «Підібрати автоматично» all of them go into the request and the answer names the one used. A refinement with no
+  template picked sends only the one of the refined proposal, and none when that one was deleted and the texts hold its share, so that another
+  building's areas never replace it unnoticed. spilno writes the number and date of the
   basis document into the text as text.
 - **Request.** The files of the item's documents in their newest versions, inline, at most 10 files and 40 MB; the values of their
   cards; the item's name, comment and present texts; the templates. Documents are called `D1`, `D2`, never by id. Not sent: names of the board,
@@ -74,11 +76,15 @@ Shape:
   leave the person to find which message holds the text, and most questions are answered once by a template.
 - **Answer.** One to ten questions, each with its documents, a name and the three texts. A reference is kept only when it names a
   document of this item and a field its card holds; anything else becomes `___` and is reported.
+  So does a sum that counts a document's money twice: of each document the terms must come to its net, its VAT or both, with one sign
+  (total is both), and no value stands twice. A text a person saved is not checked so.
   Each text is a list of pieces of one flat shape with a `kind`: `text`, `value` (a card field), `sum` (card sums, plus or minus, `share` or not),
   `share_percent`, `basis` (number or date of the template's basis document), `meeting` (date or chair). A document of the item that a text
   refers to and the question did not list is added to its documents.
-- **Facts in plain text.** `domain` looks for digits, months, number words, names in «» and after a legal form (ТОВ, ПП, ФОП, ОСББ), and
-  «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A name of a
+- **Facts in plain text.** `domain` looks for digits and number symbols (½, ²), months, number words, multipliers and fractions (тис, млн, половина,
+  удвічі), names in «» and after a legal form (ТОВ, ТзОВ, ПП, ФОП, ОСББ, Товариство), and «без ПДВ», also in words, beside a document with ПДВ.
+  Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A number directly beside an inserted sum
+  is always «nowhere», whoever wrote the same elsewhere, because there it changes the sum. A name of a
   person without a legal form is not recognised.
 - **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
   (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake. Readings and proposals share the

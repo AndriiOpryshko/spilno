@@ -112,7 +112,7 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 	if !connected {
 		return gen.AddCaseDocument409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
 	}
-	up, issue, err := readUpload(req.Body)
+	up, issue, err := readUpload(req.Body, true)
 	if err != nil {
 		return nil, err
 	}
@@ -133,10 +133,7 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 	}
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageUnavailable {
 		return gen.AddCaseDocument503ApplicationProblemPlusJSONResponse{
-			StorageUnavailableApplicationProblemPlusJSONResponse: gen.StorageUnavailableApplicationProblemPlusJSONResponse{
-				Type: "about:blank", Title: "Service Unavailable", Status: http.StatusServiceUnavailable,
-				Code: ptr(domain.CodeStorageUnavailable), Detail: ptr("Сховище документів недоступне, спробуйте пізніше."),
-			},
+			StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),
 		}, nil
 	}
 	if err != nil {
@@ -145,10 +142,17 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 	return gen.AddCaseDocument201JSONResponse(caseDocumentToAPI(doc)), nil
 }
 
+func storageUnavailable() gen.StorageUnavailableApplicationProblemPlusJSONResponse {
+	return gen.StorageUnavailableApplicationProblemPlusJSONResponse{
+		Type: "about:blank", Title: "Service Unavailable", Status: http.StatusServiceUnavailable,
+		Code: ptr(domain.CodeStorageUnavailable), Detail: ptr("Сховище документів недоступне, спробуйте пізніше."),
+	}
+}
+
 // readUpload reads the multipart body: the file held in memory up to one byte past the limit, which the
-// service then refuses, and the optional previous_version_id and document_date. A malformed field comes
-// back as the issue to answer 422 with.
-func readUpload(body *multipart.Reader) (app.Upload, *domain.FieldIssue, error) {
+// service then refuses, and the optional previous_version_id and, when dated, document_date. A malformed field
+// comes back as the issue to answer 422 with.
+func readUpload(body *multipart.Reader, dated bool) (app.Upload, *domain.FieldIssue, error) {
 	var up app.Upload
 	var haveFile bool
 	for {
@@ -177,6 +181,9 @@ func readUpload(body *multipart.Reader) (app.Upload, *domain.FieldIssue, error) 
 			}
 			up.PreviousVersionID = &id
 		case "document_date":
+			if !dated {
+				continue
+			}
 			raw, err := io.ReadAll(io.LimitReader(part, 64))
 			if err != nil {
 				return app.Upload{}, nil, err
@@ -213,15 +220,18 @@ func caseToAPI(c ports.CaseRecord) gen.Case {
 	return gen.Case{Id: c.ID, Title: c.Title, CreatedByMemberId: c.CreatedByMemberID, CreatedAt: c.CreatedAt.UTC()}
 }
 
+func fileRefToAPI(f ports.StoredDocumentFile) gen.FileRef {
+	return gen.FileRef{
+		Id: f.ID, OriginalName: f.Name, MediaType: gen.FileRefMediaType(f.MediaType), Sha256: f.SHA256,
+		SizeBytes: f.Size, UploadedByMemberId: f.UploadedByMemberID, CreatedAt: f.CreatedAt.UTC(),
+	}
+}
+
 func caseDocumentToAPI(d ports.CaseDocumentRecord) gen.CaseDocument {
 	out := gen.CaseDocument{
 		Id: d.ID, CaseId: d.CaseID, CreatedByMemberId: d.CreatedByMemberID, CreatedAt: d.CreatedAt.UTC(),
 		PreviousVersionId: d.PreviousVersionID,
-		File: gen.FileRef{
-			Id: d.File.ID, OriginalName: d.File.Name, MediaType: gen.FileRefMediaType(d.File.MediaType),
-			Sha256: d.File.SHA256, SizeBytes: d.File.Size, UploadedByMemberId: d.File.UploadedByMemberID,
-			CreatedAt: d.File.CreatedAt.UTC(),
-		},
+		File:              fileRefToAPI(d.File),
 	}
 	if d.DocumentDate != nil {
 		out.DocumentDate = &openapi_types.Date{Time: *d.DocumentDate}

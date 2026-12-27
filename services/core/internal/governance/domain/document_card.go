@@ -1,0 +1,164 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// ErrDocumentNotFound is returned when the association has no document version with the id.
+var ErrDocumentNotFound = errors.New("document not found")
+
+// MaxAmountKopiyky is the largest amount a card may carry.
+const MaxAmountKopiyky = 99999999999999
+
+// AmountsState says how far the amounts of a card can be trusted (AC-50).
+type AmountsState string
+
+const (
+	AmountsNoCard      AmountsState = "no_card" // nobody has saved the card
+	AmountsNone        AmountsState = "no_amounts"
+	AmountsNeedsReview AmountsState = "needs_review"
+	AmountsConfirmed   AmountsState = "confirmed"
+)
+
+// AmountName names one of the three amounts of a card.
+type AmountName string
+
+const (
+	AmountNet   AmountName = "net"
+	AmountVAT   AmountName = "vat"
+	AmountTotal AmountName = "total"
+)
+
+// Amount is one amount of a card; ConfirmedBy and ConfirmedAt are set together or not at all.
+type Amount struct {
+	Kopiyky     *int64
+	ConfirmedBy *[16]byte // board member
+	ConfirmedAt *time.Time
+}
+
+// DocumentCard is one revision of the card of a document version. Revision 0 means none is stored.
+type DocumentCard struct {
+	Revision        int
+	Kind            *string
+	Number          *string
+	Counterparty    *string
+	Subject         *string
+	DueText         *string
+	Description     *string
+	DocumentDate    *time.Time // a calendar date
+	Net, VAT, Total Amount
+	State           AmountsState
+}
+
+// Save is the next revision with the fields of in; in's confirmations, revision and state are ignored. An amount
+// that is unchanged keeps its confirmation. Broken fields are all named in one *CodedFieldsError without a code.
+func (c DocumentCard) Save(in DocumentCard) (DocumentCard, error) {
+	var issues []FieldIssue
+	for _, f := range []struct {
+		pointer string
+		value   **string
+		max     int
+	}{
+		{"/number", &in.Number, 100},
+		{"/counterparty", &in.Counterparty, 200},
+		{"/subject", &in.Subject, 500},
+		{"/due_text", &in.DueText, 200},
+		{"/description", &in.Description, 2000},
+	} {
+		if *f.value == nil {
+			continue
+		}
+		v := strings.TrimSpace(**f.value)
+		switch {
+		case v == "":
+			*f.value = nil
+			continue
+		case strings.ContainsRune(v, 0):
+			issues = append(issues, FieldIssue{f.pointer, "must not contain the NUL character"})
+		case utf8.RuneCountInString(v) > f.max:
+			issues = append(issues, FieldIssue{f.pointer, fmt.Sprintf("must be at most %d characters", f.max)})
+		}
+		*f.value = &v
+	}
+	for _, a := range []struct {
+		pointer   string
+		next      *Amount
+		unchanged Amount
+	}{
+		{"/net_kopiyky", &in.Net, c.Net},
+		{"/vat_kopiyky", &in.VAT, c.VAT},
+		{"/total_kopiyky", &in.Total, c.Total},
+	} {
+		v := a.next.Kopiyky
+		if v != nil && (*v < 0 || *v > MaxAmountKopiyky) {
+			issues = append(issues, FieldIssue{a.pointer, fmt.Sprintf("must be from 0 to %d", int64(MaxAmountKopiyky))})
+		}
+		if old := a.unchanged; v != nil && old.Kopiyky != nil && *v == *old.Kopiyky {
+			*a.next = old
+		} else {
+			*a.next = Amount{Kopiyky: v}
+		}
+	}
+	if len(issues) > 0 {
+		return DocumentCard{}, &CodedFieldsError{Fields: issues}
+	}
+	in.Revision = c.Revision + 1
+	in.State = in.amountsState()
+	return in, nil
+}
+
+// Confirm is the next revision with the named amount confirmed. An amount already confirmed keeps who and when, and
+// changed is false. An empty amount is a *CodedFieldsError at /amount.
+func (c DocumentCard) Confirm(name AmountName, by [16]byte, at time.Time) (next DocumentCard, changed bool, err error) {
+	var a *Amount
+	switch name {
+	case AmountNet:
+		a = &c.Net
+	case AmountVAT:
+		a = &c.VAT
+	case AmountTotal:
+		a = &c.Total
+	}
+	if a == nil || a.Kopiyky == nil {
+		return DocumentCard{}, false, &CodedFieldsError{Fields: []FieldIssue{{"/amount", "is empty, there is nothing to confirm"}}}
+	}
+	if a.ConfirmedBy != nil {
+		return c, false, nil
+	}
+	a.ConfirmedBy, a.ConfirmedAt = &by, &at
+	c.Revision++
+	c.State = c.amountsState()
+	return c, true, nil
+}
+
+// NewVersion is the card a new version of the document starts with (AC-47): no amounts, date only if given.
+func (c DocumentCard) NewVersion(date *time.Time) DocumentCard {
+	return DocumentCard{
+		Revision: 1, Kind: c.Kind, Number: c.Number, Counterparty: c.Counterparty, Subject: c.Subject,
+		DueText: c.DueText, Description: c.Description, DocumentDate: date, State: AmountsNoCard,
+	}
+}
+
+// amountsState is the state of a card a person saved.
+func (c DocumentCard) amountsState() AmountsState {
+	present, confirmed := 0, 0
+	for _, a := range []Amount{c.Net, c.VAT, c.Total} {
+		if a.Kopiyky != nil {
+			present++
+			if a.ConfirmedBy != nil {
+				confirmed++
+			}
+		}
+	}
+	switch {
+	case present == 0:
+		return AmountsNone
+	case confirmed < present, present == 3 && *c.Net.Kopiyky+*c.VAT.Kopiyky != *c.Total.Kopiyky:
+		return AmountsNeedsReview
+	}
+	return AmountsConfirmed
+}

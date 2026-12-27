@@ -157,3 +157,11 @@ Empty (scenario A).
 | Job `max_attempts` per kind (`events.md`) | No upstream artifact fixes it | `implement-tasks` sets it against PRD §6 p95 (30 s proposal, 5 s print) and records it in `events.md` |
 | 401 / 403 on the pre-existing `finance` and `meetings` operations | AC-19 ("every operation") — these operations predate the feature and are outside the delta (review finding 7) | T11 DoD: add `SessionRequired` + `NotCurrentMember` to them in the live spec when the session is enforced; `mise run gen` |
 | Spectral in the check target | No `spectral` task in `mise.toml` | Add `mise run lint:api` (`npx @stoplight/spectral-cli@6.15.0 lint`) in `implement-tasks`, or accept `mise run gen` + kin-openapi as the check |
+
+## Addendum 2026-12-27 — document library (ADR-0019, T45)
+
+Added by hand, not by a `--reconcile` run: `listDocuments`, `uploadDocument`, `getDocument`, `saveDocumentCard`,
+`confirmDocumentAmount`. Fields and bounds follow `document_card_revisions` in data-model.md; `amounts_state` adds
+`no_card` for a version whose card no person has saved. New codes `governance.document_superseded` and
+`governance.document_card_conflict` (409) are in `ErrorRegistry`. The operations use the live association-scoped paths,
+unlike the older ones of this delta. The verdict above covers run 4 only.

@@ -20,6 +20,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** two protections added inside the same `drive.file` scope. On lock and on withdrawal a River job `governance.apply_drive_restrictions` sets `contentRestrictions.readOnly` (with the reason «protocol locked» or «protocol withdrawn») on the protocol's files — its print copies, the signed scan and the case document versions it cites; `drive.file` allows it because spilno created those files. The nightly integrity check restores a trashed pinned file with `files.untrash`, records it and alerts; a file deleted for good stays a mismatch with an alert. Kept as before: a newer version of a case document is a new file and marks the citing slots of open drafts `needs_review` (AC-09). The choice of the association's Drive is unchanged.
 
+> **Amended 2026-12-27 by [ADR-0019](./0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md):** documents uploaded to the library go to `spilno/Документи/`, and the web app previews a downloaded file from a `blob:` URL; the API still serves attachments only.
+
 ## Context
 
 The feature stores case documents and their versions, the PDF print copies and the signed scans, files up to 20 MB (PRD §6), at 15-20 protocols a year. The association keeps its documents in its Google Drive; the author's requirement is that all files stay on the association's Drive, with only metadata in Postgres. A locked protocol must keep the exact document versions it cited and its signed scan (AC-14, AC-17), a newer document version must flag the slots confirmed against it (AC-09), and a former member must see nothing (AC-19).

@@ -8,16 +8,9 @@ import { DateField } from '@/components/ui/date-field';
 import { FileField } from '@/components/ui/file-field';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Label } from '@/components/ui/label';
-import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { formatDate, uk } from '@/i18n/uk';
 
-import { InlineAlert } from './inline-alert';
-
-const maxBytes = 20 * 1024 * 1024;
-const maxNameLength = 255;
-const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
-
-type ProblemError = { status?: number; info?: { code?: string; detail?: string } };
+import { allowedTypes, checkFile, type ProblemError, type Refusal, UploadRefusal } from './upload-refusal';
 
 // The version number of a document: how many documents lead to it through previous_version_id.
 function versionOf(doc: CaseDocument, all: CaseDocument[]) {
@@ -36,7 +29,7 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | undefined>();
-  const [refusal, setRefusal] = useState<'choose' | 'invalid' | 'empty' | 'name' | ProblemError | undefined>();
+  const [refusal, setRefusal] = useState<Refusal | undefined>();
   const [previous, setPrevious] = useState<CaseDocument | undefined>();
   const [documentDate, setDocumentDate] = useState('');
   const upload = useAddCaseDocument();
@@ -58,12 +51,8 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
     e.preventDefault();
     setRefusal(undefined);
     if (!file) return setRefusal('choose');
-    // The same rule the server applies (governance.file_invalid); nothing is sent for a file it would refuse.
-    // The name is counted in characters (code points), as the server does.
-    if (file.size === 0) return setRefusal('empty');
-    const nameLength = [...file.name].length;
-    if (nameLength === 0 || nameLength > maxNameLength) return setRefusal('name');
-    if (file.size > maxBytes || !allowedTypes.includes(file.type)) return setRefusal('invalid');
+    const refused = checkFile(file);
+    if (refused) return setRefusal(refused);
     upload.mutate(
       { associationId, caseId, data: { file, ...(previous && { previous_version_id: previous.id }), ...(documentDate && { document_date: documentDate }) } },
       {
@@ -140,23 +129,4 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
       </form>
     </section>
   );
-}
-
-function UploadRefusal({
-  refusal,
-  associationId,
-  newVersion,
-}: {
-  refusal: 'choose' | 'invalid' | 'empty' | 'name' | ProblemError;
-  associationId: string;
-  newVersion: boolean;
-}) {
-  if (refusal === 'choose') return <InlineAlert title={newVersion ? uk.cases.chooseVersion : uk.cases.chooseFile} />;
-  if (refusal === 'empty') return <InlineAlert title={uk.cases.fileEmpty} />;
-  if (refusal === 'name') return <InlineAlert title={uk.cases.fileNameInvalid} />;
-  if (refusal === 'invalid' || refusal.info?.code === 'governance.file_invalid') return <InlineAlert title={uk.cases.fileInvalid} />;
-  const { status, info } = refusal;
-  const known =
-    (status === 403 && info?.code === 'identity.association_disabled') || (status === 409 && info?.code === 'governance.drive_not_connected');
-  return known ? <AssociationProblemNotice error={refusal} associationId={associationId} /> : <InlineAlert title={uk.cases.uploadFailed} />;
 }

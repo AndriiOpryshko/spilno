@@ -1,0 +1,156 @@
+package postgres
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+)
+
+// Documents stores the document library on the transaction in ctx.
+type Documents struct{}
+
+var _ ports.DocumentRepository = Documents{}
+
+func NewDocuments() Documents { return Documents{} }
+
+func (Documents) List(ctx context.Context, association uuid.UUID, f ports.DocumentFilter, after *ports.MeetingKey, limit int) ([]ports.LibraryDocument, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	// limit is bounded by app.MaxPageSize, so it fits int32.
+	arg := sqlcgen.ListLibraryDocumentsParams{
+		AssociationID: uuidOf(association), Unconfirmed: f.Unconfirmed, RowLimit: int32(limit),
+		Query: pgtype.Text{String: f.Query, Valid: f.Query != ""},
+		Kind:  pgtype.Text{String: f.Kind, Valid: f.Kind != ""},
+	}
+	if after != nil {
+		arg.AfterCreatedAt = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
+		arg.AfterID = uuidOf(after.ID)
+	}
+	rows, err := q.ListLibraryDocuments(ctx, arg)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ports.LibraryDocument, len(rows))
+	for i, r := range rows {
+		out[i] = libraryDocumentOf(r)
+	}
+	return out, nil
+}
+
+func (Documents) Get(ctx context.Context, association, id uuid.UUID) (ports.LibraryDocument, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return ports.LibraryDocument{}, false, err
+	}
+	r, err := q.GetLibraryDocument(ctx, sqlcgen.GetLibraryDocumentParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ports.LibraryDocument{}, false, nil
+	}
+	if err != nil {
+		return ports.LibraryDocument{}, false, err
+	}
+	return libraryDocumentOf(sqlcgen.ListLibraryDocumentsRow(r)), true, nil
+}
+
+func (Documents) Lock(ctx context.Context, association, id uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, err = q.LockDocument(ctx, sqlcgen.LockDocumentParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (Documents) Superseded(ctx context.Context, association, id uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.DocumentSuperseded(ctx, sqlcgen.DocumentSupersededParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+}
+
+func (Documents) Versions(ctx context.Context, association, id uuid.UUID) ([]ports.DocumentVersion, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListDocumentVersions(ctx, sqlcgen.ListDocumentVersionsParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ports.DocumentVersion, len(rows))
+	for i, r := range rows {
+		out[i] = ports.DocumentVersion{
+			ID: uuid.UUID(r.ID.Bytes), PreviousVersionID: optUUIDPtr(r.PreviousVersionID), CreatedAt: r.CreatedAt.Time,
+		}
+	}
+	return out, nil
+}
+
+func (Documents) AddCard(ctx context.Context, association, document uuid.UUID, c domain.DocumentCard, by uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	id, err := uuid.NewV7()
+	if err != nil {
+		return err
+	}
+	err = q.InsertDocumentCard(ctx, sqlcgen.InsertDocumentCardParams{
+		ID: uuidOf(id), AssociationID: uuidOf(association), DocumentID: uuidOf(document),
+		Revision: int32(c.Revision), // one more than the stored int4
+		Kind:     textOf(c.Kind), Number: textOf(c.Number), DocumentDate: optDateOf(c.DocumentDate),
+		Counterparty: textOf(c.Counterparty), Subject: textOf(c.Subject), DueText: textOf(c.DueText),
+		Description: textOf(c.Description),
+		NetKopiyky:  int8Of(c.Net.Kopiyky), VatKopiyky: int8Of(c.VAT.Kopiyky), TotalKopiyky: int8Of(c.Total.Kopiyky),
+		NetConfirmedByMemberID: chairOf(c.Net.ConfirmedBy), NetConfirmedAt: timestamptzOf(c.Net.ConfirmedAt),
+		VatConfirmedByMemberID: chairOf(c.VAT.ConfirmedBy), VatConfirmedAt: timestamptzOf(c.VAT.ConfirmedAt),
+		TotalConfirmedByMemberID: chairOf(c.Total.ConfirmedBy), TotalConfirmedAt: timestamptzOf(c.Total.ConfirmedAt),
+		AmountsState: string(c.State), CreatedByMemberID: uuidOf(by),
+	})
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23505" {
+		return &domain.DomainError{Code: domain.CodeDocumentCardConflict}
+	}
+	return err
+}
+
+func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument {
+	amount := func(v pgtype.Int8, by pgtype.UUID, at pgtype.Timestamptz) domain.Amount {
+		return domain.Amount{Kopiyky: int8Ptr(v), ConfirmedBy: chairPtr(by), ConfirmedAt: timestamptzPtr(at)}
+	}
+	card := domain.DocumentCard{State: domain.AmountsNoCard, DocumentDate: datePtr(r.DocumentDate)}
+	if r.Revision.Valid {
+		card = domain.DocumentCard{
+			Revision: int(r.Revision.Int32), Kind: textPtr(r.Kind), Number: textPtr(r.Number),
+			Counterparty: textPtr(r.Counterparty), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
+			Description: textPtr(r.Description), DocumentDate: datePtr(r.CardDate),
+			Net:   amount(r.NetKopiyky, r.NetConfirmedByMemberID, r.NetConfirmedAt),
+			VAT:   amount(r.VatKopiyky, r.VatConfirmedByMemberID, r.VatConfirmedAt),
+			Total: amount(r.TotalKopiyky, r.TotalConfirmedByMemberID, r.TotalConfirmedAt),
+			State: domain.AmountsState(r.AmountsState.String),
+		}
+	}
+	return ports.LibraryDocument{
+		ID: uuid.UUID(r.ID.Bytes), CaseID: optUUIDPtr(r.CaseID),
+		File: ports.StoredDocumentFile{
+			ID: uuid.UUID(r.FileID.Bytes), Name: r.OriginalName, MediaType: r.MediaType, Size: r.SizeBytes,
+			SHA256: hex.EncodeToString(r.Sha256), UploadedByMemberID: optUUIDPtr(r.UploadedByMemberID),
+			CreatedAt: r.FileCreatedAt.Time,
+		},
+		Card: card, CreatedByMemberID: uuid.UUID(r.CreatedByMemberID.Bytes), CreatedAt: r.CreatedAt.Time,
+	}
+}

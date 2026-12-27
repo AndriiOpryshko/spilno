@@ -20,7 +20,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 )
 
-// T93: the operations with outside I/O (addCaseDocument, downloadFile, completeStorageConnection) run
+// T93: the operations with outside I/O (addCaseDocument, uploadDocument, downloadFile, completeStorageConnection) run
 // after the guard's short check transaction: no pooled connection is held while the request body is read
 // and while the handler does its outside call, and db.From fails loudly there.
 
@@ -59,6 +59,7 @@ func TestGuardOutsideIOHoldsNoConnection(t *testing.T) {
 		}
 		// the probes are registered after the real routes so that they replace them
 		r.Post("/governance/associations/{association_id}/cases/{case_id}/documents", probe)
+		r.Post("/governance/associations/{association_id}/documents", probe)
 		r.Get("/governance/associations/{association_id}/files/{file_id}", probe)
 		r.Post("/identity/associations/{association_id}/storage-connection", probe)
 		r.Post("/governance/associations/{association_id}/protocols/{protocol_id}/signed-copy", probe)
@@ -86,6 +87,7 @@ func TestGuardOutsideIOHoldsNoConnection(t *testing.T) {
 	base := "/governance/associations/" + a
 	cases := []struct{ op, method, path string }{
 		{"addCaseDocument", "POST", base + "/cases/" + uuid.NewString() + "/documents"},
+		{"uploadDocument", "POST", base + "/documents"},
 		{"downloadFile", "GET", base + "/files/" + uuid.NewString()},
 		{"lockProtocolWithSignedCopy", "POST", base + "/protocols/" + uuid.NewString() + "/signed-copy"},
 		{"completeStorageConnection", "POST", "/identity/associations/" + a + "/storage-connection"},

@@ -1,0 +1,92 @@
+-- name: ListLibraryDocuments :many
+-- The latest versions with their latest card, newest first by the (created_at, id) keyset. A NULL filter is off;
+-- the search is a case-insensitive "contains" (strpos, so % and _ stay literal).
+SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
+       f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
+       f.uploaded_by_member_id, f.created_at AS file_created_at,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+FROM case_documents d
+JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
+LEFT JOIN document_card_revisions c
+       ON c.association_id = d.association_id AND c.document_id = d.id
+      AND c.revision = (SELECT max(m.revision) FROM document_card_revisions m
+                        WHERE m.association_id = d.association_id AND m.document_id = d.id)
+WHERE d.association_id = sqlc.arg(association_id)
+  AND NOT EXISTS (SELECT 1 FROM case_documents n
+                  WHERE n.association_id = d.association_id AND n.previous_version_id = d.id)
+  AND (sqlc.narg(query)::text IS NULL
+       OR strpos(lower(f.original_name), lower(sqlc.narg(query)::text)) > 0
+       OR strpos(lower(c.number), lower(sqlc.narg(query)::text)) > 0
+       OR strpos(lower(c.counterparty), lower(sqlc.narg(query)::text)) > 0)
+  AND (sqlc.narg(kind)::text IS NULL OR c.kind = sqlc.narg(kind)::text)
+  AND (NOT sqlc.arg(unconfirmed)::bool OR c.amounts_state IS NULL OR c.amounts_state IN ('no_card', 'needs_review'))
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+       OR (d.created_at, d.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY d.created_at DESC, d.id DESC
+LIMIT sqlc.arg(row_limit);
+
+-- name: GetLibraryDocument :one
+SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
+       f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
+       f.uploaded_by_member_id, f.created_at AS file_created_at,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+FROM case_documents d
+JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
+LEFT JOIN document_card_revisions c
+       ON c.association_id = d.association_id AND c.document_id = d.id
+      AND c.revision = (SELECT max(m.revision) FROM document_card_revisions m
+                        WHERE m.association_id = d.association_id AND m.document_id = d.id)
+WHERE d.association_id = sqlc.arg(association_id) AND d.id = sqlc.arg(id);
+
+-- name: LockDocument :one
+SELECT id FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id)
+FOR UPDATE;
+
+-- name: DocumentSuperseded :one
+SELECT EXISTS (
+    SELECT 1 FROM case_documents
+    WHERE association_id = sqlc.arg(association_id) AND previous_version_id = sqlc.arg(id)::uuid
+)::bool;
+
+-- name: ListDocumentVersions :many
+-- Ancestors and descendants of one version, oldest first; UNION stops a cycle.
+WITH RECURSIVE older AS (
+    SELECT a.id, a.previous_version_id, a.created_at FROM case_documents a
+    WHERE a.association_id = sqlc.arg(association_id) AND a.id = sqlc.arg(id)
+    UNION
+    SELECT b.id, b.previous_version_id, b.created_at FROM case_documents b
+    JOIN older ON b.id = older.previous_version_id
+    WHERE b.association_id = sqlc.arg(association_id)
+), newer AS (
+    SELECT n.id, n.previous_version_id, n.created_at FROM case_documents n
+    WHERE n.association_id = sqlc.arg(association_id) AND n.id = sqlc.arg(id)
+    UNION
+    SELECT m.id, m.previous_version_id, m.created_at FROM case_documents m
+    JOIN newer ON m.previous_version_id = newer.id
+    WHERE m.association_id = sqlc.arg(association_id)
+)
+SELECT older.id, older.previous_version_id, older.created_at FROM older
+UNION
+SELECT newer.id, newer.previous_version_id, newer.created_at FROM newer
+ORDER BY created_at, id;
+
+-- name: InsertDocumentCard :exec
+INSERT INTO document_card_revisions (
+    id, association_id, document_id, revision, kind, number, document_date, counterparty, subject, due_text,
+    description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
+    net_confirmed_by_member_id, net_confirmed_at, vat_confirmed_by_member_id, vat_confirmed_at,
+    total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id)
+VALUES (
+    sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(document_id), sqlc.arg(revision), sqlc.narg(kind),
+    sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(subject), sqlc.narg(due_text),
+    sqlc.narg(description), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), 'UAH',
+    sqlc.narg(net_confirmed_by_member_id), sqlc.narg(net_confirmed_at), sqlc.narg(vat_confirmed_by_member_id),
+    sqlc.narg(vat_confirmed_at), sqlc.narg(total_confirmed_by_member_id), sqlc.narg(total_confirmed_at),
+    sqlc.arg(amounts_state), sqlc.arg(created_by_member_id));

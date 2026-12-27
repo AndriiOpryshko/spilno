@@ -415,6 +415,157 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "503": { $ref: "#/components/responses/StorageUnavailable" }
 
+  # ─────────────────────── governance: document library (ADR-0019) ───────────────────────
+  /governance/associations/{association_id}/documents:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listDocuments
+      tags: [governance]
+      summary: List the association's documents, the latest version of each, newest first (US-14, AC-45, AC-46, AC-53)
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+        - name: q
+          in: query
+          description: Part of the file name, the number or the counterparty, whatever the case of the letters.
+          schema: { type: string, minLength: 1, maxLength: 200 }
+          example: насос
+        - name: kind
+          in: query
+          schema: { $ref: "#/components/schemas/DocumentKind" }
+          example: estimate
+        - name: unconfirmed
+          in: query
+          description: With `true`, only documents whose `amounts_state` is `no_card` or `needs_review`.
+          schema: { type: boolean, default: false }
+          example: true
+      responses:
+        "200":
+          description: One page of documents.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentPage" }
+              examples: { document_page: { $ref: "#/components/examples/LibraryDocumentPage" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    post:
+      operationId: uploadDocument
+      tags: [governance]
+      summary: Upload a document to the library, or a newer version of one (US-14, AC-45, AC-47)
+      description: |
+        The file is stored before the transaction (Flow 8). A new version starts its card from the previous one,
+        without the date, the amounts and the confirmations, and stays with the справа of the previous version if it has one.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/LibraryDocumentUpload" }
+            encoding:
+              file: { contentType: "application/pdf, image/jpeg, image/png" }
+            example:
+              file: <binary koshtorys.pdf>
+              previous_version_id: 0192f6a0-0000-7000-8000-000000000d01
+      responses:
+        "201":
+          description: Document version stored.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentDetail" }
+              examples: { document: { $ref: "#/components/examples/LibraryDocumentDetail" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "409":
+          description: |
+            The previous version was already replaced (`governance.document_superseded`), or the association has not
+            connected its storage (`governance.drive_not_connected`, association-onboarding AC-28).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { document_superseded: { $ref: "#/components/examples/DocumentSuperseded" } }
+        "422":
+          description: |
+            File over 20 MB, empty, or not PDF / JPEG / PNG by content (`governance.file_invalid`), or
+            `previous_version_id` is not a document of this association.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+  /governance/associations/{association_id}/documents/{document_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    get:
+      operationId: getDocument
+      tags: [governance]
+      summary: Open one version of a document with its card and the list of versions (US-14, AC-46, AC-47)
+      responses:
+        "200":
+          description: The version, its card and every version of the document.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentDetail" }
+              examples: { document: { $ref: "#/components/examples/LibraryDocumentDetail" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /governance/associations/{association_id}/documents/{document_id}/card:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    put:
+      operationId: saveDocumentCard
+      tags: [governance]
+      summary: Save the card of the latest version of a document (US-14, AC-48, AC-49, AC-50, AC-51)
+      description: Replaces every field. An amount that changed loses its confirmation; an unchanged one keeps it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentCardInput" }
+            examples: { card: { $ref: "#/components/examples/DocumentCardInput" } }
+      responses:
+        "200":
+          description: The document with the saved card.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentDetail" }
+              examples: { document: { $ref: "#/components/examples/LibraryDocumentDetail" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/DocumentCardConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+  /governance/associations/{association_id}/documents/{document_id}/card/confirmations:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: confirmDocumentAmount
+      tags: [governance]
+      summary: Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
+      description: Confirms the value of the named card revision. An empty amount is a 422 at `/amount`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DocumentAmountConfirmation" }
+            example: { card_revision: 3, amount: total }
+      responses:
+        "200":
+          description: The document with the confirmed amount.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentDetail" }
+              examples: { document: { $ref: "#/components/examples/LibraryDocumentDetail" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/DocumentCardConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+
   # ─────────────────────── governance: drafting ───────────────────────
   /governance/meetings/{meeting_id}/assistant-turns:
     parameters:
@@ -1170,6 +1321,18 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema: { type: string, format: uuid }
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      description: One version of a document.
+      schema: { type: string, format: uuid }
     CaseId:
       name: case_id
       in: path
@@ -1243,6 +1406,16 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
           examples: { storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" } }
+    DocumentCardConflict:
+      description: |
+        `governance.document_card_conflict`: the card changed since the shown revision, reload (AC-51);
+        `governance.document_superseded`: a newer version replaced this one, its card is read-only (AC-47).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            document_card_conflict: { $ref: "#/components/examples/DocumentCardStale" }
+            document_superseded: { $ref: "#/components/examples/DocumentSuperseded" }
     ProtocolEditConflict:
       description: |
         `governance.draft_revision_conflict` — the draft changed since the shown revision, reload (ADR-0009);
@@ -1298,6 +1471,58 @@ components:
         errors:
           - { pointer: /value/amount_kopiyky, detail: must be above 0 }
           - { pointer: /value/currency, detail: "must be UAH, EUR or USD" }
+    DocumentSuperseded:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_superseded, detail: Цю версію документа вже замінено новішою. }
+    DocumentCardStale:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_card_conflict, detail: Картку документа щойно змінили. Оновіть сторінку. }
+    DocumentCardInput:
+      value: { card_revision: 2, kind: estimate, number: "14", document_date: "2027-01-08", counterparty: ТОВ «Приклад-Сервіс», subject: Заміна циркуляційного насоса, due_text: null, description: null, net_kopiyky: 4275000, vat_kopiyky: 855000, total_kopiyky: 5130000 }
+    LibraryDocumentPage:
+      value:
+        items:
+          - id: 0192f6a0-0000-7000-8000-000000000d02
+            file: { id: 0192f6a0-0000-7000-8000-000000000702, original_name: koshtorys-14.pdf, media_type: application/pdf, size_bytes: 482113, sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, created_at: "2027-01-10T09:10:00Z" }
+            card:
+              revision: 3
+              kind: estimate
+              number: "14"
+              document_date: "2027-01-08"
+              counterparty: ТОВ «Приклад-Сервіс»
+              subject: Заміна циркуляційного насоса
+              due_text: null
+              description: null
+              currency: UAH
+              net: { amount_kopiyky: 4275000, confirmed_by_member_id: null, confirmed_at: null }
+              vat: { amount_kopiyky: 855000, confirmed_by_member_id: null, confirmed_at: null }
+              total: { amount_kopiyky: 5130000, confirmed_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, confirmed_at: "2027-01-10T09:20:00Z" }
+              amounts_state: needs_review
+            created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            created_at: "2027-01-10T09:10:00Z"
+        next_cursor: null
+    LibraryDocumentDetail:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000d02
+        file: { id: 0192f6a0-0000-7000-8000-000000000702, original_name: koshtorys-14.pdf, media_type: application/pdf, size_bytes: 482113, sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08, uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, created_at: "2027-01-10T09:10:00Z" }
+        card:
+          revision: 3
+          kind: estimate
+          number: "14"
+          document_date: "2027-01-08"
+          counterparty: ТОВ «Приклад-Сервіс»
+          subject: Заміна циркуляційного насоса
+          due_text: null
+          description: null
+          currency: UAH
+          net: { amount_kopiyky: 4275000, confirmed_by_member_id: null, confirmed_at: null }
+          vat: { amount_kopiyky: 855000, confirmed_by_member_id: null, confirmed_at: null }
+          total: { amount_kopiyky: 5130000, confirmed_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, confirmed_at: "2027-01-10T09:20:00Z" }
+          amounts_state: needs_review
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: "2027-01-10T09:10:00Z"
+        superseded: false
+        versions:
+          - { id: 0192f6a0-0000-7000-8000-000000000d01, previous_version_id: null, created_at: "2027-01-08T09:10:00Z" }
+          - { id: 0192f6a0-0000-7000-8000-000000000d02, previous_version_id: 0192f6a0-0000-7000-8000-000000000d01, created_at: "2027-01-10T09:10:00Z" }
     FileInvalid:
       value:
         type: about:blank
@@ -1790,6 +2015,138 @@ components:
         document_date: { type: [string, "null"], format: date }
         created_by_member_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
+
+    # ── document library ──
+    DocumentKind:
+      description: Labels кошторис · рахунок · договір · акт · інше.
+      type: string
+      enum: [estimate, invoice, contract, act, other]
+    DocumentAmountsState:
+      description: |
+        `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that no
+        person has saved since; `no_amounts`: a card saved by a person without amounts; `confirmed`: every amount present
+        is confirmed and, with all three present, net + vat = total; `needs_review`: anything else (AC-50).
+      type: string
+      enum: [no_card, no_amounts, needs_review, confirmed]
+    LibraryDocumentUpload:
+      type: object
+      required: [file]
+      properties:
+        file:
+          description: PDF, JPEG or PNG by content, ≤ 20 MB.
+          type: string
+          contentMediaType: application/octet-stream
+        previous_version_id:
+          description: The latest version of the document this file replaces.
+          type: string
+          format: uuid
+    DocumentAmount:
+      description: One amount of the card; both confirmation fields are null until a person confirms it.
+      type: object
+      additionalProperties: false
+      required: [amount_kopiyky, confirmed_by_member_id, confirmed_at]
+      properties:
+        amount_kopiyky: { type: [integer, "null"], format: int64 }
+        confirmed_by_member_id: { type: [string, "null"], format: uuid }
+        confirmed_at: { type: [string, "null"], format: date-time }
+    DocumentCard:
+      description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
+      type: object
+      additionalProperties: false
+      required: [revision, kind, number, document_date, counterparty, subject, due_text, description, currency, net, vat, total, amounts_state]
+      properties:
+        revision: { type: integer, minimum: 0 }
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number: { type: [string, "null"], maxLength: 100 }
+        document_date: { type: [string, "null"], format: date }
+        counterparty: { type: [string, "null"], maxLength: 200 }
+        subject: { type: [string, "null"], maxLength: 500 }
+        due_text: { type: [string, "null"], maxLength: 200 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        currency: { $ref: "#/components/schemas/Currency" }
+        net: { $ref: "#/components/schemas/DocumentAmount" }
+        vat: { $ref: "#/components/schemas/DocumentAmount" }
+        total: { $ref: "#/components/schemas/DocumentAmount" }
+        amounts_state: { $ref: "#/components/schemas/DocumentAmountsState" }
+    DocumentCardInput:
+      description: |
+        Every field of the card; null or an omitted field empties it. `card_revision` is the revision the person saw,
+        0 for a card nobody has saved. Amounts are in UAH.
+      type: object
+      additionalProperties: false
+      required: [card_revision]
+      properties:
+        card_revision: { type: integer, minimum: 0 }
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number: { type: [string, "null"], maxLength: 100 }
+        document_date: { type: [string, "null"], format: date }
+        counterparty: { type: [string, "null"], maxLength: 200 }
+        subject: { type: [string, "null"], maxLength: 500 }
+        due_text: { type: [string, "null"], maxLength: 200 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        net_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        vat_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        total_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+    DocumentAmountConfirmation:
+      type: object
+      additionalProperties: false
+      required: [card_revision, amount]
+      properties:
+        card_revision: { type: integer, minimum: 1 }
+        amount:
+          type: string
+          enum: [net, vat, total]
+    LibraryDocument:
+      description: One version of a document; in a listing always the latest one.
+      type: object
+      additionalProperties: false
+      required: [id, file, card, created_by_member_id, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        file: { $ref: "#/components/schemas/FileRef" }
+        card: { $ref: "#/components/schemas/DocumentCard" }
+        created_by_member_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    LibraryDocumentPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/LibraryDocument" }
+        next_cursor: { type: [string, "null"] }
+    DocumentVersion:
+      type: object
+      additionalProperties: false
+      required: [id, previous_version_id, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        previous_version_id: { type: [string, "null"], format: uuid }
+        created_at: { type: string, format: date-time }
+    LibraryDocumentDetail:
+      description: A version with all versions of its document, oldest first (a closed shape, so not allOf).
+      type: object
+      additionalProperties: false
+      required: [id, file, card, created_by_member_id, created_at, superseded, versions]
+      properties:
+        id: { type: string, format: uuid }
+        file: { $ref: "#/components/schemas/FileRef" }
+        card: { $ref: "#/components/schemas/DocumentCard" }
+        created_by_member_id: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+        superseded:
+          description: A newer version replaced this one, so its card is read-only (AC-47).
+          type: boolean
+        versions:
+          type: array
+          items: { $ref: "#/components/schemas/DocumentVersion" }
 
     # ── assistant & jobs ──
     AssistantTurnInput:

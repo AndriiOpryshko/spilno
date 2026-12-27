@@ -32,6 +32,7 @@ var liveRelations = []string{
 	"uq_applications_account_edrpou_pending", "idx_association_state_changes_association_created",
 	"uq_associations_edrpou", "idx_associations_confirmed_by_decision",
 	"idx_board_member_revisions_sign_in_email",
+	"document_card_revisions", "idx_case_documents_association_created",
 }
 
 // liveColumns are columns the migrations add to tables that existed before them.
@@ -161,5 +162,14 @@ func assertAppRole(t *testing.T, pool *pgxpool.Pool) {
 		if !ins || upd || del {
 			t.Errorf("spilno_app on %s: insert=%v update=%v delete=%v, want insert only", table, ins, upd, del)
 		}
+	}
+	// Card revisions are append-only, but go with a deleted справа (AC-43, ADR-0019).
+	var ins, upd, del bool
+	if err := pool.QueryRow(ctx, `SELECT has_table_privilege('spilno_app', 'public.document_card_revisions', 'INSERT'),
+		has_table_privilege('spilno_app', 'public.document_card_revisions', 'UPDATE'),
+		has_table_privilege('spilno_app', 'public.document_card_revisions', 'DELETE')`).Scan(&ins, &upd, &del); err != nil {
+		t.Errorf("privileges on document_card_revisions: %v", err)
+	} else if !ins || upd || !del {
+		t.Errorf("spilno_app on document_card_revisions: insert=%v update=%v delete=%v, want insert and delete", ins, upd, del)
 	}
 }

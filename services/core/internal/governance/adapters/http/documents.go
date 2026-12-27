@@ -1,0 +1,230 @@
+package http
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+)
+
+func (h *Handler) ListDocuments(ctx context.Context, req gen.ListDocumentsRequestObject) (gen.ListDocumentsResponseObject, error) {
+	refuse := func(pointer, detail string) gen.ListDocumentsResponseObject {
+		return gen.ListDocuments422ApplicationProblemPlusJSONResponse{
+			ValidationFailedApplicationProblemPlusJSONResponse: validationFailed(domain.FieldIssue{Pointer: pointer, Detail: detail}),
+		}
+	}
+	p := req.Params
+	var (
+		filter ports.DocumentFilter
+		limit  int
+		cursor string
+	)
+	if p.Q != nil {
+		// Postgres refuses both, which would be a 500.
+		if !utf8.ValidString(*p.Q) || strings.ContainsRune(*p.Q, 0) {
+			return refuse("/query/q", "must be text without the NUL character"), nil
+		}
+		filter.Query = *p.Q
+	}
+	if p.Kind != nil {
+		filter.Kind = string(*p.Kind)
+	}
+	filter.Unconfirmed = p.Unconfirmed != nil && *p.Unconfirmed
+	if p.Limit != nil {
+		limit = *p.Limit
+	}
+	if p.Cursor != nil {
+		cursor = *p.Cursor
+	}
+	page, err := h.documents.List(ctx, req.AssociationId, filter, limit, cursor)
+	if errors.Is(err, app.ErrInvalidCursor) {
+		return refuse("/query/cursor", "is not a cursor returned by this endpoint"), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := gen.ListDocuments200JSONResponse{Items: make([]gen.LibraryDocument, len(page.Items))}
+	for i, d := range page.Items {
+		out.Items[i] = gen.LibraryDocument{
+			Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card),
+			CreatedByMemberId: d.CreatedByMemberID, CreatedAt: d.CreatedAt.UTC(),
+		}
+	}
+	if page.NextCursor != "" {
+		out.NextCursor = &page.NextCursor
+	}
+	return out, nil
+}
+
+func (h *Handler) UploadDocument(ctx context.Context, req gen.UploadDocumentRequestObject) (gen.UploadDocumentResponseObject, error) {
+	// The service opens its own transactions: the upload runs between them, outside any.
+	connected, err := h.storage(ctx, req.AssociationId)
+	if err != nil {
+		return nil, err
+	}
+	if !connected {
+		return gen.UploadDocument409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
+	}
+	up, issue, err := readUpload(req.Body, false)
+	if err != nil {
+		return nil, err
+	}
+	if issue != nil {
+		return gen.UploadDocument422ApplicationProblemPlusJSONResponse(uploadProblem(nil, *issue)), nil
+	}
+	doc, err := h.documents.Upload(ctx, req.AssociationId, up)
+	if errors.Is(err, domain.ErrPreviousVersionInvalid) {
+		return gen.UploadDocument422ApplicationProblemPlusJSONResponse(uploadProblem(nil, domain.FieldIssue{
+			Pointer: "/previous_version_id", Detail: "is not a document of this association",
+		})), nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.UploadDocument422ApplicationProblemPlusJSONResponse(uploadProblem(&fields.Code, fields.Fields...)), nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		switch de.Code {
+		case domain.CodeDocumentSuperseded:
+			return gen.UploadDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+		case domain.CodeStorageUnavailable:
+			return gen.UploadDocument503ApplicationProblemPlusJSONResponse{
+				StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),
+			}, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.UploadDocument201JSONResponse(documentToAPI(doc)), nil
+}
+
+func (h *Handler) GetDocument(ctx context.Context, req gen.GetDocumentRequestObject) (gen.GetDocumentResponseObject, error) {
+	doc, err := h.documents.Get(ctx, req.AssociationId, req.DocumentId)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.GetDocument404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.GetDocument200JSONResponse(documentToAPI(doc)), nil
+}
+
+func (h *Handler) SaveDocumentCard(ctx context.Context, req gen.SaveDocumentCardRequestObject) (gen.SaveDocumentCardResponseObject, error) {
+	b := req.Body
+	in := domain.DocumentCard{
+		Number: b.Number, Counterparty: b.Counterparty, Subject: b.Subject, DueText: b.DueText, Description: b.Description,
+		Net: domain.Amount{Kopiyky: b.NetKopiyky}, VAT: domain.Amount{Kopiyky: b.VatKopiyky},
+		Total: domain.Amount{Kopiyky: b.TotalKopiyky},
+	}
+	if b.Kind != nil {
+		in.Kind = ptr(string(*b.Kind))
+	}
+	if b.DocumentDate != nil {
+		in.DocumentDate = &b.DocumentDate.Time
+	}
+	doc, err := h.documents.SaveCard(ctx, req.AssociationId, req.DocumentId, b.CardRevision, in)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.SaveDocumentCard404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.SaveDocumentCard422ApplicationProblemPlusJSONResponse{
+			ValidationFailedApplicationProblemPlusJSONResponse: validationFailed(fields.Fields...),
+		}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		return gen.SaveDocumentCard409ApplicationProblemPlusJSONResponse{
+			DocumentCardConflictApplicationProblemPlusJSONResponse: gen.DocumentCardConflictApplicationProblemPlusJSONResponse(documentConflict(de.Code)),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.SaveDocumentCard200JSONResponse(documentToAPI(doc)), nil
+}
+
+func (h *Handler) ConfirmDocumentAmount(ctx context.Context, req gen.ConfirmDocumentAmountRequestObject) (gen.ConfirmDocumentAmountResponseObject, error) {
+	doc, err := h.documents.Confirm(ctx, req.AssociationId, req.DocumentId, req.Body.CardRevision, domain.AmountName(req.Body.Amount))
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.ConfirmDocumentAmount404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.ConfirmDocumentAmount422ApplicationProblemPlusJSONResponse{
+			ValidationFailedApplicationProblemPlusJSONResponse: validationFailed(fields.Fields...),
+		}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		return gen.ConfirmDocumentAmount409ApplicationProblemPlusJSONResponse{
+			DocumentCardConflictApplicationProblemPlusJSONResponse: gen.DocumentCardConflictApplicationProblemPlusJSONResponse(documentConflict(de.Code)),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.ConfirmDocumentAmount200JSONResponse(documentToAPI(doc)), nil
+}
+
+func validationFailed(issues ...domain.FieldIssue) gen.ValidationFailedApplicationProblemPlusJSONResponse {
+	return gen.ValidationFailedApplicationProblemPlusJSONResponse(uploadProblem(nil, issues...))
+}
+
+// documentConflict is the 409 of a replaced version or a stale card revision.
+func documentConflict(code string) gen.Problem {
+	detail := "Картку документа щойно змінили. Оновіть сторінку."
+	if code == domain.CodeDocumentSuperseded {
+		detail = "Цю версію документа вже замінено новішою."
+	}
+	return gen.Problem{Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: &code, Detail: &detail}
+}
+
+func documentNotFound(id uuid.UUID) gen.NotFoundApplicationProblemPlusJSONResponse {
+	return gen.NotFoundApplicationProblemPlusJSONResponse{
+		Type: "about:blank", Title: "Not Found", Status: http.StatusNotFound,
+		Detail: ptr("no document with id " + id.String()),
+	}
+}
+
+func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
+	out := gen.LibraryDocumentDetail{
+		Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), CreatedByMemberId: d.CreatedByMemberID,
+		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, Versions: make([]gen.DocumentVersion, len(d.Versions)),
+	}
+	for i, v := range d.Versions {
+		out.Versions[i] = gen.DocumentVersion{Id: v.ID, PreviousVersionId: v.PreviousVersionID, CreatedAt: v.CreatedAt.UTC()}
+	}
+	return out
+}
+
+func cardToAPI(c domain.DocumentCard) gen.DocumentCard {
+	out := gen.DocumentCard{
+		Revision: c.Revision, Number: c.Number, Counterparty: c.Counterparty, Subject: c.Subject, DueText: c.DueText,
+		Description: c.Description, Currency: "UAH", AmountsState: gen.DocumentAmountsState(c.State),
+		Net: amountToAPI(c.Net), Vat: amountToAPI(c.VAT), Total: amountToAPI(c.Total),
+	}
+	if c.Kind != nil {
+		out.Kind = ptr(gen.DocumentKind(*c.Kind))
+	}
+	if c.DocumentDate != nil {
+		out.DocumentDate = &openapi_types.Date{Time: *c.DocumentDate}
+	}
+	return out
+}
+
+func amountToAPI(a domain.Amount) gen.DocumentAmount {
+	out := gen.DocumentAmount{AmountKopiyky: a.Kopiyky}
+	if a.ConfirmedBy != nil {
+		out.ConfirmedByMemberId = ptr(uuid.UUID(*a.ConfirmedBy))
+	}
+	if a.ConfirmedAt != nil {
+		out.ConfirmedAt = ptr(a.ConfirmedAt.In(time.UTC))
+	}
+	return out
+}

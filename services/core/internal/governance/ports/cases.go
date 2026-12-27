@@ -37,15 +37,16 @@ type CaseDocumentRecord struct {
 
 // NewCaseDocument is a document version to store: its files row (with the storage ids) and its case_documents row.
 type NewCaseDocument struct {
-	ID, FileID, CaseID uuid.UUID
-	PreviousVersionID  *uuid.UUID
-	DocumentDate       *time.Time
-	ByMemberID         uuid.UUID
-	DriveFileID        string
-	DriveRevisionID    string
-	SHA256             string // lowercase hex
-	Size               int64
-	MediaType, Name    string
+	ID, FileID        uuid.UUID
+	CaseID            *uuid.UUID // nil for a library document
+	PreviousVersionID *uuid.UUID
+	DocumentDate      *time.Time
+	ByMemberID        uuid.UUID
+	DriveFileID       string
+	DriveRevisionID   string
+	SHA256            string // lowercase hex
+	Size              int64
+	MediaType, Name   string
 }
 
 // CaseRepository stores справи and their documents on the transaction in ctx (db.InAssociation).

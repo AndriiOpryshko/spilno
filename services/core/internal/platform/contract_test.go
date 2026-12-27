@@ -50,7 +50,7 @@ func response(t *testing.T, op *openapi3.Operation, status string) *openapi3.Res
 // problem+json over the shared Problem schema.
 func TestFileOperationsAdvertisePayloadTooLarge(t *testing.T) {
 	doc := loadContract(t, liveContract)
-	for _, id := range []string{"fileApplication", "refileApplication", "addCaseDocument"} {
+	for _, id := range []string{"fileApplication", "refileApplication", "addCaseDocument", "uploadDocument"} {
 		t.Run(id, func(t *testing.T) {
 			r := response(t, operationByID(t, doc, id), "413")
 			mt := r.Content.Get("application/problem+json")

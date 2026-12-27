@@ -11,6 +11,23 @@ Ship Stage 1 of the protocol's life (PRD §1, §2): a член правлінн�
 - **In:** surfaces `[backend-service, web-frontend, worker]` (sad frontmatter, ADR-0001); contexts `governance` (extended) and `identity` (new) per ADR-0014; staged migrations 02–22 plus River's schema; the contract delta merged into `services/core/api/openapi.yaml`; the River worker and its five jobs; the SPA on generated hooks; nightly backup (ADR-0016).
 - **Out:** everything in PRD §3 and the ACs under PRD §5 «Deferred to Stage 2» (effective-dated rules, quorum and majority, blocking checks and overrides, reading the scan, export for the ревізійна комісія, wording templates, warnings); `finance` stays untouched apart from the session guard.
 
+## Order since 2026-12-27: the protocol first
+
+[ADR-0019](../adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md) replaces the справа-first
+flow. The rest of Stage 1 ships as five tasks, one pull request each; the next starts after the previous is merged.
+This order wins over the task map below.
+
+| Task | What | Takes over |
+|---|---|---|
+| **A** · [T45](./T45-document-library-and-card.md) | Library, versions, card by hand, amounts confirmed separately | the document screen of T36 |
+| **B** | Protocol page: «Новий протокол», items, several documents per item, text by hand, «сума могла змінитися», «Перед PDF»; «Справа» leaves the menu | T17, T23, T37, T38, the needs-review event of T21 |
+| **C** | Gemini reads a document and fills the card | T24, the part of T14 it needs |
+| **D** | Gemini proposes the decision text with sums from confirmed cards only | T25, T39 |
+| **E** | Number and PDF; first decide how edits in the Google Doc agree with confirmed sums | T27, T28, the printing part of T41 |
+
+The files of B–E are written when each one starts; it then marks the tasks it takes over as replaced.
+Postponed: T26 and T40 (poll), T30 (withdrawal), T32 (nightly check), T33 (backup).
+
 ## Task map
 
 Same DAG as [tasks.json](./tasks.json). Colours = layer. Day-one parallel starts: T01 (migration lane), T06, T07, T09, T15, T33.

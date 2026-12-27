@@ -1,0 +1,504 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  getConfirmDocumentAmountUrl,
+  getDownloadFileUrl,
+  getGetDocumentQueryKey,
+  getGetDocumentUrl,
+  getListDocumentsUrl,
+  getSaveDocumentCardUrl,
+  getUploadDocumentUrl,
+} from '@/api/gen/endpoints/governance/governance';
+import type { DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
+import { formatDateTime, uk } from '@/i18n/uk';
+import { routeTree } from '@/routeTree.gen';
+
+// The document library and the card (US-14) through the real route tree, on the generated client.
+const t = uk.documents;
+// The routes are lazy chunks: the first one of a cold run takes longer than the default second.
+configure({ asyncUtilTimeout: 5000 });
+const association = '00000000-0000-7000-8000-000000000001';
+const member = '00000000-0000-7000-8000-00000000b001';
+const v1 = '00000000-0000-7000-8000-000000000d01';
+const v2 = '00000000-0000-7000-8000-000000000d02';
+const uploaded = '00000000-0000-7000-8000-000000000d03';
+const listPath = `/o/${association}/documents`;
+const cardPath = (id: string) => `${listPath}/${id}`;
+
+const amount = (kopiyky: number | null, at: string | null = null) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: at ? member : null, confirmed_at: at });
+const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
+  revision: 2,
+  kind: 'estimate',
+  number: '14',
+  document_date: '2027-01-08',
+  counterparty: 'ТОВ «Приклад-Сервіс»',
+  subject: 'Заміна насоса',
+  due_text: null,
+  description: null,
+  currency: 'UAH',
+  net: amount(4275000),
+  vat: amount(855000),
+  total: amount(5130000),
+  amounts_state: 'needs_review',
+  ...over,
+});
+const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): LibraryDocumentDetail => ({
+  id,
+  file: {
+    id: id.replace('000d0', '000700'),
+    original_name: `koshtorys-${id.slice(-1)}.pdf`,
+    media_type: 'application/pdf',
+    size_bytes: 10,
+    sha256: 'x',
+    uploaded_by_member_id: member,
+    created_at: '2027-01-10T09:10:00Z',
+  },
+  card: card(),
+  created_by_member_id: member,
+  created_at: '2027-01-10T09:10:00Z',
+  superseded: false,
+  versions: [{ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' }],
+  ...over,
+});
+const emptyCard = card({ revision: 0, kind: null, number: null, document_date: null, counterparty: null, subject: null, net: amount(null), vat: amount(null), total: amount(null), amounts_state: 'no_card' });
+
+let documents: Record<string, LibraryDocumentDetail>;
+let calls: string[];
+let bodies: unknown[];
+let listAnswer: (params: URLSearchParams) => Response | Promise<Response>;
+let writeAnswer: () => Response;
+let uploadAnswer: () => Response;
+let fileAnswer: () => Response;
+let disabled: boolean;
+let created: string[];
+let revoked: string[];
+let queryClient: QueryClient;
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
+const problem = (status: number, code: string | undefined, errors?: { pointer: string; detail: string }[]) =>
+  json(status, { type: 'about:blank', title: 'Problem', status, code, detail: 'server text', errors });
+
+function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(String(input), 'http://localhost');
+  const path = url.pathname;
+  const method = init?.method ?? 'GET';
+  calls.push(`${method} ${path}${url.search}`);
+  if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: member, email: 'user-1@example.test', is_operator: false }));
+  if (path.endsWith('/identity/memberships')) {
+    return Promise.resolve(
+      json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: member, position: 'member' }], next_cursor: null }),
+    );
+  }
+  if (path.includes('/identity/associations/')) return Promise.resolve(disabled ? problem(403, 'identity.association_disabled') : json(404, {}));
+  if (disabled) return Promise.resolve(problem(403, 'identity.association_disabled'));
+  if (path.endsWith('/board-members')) return Promise.resolve(json(200, { items: [{ id: member, full_name: 'Тестова Особа' }], next_cursor: null }));
+  if (path.includes('/files/')) return Promise.resolve(fileAnswer());
+  if (path === getListDocumentsUrl(association) && method === 'GET') return Promise.resolve(listAnswer(url.searchParams));
+  if (path === getUploadDocumentUrl(association) && method === 'POST') {
+    const form = init?.body as FormData;
+    bodies.push({ file: (form.get('file') as File).name, previous: form.get('previous_version_id') });
+    return Promise.resolve(uploadAnswer());
+  }
+  if (method === 'PUT' || method === 'POST') {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(writeAnswer());
+  }
+  const found = Object.values(documents).find((d) => path === getGetDocumentUrl(association, d.id));
+  return Promise.resolve(found ? json(200, found) : problem(404, 'governance.not_found'));
+}
+
+function open(initial: string) {
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [initial] }) });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+
+const input = (label: string) => screen.getByLabelText(label, { selector: 'input, textarea, select' }) as HTMLInputElement;
+const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const confirmButton = (name: string) => screen.getByRole('button', { name: t.confirmAmount(name) });
+const whyOf = (element: HTMLElement) => window.document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent;
+const openCard = async (id = v2) => {
+  const router = open(cardPath(id));
+  await screen.findByRole('button', { name: t.save });
+  return router;
+};
+const refetchCard = () => act(() => queryClient.refetchQueries({ queryKey: getGetDocumentQueryKey(association, v2) }));
+const attach = (label: string, file: File) => fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
+const pdf = () => new File(['%PDF'], 'new.pdf', { type: 'application/pdf' });
+
+beforeEach(() => {
+  calls = [];
+  bodies = [];
+  created = [];
+  revoked = [];
+  disabled = false;
+  documents = { [v2]: document(v2) };
+  listAnswer = () => json(200, { items: Object.values(documents), next_cursor: null });
+  writeAnswer = () => json(200, documents[v2]);
+  uploadAnswer = () => {
+    documents[uploaded] = document(uploaded, { card: emptyCard });
+    return json(201, documents[uploaded]);
+  };
+  fileAnswer = () => new Response('%PDF', { status: 200 });
+  vi.stubGlobal('fetch', vi.fn(fakeApi));
+  URL.createObjectURL = vi.fn((blob: Blob) => {
+    created.push(`blob:${created.length} ${blob.type}`);
+    return `blob:${created.length - 1}`;
+  });
+  URL.revokeObjectURL = vi.fn((url: string) => void revoked.push(url));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the menu and the library (AC-45, AC-53)', () => {
+  it('links «Документи» in the navigation', async () => {
+    open(listPath);
+    const links = await screen.findAllByRole('link', { name: uk.nav.documents });
+    expect(links[0]!.getAttribute('href')).toBe(listPath);
+  });
+
+  it('lists a document by type and number with its counterparty, date, total and state, else by file name', async () => {
+    documents[v1] = document(v1, { card: emptyCard });
+    open(listPath);
+    const row = await screen.findByRole('link', { name: /Кошторис № 14/ });
+    expect(row.getAttribute('href')).toBe(cardPath(v2));
+    expect(row.textContent!.replace(/\s/g, ' ')).toMatch(/ТОВ «Приклад-Сервіс» · від 08\.01\.2027 · Разом 51 300,00 грн.*Перевірте суми/);
+    expect(screen.getByRole('link', { name: /koshtorys-1\.pdf.*Заповніть картку/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['needs_review', 'Перевірте суми'],
+    ['no_amounts', 'Без сум'],
+    ['confirmed', 'Підтверджено'],
+    ['no_card', 'Заповніть картку'],
+  ] as const)('names the state %s', async (state, label) => {
+    documents = { [v2]: document(v2, { card: card({ amounts_state: state }) }) };
+    open(listPath);
+    expect(await screen.findByRole('link', { name: new RegExp(label) })).toBeInTheDocument();
+  });
+
+  it('sends search, type and «Лише непідтверджені» to the API, and says when nothing matches without flashing', async () => {
+    let release: () => void = () => {};
+    listAnswer = (params) => {
+      if (!params.get('q')) return json(200, { items: [documents[v2]], next_cursor: null });
+      return new Promise<Response>((resolve) => (release = () => resolve(json(200, { items: [], next_cursor: null }))));
+    };
+    open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    type(t.search, ' насос ');
+    await waitFor(() => expect(calls).toContain(`GET ${getListDocumentsUrl(association, { q: 'насос' })}`));
+    // The shown rows stay while the new search is read.
+    expect(screen.getByRole('link', { name: /№ 14/ })).toBeInTheDocument();
+    expect(screen.queryByText(t.noMatch)).toBeNull();
+    await act(async () => release());
+    expect(await screen.findByText(t.noMatch)).toBeInTheDocument();
+    expect(screen.queryByText(t.empty)).toBeNull();
+
+    type(t.type, 'invoice');
+    fireEvent.click(screen.getByLabelText(t.unconfirmedOnly));
+    await waitFor(() => expect(calls).toContain(`GET ${getListDocumentsUrl(association, { q: 'насос', kind: 'invoice', unconfirmed: true })}`));
+  });
+
+  it('pages by next_cursor with «Показати ще»', async () => {
+    documents[v1] = document(v1, { card: emptyCard });
+    listAnswer = (params) => json(200, params.get('cursor') ? { items: [documents[v1]], next_cursor: null } : { items: [documents[v2]], next_cursor: 'c2' });
+    open(listPath);
+    fireEvent.click(await screen.findByRole('button', { name: t.more }));
+    expect(await screen.findByRole('link', { name: /koshtorys-1/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /№ 14/ })).toBeInTheDocument();
+    expect(calls).toContain(`GET ${getListDocumentsUrl(association, { cursor: 'c2' })}`);
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.more })).toBeNull());
+  });
+
+  it('says that the library is empty', async () => {
+    documents = {};
+    open(listPath);
+    expect(await screen.findByText(t.empty)).toBeInTheDocument();
+  });
+
+  it('shows no error and no upload in a вимкнене ОСББ', async () => {
+    disabled = true;
+    open(listPath);
+    await waitFor(() => expect(calls.some((c) => c.includes('/documents'))).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.upload })).toBeNull());
+    expect(screen.queryByText(uk.association.requestFailed)).toBeNull();
+  });
+});
+
+describe('upload (AC-45)', () => {
+  it('opens the card of the uploaded document', async () => {
+    const router = open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(uk.cases.fileLabel, pdf());
+    click(t.upload);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
+    expect(bodies).toEqual([{ file: 'new.pdf', previous: null }]);
+    expect(await screen.findByRole('button', { name: t.save })).toBeInTheDocument();
+    expect(input(t.fields.number).value).toBe('');
+  });
+
+  it.each([
+    ['another kind', new File(['x'], 'a.txt', { type: 'text/plain' }), uk.cases.fileInvalid],
+    ['an empty file', new File([], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileEmpty],
+    ['over 20 MB', new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileInvalid],
+    ['a long name', new File(['x'], `${'a'.repeat(256)}.pdf`, { type: 'application/pdf' }), uk.cases.fileNameInvalid],
+  ])('refuses %s without a request', async (_, file, text) => {
+    open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(uk.cases.fileLabel, file);
+    click(t.upload);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(bodies).toEqual([]);
+  });
+
+  it.each([
+    [413, undefined, uk.cases.fileInvalid],
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+  ])('explains a %i refusal of the server', async (status, code, text) => {
+    uploadAnswer = () => problem(status, code);
+    open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(uk.cases.fileLabel, pdf());
+    click(t.upload);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+  });
+});
+
+describe('versions (AC-47)', () => {
+  const versions = [
+    { id: v1, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },
+    { id: v2, previous_version_id: v1, created_at: '2027-01-10T09:10:00Z' },
+  ];
+
+  it('shows a replaced version read-only with the way to the latest one', async () => {
+    documents = { [v1]: document(v1, { superseded: true, versions }), [v2]: document(v2, { versions }) };
+    await openCard(v1);
+    expect(screen.getByRole('link', { name: t.latest }).getAttribute('href')).toBe(cardPath(v2));
+    for (const label of [t.type, t.fields.number, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
+    const buttons = [screen.getByRole('button', { name: t.save }), confirmButton(t.amount.net), screen.getByRole('button', { name: t.uploadVersion })];
+    for (const button of buttons) {
+      expect(button).toBeDisabled();
+      expect(whyOf(button)).toBe(t.replaced);
+    }
+    expect(screen.getByRole('link', { name: t.version(2, '10.01.2027') }).getAttribute('href')).toBe(cardPath(v2));
+  });
+
+  it('uploads a new version with previous_version_id and opens it', async () => {
+    const router = await openCard();
+    attach(t.newVersionFile, pdf());
+    click(t.uploadVersion);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
+    expect(bodies).toEqual([{ file: 'new.pdf', previous: v2 }]);
+  });
+
+  it('explains an upload over a version that is already replaced', async () => {
+    uploadAnswer = () => problem(409, 'governance.document_superseded');
+    await openCard();
+    attach(t.newVersionFile, pdf());
+    click(t.uploadVersion);
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_superseded']!);
+  });
+});
+
+describe('the card (AC-48, AC-49, AC-50)', () => {
+  it('saves every field with the amounts as integers of kopiyky', async () => {
+    await openCard();
+    type(t.type, 'invoice');
+    type(t.fields.number, '208');
+    type(t.fields.counterparty, '');
+    type(t.fields.due_text, 'до 1 березня');
+    type(t.fields.description, 'примітка');
+    type(t.amount.net, '42 750,5');
+    type(t.amount.vat, '0');
+    click(t.save);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(calls).toContain(`PUT ${getSaveDocumentCardUrl(association, v2)}`);
+    expect(bodies[0]).toEqual({
+      card_revision: 2,
+      kind: 'invoice',
+      number: '208',
+      document_date: '2027-01-08',
+      counterparty: null,
+      subject: 'Заміна насоса',
+      due_text: 'до 1 березня',
+      description: 'примітка',
+      net_kopiyky: 4275050,
+      vat_kopiyky: 0,
+      total_kopiyky: 5130000,
+    });
+  });
+
+  it('explains an amount that does not parse at its field and sends nothing', async () => {
+    await openCard();
+    type(t.amount.vat, '-5');
+    click(t.save);
+    expect(input(t.amount.vat)).toHaveAccessibleDescription(t.badAmount);
+    expect(bodies).toEqual([]);
+  });
+
+  it('shows every field error of a 422 at its field, in Ukrainian', async () => {
+    const fields = Object.keys(t.fieldErrors);
+    writeAnswer = () => problem(422, undefined, fields.map((f) => ({ pointer: `/${f}`, detail: 'server text' })));
+    await openCard();
+    click(t.save);
+    await waitFor(() => expect(input(t.fields.number)).toHaveAccessibleDescription(t.fieldErrors.number!));
+    for (const [label, field] of [
+      [t.type, 'kind'],
+      [t.fields.document_date, 'document_date'],
+      [t.fields.counterparty, 'counterparty'],
+      [t.fields.subject, 'subject'],
+      [t.fields.due_text, 'due_text'],
+      [t.fields.description, 'description'],
+      [t.amount.net, 'net_kopiyky'],
+      [t.amount.vat, 'vat_kopiyky'],
+      [t.amount.total, 'total_kopiyky'],
+    ] as const) {
+      expect(input(label)).toHaveAccessibleDescription(t.fieldErrors[field]!);
+    }
+    expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  it('says how the three amounts add up', async () => {
+    await openCard();
+    const line = () => screen.getByRole('status').textContent!.replace(/\s/g, ' ');
+    expect(line()).toBe(t.matches);
+    type(t.amount.total, '51 300,01');
+    expect(line()).toBe(t.differs('0,01 грн'));
+    type(t.amount.vat, '');
+    expect(line()).toBe(t.missing);
+  });
+
+  it('confirms one amount with the shown revision and then says when and who', async () => {
+    const at = '2027-01-10T12:05:00Z';
+    writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, total: amount(5130000, at) }) }));
+    await openCard();
+    click(t.confirmAmount(t.amount.total));
+    await waitFor(() => expect(bodies).toEqual([{ card_revision: 2, amount: 'total' }]));
+    expect(calls).toContain(`POST ${getConfirmDocumentAmountUrl(association, v2)}`);
+    expect(await screen.findByText(new RegExp(`${t.confirmed(formatDateTime(at))} · Тестова Особа`))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.confirmAmount(t.amount.total) })).toBeNull();
+    // Editing the amount takes the mark off the screen; saving it is what drops the confirmation.
+    type(t.amount.total, '1');
+    expect(screen.queryByText(new RegExp(t.confirmed(formatDateTime(at))))).toBeNull();
+  });
+
+  it('says why «Підтвердити» is off: an empty amount, unsaved edits', async () => {
+    documents = { [v2]: document(v2, { card: card({ vat: amount(null) }) }) };
+    await openCard();
+    expect(confirmButton(t.amount.vat)).toBeDisabled();
+    expect(whyOf(confirmButton(t.amount.vat))).toBe(t.emptyAmount);
+    expect(confirmButton(t.amount.net)).toBeEnabled();
+    type(t.fields.number, '15');
+    expect(confirmButton(t.amount.net)).toBeDisabled();
+    expect(whyOf(confirmButton(t.amount.net))).toBe(t.saveFirst);
+    expect(screen.getByRole('button', { name: t.uploadVersion })).toBeDisabled();
+  });
+
+  it('shows no error in a вимкнене ОСББ and answers a missing document', async () => {
+    open(cardPath(v1));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.notFound);
+    cleanup();
+    disabled = true;
+    open(cardPath(v2));
+    await waitFor(() => expect(calls).toContain(`GET ${getGetDocumentUrl(association, v2)}`));
+    await waitFor(() => expect(screen.queryByText(uk.association.requestFailed)).toBeNull());
+    expect(screen.queryByRole('button', { name: t.save })).toBeNull();
+  });
+});
+
+describe('two people with one card (AC-51)', () => {
+  const theirs = () => {
+    documents = { [v2]: document(v2, { card: card({ revision: 3, number: '99' }) }) };
+  };
+
+  it('keeps what was typed and sends the old revision after a background refetch, and after a refused save', async () => {
+    writeAnswer = () => problem(409, 'governance.document_card_conflict');
+    await openCard();
+    type(t.fields.subject, 'мій текст');
+    theirs();
+    await refetchCard();
+    expect(input(t.fields.subject).value).toBe('мій текст');
+    expect(input(t.fields.number).value).toBe('14');
+    click(t.save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_card_conflict']!);
+    expect(bodies[0]).toMatchObject({ card_revision: 2, subject: 'мій текст' });
+    expect(input(t.fields.subject).value).toBe('мій текст');
+    click(t.loadCurrent);
+    await waitFor(() => expect(input(t.fields.number).value).toBe('99'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the screen after a refused confirmation until the current card is asked for', async () => {
+    writeAnswer = () => {
+      theirs();
+      return problem(409, 'governance.document_card_conflict');
+    };
+    await openCard();
+    click(t.confirmAmount(t.amount.net));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_card_conflict']!);
+    expect(input(t.fields.number).value).toBe('14');
+    type(t.fields.subject, 'мій текст');
+    await refetchCard();
+    expect(input(t.fields.subject).value).toBe('мій текст');
+    expect(input(t.fields.number).value).toBe('14');
+    click(t.loadCurrent);
+    await waitFor(() => expect(input(t.fields.number).value).toBe('99'));
+  });
+});
+
+describe('the document beside the card (AC-54)', () => {
+  it('shows a PDF in a frame and frees its URL on leaving', async () => {
+    await openCard();
+    const frame = await screen.findByTitle('koshtorys-2.pdf');
+    expect(frame.tagName).toBe('IFRAME');
+    await waitFor(() => expect(frame.getAttribute('src')).toBe(`blob:${created.length - 1}#navpanes=0&toolbar=0`));
+    expect(created.at(-1)).toContain('application/pdf');
+    expect(screen.getByRole('link', { name: t.download }).getAttribute('href')).toBe(getDownloadFileUrl(association, documents[v2]!.file.id));
+    cleanup();
+    expect(revoked).toEqual(created.map((_, i) => `blob:${i}`));
+  });
+
+  it('says that a PDF cannot be shown in a browser without a PDF viewer, and fetches nothing into a frame', async () => {
+    vi.stubGlobal('navigator', Object.create(navigator, { pdfViewerEnabled: { value: false } }));
+    await openCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.previewFailed);
+    expect(screen.queryByTitle('koshtorys-2.pdf')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.previewRetry })).toBeNull();
+    expect(screen.getByRole('link', { name: t.download })).toBeInTheDocument();
+    expect(created).toHaveLength(0);
+  });
+
+  it('shows an image with its name as the alternative text', async () => {
+    const d = document(v2);
+    documents = { [v2]: { ...d, file: { ...d.file, original_name: 'photo.png', media_type: 'image/png' } } };
+    await openCard();
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    await waitFor(() => expect(image.getAttribute('src')).toBe(`blob:${created.length - 1}`));
+    expect(created.at(-1)).toContain('image/png');
+  });
+
+  it('says that it cannot be shown, retries, and leaves the card usable with a download link', async () => {
+    fileAnswer = () => problem(503, 'governance.storage_unavailable');
+    await openCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.previewFailed);
+    expect(screen.getByRole('link', { name: t.download })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: t.save })).toBeEnabled();
+    fileAnswer = () => new Response('%PDF', { status: 200 });
+    click(t.previewRetry);
+    expect(await screen.findByTitle('koshtorys-2.pdf')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).queryByText(t.previewFailed)).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@
 status: Approved
 owner: "Andrii Opryshko"
 reviewers: ["Andrii Opryshko"]
-updated_at: "2026-10-25"
+updated_at: "2026-12-27"
 feature_size: "L"
 stage: "03"
 ticket: ""
@@ -30,6 +30,7 @@ Traceability and deliberate decisions:
 - Decision override (Stage 2 since 2026-10-25): deterministic блокуючі перевірки stop a draft from being marked готовий до підпису, while idea-brief §5/§14 rejected blocking — rationale: the rejection targets blocking on automated legal judgments; checks here are arithmetic against правила статуту, and an обхід блокування with a recorded reason keeps the emergency path open (AC-05b, AC-05c, AC-06, AC-12).
 - Deliberate simplification (clarify-prd, 2026-10-24): the draft lifecycle and the signed scan get a naive first cut — an uploaded signed scan means the protocol was adopted (AC-14); reading the scan is Stage 2 (AC-14d); stricter rules can follow once the first protocols run through the system.
 - Stage 1 rescoped by product owner, 2026-10-25: «суть — AI помічник, який складе чернетку, ну і саме ведення документу. Не обов'язково перевірки всякі робити на цьому етапі. Головне чернетка: я перевірив, може підправив; внутрішнє голосування чисто щоб глянути що заходить; можна вернутися назад у чернетку та перезапустити голосування. Потім я друкую, підписуємо і закидую скан.» Consequences: conversational drafting and pre-fill (US-12, US-09) move into Stage 1; blocking checks, overrides, dated rules, scan reading and the export move to Stage 2 (§3); any current член правління edits a draft (AC-03b dropped); withdrawal is in scope (US-13); a handwritten correction on the signed paper is recorded as a note and does not stop the lock (AC-15); the protocol number is reserved at the first print copy and never reused (AC-14c, AC-14b, AC-37).
+- Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). Until the protocol page ships, the справа criteria below (AC-03, AC-03c, AC-26, AC-43) describe the current screens; the task that replaces each one rewrites it.
 
 ## 2. Goals
 
@@ -122,6 +123,11 @@ Traceability and deliberate decisions:
 **As a** член правління
 **I want** to close a draft as знятий з розгляду with a reason
 **So that** abandoned proposals do not hang open and the history of what was proposed stays
+
+### US-14: Keep documents in one library with a confirmed card  _(Stage 1)_
+**As a** член правління
+**I want** to upload an estimate, invoice, contract or act once, fill in its card beside the document, and confirm each sum
+**So that** any protocol can rest on it, and only sums a person checked reach a decision
 
 ## 5. Acceptance criteria
 
@@ -307,6 +313,56 @@ Traceability and deliberate decisions:
 **When** a член правління tries to edit it or start a poll on it
 **Then** the system refuses and offers to start a new draft copied from it
 
+### AC-45 (US-14) — happy path
+**Given** a current член правління of an association with connected storage
+**When** they upload a PDF, JPEG or PNG of up to 20 MB in «Документи»
+**Then** the document belongs to the association and to no справа, appears first in the library and its card opens with empty fields; a file of another kind, an empty one or one over the limit is refused with the reason and nothing is stored
+
+### AC-46 (US-14) — happy path
+**Given** documents uploaded into справи before the library existed
+**When** a член правління opens «Документи»
+**Then** the latest version of each is listed with the library's own documents, opens with an empty card and its earlier versions, and the справа still shows it
+
+### AC-47 (US-14) — domain invariant
+**Given** a document with a filled card
+**When** a член правління uploads a new version of it
+**Then** the library lists the new version only, and the earlier one opens from it with its card as it was, read-only; the new card starts with the type, number, counterparty, subject, term and description of the earlier one, while its date and amounts are empty and nothing is confirmed; a new version or a card change on a version that is already replaced is refused
+
+### AC-48 (US-14) — happy path
+**Given** the card of a document
+**When** a член правління saves the type, number, date, counterparty, subject, term, amounts and their own description
+**Then** the values are kept with the author and time of every change; any field may stay empty, and a value that is too long or a negative amount is refused, naming every broken field at once
+
+### AC-49 (US-14) — domain invariant
+**Given** a card with «Без ПДВ», «ПДВ» and «Разом»
+**When** a член правління confirms one of them
+**Then** only that amount is confirmed, with who and when; changing it later drops its confirmation and leaves the other two; an empty amount cannot be confirmed and needs no confirmation
+
+### AC-50 (US-14) — domain invariant
+**Given** a card
+**When** its amounts are saved or confirmed
+**Then** the document is «Підтверджено» only when every amount present is confirmed and, with all three present, «Без ПДВ» + «ПДВ» = «Разом» to the kopiyka; a difference is shown as a sum and keeps the document at «Перевірте суми»; with an amount missing nothing is compared and the screen says so; a saved card without amounts is «Без сум», a document without a card is «Заповніть картку»
+
+### AC-51 (US-14) — error
+**Given** two члени правління with the same card open
+**When** the second one saves or confirms after the first one's change
+**Then** the system refuses, keeps the first change, and tells the second one to reload; what they typed stays on the screen
+
+### AC-52 (US-14) — authorization
+**Given** a person who is not a current член правління of the association, or a document of another association
+**When** they list, open, upload, save or confirm
+**Then** the system refuses as in AC-19, or answers that there is no such document, without saying that it exists elsewhere
+
+### AC-53 (US-14) — happy path
+**Given** a library with documents of several types
+**When** a член правління searches by part of a file name, number or counterparty, picks a type, or asks for «Лише непідтверджені»
+**Then** only matching documents are listed, newest first and page by page; «Лише непідтверджені» lists «Заповніть картку» and «Перевірте суми»; an empty result says so
+
+### AC-54 (US-14) — happy path
+**Given** the card of a PDF, JPEG or PNG
+**When** a член правління opens it on a wide screen
+**Then** the document is shown beside the fields; when it cannot be shown or the storage does not answer, the screen says so, and the card stays usable with a download link
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).
@@ -461,7 +517,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
   - The poll passed off as the meeting's vote: a poll tally is presented as an absentee board decision → the poll is labelled informal everywhere, never printed and never pre-fills the meeting facts (AC-41).
   - Wrong signed copy: a scan of a different protocol is uploaded → the scan, the meeting facts, the uploader and the time are kept for audit (AC-14); reading the scan is Stage 2 (AC-14d).
   - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28).
-  - Malicious upload: an uploaded file carries active content → only document and image formats are accepted, and files are served for download, never rendered as active content.
+  - Malicious upload: an uploaded file carries active content → only document and image formats are accepted by content, files are served for download, and the preview shows them only as a PDF or an image, never as a page (AC-54).
 - **Security review:** Required — new authorization boundary and new personal data.
 
 ## 7. Metrics / KPIs

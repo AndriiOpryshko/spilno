@@ -14,26 +14,28 @@ import (
 )
 
 type Handler struct {
-	meetings *app.MeetingService
-	roster   *app.RosterService
-	registry *app.RegistryService
-	files    *app.FileService
-	cases    *app.CaseService
-	settings *app.SettingsService
-	drafts   *app.DraftService
-	storage  StorageConnected
-	access   AccessOf
+	meetings  *app.MeetingService
+	roster    *app.RosterService
+	registry  *app.RegistryService
+	files     *app.FileService
+	cases     *app.CaseService
+	settings  *app.SettingsService
+	drafts    *app.DraftService
+	documents *app.DocumentService
+	storage   StorageConnected
+	access    AccessOf
 }
 
 // Services are the use cases the handler serves.
 type Services struct {
-	Meetings *app.MeetingService
-	Roster   *app.RosterService
-	Registry *app.RegistryService
-	Files    *app.FileService
-	Cases    *app.CaseService
-	Settings *app.SettingsService
-	Drafts   *app.DraftService
+	Meetings  *app.MeetingService
+	Roster    *app.RosterService
+	Registry  *app.RegistryService
+	Files     *app.FileService
+	Cases     *app.CaseService
+	Settings  *app.SettingsService
+	Drafts    *app.DraftService
+	Documents *app.DocumentService
 }
 
 // StorageConnected reports whether the association has a connected document storage.
@@ -57,7 +59,7 @@ var _ gen.StrictServerInterface = (*Handler)(nil)
 func NewHandler(s Services, storage StorageConnected, access AccessOf) *Handler {
 	return &Handler{
 		meetings: s.Meetings, roster: s.Roster, registry: s.Registry, files: s.Files, cases: s.Cases,
-		settings: s.Settings, drafts: s.Drafts, storage: storage, access: access,
+		settings: s.Settings, drafts: s.Drafts, documents: s.Documents, storage: storage, access: access,
 	}
 }
 

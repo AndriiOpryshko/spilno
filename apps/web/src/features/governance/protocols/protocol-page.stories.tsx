@@ -102,6 +102,7 @@ const stubApi = (protocol: Protocol | 'fail') => () => {
     const path = new URL(String(input), 'http://localhost').pathname;
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     if (path.endsWith('/identity/memberships')) return ok({ items: [], next_cursor: null });
+    if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     return protocol === 'fail' ? Promise.resolve(new Response('boom', { status: 500 })) : ok(protocol);
   };
@@ -161,5 +162,33 @@ export const LoadError: Story = {
   beforeEach: stubApi('fail'),
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent(uk.association.requestFailed);
+  },
+};
+
+export const TextWithValues: Story = {
+  beforeEach: stubApi({
+    ...filled,
+    agenda_items: [
+      { ...item, fragments: [{ text: 'Аванс 15 000 грн з суми ' }, { document: linkId, field: 'total' }, { text: ', контрагент ' }, { document: linkId, field: 'counterparty' }] },
+    ],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(t.mayHaveChanged)).toBeVisible();
+    await expect(canvas.getByText(t.typedSum('«15 000 грн»'))).toBeVisible();
+    await userEvent.selectOptions(canvas.getByLabelText(t.insert), '[Засідання: Дата]');
+    await userEvent.click(canvas.getByRole('button', { name: t.insertDo }));
+    await expect(canvas.getByLabelText<HTMLTextAreaElement>(t.text).value).toContain('[Засідання: Дата]');
+  },
+};
+
+export const SumWindow: Story = {
+  beforeEach: stubApi(filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /Кошторис № 14: Разом/ }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
+    await expect(await dialog.findByLabelText(uk.documents.amount.total)).toBeVisible();
+    await expect(dialog.getByText(t.sumWindow.warning)).toBeVisible();
   },
 };

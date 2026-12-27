@@ -2,7 +2,7 @@ import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useCallback, useId, useRef, useState } from 'react';
 
 import { useAddAgendaItem, useGetProtocol } from '@/api/gen/endpoints/governance/governance';
-import type { Protocol } from '@/api/gen/model';
+import type { AgendaItem, Protocol } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
@@ -77,12 +77,22 @@ export function ProtocolPage({ associationId, protocolId }: { associationId: str
   );
 }
 
-// Leaving with unsaved text asks first.
+type Held = { item: AgendaItem; number: number };
+
+// Leaving with unsaved text asks first. The items that hold it are remembered, so one deleted elsewhere stays.
 function useLeaveGuard() {
   const unsaved = useRef(new Set<string>());
-  const setUnsaved = useCallback((itemId: string, is: boolean) => {
+  const [held, setHeld] = useState<Record<string, Held>>({});
+  const setUnsaved = useCallback((itemId: string, is: Held | undefined) => {
     if (is) unsaved.current.add(itemId);
     else unsaved.current.delete(itemId);
+    setHeld((all) => {
+      if (all[itemId]?.item === is?.item && all[itemId]?.number === is?.number) return all;
+      const next = { ...all };
+      if (is) next[itemId] = is;
+      else delete next[itemId];
+      return next;
+    });
   }, []);
   const blocker = useBlocker({
     // Nobody is held on the page once the access is gone.
@@ -90,19 +100,26 @@ function useLeaveGuard() {
     enableBeforeUnload: () => unsaved.current.size > 0,
     withResolver: true,
   });
-  return { setUnsaved, forget: () => unsaved.current.clear(), blocker };
+  return { held, setUnsaved, forget: () => unsaved.current.clear(), blocker };
 }
 
 function Page({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
   const boardId = useId();
   const navigate = useNavigate();
   const [changingMeeting, setChangingMeeting] = useState(false);
-  const { setUnsaved, forget, blocker } = useLeaveGuard();
+  const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
   const editable = protocol.state === 'draft';
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name;
   const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
+  // One list, so an item deleted elsewhere keeps its component and with it what was typed.
+  const shown = [
+    ...items.map((item, i) => ({ item, number: i + 1, gone: false })),
+    ...Object.values(held)
+      .filter((h) => !items.some((i) => i.id === h.item.id))
+      .map((h) => ({ ...h, gone: true })),
+  ].sort((a, b) => a.item.position - b.item.position);
 
   return (
     <>
@@ -170,8 +187,8 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
       <div className={editable ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : 'max-w-3xl'}>
         <div className="space-y-4">
           {items.length === 0 && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
-          {items.map((item, i) => (
-            <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={i + 1} onUnsaved={setUnsaved} />
+          {shown.map(({ item, number, gone }) => (
+            <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />
           ))}
           {editable && (
             <>

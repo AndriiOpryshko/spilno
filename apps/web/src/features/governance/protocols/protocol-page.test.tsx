@@ -142,6 +142,34 @@ function write(path: string, method: string, url: URL, init?: RequestInit) {
   return json(200, protocol);
 }
 
+// The card of the linked document, as the server holds it; `cardWrites` is what was sent to it.
+let stored: LibraryDocument;
+let cardWrites: { path: string; body: Record<string, unknown> }[];
+let cardRefused: Response | undefined;
+
+function writeCard(path: string, init?: RequestInit) {
+  const body = JSON.parse(init!.body as string) as Record<string, unknown>;
+  cardWrites.push({ path, body });
+  if (cardRefused) return cardRefused.clone();
+  if (body.card_revision !== stored.card.revision) return problem(409, 'governance.document_card_conflict');
+  const was = stored.card;
+  const confirmation = body.amount as 'net' | 'vat' | 'total' | undefined;
+  const card = confirmation
+    ? { ...was, revision: was.revision + 1, [confirmation]: { ...was[confirmation], confirmed_at: '2027-01-10T10:00:00Z', confirmed_by_member_id: chairId } }
+    : { ...was, revision: was.revision + 1, net: amount(body.net_kopiyky as number), vat: amount(body.vat_kopiyky as number), total: amount(body.total_kopiyky as number), amounts_state: 'needs_review' as const };
+  if (confirmation && card.net.confirmed_at && card.vat.confirmed_at && card.total.confirmed_at) card.amounts_state = 'confirmed';
+  stored = { ...stored, card };
+  // The next read of the protocol shows the new card.
+  protocol = {
+    ...protocol,
+    agenda_items: protocol.agenda_items.map((i) => ({
+      ...i,
+      documents: i.documents.map((d) => (card.amounts_state === 'confirmed' ? { ...d, document: stored, text_card: card, outdated: false } : { ...d, document: stored, outdated: true })),
+    })),
+  };
+  return json(200, { ...stored, superseded: false, versions: [] });
+}
+
 function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const url = new URL(String(input), 'http://localhost');
   const path = url.pathname;
@@ -154,6 +182,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path === `${base}/board-members`) return answer(json(200, { items: boards[url.searchParams.get('on') ?? ''] ?? [head, second], next_cursor: null }));
   if (path === `${base}/documents` && method === 'GET') return answer(json(200, library(url.searchParams.get('cursor'))));
   if (path === `${base}/documents` && method === 'POST') return answer(json(201, { ...libraryDocument(docId, '14'), superseded: false, versions: [] }));
+  if (path === `${base}/documents/${docId}`) return answer(json(200, { ...stored, superseded: false, versions: [] }));
+  if (path.startsWith(`${base}/documents/${docId}/card`)) return answer(writeCard(path, init));
   if (path === protocolPath && method === 'GET') return answer(failure?.clone() ?? json(200, protocol));
   if (path.startsWith(protocolPath)) return answer(write(path, method, url, init));
   if (path === `${base}/protocols`) return answer(json(200, { items: [], next_cursor: null }));
@@ -184,6 +214,9 @@ beforeEach(() => {
   library = () => ({ items: [], next_cursor: null });
   writes = [];
   refusals = {};
+  stored = libraryDocument(docId, '14');
+  cardWrites = [];
+  cardRefused = undefined;
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
@@ -437,32 +470,6 @@ describe('the wording of an item (AC-59, AC-29)', () => {
     press(t.leave.go, await screen.findByRole('dialog'));
     await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
   });
-
-  it('shows a text that holds values read-only with today’s values, and keeps it on save', async () => {
-    const fragments: AgendaItem['fragments'] = [
-      { text: 'Суму ' },
-      { document: linkId, field: 'total' },
-      { text: ' від ' },
-      { document: linkId, field: 'date' },
-      { text: ', ' },
-      { document: linkId, field: 'number' },
-      { text: ' ' },
-      { document: linkId, field: 'counterparty' },
-      { text: ' головує ' },
-      { meeting: 'chair' },
-    ];
-    protocol = draft({ agenda_items: [item({ fragments, documents: [linked({ text_card: { ...linked().text_card!, counterparty: null } })] })] });
-    open();
-    await loaded();
-    expect(screen.queryByRole('textbox', { name: t.text })).toBeNull();
-    expect(screen.getByRole('group', { name: t.text })).toHaveTextContent(
-      `Суму ${formatUah(51300)} від 08.01.2027, 14 ${t.missingValue} головує Тестовий Голова`.replace(/\s/g, ' '),
-    );
-    type(t.subject, 'Назва');
-    save();
-    await waitFor(() => expect(writes).toHaveLength(1));
-    expect(writes[0]!.body!.fragments).toEqual(fragments);
-  });
 });
 
 describe('the documents of an item (AC-58, AC-63)', () => {
@@ -715,5 +722,274 @@ describe('deleting a чернетка (AC-44)', () => {
     const button = screen.getByRole('button', { name: remove.action });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(remove.blocked);
+  });
+});
+
+const sum = (kopiyky: number) => formatUah(kopiyky / 100);
+const field = () => within(article()).getByLabelText<HTMLTextAreaElement>(t.text);
+// Found behind an open window too.
+const shown = () => screen.getByRole('group', { name: t.asShown, hidden: true });
+const save = () => press(t.saveItem(1));
+const options = () => within(within(article()).getByLabelText(t.insert)).getAllByRole('option').slice(1).map((o) => o.textContent);
+const insert = (label: RegExp) => {
+  const select = within(article()).getByLabelText<HTMLSelectElement>(t.insert);
+  const option = within(select).getByRole<HTMLOptionElement>('option', { name: label });
+  fireEvent.change(select, { target: { value: option.value } });
+  press(t.insertDo, article());
+};
+const squeeze = (s: string) => s.replace(/\s/g, ' ');
+const withText = (fragments: AgendaItem['fragments'], over: Partial<AgendaItemDocument> = {}) => {
+  protocol = draft({ agenda_items: [item({ fragments, documents: [linked(over)] })] });
+};
+const values: AgendaItem['fragments'] = [{ text: 'Суму ' }, { document: linkId, field: 'total' }, { text: ' головує ' }, { meeting: 'chair' }];
+const valuesText = 'Суму [Кошторис № 14: Разом] головує [Засідання: Головуючий]';
+
+describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
+  it('shows values as named tokens and the real ones under them; nothing typed leaves nothing to save', async () => {
+    withText(values);
+    const router = open();
+    await loaded();
+    expect(field()).toHaveValue(valuesText);
+    expect(shown()).toHaveTextContent(squeeze(`Суму ${sum(5130000)} головує Тестовий Голова`));
+    fireEvent.click(screen.getAllByRole('link', { name: uk.nav.protocols })[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+  });
+
+  it('inserts at the cursor, leaves the cursor after the value and saves fragments', async () => {
+    withText([{ text: 'Суму  затвердити' }]);
+    open();
+    await loaded();
+    field().focus();
+    field().setSelectionRange(5, 5);
+    fireEvent.select(field());
+    insert(/Кошторис № 14: Разом/);
+    const token = '[Кошторис № 14: Разом]';
+    expect(field()).toHaveValue(`Суму ${token} затвердити`);
+    expect(field()).toHaveFocus();
+    expect(field().selectionStart).toBe(5 + token.length);
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body!.fragments).toEqual([{ text: 'Суму ' }, { document: linkId, field: 'total' }, { text: ' затвердити' }]);
+  });
+
+  it('inserts at the end when the text never had the cursor', async () => {
+    withText([{ text: 'Дата ' }]);
+    open();
+    await loaded();
+    insert(/Засідання: Дата/);
+    expect(field()).toHaveValue('Дата [Засідання: Дата]');
+  });
+
+  it('offers only what the cards and the meeting have, and says why a document is missing', async () => {
+    const card = libraryDocument(docId, '14', { vat: amount(null), net: amount(null), counterparty: null, document_date: null }).card;
+    protocol = draft({
+      meeting: { ...draft().meeting, chair_board_member_id: null },
+      agenda_items: [
+        item({ documents: [linked({ text_card: card }), linked({ id: 'link-2', document: libraryDocument('d2', '15'), text_card: null })] }),
+      ],
+    });
+    open();
+    await loaded();
+    expect(options()).toEqual(
+      [
+        t.option('Кошторис № 14: Разом', sum(5130000)),
+        t.option('Кошторис № 14: Номер', '14'),
+        t.option('Засідання: Дата', formatDate('2027-01-12')),
+      ],
+    );
+    expect(within(article()).getByText(t.notConfirmed('«Кошторис № 15»'))).toBeInTheDocument();
+  });
+
+  it('keeps «Вставити» inactive with a reason until a value is chosen', async () => {
+    open();
+    await loaded();
+    // The meeting date is always there.
+    expect(options()).toEqual([t.option('Засідання: Дата', formatDate('2027-01-12')), t.option('Засідання: Головуючий', 'Тестовий Голова')]);
+    expect(within(article()).getByRole('button', { name: t.insertDo })).toBeDisabled();
+    expect(within(article()).getByText(t.chooseFirst)).toBeInTheDocument();
+  });
+
+  it('marks a sum that may have changed, a missing value and a sum typed by hand', async () => {
+    withText(
+      [{ text: 'Аванс 15 000 грн і ' }, { document: linkId, field: 'total' }, { text: ' ' }, { document: linkId, field: 'counterparty' }],
+      { outdated: true, text_card: { ...linked().text_card!, counterparty: null } },
+    );
+    open();
+    await loaded();
+    expect(shown()).toHaveTextContent(t.mayHaveChanged);
+    expect(shown()).toHaveTextContent(t.missingValue);
+    expect(shown().querySelector('mark')).toHaveTextContent('15 000 грн');
+    expect(within(article()).getByText(t.typedSum('«15 000 грн»'))).toBeInTheDocument();
+  });
+
+  it('keeps the meaning of a token when the document is renamed while somebody types', async () => {
+    withText(values);
+    open();
+    await loaded();
+    fireEvent.change(field(), { target: { value: `${valuesText}.` } });
+    patch(itemId, { documents: [linked({ document: libraryDocument(docId, '99') })] });
+    await reread();
+    await screen.findByText('Кошторис № 99');
+    expect(field()).toHaveValue(`${valuesText}.`);
+    fireEvent.change(field(), { target: { value: `${valuesText}!` } });
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body!.fragments).toEqual([...values, { text: '!' }]);
+  });
+});
+
+describe('changing a sum from the protocol (AC-62)', () => {
+  const window_ = async () => {
+    fireEvent.click(within(shown()).getByRole('button', { name: /Кошторис № 14: Разом/ }));
+    const dialog = await screen.findByRole('dialog', { name: t.sumWindow.title('Кошторис № 14') });
+    await within(dialog).findByLabelText(uk.documents.amount.total);
+    return dialog;
+  };
+  const otherUse = { protocol_id: '00000000-0000-7000-8000-00000000a002', meeting_date: '2027-03-03', state: 'draft' as const };
+  const setup = () => {
+    stored = { ...libraryDocument(docId, '14', { subject: 'Насос', description: 'Опис' }), used_in: [{ protocol_id: protocolId, meeting_date: '2027-01-12', state: 'draft' }, otherUse] };
+    withText(values, { document: stored, text_card: stored.card });
+  };
+
+  it('warns, says what the text shows, names the other protocols, and closing sends nothing', async () => {
+    setup();
+    open();
+    await loaded();
+    fireEvent.change(field(), { target: { value: `${valuesText}.` } });
+    const d = await window_();
+    expect(d).toHaveTextContent(t.sumWindow.warning);
+    expect(d).toHaveTextContent(squeeze(t.sumWindow.inText(sum(5130000))));
+    expect(within(d).getByRole('link', { name: t.sumWindow.openCard })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+    expect(d).toHaveTextContent(t.sumWindow.drafts);
+    expect(within(d).getByRole('link', { name: formatDate('2027-03-03') })).toBeInTheDocument();
+    expect(within(d).queryByRole('link', { name: formatDate('2027-01-12') })).toBeNull();
+    type(uk.documents.amount.total, '1', d);
+    press(t.sumWindow.close, d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(cardWrites).toEqual([]);
+    expect(writes).toEqual([]);
+    expect(field()).toHaveValue(`${valuesText}.`);
+  });
+
+  it('saves the whole card, confirms each amount on its own, and the text shows the new sum', async () => {
+    setup();
+    open();
+    await loaded();
+    fireEvent.change(field(), { target: { value: `${valuesText}.` } });
+    const d = await window_();
+    type(uk.documents.amount.total, '60 000', d);
+    press(uk.documents.save, d);
+    await within(d).findByText(t.sumWindow.keepsOld);
+    expect(cardWrites[0]!.body).toEqual({
+      card_revision: 2,
+      kind: 'estimate',
+      number: '14',
+      document_date: '2027-01-08',
+      counterparty: 'ТОВ Тест Сервіс',
+      subject: 'Насос',
+      due_text: null,
+      description: 'Опис',
+      net_kopiyky: 4000000,
+      vat_kopiyky: 800000,
+      total_kopiyky: 6000000,
+    });
+    expect(shown()).toHaveTextContent(squeeze(sum(5130000)));
+    for (const name of ['net', 'vat', 'total'] as const) {
+      const button = within(d).getByRole('button', { name: uk.documents.confirmAmount(uk.documents.amount[name]) });
+      await waitFor(() => expect(button).toBeEnabled());
+      fireEvent.click(button);
+      await waitFor(() => expect(within(d).queryByRole('button', { name: uk.documents.confirmAmount(uk.documents.amount[name]) })).toBeNull());
+    }
+    expect(cardWrites.slice(1).map((w) => w.body)).toEqual([
+      { card_revision: 3, amount: 'net' },
+      { card_revision: 4, amount: 'vat' },
+      { card_revision: 5, amount: 'total' },
+    ]);
+    await waitFor(() => expect(shown()).toHaveTextContent(squeeze(sum(6000000))));
+    press(t.sumWindow.close, d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field()).toHaveValue(`${valuesText}.`);
+  });
+
+  it('keeps what was typed after a conflict until the current card is asked for', async () => {
+    setup();
+    open();
+    await loaded();
+    const d = await window_();
+    type(uk.documents.amount.total, '60 000', d);
+    stored = { ...stored, card: { ...stored.card, revision: 9, total: amount(7000000) } };
+    press(uk.documents.save, d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(uk.documents.refusal['governance.document_card_conflict']!);
+    expect(within(d).getByLabelText(uk.documents.amount.total)).toHaveValue('60 000');
+    press(uk.documents.loadCurrent, d);
+    await waitFor(() => expect(within(d).getByLabelText<HTMLInputElement>(uk.documents.amount.total).value.replace(/\s/g, '')).toBe('70000,00'));
+    expect(within(d).queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [problem(409, 'governance.document_superseded'), uk.documents.refusal['governance.document_superseded']!],
+    [problem(403, 'identity.association_disabled'), uk.association.disabled('SERVER DETAIL')],
+    [problem(500, 'system.internal'), uk.documents.failed],
+  ])('words a refused save and keeps what was typed (%#)', async (refusal, text) => {
+    setup();
+    cardRefused = refusal;
+    open();
+    await loaded();
+    const d = await window_();
+    type(uk.documents.amount.total, '60 000', d);
+    press(uk.documents.save, d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(text);
+    expect(within(d).getByLabelText(uk.documents.amount.total)).toHaveValue('60 000');
+  });
+
+  it('shows a refused amount at its field', async () => {
+    setup();
+    cardRefused = problem(422, undefined, ['/total_kopiyky']);
+    open();
+    await loaded();
+    const d = await window_();
+    type(uk.documents.amount.total, '60 000', d);
+    press(uk.documents.save, d);
+    expect(await within(d).findByText(uk.documents.fieldErrors.total_kopiyky!)).toBeInTheDocument();
+  });
+});
+
+describe('typed text somebody else’s change would take away', () => {
+  const typeAll = () => {
+    type(t.subject, 'Моя назва');
+    type(t.description, 'Мій опис');
+    fireEvent.change(field(), { target: { value: `${valuesText} моє` } });
+  };
+  const kept = async (why: string) => {
+    const group = await screen.findByRole('group', { name: t.lost.label });
+    expect(screen.getByText(why)).toBeInTheDocument();
+    expect(group).toHaveTextContent('Моя назва');
+    expect(group).toHaveTextContent('Мій опис');
+    expect(group).toHaveTextContent(squeeze(`Суму ${sum(5130000)} головує Тестовий Голова моє`));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    press(t.lost.dismiss);
+    await waitFor(() => expect(screen.queryByRole('group', { name: t.lost.label })).toBeNull());
+    expect(writes).toEqual([]);
+  };
+
+  it('stays on the screen when the item is deleted', async () => {
+    withText(values);
+    open();
+    await loaded();
+    typeAll();
+    protocol = { ...protocol, revision: 9, agenda_items: [] };
+    await reread();
+    await kept(t.lost.deleted);
+    expect(screen.queryByRole('article')).toBeNull();
+  });
+
+  it('stays on the screen when the protocol leaves чернетка', async () => {
+    withText(values);
+    open();
+    await loaded();
+    typeAll();
+    protocol = { ...protocol, revision: 9, state: 'ready_for_signing' };
+    await reread();
+    await kept(t.lost.locked);
   });
 });

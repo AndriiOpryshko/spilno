@@ -26,11 +26,13 @@ interface ItemProps {
   protocol: Protocol;
   item: AgendaItem;
   number: number;
+  // The item was deleted elsewhere and stays only for what was typed in it.
+  gone?: boolean;
   // Told whether the item holds input that leaving the page would lose.
-  onUnsaved: (itemId: string, unsaved: boolean) => void;
+  onUnsaved: (itemId: string, held: { item: AgendaItem; number: number } | undefined) => void;
 }
 
-export function Item({ associationId, protocol, item, number, onUnsaved }: ItemProps) {
+export function Item({ associationId, protocol, item, number, gone, onUnsaved }: ItemProps) {
   const id = useId();
   const formId = `${id}-form`;
   const writes = useProtocolWrites(associationId, protocol.id);
@@ -44,11 +46,10 @@ export function Item({ associationId, protocol, item, number, onUnsaved }: ItemP
   const theirs = dirty && draft.at !== item.wording_revised_at;
   const editable = protocol.state === 'draft';
 
-  const unsaved = editable && dirty;
   useEffect(() => {
-    onUnsaved(item.id, unsaved);
-    return () => onUnsaved(item.id, false);
-  }, [item.id, unsaved, onUnsaved]);
+    onUnsaved(item.id, dirty ? { item, number } : undefined);
+  }, [item, number, dirty, onUnsaved]);
+  useEffect(() => () => onUnsaved(item.id, undefined), [item.id, onUnsaved]);
 
   const change = (patch: Partial<Values>) =>
     setDraft((d) => {
@@ -85,6 +86,31 @@ export function Item({ associationId, protocol, item, number, onUnsaved }: ItemP
       </p>
     );
   const invalid = (field: string) => ({ 'aria-invalid': errorOf(field) ? true : undefined, 'aria-describedby': errorOf(field) ? `${id}-${field}-error` : undefined });
+
+  // What was typed and can no longer be saved stays to be copied.
+  const lost = dirty && (gone || !editable) && (
+    <div className="space-y-3">
+      <InlineAlert title={gone ? t.lost.deleted : t.lost.locked} />
+      <div role="group" aria-label={t.lost.label} className="space-y-2 rounded-lg border p-3">
+        <p className="text-sm font-medium break-words">{values.subject || t.noSubject}</p>
+        {values.description && <p className="text-sm break-words whitespace-pre-wrap">{values.description}</p>}
+        <RenderedText value={values.fragments} item={item} protocol={protocol} />
+      </div>
+      <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
+        {t.lost.dismiss}
+      </Button>
+    </div>
+  );
+  if (gone) {
+    return (
+      <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-lg border bg-card px-4 py-4 md:px-6">
+        <h2 id={`${id}-title`} className="text-base font-semibold">
+          {t.item(number)}
+        </h2>
+        {lost}
+      </section>
+    );
+  }
 
   return (
     <article aria-labelledby={`${id}-title`} className="overflow-hidden rounded-lg border bg-card">
@@ -147,6 +173,7 @@ export function Item({ associationId, protocol, item, number, onUnsaved }: ItemP
               {fieldError('description')}
             </div>
             <DecisionText
+              associationId={associationId}
               protocol={protocol}
               item={item}
               form={formId}
@@ -171,6 +198,7 @@ export function Item({ associationId, protocol, item, number, onUnsaved }: ItemP
           </>
         )}
 
+        {lost}
         <p className="text-xs text-muted-foreground">
           {t.textChanged(formatDateTime(item.wording_revised_at))}
           {author && ` · ${author}`}

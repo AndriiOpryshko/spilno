@@ -6,6 +6,9 @@ import { newEmail, operatorEmail } from './support';
 // with SPILNO_DEV_STORAGE: run with E2E_SELF_HOSTED=1. On an empty database the browser opens the association; one
 // opened before (a second run, or `api open-association`) is taken as it is.
 
+// A retry would find the association already opened, skip the first run and pass as «flaky».
+test.describe.configure({ retries: 0 });
+
 const signIn = (page: Page, email: string) => page.goto(`/api/identity/sign-in?as=${encodeURIComponent(email)}`);
 
 async function sessionOf(browser: Browser, email: string) {
@@ -63,7 +66,10 @@ async function openIfEmpty(browser: Browser, run: string) {
     // The development consent: connect, then connect the same account again.
     await admin.getByRole('link', { name: 'Підключити сховище' }).click();
     await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
+    // The page is on /association already, so only the answer tells that the reconnect finished.
+    const reconnected = admin.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/storage-connection'));
     await admin.getByRole('link', { name: 'Підключити знову або змінити акаунт' }).click();
+    expect((await reconnected).status()).toBe(201);
     await expect(admin).toHaveURL(/\/association$/);
     await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
   }

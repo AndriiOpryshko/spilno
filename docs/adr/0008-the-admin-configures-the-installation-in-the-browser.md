@@ -36,6 +36,8 @@ operations answer `404 identity.self_hosted_only`.
   protocol's snapshot does not hold these values.
 - Bad: of two people editing at once, the later save silently wins.
 - Bad: a settings revision by the admin does not say who saved it.
+- Bad: another account connected while the very first file is uploading is accepted, because the file is not recorded
+  yet; its row then points to the old account's Drive. Deleting that document and uploading it again repairs it.
 
 ## Considered alternatives
 

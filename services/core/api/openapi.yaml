@@ -3404,7 +3404,7 @@ components:
         login: { type: string, minLength: 1, maxLength: 320, example: operator@example.test }
         password: { type: string, format: password, minLength: 1, maxLength: 200 }
     Principal:
-      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise `is_operator` marks the installation's admin, who reads its association and manages the roster and the storage without a roster entry (repo ADR 0007).
+      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise `is_operator` marks the installation's admin, who reads its association and manages the roster, the storage, the association's data and the protocol settings without a roster entry (repo ADR 0007, 0008).
       type: object
       additionalProperties: false
       required: [account_id, email, is_operator, hosted]

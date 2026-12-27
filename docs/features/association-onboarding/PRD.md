@@ -359,7 +359,7 @@ Traceability and deviations:
 **Then** the system refuses and names every broken field at once, a value of spaces only counts as empty, and nothing is recorded
 
 ### AC-33 (US-08) — happy path (another account before the first file)
-**Given** a connected document storage of an association that has no file yet
+**Given** an installation that serves one association, and a connected document storage with no file in it yet
 **When** a член правління or the адміністратор connects again, from «Сховище» in the settings or on the card
 **Then** Google lets them choose the account: the connected one or another, which replaces it under AC-27 and AC-28b. With a file in the association only the connected account is accepted (AC-27b, unchanged)
 

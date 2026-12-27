@@ -1,0 +1,719 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
+import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, Protocol } from '@/api/gen/model';
+import { formatDate, formatUah, uk } from '@/i18n/uk';
+import { routeTree } from '@/routeTree.gen';
+
+// «Сторінка протоколу» (T46, US-15) through the real route tree over a fake API.
+const t = uk.protocolPage;
+configure({ asyncUtilTimeout: 5000 });
+
+const association = '00000000-0000-7000-8000-000000000001';
+const protocolId = '00000000-0000-7000-8000-00000000a001';
+const itemId = '00000000-0000-7000-8000-00000000a101';
+const secondId = '00000000-0000-7000-8000-00000000a102';
+const chairId = '00000000-0000-7000-8000-00000000b001';
+const otherId = '00000000-0000-7000-8000-00000000b002';
+const docId = '00000000-0000-7000-8000-00000000d001';
+const linkId = '00000000-0000-7000-8000-00000000e001';
+const base = `/api/governance/associations/${association}`;
+const protocolPath = `${base}/protocols/${protocolId}`;
+const listPath = `/o/${association}/protocols`;
+
+const member = (id: string, full_name: string) => ({ id, full_name }) as BoardMember;
+const head = member(chairId, 'Тестовий Голова');
+const second = member(otherId, 'Друга Особа');
+
+const amount = (kopiyky: number | null) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: null, confirmed_at: null });
+const libraryDocument = (id: string, number: string, over: Partial<LibraryDocument['card']> = {}): LibraryDocument => ({
+  id,
+  file: { id: `f-${id}`, original_name: 'koshtorys.pdf', media_type: 'application/pdf', size_bytes: 10, sha256: 'x', uploaded_by_member_id: chairId, created_at: '2027-01-08T10:00:00Z' },
+  card: {
+    revision: 2,
+    kind: 'estimate',
+    number,
+    document_date: '2027-01-08',
+    counterparty: 'ТОВ Тест Сервіс',
+    subject: null,
+    due_text: null,
+    description: null,
+    currency: 'UAH',
+    net: amount(4000000),
+    vat: amount(800000),
+    total: amount(5130000),
+    amounts_state: 'confirmed',
+    ...over,
+  },
+  used_in: [],
+  created_by_member_id: chairId,
+  created_at: '2027-01-08T10:00:00Z',
+});
+const linked = (over: Partial<AgendaItemDocument> = {}): AgendaItemDocument => ({
+  id: linkId,
+  document: libraryDocument(docId, '14'),
+  text_document_id: docId,
+  text_card: libraryDocument(docId, '14').card,
+  outdated: false,
+  changed_amounts: [],
+  ...over,
+});
+
+const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
+  id: itemId,
+  position: 1,
+  case_id: null,
+  subject: null,
+  description: null,
+  documents: [],
+  fragments: [],
+  wording_author_member_id: chairId,
+  wording_revised_at: '2027-01-09T10:00:00Z',
+  slots: [],
+  ...over,
+});
+
+const draft = (over: Partial<Protocol> = {}): Protocol => ({
+  id: protocolId,
+  meeting: { id: 'm1', held_at: '2027-01-12T10:00:00Z', meeting_date: '2027-01-12', chair_board_member_id: chairId },
+  state: 'draft',
+  revision: 3,
+  number: null,
+  copied_from_protocol_id: null,
+  created_by_member_id: chairId,
+  created_at: '2027-01-09T10:00:00Z',
+  roster_in_force: [head],
+  agenda_items: [item()],
+  documents: [],
+  before_pdf: [],
+  poll_rounds: [],
+  print_copies: [],
+  transitions: [],
+  ...over,
+});
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
+const problem = (status: number, code?: string, pointers: string[] = []) =>
+  json(status, { type: 'about:blank', title: 'SERVER TITLE', status, code, detail: 'SERVER DETAIL', errors: pointers.map((pointer) => ({ pointer, detail: 'SERVER FIELD' })) });
+
+type Body = Record<string, unknown> & { protocol_revision: number };
+let protocol: Protocol;
+let failure: Response | undefined;
+let boards: Record<string, BoardMember[]>;
+let library: (cursor: string | null) => unknown;
+// Every write, as sent.
+let writes: { method: string; path: string; body?: Body; revision: number }[];
+// A refusal for the writes to a path ending so.
+let refusals: Record<string, Response>;
+
+const patch = (id: string, over: Partial<AgendaItem>) => {
+  protocol = { ...protocol, agenda_items: protocol.agenda_items.map((i) => (i.id === id ? { ...i, ...over } : i)) };
+};
+
+// The server's side of a change: the revision guard, then the new protocol.
+function write(path: string, method: string, url: URL, init?: RequestInit) {
+  const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Body) : undefined;
+  const revision = body?.protocol_revision ?? Number(url.searchParams.get('protocol_revision'));
+  writes.push({ method, path, body, revision });
+  const refusal = Object.entries(refusals).find(([end]) => path.endsWith(end))?.[1];
+  if (refusal) return refusal.clone();
+  if (revision !== protocol.revision) return problem(409, 'governance.draft_revision_conflict');
+  const id = /agenda-items\/([^/]+)/.exec(path)?.[1];
+  if (path.endsWith('/meeting')) {
+    protocol = { ...protocol, meeting: { ...protocol.meeting, meeting_date: body!.meeting_date as string, chair_board_member_id: body!.chair_board_member_id as string | null } };
+  } else if (path.endsWith('/wording')) {
+    const { subject, description, fragments } = body as unknown as AgendaItem;
+    patch(id!, { subject, description, fragments, wording_revised_at: `2027-01-09T11:00:0${protocol.revision}Z` });
+  } else if (method === 'POST' && path.endsWith('/agenda-items')) {
+    protocol = { ...protocol, agenda_items: [...protocol.agenda_items, item({ id: secondId, position: 9 })] };
+  } else if (method === 'POST' && path.endsWith('/documents')) {
+    const ids = body!.document_ids as string[];
+    patch(id!, { documents: ids.map((d, n) => linked({ id: `link-${n}`, document: libraryDocument(d, String(20 + n)) })) });
+  } else if (method === 'DELETE' && path.includes('/documents/')) {
+    patch(id!, { documents: [] });
+  } else if (method === 'DELETE') {
+    protocol = { ...protocol, agenda_items: protocol.agenda_items.filter((i) => i.id !== id) };
+  }
+  protocol = { ...protocol, revision: protocol.revision + 1 };
+  return json(200, protocol);
+}
+
+function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
+  const url = new URL(String(input), 'http://localhost');
+  const path = url.pathname;
+  const method = init?.method ?? 'GET';
+  const answer = (r: Response) => Promise.resolve(r);
+  if (path.endsWith('/identity/session')) return answer(json(200, { account_id: chairId, email: 'user-1@example.test', is_operator: false }));
+  if (path.endsWith('/identity/memberships')) {
+    return answer(json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: 'connected', board_member_id: chairId, position: 'member' }], next_cursor: null }));
+  }
+  if (path === `${base}/board-members`) return answer(json(200, { items: boards[url.searchParams.get('on') ?? ''] ?? [head, second], next_cursor: null }));
+  if (path === `${base}/documents` && method === 'GET') return answer(json(200, library(url.searchParams.get('cursor'))));
+  if (path === `${base}/documents` && method === 'POST') return answer(json(201, { ...libraryDocument(docId, '14'), superseded: false, versions: [] }));
+  if (path === protocolPath && method === 'GET') return answer(failure?.clone() ?? json(200, protocol));
+  if (path.startsWith(protocolPath)) return answer(write(path, method, url, init));
+  if (path === `${base}/protocols`) return answer(json(200, { items: [], next_cursor: null }));
+  return answer(problem(404, 'governance.not_found'));
+}
+
+let client: QueryClient;
+function open() {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const router = createRouter({ routeTree, context: { queryClient: client }, history: createMemoryHistory({ initialEntries: [`${listPath}/${protocolId}`] }) });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+const loaded = () => screen.findByRole('heading', { level: 1, name: t.title });
+const reread = () => client.invalidateQueries({ queryKey: getGetProtocolQueryKey(association, protocolId), exact: true });
+const press = (name: string | RegExp, within_: HTMLElement = document.body) => fireEvent.click(within(within_).getByRole('button', { name }));
+const type = (label: string, value: string, within_: HTMLElement = document.body) => fireEvent.change(within(within_).getByLabelText(label), { target: { value } });
+const article = () => screen.getAllByRole('article')[0]!;
+
+beforeEach(() => {
+  protocol = draft();
+  failure = undefined;
+  boards = {};
+  library = () => ({ items: [], next_cursor: null });
+  writes = [];
+  refusals = {};
+  vi.stubGlobal('fetch', vi.fn(fakeApi));
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe('the header and the board (AC-55, AC-03)', () => {
+  it('opens a new чернетка with its one empty item, the date, chair, board and no number', async () => {
+    open();
+    await loaded();
+    expect(screen.getByText(uk.protocol.state.draft)).toBeInTheDocument();
+    expect(screen.getByText(t.meeting(formatDate('2027-01-12')))).toBeInTheDocument();
+    expect(screen.getByText(t.presides('Тестовий Голова'))).toBeInTheDocument();
+    expect(screen.getByText(t.noNumber)).toBeInTheDocument();
+    expect(screen.getByText(t.numberHint)).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: t.board })).getByText('Тестовий Голова')).toBeInTheDocument();
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: t.item(1) })).toBeInTheDocument();
+    expect(within(article()).getByLabelText(t.subject)).toHaveValue('');
+    expect(within(article()).getByLabelText(t.text)).toHaveValue('');
+    expect(screen.getByText(t.noDocuments)).toBeInTheDocument();
+  });
+
+  it('says when there is no chair and no board, and shows the number', async () => {
+    protocol = draft({ number: 4, roster_in_force: [], meeting: { ...draft().meeting, chair_board_member_id: null } });
+    open();
+    await loaded();
+    expect(screen.getByText(t.noChair)).toBeInTheDocument();
+    expect(screen.getByText(t.boardEmpty)).toBeInTheDocument();
+    expect(screen.getByText(uk.registry.number(4))).toBeInTheDocument();
+  });
+
+  it.each([
+    [404, 'governance.not_found', t.notFound],
+    [403, 'identity.association_disabled', uk.association.disabled('SERVER DETAIL')],
+    [500, 'system.internal', uk.association.requestFailed],
+  ])('a read refused with %i %s has its own text', async (status, code, text) => {
+    failure = problem(status, code);
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent('SERVER TITLE');
+  });
+});
+
+describe('the date and the chair (AC-56)', () => {
+  const dialog = async () => {
+    press(t.changeMeeting);
+    const d = await screen.findByRole('dialog', { name: t.changeMeeting });
+    await within(d).findByRole('option', { name: 'Тестовий Голова' });
+    return d;
+  };
+  const date = (d: HTMLElement, value: string) => type(uk.protocols.dialog.date, value, d);
+  const submit = async (d: HTMLElement) => {
+    await waitFor(() => expect(within(d).getByRole('button', { name: t.save })).toBeEnabled());
+    press(t.save, d);
+  };
+
+  it('keeps the chair who is also on the board of the new date and shows the new date', async () => {
+    open();
+    await loaded();
+    const d = await dialog();
+    date(d, '2027-02-01');
+    await within(d).findByRole('option', { name: 'Друга Особа' });
+    expect(within(d).getByLabelText(t.chair)).toHaveValue(chairId);
+    await submit(d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes[0]!.body).toEqual({ protocol_revision: 3, meeting_date: '2027-02-01', chair_board_member_id: chairId });
+    expect(screen.getByText(t.meeting(formatDate('2027-02-01')))).toBeInTheDocument();
+  });
+
+  it('says at the field that the chair is not on the board of the new date', async () => {
+    boards = { '2027-03-01': [second] };
+    open();
+    await loaded();
+    const d = await dialog();
+    date(d, '2027-03-01');
+    await within(d).findByText(t.chairLeftBoard);
+    expect(within(d).getByLabelText(t.chair)).toHaveValue('');
+  });
+
+  it('shows a refused chair at that field and keeps what was chosen', async () => {
+    refusals = { '/meeting': problem(422, undefined, ['/chair_board_member_id']) };
+    open();
+    await loaded();
+    const d = await dialog();
+    type(t.chair, otherId, d);
+    await submit(d);
+    expect(await within(d).findByText(t.chairRefused)).toBeInTheDocument();
+    expect(within(d).getByLabelText(t.chair)).toHaveValue(otherId);
+    expect(within(d).queryByRole('alert')).toBeNull();
+  });
+
+  it('sends the revision it was opened from; after a conflict shows what is saved and saves on top', async () => {
+    open();
+    await loaded();
+    const d = await dialog();
+    date(d, '2027-02-01');
+    protocol = { ...protocol, revision: 8, meeting: { ...protocol.meeting, meeting_date: '2027-05-05' } };
+    await reread();
+    await submit(d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(formatDate('2027-05-05'));
+    expect(within(d).getByLabelText(uk.protocols.dialog.date)).toHaveValue('2027-02-01');
+    await submit(d);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes.map((w) => w.revision)).toEqual([3, 8]);
+  });
+
+  it('offers no change outside чернетка', async () => {
+    protocol = draft({ state: 'ready_for_signing' });
+    open();
+    await loaded();
+    expect(screen.queryByRole('button', { name: t.changeMeeting })).toBeNull();
+  });
+});
+
+describe('the items (AC-57)', () => {
+  it('numbers by order, adds an item and deletes one after a confirmation', async () => {
+    protocol = draft({ agenda_items: [item({ position: 4, subject: 'Покрівля' })] });
+    open();
+    await loaded();
+    press(t.addItem);
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+    expect(screen.getByRole('heading', { name: t.item(2) })).toBeInTheDocument();
+
+    press(t.removeItemLabel(1));
+    const dialog = await screen.findByRole('dialog', { name: t.removeItemTitle(1) });
+    expect(dialog).toHaveTextContent(t.removeItemText);
+    expect(writes).toHaveLength(1);
+    press(uk.confirmDelete.confirm, dialog);
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
+    expect(writes[1]).toMatchObject({ method: 'DELETE', revision: 4, path: `${protocolPath}/agenda-items/${itemId}` });
+    expect(screen.getByRole('heading', { name: t.item(1) })).toBeInTheDocument();
+  });
+});
+
+describe('the wording of an item (AC-59, AC-29)', () => {
+  const save = () => press(t.saveItem(1));
+
+  it('saves the name, the description and the text together and says who changed the text', async () => {
+    open();
+    await loaded();
+    expect(screen.getByText(new RegExp(t.textChanged(formatDate('2027-01-09'))))).toHaveTextContent('Тестовий Голова');
+    type(t.subject, 'Покрівля');
+    type(t.description, 'Тече дах');
+    type(t.text, 'Затвердити кошторис');
+    save();
+    await screen.findByRole('heading', { name: `${t.item(1)} · Покрівля` });
+    expect(writes[0]!.body).toEqual({ protocol_revision: 3, subject: 'Покрівля', description: 'Тече дах', fragments: [{ text: 'Затвердити кошторис' }] });
+    expect(screen.getByLabelText(t.text)).toHaveValue('Затвердити кошторис');
+  });
+
+  it('keeps what was typed when somebody else changed the protocol, and saves at the next try', async () => {
+    open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    protocol = { ...protocol, revision: 7 };
+    save();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.draft_revision_conflict']!);
+    expect(screen.getByLabelText(t.text)).toHaveValue('Мій текст');
+    await waitFor(() => expect(client.getQueryData<{ data: Protocol }>(getGetProtocolQueryKey(association, protocolId))!.data.revision).toBe(7));
+    save();
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(writes.map((w) => w.revision)).toEqual([3, 7]);
+  });
+
+  const changedElsewhere = () => {
+    patch(itemId, { subject: 'Чужа назва', fragments: [{ text: 'Чужий текст' }], wording_revised_at: '2027-01-09T12:00:00Z' });
+    protocol = { ...protocol, revision: 8 };
+    return reread();
+  };
+
+  it('never writes over somebody else’s wording of the item without being asked', async () => {
+    open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    await changedElsewhere();
+    const saved = await screen.findByRole('group', { name: t.saved });
+    expect(saved).toHaveTextContent('Чужа назва');
+    expect(saved).toHaveTextContent('Чужий текст');
+    save();
+    expect(writes).toEqual([]);
+    expect(screen.getByLabelText(t.text)).toHaveValue('Мій текст');
+    press(t.saveMine);
+    await waitFor(() => expect(screen.queryByRole('group', { name: t.saved })).toBeNull());
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.body).toMatchObject({ protocol_revision: 8, fragments: [{ text: 'Мій текст' }] });
+  });
+
+  it('takes the saved wording when asked, after a refused save shows it', async () => {
+    open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    patch(itemId, { fragments: [{ text: 'Чужий текст' }], wording_revised_at: '2027-01-09T12:00:00Z' });
+    protocol = { ...protocol, revision: 8 };
+    save();
+    await screen.findByRole('group', { name: t.saved });
+    expect(screen.getByLabelText(t.text)).toHaveValue('Мій текст');
+    press(t.takeSaved);
+    expect(screen.getByLabelText(t.text)).toHaveValue('Чужий текст');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a form nobody typed in follows the server', async () => {
+    open();
+    await loaded();
+    await changedElsewhere();
+    await waitFor(() => expect(screen.getByLabelText(t.text)).toHaveValue('Чужий текст'));
+    expect(screen.queryByRole('group', { name: t.saved })).toBeNull();
+  });
+
+  it('saves after its own link of a document raised the revision during typing', async () => {
+    library = () => ({ items: [libraryDocument(docId, '14')], next_cursor: null });
+    open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    press(t.pick);
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Кошторис № 14/ }));
+    press(t.addChosen(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByText('Кошторис № 20');
+    expect(screen.getByLabelText(t.text)).toHaveValue('Мій текст');
+    save();
+    await waitFor(() => expect(writes).toHaveLength(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: t.saveItem(1) })).toBeEnabled());
+    expect(writes[1]!.revision).toBe(4);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('shows a refused field at that field', async () => {
+    refusals = { '/wording': problem(422, undefined, ['/subject']) };
+    open();
+    await loaded();
+    type(t.subject, 'Назва');
+    save();
+    expect(await screen.findByText(t.fieldErrors.subject!)).toBeInTheDocument();
+    expect(screen.getByLabelText(t.subject)).toHaveValue('Назва');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('asks before leaving with unsaved text', async () => {
+    const router = open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    fireEvent.click(screen.getAllByRole('link', { name: uk.nav.protocols })[0]!);
+    const dialog = await screen.findByRole('dialog', { name: t.leave.title });
+    press(t.leave.stay, dialog);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.state.location.pathname).toBe(`${listPath}/${protocolId}`);
+    fireEvent.click(screen.getAllByRole('link', { name: uk.nav.protocols })[0]!);
+    press(t.leave.go, await screen.findByRole('dialog'));
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+  });
+
+  it('shows a text that holds values read-only with today’s values, and keeps it on save', async () => {
+    const fragments: AgendaItem['fragments'] = [
+      { text: 'Суму ' },
+      { document: linkId, field: 'total' },
+      { text: ' від ' },
+      { document: linkId, field: 'date' },
+      { text: ', ' },
+      { document: linkId, field: 'number' },
+      { text: ' ' },
+      { document: linkId, field: 'counterparty' },
+      { text: ' головує ' },
+      { meeting: 'chair' },
+    ];
+    protocol = draft({ agenda_items: [item({ fragments, documents: [linked({ text_card: { ...linked().text_card!, counterparty: null } })] })] });
+    open();
+    await loaded();
+    expect(screen.queryByRole('textbox', { name: t.text })).toBeNull();
+    expect(screen.getByRole('group', { name: t.text })).toHaveTextContent(
+      `Суму ${formatUah(51300)} від 08.01.2027, 14 ${t.missingValue} головує Тестовий Голова`.replace(/\s/g, ' '),
+    );
+    type(t.subject, 'Назва');
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body!.fragments).toEqual(fragments);
+  });
+});
+
+describe('the documents of an item (AC-58, AC-63)', () => {
+  it('lists each with its number, counterparty, «Разом», state and a way to the card', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked()] })] });
+    open();
+    await loaded();
+    const row = within(screen.getByRole('list', { name: t.documents })).getByRole('listitem');
+    expect(row).toHaveTextContent('Кошторис № 14');
+    expect(row).toHaveTextContent('ТОВ Тест Сервіс');
+    expect(row).toHaveTextContent(t.total(formatUah(51300)).replace(/\s/g, ' '));
+    expect(row).toHaveTextContent(uk.documents.state.confirmed);
+    expect(within(row).getByRole('link', { name: t.openDocument('Кошторис № 14') })).toHaveAttribute(
+      'href',
+      `/o/${association}/documents/${docId}?protocol=${protocolId}`,
+    );
+  });
+
+  it('picks several from «Документи», reading more and leaving out the linked ones', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked()] })] });
+    library = (cursor) =>
+      cursor === 'c2'
+        ? { items: [libraryDocument('d3', '16')], next_cursor: null }
+        : { items: [libraryDocument(docId, '14'), libraryDocument('d2', '15')], next_cursor: 'c2' };
+    open();
+    await loaded();
+    press(t.pick);
+    const dialog = await screen.findByRole('dialog', { name: t.pick });
+    expect(await within(dialog).findByRole('checkbox', { name: /№ 14/ })).toBeDisabled();
+    press(uk.documents.more, dialog);
+    fireEvent.click(await within(dialog).findByRole('checkbox', { name: /№ 16/ }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /№ 15/ }));
+    press(t.addChosen(2), dialog);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes[0]!.body).toEqual({ protocol_revision: 3, document_ids: ['d3', 'd2'] });
+  });
+
+  const upload = () => {
+    const file = new File(['x'], 'koshtorys.pdf', { type: 'application/pdf' });
+    fireEvent.change(screen.getByLabelText(uk.documents.fileLabel), { target: { files: [file] } });
+    press(uk.documents.upload);
+  };
+
+  it('uploads into the item', async () => {
+    open();
+    await loaded();
+    upload();
+    await screen.findByRole('list', { name: t.documents });
+    expect(writes[0]!.body).toEqual({ protocol_revision: 3, document_ids: [docId] });
+  });
+
+  it('says that the uploaded document stayed in «Документи» when the link fails, and links it again', async () => {
+    refusals = { '/documents': problem(500, 'system.internal') };
+    open();
+    await loaded();
+    upload();
+    expect(await screen.findByText(t.notLinked('Кошторис № 14'))).toBeInTheDocument();
+    refusals = {};
+    press(t.linkAgain);
+    await screen.findByRole('list', { name: t.documents });
+    expect(screen.queryByText(t.notLinked('Кошторис № 14'))).toBeNull();
+    expect(writes).toHaveLength(2);
+  });
+
+  it('removes a document that the text does not use', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked()] })] });
+    open();
+    await loaded();
+    press(t.unlinkLabel('Кошторис № 14'));
+    await screen.findByText(t.noDocuments);
+    expect(writes[0]).toMatchObject({ method: 'DELETE', revision: 3 });
+  });
+
+  it('refuses to remove a document whose value stands in the text on screen, without asking the server', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked()], fragments: [{ document: linkId, field: 'total' }] })] });
+    open();
+    await loaded();
+    press(t.unlinkLabel('Кошторис № 14'));
+    expect(screen.getByRole('alert')).toHaveTextContent(t.refusal['governance.document_in_text']!);
+    expect(writes).toEqual([]);
+  });
+
+  it('explains the server’s refusal to remove a document that is in the text', async () => {
+    refusals = { [`/documents/${linkId}`]: problem(409, 'governance.document_in_text') };
+    protocol = draft({ agenda_items: [item({ documents: [linked()] })] });
+    open();
+    await loaded();
+    press(t.unlinkLabel('Кошторис № 14'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_in_text']!);
+  });
+});
+
+describe('a changed document (AC-60, AC-61)', () => {
+  it('names the document whose card is not confirmed and leads to it', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked({ outdated: true, text_document_id: 'older' })] })] });
+    open();
+    await loaded();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(t.newVersion('Кошторис № 14'));
+    expect(within(note).getByRole('link', { name: t.checkCard })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+  });
+
+  it('says what each sum was and what it is now, a missing one as missing', async () => {
+    const text_card = { ...linked().text_card!, vat: amount(null) };
+    protocol = draft({
+      agenda_items: [
+        item({
+          documents: [
+            linked({
+              text_card,
+              changed_amounts: [
+                { amount: 'total', previous_kopiyky: 4860000 },
+                { amount: 'vat', previous_kopiyky: null },
+              ],
+            }),
+          ],
+        }),
+      ],
+    });
+    open();
+    await loaded();
+    const [total, vat] = screen.getAllByRole('note');
+    expect(total).toHaveTextContent(t.changed('Кошторис № 14', uk.documents.amount.total, formatUah(48600), formatUah(51300)).replace(/\s/g, ' '));
+    expect(vat).toHaveTextContent(t.changed('Кошторис № 14', uk.documents.amount.vat, t.missingSum, t.missingSum));
+  });
+});
+
+describe('«Перед PDF» (AC-04, AC-64, AC-65)', () => {
+  const issue = (kind: BeforePdfIssue['kind'], over: Partial<BeforePdfIssue> = {}): BeforePdfIssue => ({
+    kind,
+    blocking: kind !== 'typed_amount',
+    agenda_item_id: itemId,
+    item_document_id: null,
+    ...over,
+  });
+  const panel = () => screen.getByRole('complementary', { name: t.beforePdf.title });
+
+  it('words every kind with its item and document, and marks the advice', async () => {
+    protocol = draft({
+      agenda_items: [item({ documents: [linked()] })],
+      before_pdf: [
+        issue('chair_missing', { agenda_item_id: null }),
+        issue('no_items', { agenda_item_id: null }),
+        issue('subject_missing'),
+        issue('text_missing'),
+        issue('card_missing', { item_document_id: linkId }),
+        issue('amounts_unconfirmed', { item_document_id: linkId }),
+        issue('value_missing', { item_document_id: linkId }),
+        issue('typed_amount'),
+      ],
+    });
+    open();
+    await loaded();
+    const k = t.beforePdf.kind;
+    const inDocument = `${t.item(1)}, Кошторис № 14: `;
+    expect(within(panel()).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      k.chair_missing,
+      k.no_items,
+      `${t.item(1)}: ${k.subject_missing}`,
+      `${t.item(1)}: ${k.text_missing}`,
+      inDocument + k.card_missing,
+      inDocument + k.amounts_unconfirmed,
+      inDocument + k.value_missing,
+      `${t.item(1)}: ${k.typed_amount} ${t.beforePdf.advice}`,
+    ]);
+    expect(within(panel()).queryByText(t.beforePdf.nothing)).toBeNull();
+    // It stops only the PDF.
+    type(t.text, 'Текст');
+    press(t.saveItem(1));
+    await waitFor(() => expect(writes).toHaveLength(1));
+  });
+
+  it('says that nothing blocks when only advice is left, and why the PDF button is off', async () => {
+    protocol = draft({ before_pdf: [issue('typed_amount')] });
+    open();
+    await loaded();
+    expect(within(panel()).getByText(t.beforePdf.nothing)).toBeInTheDocument();
+    const button = within(panel()).getByRole('button', { name: t.beforePdf.prepare });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(t.beforePdf.notYet);
+  });
+});
+
+describe('outside чернетка', () => {
+  const slot: DecisionSlot = {
+    id: 's1',
+    kind: 'counterparty',
+    status: 'unconfirmed',
+    values: [
+      { id: 'v1', origin: 'human', amount_kopiyky: null, currency: null, text_value: 'ТОВ Зі Слота', date_value: null, date_end_value: null, person_member_id: null, source_document_id: null, source_fragment: null, assistant_turn_id: null, author_member_id: chairId, created_at: '2027-01-09T10:00:00Z' },
+    ],
+  };
+
+  it('is read-only, shows the earlier слоти and leads to the registry when signed', async () => {
+    protocol = draft({
+      state: 'signed',
+      number: 4,
+      agenda_items: [item({ subject: 'Покрівля', description: 'Опис', documents: [linked()], fragments: [{ text: 'Затвердити з ' }, { slot: 's1' }], slots: [slot] })],
+    });
+    open();
+    await loaded();
+    expect(article()).toHaveTextContent('Затвердити з ТОВ Зі Слота');
+    expect(article()).toHaveTextContent('Опис');
+    expect(within(article()).getByRole('region', { name: uk.decisionSlot.kind.counterparty })).toBeInTheDocument();
+    expect(within(article()).queryByRole('textbox')).toBeNull();
+    expect(within(article()).queryByRole('button', { name: new RegExp(`${t.unlink}|${t.save}|${t.removeItem}|${t.pick}`) })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.addItem })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: t.beforePdf.title })).toBeNull();
+    expect(screen.getByRole('link', { name: t.inRegistry })).toHaveAttribute('href', `/o/${association}/registry/${protocolId}`);
+  });
+});
+
+describe('deleting a чернетка (AC-44)', () => {
+  const remove = t.remove;
+  const ask = async () => {
+    await loaded();
+    press(remove.action);
+    return screen.findByRole('dialog');
+  };
+
+  it('asks first, then deletes it at the revision on screen and goes to the protocols, unsaved text or not', async () => {
+    const router = open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    const dialog = await ask();
+    expect(dialog).toHaveTextContent(remove.text);
+    expect(writes).toEqual([]);
+    refusals = { [protocolId]: new Response(null, { status: 204 }) };
+    press(uk.confirmDelete.confirm, dialog);
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(writes[0]).toMatchObject({ method: 'DELETE', revision: 3 });
+  });
+
+  it('says that the draft changed and deletes it at the next try', async () => {
+    const router = open();
+    const dialog = await ask();
+    protocol = { ...protocol, revision: 8 };
+    press(uk.confirmDelete.confirm, dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(remove.changed);
+    await waitFor(() => expect(client.getQueryData<{ data: Protocol }>(getGetProtocolQueryKey(association, protocolId))!.data.revision).toBe(8));
+    refusals = { [protocolId]: new Response(null, { status: 204 }) };
+    press(uk.confirmDelete.confirm, dialog);
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+  });
+
+  it.each([{ number: 14 }])('is off with the reason for %o', async (change) => {
+    protocol = draft(change);
+    open();
+    await loaded();
+    const button = screen.getByRole('button', { name: remove.action });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(remove.blocked);
+  });
+});

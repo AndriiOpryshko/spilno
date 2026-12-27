@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 
-import { getGetProtocolQueryKey, getListProtocolsQueryKey, useDeleteProtocolDraft } from '@/api/gen/endpoints/governance/governance';
+import { getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey, useDeleteProtocolDraft } from '@/api/gen/endpoints/governance/governance';
 import type { ProtocolSummary } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from '../confirm-delete';
+import { underKeys } from '../documents/shared';
 
-const t = uk.draft.remove;
+const t = uk.protocolPage.remove;
 const refusals = { 'governance.protocol_not_deletable': t.blocked, 'governance.draft_revision_conflict': t.changed, failed: t.failed };
 
 interface DeleteDraftProps {
@@ -28,6 +29,8 @@ export function DeleteDraft({ associationId, protocol, label, onDeleted }: Delet
         onSuccess: () => {
           onDeleted?.();
           void queryClient.invalidateQueries({ queryKey: getListProtocolsQueryKey(associationId) });
+          // The documents no longer say they are used in it.
+          void queryClient.invalidateQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
         },
         // Read the draft again, so that the next try carries its current revision.
         onError: () => {

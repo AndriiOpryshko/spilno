@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router';
 
-import { DraftView } from '@/features/governance/drafts/draft-view';
+import { ProtocolPage } from '@/features/governance/protocols/protocol-page';
 
 export const Route = createFileRoute('/o/$associationId/protocols/$protocolId')({
-  component: DraftPage,
+  component: Page,
 });
 
-function DraftPage() {
+function Page() {
   const { associationId, protocolId } = Route.useParams();
-  return <DraftView key={protocolId} associationId={associationId} protocolId={protocolId} />;
+  return <ProtocolPage key={protocolId} associationId={associationId} protocolId={protocolId} />;
 }

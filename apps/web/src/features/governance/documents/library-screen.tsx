@@ -1,8 +1,6 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { getListDocumentsQueryKey, listDocuments } from '@/api/gen/endpoints/governance/governance';
 import { DocumentKind, type LibraryDocument, type ListDocumentsParams } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
@@ -16,10 +14,9 @@ import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { isDisabledProblem, useAssociationName } from '../association';
 import { StatusGlyph } from '../status-glyph';
 import { DocumentUpload } from './document-upload';
-import { documentTitle, ProtocolLinks, StateBadge } from './shared';
+import { documentTitle, ProtocolLinks, StateBadge, useDebounced, useDocumentPages } from './shared';
 
 const t = uk.documents;
-const searchDelayMs = 300;
 
 // The association's documents, the latest version of each (AC-45, AC-46, AC-53).
 export function LibraryScreen() {
@@ -27,24 +24,12 @@ export function LibraryScreen() {
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
   const [kind, setKind] = useState<DocumentKind | ''>('');
   const [unconfirmed, setUnconfirmed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), searchDelayMs);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useDebounced(text.trim());
 
   const params: ListDocumentsParams = { ...(q && { q }), ...(kind && { kind }), ...(unconfirmed && { unconfirmed }) };
-  const query = useInfiniteQuery({
-    queryKey: [...getListDocumentsQueryKey(associationId, params), 'pages'],
-    queryFn: ({ pageParam, signal }) => listDocuments(associationId, { ...params, ...(pageParam && { cursor: pageParam }) }, { signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.data.next_cursor ?? undefined,
-    // The shown rows stay until the answer to a new search arrives.
-    placeholderData: keepPreviousData,
-    retry: false,
-  });
+  const query = useDocumentPages(associationId, params);
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.data.items), [query.data]);
   const filtered = Object.keys(params).length > 0;
   const disabled = isDisabledProblem(query.error);

@@ -95,7 +95,7 @@ describe('the list of protocols (AC-66)', () => {
     expect(calls).toContain(`GET ${base}/protocols?limit=100`);
     expect(calls.some((c) => c.includes('state='))).toBe(false);
     // Only a protocol that is not finished can be asked to be deleted.
-    expect(screen.getAllByRole('button', { name: new RegExp(uk.draft.remove.action) })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: new RegExp(uk.protocolPage.remove.action) })).toHaveLength(2);
   });
 
   it('invites to «Новий протокол» when there is none', async () => {

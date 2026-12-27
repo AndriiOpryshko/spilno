@@ -1,0 +1,156 @@
+import { Link } from '@tanstack/react-router';
+import { useId, useState } from 'react';
+
+import { useLinkAgendaItemDocuments, useUnlinkAgendaItemDocument } from '@/api/gen/endpoints/governance/governance';
+import type { AgendaItem, AgendaItemDocument, LibraryDocumentDetail, Protocol, TextFragment } from '@/api/gen/model';
+import { Button } from '@/components/ui/button';
+import { InfoHint } from '@/components/ui/info-hint';
+import { formatUah, uk } from '@/i18n/uk';
+
+import { documentTitle, StateBadge } from '../documents/shared';
+import { DocumentUpload } from '../documents/document-upload';
+import { InlineAlert } from '../inline-alert';
+import { DocumentPicker } from './document-picker';
+import { Refused, useProtocolWrites } from './writes';
+
+const t = uk.protocolPage;
+
+const money = (kopiyky: number | null | undefined) => (kopiyky == null ? t.missingSum : formatUah(kopiyky / 100));
+
+// «Документи пункту» (AC-58, AC-60, AC-61, AC-63). `typed` is the text on screen, saved or not.
+export function ItemDocuments({
+  associationId,
+  protocol,
+  item,
+  typed,
+}: {
+  associationId: string;
+  protocol: Protocol;
+  item: AgendaItem;
+  typed: TextFragment[];
+}) {
+  const headingId = useId();
+  const writes = useProtocolWrites(associationId, protocol.id);
+  const link = useLinkAgendaItemDocuments({ mutation: writes.mutation });
+  const unlink = useUnlinkAgendaItemDocument({ mutation: writes.mutation });
+  const [picking, setPicking] = useState(false);
+  const [uploaded, setUploaded] = useState<LibraryDocumentDetail>();
+  const [uploads, setUploads] = useState(0);
+  const [inText, setInText] = useState(false);
+  const editable = protocol.state === 'draft';
+  const at = { associationId, protocolId: protocol.id, agendaItemId: item.id };
+
+  const add = (document: LibraryDocumentDetail) =>
+    link.mutate(
+      { ...at, data: { protocol_revision: writes.latestRevision(protocol.revision), document_ids: [document.id] } },
+      { onSuccess: () => setUploaded(undefined) },
+    );
+
+  const drop = (itemDocumentId: string) => {
+    unlink.reset();
+    // A value typed and not yet saved is not known to the server.
+    const used = typed.some((f) => 'document' in f && f.document === itemDocumentId);
+    setInText(used);
+    if (!used) unlink.mutate({ ...at, itemDocumentId, params: { protocol_revision: writes.latestRevision(protocol.revision) } });
+  };
+
+  return (
+    // Not a region: every item has one with the same name.
+    <div className="space-y-3">
+      <div className="flex items-center gap-1">
+        <h3 id={headingId} className="text-sm font-semibold">
+          {t.documents}
+        </h3>
+        <InfoHint>{t.documentsHint}</InfoHint>
+      </div>
+      {item.documents.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t.noDocuments}</p>
+      ) : (
+        <ul aria-labelledby={headingId} className="divide-y rounded-lg border">
+          {item.documents.map((linked) => (
+            <li key={linked.id} className="space-y-2 px-3 py-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <div className="min-w-0 flex-1 basis-48">
+                  <p className="text-sm font-medium break-words">{documentTitle(linked.document)}</p>
+                  {linked.document.card.counterparty && <p className="text-xs break-words text-muted-foreground">{linked.document.card.counterparty}</p>}
+                </div>
+                <p className="text-sm">{t.total(money(linked.document.card.total.amount_kopiyky))}</p>
+                <StateBadge state={linked.document.card.amounts_state} />
+                <Link
+                  className="text-sm underline"
+                  aria-label={t.openDocument(documentTitle(linked.document))}
+                  to="/o/$associationId/documents/$documentId"
+                  params={{ associationId, documentId: linked.document.id }}
+                  search={{ protocol: protocol.id }}
+                >
+                  {t.open}
+                </Link>
+                {editable && (
+                  <Button size="sm" variant="outline" aria-label={t.unlinkLabel(documentTitle(linked.document))} disabled={unlink.isPending} onClick={() => drop(linked.id)}>
+                    {t.unlink}
+                  </Button>
+                )}
+              </div>
+              {editable && <Notes associationId={associationId} protocolId={protocol.id} linked={linked} />}
+            </li>
+          ))}
+        </ul>
+      )}
+      {inText && <InlineAlert title={t.refusal['governance.document_in_text']!} />}
+      <Refused error={unlink.error} onRetry={unlink.reset} />
+
+      {editable && (
+        <>
+          <DocumentUpload
+            key={uploads}
+            associationId={associationId}
+            onUploaded={(document) => {
+              setUploads((n) => n + 1);
+              setUploaded(document);
+              add(document);
+            }}
+          />
+          {uploaded && link.isError && (
+            <div className="space-y-2">
+              <Refused error={link.error} onRetry={link.reset} />
+              <InlineAlert
+                title={t.notLinked(documentTitle(uploaded))}
+                action={
+                  <Button size="sm" variant="outline" disabled={link.isPending} onClick={() => add(uploaded)}>
+                    {t.linkAgain}
+                  </Button>
+                }
+              />
+            </div>
+          )}
+          <Button variant="outline" onClick={() => setPicking(true)}>
+            {t.pick}
+          </Button>
+          {picking && <DocumentPicker {...at} protocol={protocol} item={item} onClose={() => setPicking(false)} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+// What changed under the text since it was written.
+function Notes({ associationId, protocolId, linked }: { associationId: string; protocolId: string; linked: AgendaItemDocument }) {
+  const title = documentTitle(linked.document);
+  return (
+    <>
+      {linked.outdated && linked.text_card && (
+        <p role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">
+          {linked.text_document_id === linked.document.id ? t.cardChanged(title) : t.newVersion(title)}{' '}
+          <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: linked.document.id }} search={{ protocol: protocolId }}>
+            {t.checkCard}
+          </Link>
+        </p>
+      )}
+      {linked.changed_amounts.map(({ amount, previous_kopiyky }) => (
+        <p key={amount} role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">
+          {t.changed(title, uk.documents.amount[amount], money(previous_kopiyky), money(linked.text_card?.[amount].amount_kopiyky))}
+        </p>
+      ))}
+    </>
+  );
+}

@@ -106,7 +106,7 @@ function ProtocolList({ associationId, items }: { associationId: string; items: 
             </Link>
             {isOpen(p) && (
               <span className="px-4 py-2">
-                <DeleteDraft associationId={associationId} protocol={p} label={uk.draft.remove.of(name)} />
+                <DeleteDraft associationId={associationId} protocol={p} label={uk.protocolPage.remove.of(name)} />
               </span>
             )}
           </li>

@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
 
 import type { BoardMember, CaseDocument, DecisionSlot, SlotValue } from '@/api/gen/model';
 
@@ -39,10 +38,6 @@ const meta = {
   title: 'Governance/SlotCard',
   component: SlotCard,
   args: {
-    associationId: '00000000-0000-7000-8000-000000000002',
-    protocolId: '00000000-0000-7000-8000-00000000a001',
-    revision: 7,
-    state: 'draft',
     slot,
     documents: [{ id: documentId, file: { original_name: 'Пропозиція.pdf' } }] as CaseDocument[],
     members: [{ id: memberId, full_name: 'Тестовий Голова Правління' }] as BoardMember[],
@@ -65,34 +60,5 @@ export const Confirmed: Story = {
 export const NeedsReview: Story = {
   args: {
     slot: { ...slot, status: 'needs_review', confirmation: { slot_value_id: 'v1', protocol_revision: 6, confirmed_by_member_id: memberId, created_at: '2026-12-02T10:00:00Z' } },
-  },
-};
-
-export const ReadOnly: Story = {
-  args: { state: 'ready_for_signing' },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).queryByRole('button')).not.toBeInTheDocument();
-  },
-};
-
-export const RevisionConflict: Story = {
-  beforeEach: () => {
-    const original = globalThis.fetch;
-    globalThis.fetch = () =>
-      Promise.resolve(
-        new Response(JSON.stringify({ type: 'about:blank', title: 'Conflict', status: 409, code: 'governance.draft_revision_conflict' }), {
-          status: 409,
-          headers: { 'Content-Type': 'application/problem+json' },
-        }),
-      );
-    return () => {
-      globalThis.fetch = original;
-    };
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getAllByRole('button', { name: /Підтвердити/ })[0]!);
-    await expect(await canvas.findByRole('alert')).toHaveTextContent('Чернетку змінено');
-    await expect(canvas.getByRole('button', { name: 'Оновити чернетку' })).toBeInTheDocument();
   },
 };

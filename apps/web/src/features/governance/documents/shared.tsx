@@ -1,16 +1,38 @@
-import type { QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, type QueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
-import { Fragment } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 
-import { getGetDocumentQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentAmountsState, DocumentUse, FileRef, DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
+import { getGetDocumentQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey, listDocuments } from '@/api/gen/endpoints/governance/governance';
+import type { DocumentAmountsState, DocumentUse, FileRef, DocumentCard, LibraryDocumentDetail, ListDocumentsParams } from '@/api/gen/model';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, uk } from '@/i18n/uk';
 
 // «Кошторис № 14» when the card has them, the file name otherwise.
 export const documentTitle = ({ card, file }: { card: DocumentCard; file: FileRef }) =>
   [card.kind && uk.documents.kind[card.kind], card.number && `№ ${card.number}`].filter(Boolean).join(' ') || file.original_name;
+
+// The value once it has stopped changing: a search is not sent for every keystroke.
+export function useDebounced(value: string, delayMs = 300) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
+
+export function useDocumentPages(associationId: string, params: ListDocumentsParams) {
+  return useInfiniteQuery({
+    queryKey: [...getListDocumentsQueryKey(associationId, params), 'pages'],
+    queryFn: ({ pageParam, signal }) => listDocuments(associationId, { ...params, ...(pageParam && { cursor: pageParam }) }, { signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.data.next_cursor ?? undefined,
+    // The shown rows stay until the answer to a new search arrives.
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
 
 type Version = { id: string; previous_version_id?: string | null };
 

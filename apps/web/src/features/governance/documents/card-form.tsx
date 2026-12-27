@@ -15,7 +15,6 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDateTime, formatUah, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
-import { toKopiyky } from '../slots/slot-form';
 import type { ProblemError } from '../upload-refusal';
 import { DocumentUpload } from './document-upload';
 import { storeDocument } from './shared';
@@ -42,6 +41,14 @@ const fromCard = (card: DocumentCard) => ({
   total: writeAmount(card.total.amount_kopiyky),
 });
 type Values = ReturnType<typeof fromCard>;
+
+// "184 500,5" -> 18450050; undefined when it is not an amount of money.
+const toKopiyky = (input: string) => {
+  const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(input.replace(/\s/g, ''));
+  if (!match) return undefined;
+  const kopiyky = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  return Number.isSafeInteger(kopiyky) ? kopiyky : undefined;
+};
 
 // null for an empty field, undefined for text that is not an amount.
 const readAmount = (text: string) => (text.trim() ? toKopiyky(text) : null);

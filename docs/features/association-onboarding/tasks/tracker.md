@@ -143,8 +143,9 @@
 | [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | wiring | Andrii Opryshko | L | — | done |
 | [T137](./T137-association-contacts-accounts-fund.md) | Keep the contacts, bank accounts, fund and managing company of the association; settings in tabs | app | Andrii Opryshko | L | T136 | done |
 | [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist and move the files | app | Andrii Opryshko | M | T136 | todo |
+| [T139](./T139-mark-required-fields-in-the-remaining-forms.md) | Mark the required fields in the remaining forms | ui | Andrii Opryshko | S | T137 | in_progress |
 
-**Total:** 138 tasks, ~73.5 person-days: T01–T49 (~29.5, done, merged in PR #48), the review follow-up T50–T85 (~19.25, done, PRs #52–#55, [review of 2026-11-10](../_review/review-2026-11-10.md) with the commit that closed each finding), the second follow-up T86–T111 (~13, done, PR #56, [review of 2026-11-17](../_review/review-2026-11-17.md) with the commit that closed each finding) and the third follow-up T112–T135 (~9.25, done, [second re-review of 2026-11-17](../_review/review-2026-11-17-2.md) with the commit that closed each finding; the gate stays CHANGES REQUESTED until the review runs again); T136–T138 (~2.5, installation setup; T136 merged in PR #103, T137 merged in PR #106).
+**Total:** 139 tasks, ~73.75 person-days: T01–T49 (~29.5, done, merged in PR #48), the review follow-up T50–T85 (~19.25, done, PRs #52–#55, [review of 2026-11-10](../_review/review-2026-11-10.md) with the commit that closed each finding), the second follow-up T86–T111 (~13, done, PR #56, [review of 2026-11-17](../_review/review-2026-11-17.md) with the commit that closed each finding) and the third follow-up T112–T135 (~9.25, done, [second re-review of 2026-11-17](../_review/review-2026-11-17-2.md) with the commit that closed each finding; the gate stays CHANGES REQUESTED until the review runs again); T136–T139 (~2.75, installation setup and the required marks; T136 merged in PR #103, T137 merged in PR #106, T139 in progress).
 
 ## Known gaps (found during implementation)
 

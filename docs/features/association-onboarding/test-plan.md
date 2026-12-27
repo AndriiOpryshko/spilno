@@ -257,6 +257,7 @@ Added 2026-12-27 ([repo ADR 0009](../../adr/0009-keep-the-associations-requisite
 | AC-46 ruled-out values | `api` `TestAssociationFund`; `TestFundNormalizeByFlags`; `internal/finance/app/funds_test.go` `TestFundSaveDoesNotLookUpARuledOutDocument` | - |
 | AC-47 switching off | `api` `TestAssociationFund` (the fee's record goes, the files stay) | `settings`; `src/features/finance/fund-form.stories.tsx` |
 | AC-48 required fields | - | `src/features/identity/shell/self-hosted.test.tsx`; `src/features/finance/fund-form.stories.tsx` |
+| AC-49 required fields, the other forms | - | `src/features/identity/applications/filing-form.test.tsx`; `src/features/identity/operator/check-form.test.tsx`, `decision-panel.test.tsx`, `associations.test.tsx` and `associations.stories.tsx` (`Disabling`); `src/features/governance/roster/roster-screen.test.tsx`; visual baselines `filing-form` and `review-page` |
 
 ### Quality checks behind the criteria (PRD §6)
 

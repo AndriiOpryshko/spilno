@@ -690,6 +690,7 @@ For an installation that serves one association ([repo ADR 0008](../../../adr/00
 | [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | — |
 | [T137](./T137-association-contacts-accounts-fund.md) | Contacts, bank accounts, the fund and the managing company | T136 |
 | [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist | T136 |
+| [T139](./T139-mark-required-fields-in-the-remaining-forms.md) | Mark the required fields in the remaining forms | T137 |
 
 ## Board-protocol tasks this epic replaces or needs
 

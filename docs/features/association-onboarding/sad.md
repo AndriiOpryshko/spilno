@@ -657,7 +657,7 @@ sequenceDiagram
 | AC-36..AC-39 | `Flow 13: saving the fund` | flow | added 2026-12-27; AC-39's refusal is a guard step of the library's delete and split |
 | AC-34, AC-35, AC-40..AC-43 | no flow | - | added 2026-12-27: one read or upsert behind the identity guard and RLS |
 | AC-45..AC-47 | `Flow 13: saving the fund` | flow | added 2026-12-27; a flag switched off clears by the same save |
-| AC-44, AC-48 | no flow | - | added 2026-12-27: web only; the open tab is in the address, the required marks are on the forms |
+| AC-44, AC-48, AC-49 | no flow | - | added 2026-12-27: web only; the open tab is in the address, the required marks are on the forms |
 
 Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A. Counted before US-10 and US-11.
 

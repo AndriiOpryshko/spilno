@@ -443,6 +443,11 @@ Traceability and deviations:
 **When** a person fills it in
 **Then** every field the server refuses when empty has a visible «*» and is read to assistive technology as required, and such a form shows «* обов'язкове поле»; the marks follow the state at once: the company's name while its flag is on, the addendum's date once a fee is entered and the fee once a date is entered. A form without required fields has neither
 
+### AC-49 (US-01..US-06) — happy path (required fields are marked, the other forms)
+**Given** the form of a заявка or a запит (filing and refiling), the оператор's check, decision and disabling forms, or the form of a roster entry
+**When** a person fills it in
+**Then** the fields the server refuses when empty are marked as in AC-48: in the decision, the document it relies on only while the names differ, and the reason of a rejection; the reason of a disabling; in the roster form, the name and the term start (an ended entry only the name). Optional fields (the term end, the email, the position) and the «the signature is valid» checkbox are not marked
+
 ## 5.1 Error catalogue
 
 | Code | Kind | Message to the actor | AC |

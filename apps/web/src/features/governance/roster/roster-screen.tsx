@@ -9,6 +9,7 @@ import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { RosterDecisionMark } from '@/features/identity/association/roster-decision-mark';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { RosterForm } from './roster-form';
@@ -19,6 +20,7 @@ type Editing = { member?: BoardMember } | null;
 
 export function RosterScreen({ associationId }: { associationId: string }) {
   const [editing, setEditing] = useState<Editing>(null);
+  const { canManage, selfHosted } = useRights(associationId);
   const roster = useInfiniteQuery({
     // Pages are a different cache shape from the plain list read, so the key gets a suffix.
     queryKey: [...getListBoardMembersQueryKey(associationId), 'pages'],
@@ -48,20 +50,22 @@ export function RosterScreen({ associationId }: { associationId: string }) {
       <TopBar crumbs={[{ label: uk.nav.roster }]} associationName={associationName} />
       <section className="mx-auto max-w-2xl space-y-6 px-4 py-8">
         <header className="flex items-center justify-between gap-3">
-          <h1 className="text-2xl font-semibold">{t.title}</h1>
-          <Button onClick={() => setEditing({})}>{t.add}</Button>
+          <h1 className="text-2xl font-semibold">{selfHosted ? t.people.title : t.title}</h1>
+          {canManage && <Button onClick={() => setEditing({})}>{selfHosted ? t.people.add : t.add}</Button>}
         </header>
         {members.length === 0 ? (
-          <p className="text-muted-foreground">{t.empty}</p>
+          <p className="text-muted-foreground">{selfHosted ? t.people.empty : t.empty}</p>
         ) : (
           <ul className="space-y-3">
             {members.map((m) => (
               <li key={m.id} className="space-y-1 rounded-md border p-3">
                 <div className="flex items-start justify-between gap-3">
                   <p className="font-medium">{m.full_name}</p>
-                  <Button variant="outline" size="sm" aria-label={t.editEntry(m.full_name)} onClick={() => setEditing({ member: m })}>
-                    {t.edit}
-                  </Button>
+                  {canManage && (
+                    <Button variant="outline" size="sm" aria-label={t.editEntry(m.full_name)} onClick={() => setEditing({ member: m })}>
+                      {t.edit}
+                    </Button>
+                  )}
                 </div>
                 <p className="text-sm">{t.position[m.position]}</p>
                 <p className="text-sm text-muted-foreground">{t.term(formatDate(m.term_start), m.term_end ? formatDate(m.term_end) : undefined)}</p>

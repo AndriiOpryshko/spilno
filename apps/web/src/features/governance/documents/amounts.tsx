@@ -7,6 +7,7 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { formatDateTime, formatUah, uk } from '@/i18n/uk';
 
 import type { ProblemError } from '../upload-refusal';
@@ -75,6 +76,7 @@ export function cardRefusal(error: unknown) {
   const refusal = (() => {
     if (!failed) return undefined;
     if (code === 'identity.association_disabled') return uk.association.disabled(failed.info?.detail ?? '');
+    if (boardOnlyText(failed)) return boardOnlyText(failed);
     if (t.refusal[code]) return t.refusal[code];
     if (failed.status === 404) return t.notFound;
     if (failed.status !== 422) return t.failed;
@@ -129,6 +131,7 @@ export function Sums({
   dirty,
   replaced,
   busy,
+  readOnly,
   errorOf,
   memberName,
   onChange,
@@ -140,6 +143,8 @@ export function Sums({
   dirty: boolean;
   replaced: boolean;
   busy: boolean;
+  // A reader sees the sums and the confirmation, and nothing to press.
+  readOnly?: boolean;
   errorOf: (field: string) => string | undefined;
   memberName: (memberId: string | null) => string | undefined;
   onChange: (patch: Partial<Values>) => void;
@@ -191,9 +196,11 @@ export function Sums({
             {t.withVat}
           </Label>
           {withVat && values.vat && <p className="text-[13px] text-muted-foreground">{t.split(values.net, values.vat)}</p>}
-          <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={replaced || busy} onClick={() => setManual(true)}>
-            {t.manual}
-          </Button>
+          {!readOnly && (
+            <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={replaced || busy} onClick={() => setManual(true)}>
+              {t.manual}
+            </Button>
+          )}
         </>
       )}
       {manual && (
@@ -201,8 +208,8 @@ export function Sums({
           {sumLine(values)}
         </p>
       )}
-      {!confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
-      {!confirmed && (
+      {!readOnly && !confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
+      {!readOnly && !confirmed && (
         <div className="flex items-center gap-1">
           <Button type="button" variant="outline" aria-describedby={why ? `${id}-confirm-why` : undefined} disabled={!!why || busy} onClick={onConfirm}>
             {t.confirm}

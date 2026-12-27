@@ -12,6 +12,7 @@ import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 interface Problem {
@@ -35,7 +36,7 @@ const refusalText = (err: unknown, fallback: string) => {
   const { status, info } = parts(err);
   if (status === 403 && info?.code === 'identity.association_disabled') return uk.association.disabled(info.detail ?? '');
   if (status === 404) return t.notFound;
-  return fallback;
+  return boardOnlyText(err) ?? fallback;
 };
 
 // The association settings (T37a B1).
@@ -91,6 +92,7 @@ function Fields({
 }) {
   const queryClient = useQueryClient();
   const save = useSaveAssociationSettings();
+  const { canEdit } = useRights(associationId);
   // Only what the person changed is kept here; every other field follows the latest read.
   const [edits, setEdits] = useState<Partial<Record<Name, string>>>({});
   // Fields the person switched to an own text; a saved text that is not on the list counts as one without it.
@@ -212,27 +214,32 @@ function Fields({
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
-      {choice('meeting_form', t.meetingForm)}
-      {choice('signers', t.signers)}
-      {field(
-        'register_start_number',
-        t.registerStart,
-        // After a 409 the alert above already says it.
-        !locked ? t.hints.register_start_number : refusal !== t.locked ? t.locked : undefined,
-        (p) => (
-          <Input
-            {...p}
-            type="number"
-            min={1}
-            readOnly={locked}
-            value={values.register_start_number}
-            onChange={(e) => edit('register_start_number', e.target.value)}
-          />
-        ),
+      {/* A reader gets the same fields, all off. */}
+      <fieldset disabled={!canEdit} className="contents">
+        {choice('meeting_form', t.meetingForm)}
+        {choice('signers', t.signers)}
+        {field(
+          'register_start_number',
+          t.registerStart,
+          // After a 409 the alert above already says it.
+          !locked ? t.hints.register_start_number : refusal !== t.locked ? t.locked : undefined,
+          (p) => (
+            <Input
+              {...p}
+              type="number"
+              min={1}
+              readOnly={locked}
+              value={values.register_start_number}
+              onChange={(e) => edit('register_start_number', e.target.value)}
+            />
+          ),
+        )}
+      </fieldset>
+      {canEdit && (
+        <Button type="submit" disabled={save.isPending} className="justify-self-start">
+          {save.isPending ? t.saving : t.save}
+        </Button>
       )}
-      <Button type="submit" disabled={save.isPending} className="justify-self-start">
-        {save.isPending ? t.saving : t.save}
-      </Button>
       <p role="status" className="text-sm font-semibold">
         {done ? t.saved : null}
       </p>

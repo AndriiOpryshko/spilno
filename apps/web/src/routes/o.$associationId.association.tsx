@@ -4,6 +4,7 @@ import { useGetAssociationCard } from '@/api/gen/endpoints/identity/identity';
 import { AssociationCard } from '@/features/identity/association/association-card';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { StorageLine } from '@/features/identity/storage/storage-line';
 
 export const Route = createFileRoute('/o/$associationId/association')({
@@ -13,6 +14,7 @@ export const Route = createFileRoute('/o/$associationId/association')({
 function AssociationPage() {
   const { associationId } = Route.useParams();
   const card = useGetAssociationCard(associationId, { query: { retry: false } });
+  const { selfHosted } = useRights(associationId);
   if (card.error) {
     const error = card.error as { status?: number; info?: { code?: string; detail?: string } };
     // The layout owns the suspended notice of a вимкнене ОСББ.
@@ -23,7 +25,7 @@ function AssociationPage() {
   if (!card.data) return <PageSkeleton />;
   return (
     <>
-      <AssociationCard card={card.data.data} />
+      <AssociationCard card={card.data.data} canTransfer={!selfHosted} />
       <div className="mx-auto max-w-2xl px-4 pb-8">
         <StorageLine associationId={associationId} />
       </div>

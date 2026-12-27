@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadConfirmationExtractUrl, getGetAssociationCardUrl } from '@/api/gen/endpoints/identity/identity';
 import { getCreateBoardMemberUrl, getListBoardMembersUrl, getUpdateBoardMemberUrl } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationCard, BoardMember } from '@/api/gen/model';
+import { membershipsOf } from '@/test/memberships';
 
 import { RosterScreen } from './roster-screen';
 
@@ -114,6 +115,7 @@ function fakeApi(url: string, init?: RequestInit): Response {
     return json(200, members.find((m) => m.id === id));
   }
   if (p === getGetAssociationCardUrl(associationId) && method === 'GET') return json(200, card);
+  if (p.endsWith('/identity/memberships')) return json(200, membershipsOf(associationId));
   return json(404, {});
 }
 

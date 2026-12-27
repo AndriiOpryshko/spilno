@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGetAssociationSettingsQueryKey, getGetAssociationSettingsUrl } from '@/api/gen/endpoints/governance/governance';
 import { uk } from '@/i18n/uk';
+import { membershipsOf } from '@/test/memberships';
 
 import { SettingsForm } from './settings-form';
 
@@ -37,6 +38,7 @@ let delay: number;
 
 function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const path = new URL(String(input), 'http://localhost').pathname;
+  if (path.endsWith('/identity/memberships')) return Promise.resolve(json(200, membershipsOf(id)));
   if (path !== getGetAssociationSettingsUrl(id)) return Promise.resolve(json(404, {}));
   if (init?.method === 'PUT') {
     bodies.push(JSON.parse(String(init.body)));

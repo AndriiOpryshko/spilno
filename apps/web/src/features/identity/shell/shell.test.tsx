@@ -167,9 +167,10 @@ describe('no access (AC-07, AC-16, AC-16b)', () => {
     expect(isNoAccessProblem({ status: 401, info: { code: 'identity.session_required' } })).toBe(false);
   });
 
-  it('renders «Немає доступу» and nothing of the requested record', () => {
-    const { container } = render(<NoAccessPage />);
+  it('renders «Немає доступу», a way to another account and nothing of the requested record', async () => {
+    await renderInRouter(<NoAccessPage />);
     expect(screen.getByRole('heading', { name: 'Немає доступу' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/Липки|протокол|справ/i);
+    expect(screen.getByRole('link', { name: 'Увійти іншим акаунтом' })).toHaveAttribute('href', '/sign-in');
+    expect(document.body.textContent).not.toMatch(/Липки|протокол|справ/i);
   });
 });

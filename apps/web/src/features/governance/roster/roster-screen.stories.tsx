@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
 
 import type { BoardMember } from '@/api/gen/model';
+import { membershipsOf } from '@/test/memberships';
 
 import { RosterScreen } from './roster-screen';
 
@@ -64,7 +65,7 @@ const stubApi = (items: BoardMember[] | 'fail') => () => {
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     if (items === 'fail') return Promise.resolve(new Response('boom', { status: 500 }));
     if (path.endsWith('/board-members')) return ok({ items, next_cursor: null });
-    if (path.endsWith('/identity/memberships')) return ok({ items: [], next_cursor: null });
+    if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId));
     return ok(card);
   };
   return () => {

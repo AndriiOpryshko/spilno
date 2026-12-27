@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 import { isDisabledProblem, useAssociationName } from '../association';
@@ -24,6 +25,7 @@ export function LibraryScreen() {
   const { associationId } = useParams({ from: '/o/$associationId' });
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
+  const { canEdit } = useRights(associationId);
   const [text, setText] = useState('');
   const [kind, setKind] = useState<DocumentKind | ''>('');
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -42,10 +44,12 @@ export function LibraryScreen() {
         <h1 className="text-[26px] font-semibold lg:text-[28px]">{t.title}</h1>
         {!disabled && (
           <>
-            <DocumentUpload
-              associationId={associationId}
-              onUploaded={(document) => void navigate({ to: '/o/$associationId/documents/$documentId', params: { associationId, documentId: document.id } })}
-            />
+            {canEdit && (
+              <DocumentUpload
+                associationId={associationId}
+                onUploaded={(document) => void navigate({ to: '/o/$associationId/documents/$documentId', params: { associationId, documentId: document.id } })}
+              />
+            )}
             <div role="search" className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
               <Input
                 type="search"
@@ -84,7 +88,7 @@ export function LibraryScreen() {
           <div className="flex flex-col items-center gap-2 rounded-lg border bg-card px-6 py-8 text-center">
             <StatusGlyph state="neutral" />
             <p className="font-semibold">{filtered ? t.noMatch : t.empty}</p>
-            <p className="text-[13px] text-muted-foreground">{filtered ? t.noMatchHint : t.emptyHint}</p>
+            {(filtered || canEdit) && <p className="text-[13px] text-muted-foreground">{filtered ? t.noMatchHint : t.emptyHint}</p>}
           </div>
         )}
         {/* A failed «Показати ще» or refetch keeps the loaded rows under the error. */}
@@ -97,9 +101,11 @@ export function LibraryScreen() {
                   <span className="text-muted-foreground">{t.usedIn}: </span>
                   {d.used_in.length === 0 ? '—' : <ProtocolLinks associationId={associationId} uses={d.used_in} />}
                 </p>
-                <div className="px-4 pb-3 sm:py-3">
-                  <DeleteDocument associationId={associationId} documentId={d.id} title={documentTitle(d)} usedIn={d.used_in} label={t.deleteLabel(documentTitle(d))} />
-                </div>
+                {canEdit && (
+                  <div className="px-4 pb-3 sm:py-3">
+                    <DeleteDocument associationId={associationId} documentId={d.id} title={documentTitle(d)} usedIn={d.used_in} label={t.deleteLabel(documentTitle(d))} />
+                  </div>
+                )}
               </li>
             ))}
           </ul>

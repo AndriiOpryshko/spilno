@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDateTime, uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from '../confirm-delete';
@@ -44,7 +45,8 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   const dirty = !!draft && !same(draft.values, draft.base);
   const values = dirty ? draft.values : fromItem(item);
   const theirs = dirty && draft.at !== item.wording_revised_at;
-  const editable = protocol.state === 'draft';
+  const { canEdit } = useRights(associationId);
+  const editable = canEdit && protocol.state === 'draft';
 
   useEffect(() => {
     onUnsaved(item.id, dirty ? { item, number } : undefined);
@@ -95,7 +97,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   // What was typed and can no longer be saved stays to be copied.
   const lost = dirty && (gone || !editable) && (
     <div className="space-y-3">
-      <InlineAlert title={gone ? t.lost.deleted : t.lost.locked} />
+      <InlineAlert title={gone ? t.lost.deleted : protocol.state === 'draft' ? uk.association.boardOnly : t.lost.locked} />
       <div role="group" aria-label={t.lost.label} className="space-y-2 rounded-lg border p-3">
         <p className="text-sm font-medium break-words">{values.subject || t.noSubject}</p>
         {values.description && <p className="text-sm break-words whitespace-pre-wrap">{values.description}</p>}

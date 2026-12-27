@@ -18,7 +18,7 @@ export interface ProposalRequest {
      */
   description: string | null;
   /**
-     * Null lets the model choose among all templates (AC-91).
+     * Null on a first request lets the model choose among all templates (AC-91). Null on a refinement keeps the template of the refined proposal; when that template was deleted and the texts hold its share, none is sent and the share is «___» with a remark.
      * @nullable
      */
   template_id: string | null;

@@ -142,7 +142,7 @@ export function FundForm({ associationId }: { associationId: string }) {
             );
             const company = values.has_managing_company;
             // The fee and its date come together: either one, once entered, asks for the other.
-            const dateRequired = canManage && !!values.service_fee_kopiyky;
+            const dateRequired = canManage && !!values.service_fee_kopiyky.trim();
             const feeRequired = canManage && !!values.agreement_signed_on;
             const cleared = turningOff ? held(turningOff.flag, values, saved) : [];
             return (

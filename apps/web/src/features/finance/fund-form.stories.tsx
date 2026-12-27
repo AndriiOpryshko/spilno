@@ -97,6 +97,8 @@ export const ReadOnly: Story = {
     await expect(await canvas.findByLabelText(t.name)).toBeDisabled();
     await expect(canvas.getByRole('checkbox', { name: t.hasCompany })).toBeDisabled();
     await expect(canvas.queryByText(uk.requiredNote)).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector('[aria-required]')).toBeNull();
+    await expect(canvasElement.querySelectorAll('span[aria-hidden]:not(svg)')).toHaveLength(0);
     for (const name of [uk.associationData.save, t.pick, t.change, t.remove]) await expect(canvas.queryByRole('button', { name })).not.toBeInTheDocument();
   },
 };

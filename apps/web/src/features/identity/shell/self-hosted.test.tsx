@@ -399,6 +399,7 @@ describe('what only a hosted installation has', () => {
   });
 });
 
+const stars = (formElement: HTMLElement) => formElement.querySelectorAll('span[aria-hidden]:not(svg)').length;
 const data = uk.associationData;
 const dataForm = async () => within(await screen.findByRole('form', { name: data.title }));
 const field = (form: ReturnType<typeof within>, name: string) => form.getByLabelText(name);
@@ -420,12 +421,15 @@ describe('the first run', () => {
     typeIn(form, data.name, 'ОСББ «Нове»');
     typeIn(form, data.edrpou, '87654321');
     typeIn(form, data.address, 'вул. Нова, 2');
+    const element = screen.getByRole('form', { name: data.openTitle });
     fireEvent.click(form.getByRole('button', { name: data.open }));
-    return { router, form };
+    return { router, form, element };
   };
 
   it('asks for the three values only, lets one sign out, opens and lands in the settings', async () => {
-    const { router, form } = await submit();
+    const { router, form, element } = await submit();
+    expect(stars(element)).toBe(3);
+    expect(within(element).getByText(uk.requiredNote)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: uk.shell.signOut })).toBeInTheDocument();
     expect(form.getAllByRole('textbox')).toHaveLength(3);
     await waitFor(() => expect(router.state.location.pathname).toBe(at('/settings')));
@@ -881,10 +885,13 @@ describe('the requisites and the fund in the settings', () => {
     fund = { ...stored, contract_id: 'c1' };
     const form = await openFund();
     for (const name of [f.hasCompany, f.companyManagesFund]) expect(flag(form, name)).toBeDisabled();
+    await waitFor(() => expect(note().length).toBeGreaterThan(0));
+    const element = screen.getByRole('form', { name: f.title });
+    expect(element.querySelector('[aria-required]')).toBeNull();
+    expect(stars(element)).toBe(0);
   });
 
   const marked = (form: ReturnType<typeof within>, names: string[]) => names.map((name) => form.getByLabelText(name).getAttribute('aria-required') === 'true');
-  const stars = (formElement: HTMLElement) => formElement.querySelectorAll('span[aria-hidden]:not(svg)').length;
 
   it.each([
     [data.title, '/settings', [data.name, data.edrpou, data.address]],
@@ -902,6 +909,7 @@ describe('the requisites and the fund in the settings', () => {
     const read = within(await screen.findByRole('form', { name: title }));
     await waitFor(() => expect(read.getByLabelText(names[0]!)).toBeDisabled());
     expect(marked(read, names)).toEqual(names.map(() => false));
+    expect(stars(screen.getByRole('form', { name: title }))).toBe(0);
     expect(read.queryByText(uk.requiredNote)).toBeNull();
   });
 
@@ -921,6 +929,9 @@ describe('the requisites and the fund in the settings', () => {
     expect(marked(form, [f.companyName, f.edrpou])).toEqual([true, false]);
     expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
     fireEvent.click(flag(form, f.companyManagesFund));
+    expect(marked(form, fundFields)).toEqual([false, false]);
+    // Only spaces are not a fee.
+    typeIn(form, f.serviceFee, '  ');
     expect(marked(form, fundFields)).toEqual([false, false]);
     typeIn(form, f.serviceFee, '10');
     expect(marked(form, fundFields)).toEqual([true, false]);

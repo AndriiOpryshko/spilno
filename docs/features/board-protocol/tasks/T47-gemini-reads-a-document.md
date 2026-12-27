@@ -66,14 +66,14 @@ Nothing of [T14](./T14-river-worker-jobs.md) is needed: reading runs in the requ
 
 ## Definition of Done
 
-- [ ] Each AC-69–AC-77 has a test that fails without the change
-- [ ] The migrations run over a database that holds cards; the cards are unchanged
-- [ ] A second association can neither read a document, nor see a reading, nor save a card with its `reading_id`
-- [ ] Two readings of one version at once: one runs. The 101st reading of a day is refused, also when two arrive together
-- [ ] A document deleted, replaced or edited while it is being read: nothing is overwritten, no row is left behind
-- [ ] A document whose text orders the model to change a sum has its answer pass the same checks (fake reader)
-- [ ] An import of the SDK outside `adapters/gemini` fails lint
-- [ ] A test proves that an SDK error text, an answer and a file name do not reach the log
-- [ ] Tests, e2e and CI use only the fake and invented documents
-- [ ] Stories pass the a11y check; e2e covers upload → read → save → confirm, and manual entry with reading off
+- [x] Each AC-69–AC-77 has a test that fails without the change
+- [x] The migrations run over a database that holds cards; the cards are unchanged
+- [x] A second association can neither read a document, nor see a reading, nor save a card with its `reading_id`
+- [x] Two readings of one version at once: one runs. The 101st reading of a day is refused, also when two arrive together
+- [x] A document deleted, replaced or edited while it is being read: nothing is overwritten, no row is left behind
+- [x] A document whose text orders the model to change a sum has its answer pass the same checks (fake reader)
+- [x] An import of the SDK outside `adapters/gemini` fails lint
+- [x] A test proves that an SDK error text, an answer and a file name do not reach the log
+- [x] Tests, e2e and CI use only the fake and invented documents
+- [x] Stories pass the a11y check; e2e covers upload → read → save → confirm, and manual entry with reading off
 - [ ] `mise run lint`, `mise run test`, `mise run e2e` green

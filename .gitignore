@@ -15,3 +15,5 @@ mise.local.toml
 id_rsa*
 # Verdicts of the TaskCompleted gate (.claude/hooks/task-gate.sh)
 .claude/logs/
+# Temporary per-task state of the task-lead agent
+.task-lead/

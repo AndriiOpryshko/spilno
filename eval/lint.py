@@ -43,6 +43,9 @@ REQUIRED_TEXT = {
         "`race-hunter` |": "sequential tests miss interleavings",
         "`web-contract-reviewer` |": "a refusal without its own sentence is a dead end for the user",
         "`STATUS - NEEDS_INPUT`": "the main session reads this line to ask the user",
+        "`STATUS - USER_REVIEW`": "the main session reads this line to hand the result to the user",
+        "**Start no reviewer while the user has comments.**": "the user looks first; reviews of code about to change are wasted",
+        "the task is not done until the user accepts it": "the last look, after review fixes, is the user's",
     },
     "tdd-implementer": {
         "Do not modify, add, rename or delete any `*_test.go` file": "tests are frozen after RED",

@@ -133,7 +133,7 @@ async function fillByHand(page: Page) {
 test('US-16: after Google refuses, the card is filled by hand (AC-74)', async ({ browser }) => {
   const head = await uploaded(browser, 'refused');
   await readButton(head).click();
-  await expect(head.getByText(/^Google не приймає запит\./)).toBeVisible();
+  await expect(head.getByText(/^Google не прийняв запит\./)).toBeVisible();
   await expect(field(head, 'Номер')).toHaveValue('');
   await fillByHand(head);
 

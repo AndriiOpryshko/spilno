@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { getGetAssociationSettingsQueryKey, useGetAssociationSettings, useSaveAssociationSettings } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationSettings } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
@@ -154,16 +155,14 @@ function Fields({
     const describedBy = [error && `settings-${name}-error`, hint && `settings-${name}-hint`].filter(Boolean).join(' ');
     return (
       <div className="grid gap-1.5">
-        <Label htmlFor={`settings-${name}`}>{label}</Label>
+        <div className="flex items-center gap-1">
+          <Label htmlFor={`settings-${name}`}>{label}</Label>
+          {hint && <InfoHint id={`settings-${name}-hint`}>{hint}</InfoHint>}
+        </div>
         {control({ id: `settings-${name}`, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy || undefined })}
         {error && (
           <p id={`settings-${name}-error`} className="text-[13px] text-destructive">
             {error}
-          </p>
-        )}
-        {hint && (
-          <p id={`settings-${name}-hint`} className="text-[13px] text-muted-foreground">
-            {hint}
           </p>
         )}
       </div>

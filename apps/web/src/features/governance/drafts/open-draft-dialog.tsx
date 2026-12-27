@@ -12,7 +12,7 @@ import {
 } from '@/api/gen/endpoints/governance/governance';
 import type { Meeting } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
@@ -185,8 +185,7 @@ export function OpenDraftDialog({ associationId, caseId, onOpened, onClose }: Pr
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
-        <DialogTitle>{t.title}</DialogTitle>
-        <DialogDescription>{t.hint}</DialogDescription>
+        <DialogTitleWithHint hint={t.hint}>{t.title}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {failure &&
             (settingsMissing ? (

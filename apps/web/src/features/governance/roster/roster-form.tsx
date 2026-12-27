@@ -5,7 +5,7 @@ import { getListBoardMembersQueryKey, useCreateBoardMember, useUpdateBoardMember
 import type { BoardMember } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InlineAlert } from '@/features/governance/inline-alert';
@@ -85,8 +85,7 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>{member ? t.editTitle : t.addTitle}</DialogTitle>
-        <DialogDescription>{t.formHint}</DialogDescription>
+        <DialogTitleWithHint hint={t.formHint}>{member ? t.editTitle : t.addTitle}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {refusal && <InlineAlert title={refusal} />}
           {field('full_name', t.fullName, (p) => <Input {...p} value={values.full_name} onChange={set('full_name')} />)}

@@ -5,7 +5,7 @@ import { getGetProtocolQueryKey, useAddDecisionSlot, useCorrectDecisionSlot } fr
 import { type BoardMember, type CaseDocument, Currency, type DecisionSlot, SlotKind, type SlotValue, type SlotValueInput } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
@@ -159,8 +159,7 @@ export function SlotForm({ associationId, protocolId, revision, documents, membe
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
-        <DialogTitle>{slot ? t.form.correctTitle(t.kind[slot.kind]) : t.form.addTitle}</DialogTitle>
-        <DialogDescription>{t.form.hint}</DialogDescription>
+        <DialogTitleWithHint hint={t.form.hint}>{slot ? t.form.correctTitle(t.kind[slot.kind]) : t.form.addTitle}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {conflict && (
             <InlineAlert

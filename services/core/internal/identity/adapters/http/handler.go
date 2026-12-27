@@ -31,7 +31,6 @@ type Handler struct {
 	// nil until EnableInstallation
 	openAssociation   openAssociationFunc
 	updateAssociation updateAssociationFunc
-	errExists         error // what openAssociation answers once the installation has its association
 }
 
 // EnableHosted makes getSession say that many associations are served.

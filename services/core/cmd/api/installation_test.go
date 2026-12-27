@@ -701,6 +701,23 @@ func TestOpeningRefusedOverASeededRosterRow(t *testing.T) {
 	e.refusedAs(409, "identity.association_already_connected", "POST", "/identity/associations", admin, association("A", "12345678", "B"))
 }
 
+// A database that once served many: the browser answers as for one association, the command says what to set.
+func TestOpeningRefusedOverSeveralAssociations(t *testing.T) {
+	e := emptyInstallation(t, false)
+	admin, _ := e.signIn("")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO associations (id, name, state) VALUES (gen_random_uuid(), 'A', 'connected'), (gen_random_uuid(), 'B', 'connected')`); err != nil {
+		t.Fatal(err)
+	}
+	before := e.rows("")
+	e.refusedAs(409, "identity.association_already_connected", "POST", "/identity/associations", admin, association("C", "12345678", "D"))
+	if err := openAssociation(t.Context(), e.pool, adminEmail, false, openArgs, io.Discard); !errors.Is(err, identity.ErrManyAssociations) {
+		t.Errorf("the command = %v, want ErrManyAssociations", err)
+	}
+	if after := e.rows(""); after != before {
+		t.Errorf("associations = %s, want %s", after, before)
+	}
+}
+
 func TestHostedInstallationHasNoOpeningAndNoEditing(t *testing.T) {
 	e := emptyInstallation(t, true)
 	admin, _ := e.signIn("")
@@ -733,19 +750,24 @@ func TestConcurrentOpeningsMakeOneAssociation(t *testing.T) {
 	results := make(chan bool, 2*each)
 	for i := range each {
 		go func() {
+			created := false
+			// Sent even when e.do ends the goroutine, so the receive below cannot block.
+			defer func() { results <- created }()
 			resp, b := e.do("POST", "/identity/associations", admin, association("HTTP", fmt.Sprintf("1000000%d", i), "B"))
 			if resp.StatusCode != http.StatusCreated && problemCode(b) != "identity.association_already_connected" {
 				t.Errorf("opening over HTTP = %d %s", resp.StatusCode, b)
 			}
-			results <- resp.StatusCode == http.StatusCreated
+			created = resp.StatusCode == http.StatusCreated
 		}()
 		go func() {
+			created := false
+			defer func() { results <- created }()
 			err := openAssociation(context.Background(), e.pool, adminEmail, false,
 				[]string{"-name", "CLI", "-edrpou", fmt.Sprintf("2000000%d", i), "-address", "B"}, io.Discard)
 			if err != nil && !errors.Is(err, identity.ErrAssociationExists) {
 				t.Errorf("opening by the command: %v", err)
 			}
-			results <- err == nil
+			created = err == nil
 		}()
 	}
 	deadline := time.Now().Add(20 * time.Second)

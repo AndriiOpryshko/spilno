@@ -3,7 +3,6 @@ package http
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
@@ -20,23 +19,13 @@ type (
 	updateAssociationFunc func(ctx context.Context, id uuid.UUID, name, edrpou, address string) error
 )
 
-// EnableInstallation turns openAssociation and updateAssociation on; errExists is the refusal of a second opening.
-func (h *Handler) EnableInstallation(open openAssociationFunc, update updateAssociationFunc, errExists error) {
-	h.openAssociation, h.updateAssociation, h.errExists = open, update, errExists
+// EnableInstallation turns openAssociation and updateAssociation on.
+func (h *Handler) EnableInstallation(open openAssociationFunc, update updateAssociationFunc) {
+	h.openAssociation, h.updateAssociation = open, update
 }
 
 func trimmed(in gen.AssociationInput) (name, edrpou, address string) {
 	return strings.TrimSpace(in.AssociationName), strings.TrimSpace(in.Edrpou), strings.TrimSpace(in.AssociationAddress)
-}
-
-func installationProblem(status int, code, detail string) gen.Problem {
-	return gen.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Detail: &detail, Code: &code}
-}
-
-func invalidAssociation(fe *domain.CodedFieldsError) gen.Problem {
-	p := installationProblem(http.StatusUnprocessableEntity, fe.Code, "The association is not valid.")
-	p.Errors = fieldErrors(fe.Fields)
-	return p
 }
 
 func (h *Handler) OpenAssociation(ctx context.Context, req gen.OpenAssociationRequestObject) (gen.OpenAssociationResponseObject, error) {
@@ -52,17 +41,17 @@ func (h *Handler) OpenAssociation(ctx context.Context, req gen.OpenAssociationRe
 	}
 	if !p.IsOperator {
 		return gen.OpenAssociation403ApplicationProblemPlusJSONResponse{NotOperatorApplicationProblemPlusJSONResponse: gen.NotOperatorApplicationProblemPlusJSONResponse(
-			installationProblem(http.StatusForbidden, domain.CodeNotOperator, "Only the admin may do this."))}, nil
+			codedProblem(domain.CodeNotOperator, "Only the admin may do this.", nil))}, nil
 	}
 	name, edrpou, address := trimmed(*req.Body)
 	id, err := h.openAssociation(ctx, name, edrpou, address, p.Email)
 	var fe *domain.CodedFieldsError
 	switch {
 	case errors.As(err, &fe):
-		return gen.OpenAssociation422ApplicationProblemPlusJSONResponse(invalidAssociation(fe)), nil
-	case errors.Is(err, h.errExists), errors.Is(err, ports.ErrAssociationConnected):
-		return gen.OpenAssociation409ApplicationProblemPlusJSONResponse(installationProblem(http.StatusConflict,
-			domain.CodeAssociationAlreadyConnected, "This installation already has its association.")), nil
+		return gen.OpenAssociation422ApplicationProblemPlusJSONResponse(codedProblem(fe.Code, "The association is not valid.", fieldErrors(fe.Fields))), nil
+	case errors.Is(err, ports.ErrAssociationExists), errors.Is(err, ports.ErrAssociationConnected):
+		return gen.OpenAssociation409ApplicationProblemPlusJSONResponse(codedProblem(
+			domain.CodeAssociationAlreadyConnected, "This installation already has its association.", nil)), nil
 	case err != nil:
 		return nil, err
 	}
@@ -77,12 +66,12 @@ func (h *Handler) UpdateAssociation(ctx context.Context, req gen.UpdateAssociati
 	name, edrpou, address := trimmed(*req.Body)
 	var fe *domain.CodedFieldsError
 	if err := domain.ValidateAssociation(name, edrpou, address); errors.As(err, &fe) {
-		return gen.UpdateAssociation422ApplicationProblemPlusJSONResponse(invalidAssociation(fe)), nil
+		return gen.UpdateAssociation422ApplicationProblemPlusJSONResponse(codedProblem(fe.Code, "The association is not valid.", fieldErrors(fe.Fields))), nil
 	}
 	err := h.updateAssociation(ctx, req.AssociationId, name, edrpou, address)
 	if errors.Is(err, ports.ErrAssociationConnected) {
-		return gen.UpdateAssociation409ApplicationProblemPlusJSONResponse(installationProblem(http.StatusConflict,
-			domain.CodeAssociationAlreadyConnected, "Another association has this code.")), nil
+		return gen.UpdateAssociation409ApplicationProblemPlusJSONResponse(codedProblem(
+			domain.CodeAssociationAlreadyConnected, "Another association has this code.", nil)), nil
 	}
 	if err != nil {
 		return nil, err

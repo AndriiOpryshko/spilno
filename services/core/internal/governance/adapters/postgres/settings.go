@@ -46,13 +46,9 @@ func (Settings) Insert(ctx context.Context, association, id uuid.UUID, s domain.
 	if err != nil {
 		return err
 	}
-	var author pgtype.UUID // NULL for uuid.Nil
-	if by != uuid.Nil {
-		author = uuidOf(by)
-	}
 	return q.InsertSettings(ctx, sqlcgen.InsertSettingsParams{
 		ID: uuidOf(id), AssociationID: uuidOf(association), MeetingForm: s.MeetingForm, Signers: s.Signers,
-		RegisterStartNumber: int32(s.RegisterStartNumber), CreatedByMemberID: author,
+		RegisterStartNumber: int32(s.RegisterStartNumber), CreatedByMemberID: pgtype.UUID{Bytes: by, Valid: by != uuid.Nil}, // Nil is NULL
 	})
 }
 

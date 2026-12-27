@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,12 +14,9 @@ import (
 // openingLock is the advisory lock key that orders the openings of an installation that serves one association.
 const openingLock int64 = 0x7370696c6e6f // «spilno»
 
-// ErrHasAssociation is returned by Open when sole is given and an association exists already.
-var ErrHasAssociation = errors.New("identity: an association exists")
-
 // Open creates a connected association that no decision confirmed and runs seat on the same transaction. A sole
 // that is not nil is the seeded row of an installation that serves one: openings queue on openingLock and only the
-// first finds no association.
+// first finds no association, the others get ports.ErrAssociationExists.
 func (s *Associations) Open(ctx context.Context, name, edrpou, address, operatorEmail string, sole *uuid.UUID, seat func(ctx context.Context, association uuid.UUID) error) (uuid.UUID, error) {
 	id, err := uuid.NewV7()
 	if err != nil {
@@ -42,7 +38,7 @@ func (s *Associations) Open(ctx context.Context, name, edrpou, address, operator
 				return err
 			}
 			if exists {
-				return ErrHasAssociation
+				return ports.ErrAssociationExists
 			}
 		}
 		if err := q.CreateAssociation(ctx, sqlcgen.CreateAssociationParams{

@@ -1,11 +1,10 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useId, useRef, useState } from 'react';
 
-import { useAddAgendaItem, useGetProtocol } from '@/api/gen/endpoints/governance/governance';
+import { useAddAgendaItem, useCastPollVote, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, Protocol } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
-import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 import { useRights } from '@/features/identity/shell/use-rights';
@@ -16,9 +15,11 @@ import { DeleteDraft } from '../drafts/delete-draft';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
-import { ReadinessCard } from '../readiness-card';
+import { isUnknownOutcome, ReadinessCard } from '../readiness-card';
 import { Item } from './agenda-item';
 import { MeetingDialog } from './meeting-dialog';
+import { NumberDialog } from './number-dialog';
+import { EarlierPdfs, ReturnToDraft, Voting } from './poll';
 import { Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
@@ -27,7 +28,10 @@ type ProblemError = { status?: number; info?: { code?: string; detail?: string }
 
 // «Сторінка протоколу» (US-15): where a protocol is worked on while it is a чернетка, read-only afterwards.
 export function ProtocolPage({ associationId, protocolId }: { associationId: string; protocolId: string }) {
-  const query = useGetProtocol(associationId, protocolId, { query: { retry: false } });
+  const query = useGetProtocol(associationId, protocolId, {
+    // Others vote meanwhile: their tally is read again while the vote is open, and on coming back to the tab.
+    query: { retry: false, refetchOnWindowFocus: true, refetchInterval: (q) => (q.state.data?.data.state === 'ready_for_vote' ? 15_000 : false) },
+  });
   const protocol = query.data?.data;
   // The layout already loaded the roster; this reads the same cache entry.
   const { data: memberships } = useAllMemberships({ refetchOnMount: false });
@@ -103,11 +107,19 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const boardId = useId();
   const navigate = useNavigate();
   const [changingMeeting, setChangingMeeting] = useState(false);
+  const [changingNumber, setChangingNumber] = useState(false);
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
   const draft = protocol.state === 'draft';
-  const editable = useRights(associationId).canEdit && draft;
+  const voting = protocol.state === 'ready_for_vote';
+  const { canEdit } = useRights(associationId);
+  const editable = canEdit && draft;
+  // Held here: what they answer outlives the change of the view.
+  const pdf = useStartPollRound({
+    mutation: { ...writes.mutation, onError: (error: unknown) => (isUnknownOutcome(error) ? writes.reread() : writes.mutation.onError(error)) },
+  });
+  const vote = useCastPollVote({ mutation: { onError: writes.mutation.onError } });
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name;
   const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
   // One list, so an item deleted elsewhere keeps its component and with it what was typed.
@@ -128,14 +140,12 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <li>{t.meeting(formatDate(protocol.meeting.meeting_date))}</li>
           <li>{chair ? t.presides(chair) : t.noChair}</li>
-          <li className="flex items-center gap-1">
-            {protocol.number === null ? (
-              <>
-                {t.noNumber}
-                <InfoHint>{t.numberHint}</InfoHint>
-              </>
-            ) : (
-              uk.registry.number(protocol.number)
+          <li className="flex items-center gap-2">
+            {protocol.number !== null ? uk.registry.number(protocol.number) : draft ? t.numberLater : t.noNumber}
+            {editable && (
+              <Button variant="outline" size="sm" aria-label={t.number.changeLabel} onClick={() => setChangingNumber(true)}>
+                {t.number.change}
+              </Button>
             )}
           </li>
         </ul>
@@ -155,6 +165,16 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
               />
             </>
           )}
+          {voting && canEdit && (
+            <ReturnToDraft
+              associationId={associationId}
+              protocol={protocol}
+              onReturned={() => {
+                pdf.reset();
+                vote.reset();
+              }}
+            />
+          )}
           {protocol.state === 'signed' && (
             <Button variant="outline" asChild>
               <Link to="/o/$associationId/registry/$protocolId" params={{ associationId, protocolId: protocol.id }}>
@@ -164,6 +184,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
           )}
         </div>
         {changingMeeting && editable && <MeetingDialog associationId={associationId} protocol={protocol} onClose={() => setChangingMeeting(false)} />}
+        {changingNumber && editable && <NumberDialog associationId={associationId} protocol={protocol} onClose={() => setChangingNumber(false)} />}
       </header>
 
       <section aria-labelledby={boardId} className="space-y-1">
@@ -181,10 +202,14 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
         )}
       </section>
 
-      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : 'max-w-3xl'}>
-        <div className="space-y-4">
-          {items.length === 0 && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
-          {shown.map(({ item, number, gone }) => (
+      {voting && isUnknownOutcome(pdf.error) && <InlineAlert title={t.beforePdf.cutVoting} />}
+      {!voting && <Refused error={vote.error} onRetry={vote.reset} />}
+
+      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : voting ? 'empty:hidden' : 'max-w-3xl'}>
+        {/* The same place in every state, so that what was typed survives the start of a vote. */}
+        <div className="space-y-4 empty:hidden">
+          {items.length === 0 && !voting && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
+          {shown.filter(({ item }) => !voting || held[item.id]).map(({ item, number, gone }) => (
             <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />
           ))}
           {editable && (
@@ -200,8 +225,27 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             </>
           )}
         </div>
-        {draft && <ReadinessCard associationId={associationId} protocol={protocol} canPrepare={editable} />}
+        {draft && (
+          <ReadinessCard
+            associationId={associationId}
+            protocol={protocol}
+            canPrepare={editable}
+            unsaved={Object.keys(held).length > 0}
+            pdf={{
+              pending: pdf.isPending,
+              error: pdf.error,
+              reset: pdf.reset,
+              start: () => {
+                vote.reset();
+                pdf.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } });
+              },
+            }}
+          />
+        )}
       </div>
+
+      {voting && <Voting associationId={associationId} protocol={protocol} vote={vote} />}
+      <EarlierPdfs associationId={associationId} protocol={protocol} />
 
       <LeaveDialog blocker={blocker} />
     </>

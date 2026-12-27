@@ -683,7 +683,7 @@ Each is the default of its task and is named in the task's Notes with the altern
 
 ## Installation setup (2026-12-27)
 
-For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 is one PR, T137 and T138 are the next two; they have scope only.
+For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 (PR #103) and T137 (PR #106) are merged; T138 has scope only.
 
 | Task | What | Blocked by |
 |---|---|---|

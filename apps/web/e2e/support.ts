@@ -58,7 +58,7 @@ export async function signInByButton(page: Page) {
   await operatorEntry(page);
 }
 
-const settingsLink = (page: Page) => page.getByRole('link', { name: 'Налаштування', exact: true });
+export const settingsLink = (page: Page) => page.getByRole('link', { name: 'Налаштування', exact: true });
 
 // `/` lands the оператор on the picker, which links to the section, or inside their only association, where it
 // is a tab behind «Налаштування».
@@ -99,13 +99,10 @@ export async function openConnectionForm(page: Page) {
   if (!isInsideAssociation(page)) await page.goto('/');
   const tab = page.getByRole('link', { name: 'Заявка на підключення', exact: true });
   const picker = page.getByRole('link', { name: 'Подати заявку на підключення', exact: true });
-  await expect(tab.or(picker).or(settingsLink(page)).first(), 'the list of заявки, the picker and the settings area must offer the form').toBeVisible();
-  if (await settingsLink(page).isVisible()) {
-    await settingsLink(page).click();
-    await tab.click();
-  } else {
-    await tab.or(picker).first().click();
-  }
+  const form = tab.or(picker).first();
+  await expect(form.or(settingsLink(page)).first(), 'the list of заявки, the picker and the settings area must offer the form').toBeVisible();
+  if (await settingsLink(page).isVisible()) await settingsLink(page).click();
+  await form.click();
   await expect(page.getByRole('heading', { name: 'Заявка на підключення' })).toBeVisible();
 }
 

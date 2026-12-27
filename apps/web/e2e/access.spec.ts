@@ -13,6 +13,7 @@ import {
   openReview,
   operatorEmail,
   sessionFor,
+  settingsLink,
   type Filing,
 } from './support';
 
@@ -30,13 +31,13 @@ test('AC-04d: two windows of one person hold two associations and keep them afte
   await approveApplication(browser, await applicationIdOf(first, fa.name), checkFor(fa));
   await first.goto('/');
   await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
-  await expect(first.getByRole('link', { name: 'Налаштування', exact: true })).toBeVisible();
+  await expect(settingsLink(first)).toBeVisible();
   await fileAndConfirm(first, fb);
 
   // AC-05: they follow it from inside the association, through «Налаштування» to their заявки.
   await first.goto('/');
   await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
-  await first.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  await settingsLink(first).click();
   await first.getByRole('link', { name: 'Мої заявки' }).click();
   await first.getByRole('link', { name: fb.name, exact: true }).click();
   await expect(first.getByText(/^очікує розгляду з/)).toBeVisible();
@@ -166,7 +167,7 @@ test('AC-16b: an оператор who is a член правління works in 
   // `/` lands the оператор in the association, or on the picker when another run seated them elsewhere too.
   const operator = await sessionFor(browser, operatorEmail);
   await operator.goto('/');
-  await expect(operator.getByRole('link', { name: 'Оператор' }).or(operator.getByRole('link', { name: 'Налаштування', exact: true }))).toBeVisible();
+  await expect(operator.getByRole('link', { name: 'Оператор' }).or(settingsLink(operator))).toBeVisible();
   const picked = operator.getByRole('link', { name: own.f.name, exact: true });
   if (await picked.isVisible()) await picked.click();
   await expect(operator).toHaveURL(new RegExp(`/o/${own.associationId}/`));

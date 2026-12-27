@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { expect, type APIResponse, type Browser, type Page } from '@playwright/test';
 
-import { connectAssociation, newEmail, openCard, openQueue, operatorEmail, sessionFor, type Filing } from './support';
+import { connectAssociation, newEmail, openCard, openQueue, operatorEmail, sessionFor, settingsLink, type Filing } from './support';
 import { associationIdOf } from './transfer-support';
 
 // Helpers of the disabling, read-only, storage, roster and access specs (US-03, US-06, US-07, US-08, AC-04d, AC-07, AC-16, AC-16b).
@@ -122,7 +122,7 @@ export async function addBoardMember(page: Page, member: { fullName: string; ema
 
 // «Налаштування», which a protocol cannot be started without (AC-42).
 export async function fillSettings(page: Page) {
-  await page.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  await settingsLink(page).click();
   await page.getByLabel('Форма засідання').selectOption('Засідання правління в очній формі');
   await page.getByLabel('Хто підписує протокол').selectOption('Головуючий і секретар засідання');
   await page.getByLabel('Перший номер у реєстрі протоколів').fill('31');

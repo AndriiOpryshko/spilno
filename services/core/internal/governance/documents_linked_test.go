@@ -20,6 +20,28 @@ func (e *caseEnv) linkTo(id string) {
 	})
 }
 
+// Another association's document is not held, under its own id or under the owner's.
+func TestHoldDocumentIsScopedToItsAssociation(t *testing.T) {
+	e := newLibEnv(t)
+	document := uuid.MustParse(e.libAdd(t, "a.pdf", "").ID)
+	a, b := uuid.MustParse(e.a), uuid.MustParse(e.b)
+	for _, c := range []struct {
+		scope, asked uuid.UUID
+		want         bool
+	}{{a, a, true}, {b, b, false}, {b, a, false}} {
+		err := db.InAssociation(t.Context(), e.pool, c.scope, "", func(ctx context.Context) error {
+			found, err := e.gov.HoldDocument(ctx, c.asked, document)
+			if found != c.want {
+				t.Errorf("hold in %s asked for %s = %v, want %v", c.scope, c.asked, found, c.want)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func TestLinkedDocumentIsNeitherDeletedNorSplit(t *testing.T) {
 	t.Run("delete, by any version of the chain", func(t *testing.T) {
 		e := newLibEnv(t)
@@ -48,6 +70,26 @@ func TestLinkedDocumentIsNeitherDeletedNorSplit(t *testing.T) {
 		wantProblem(t, "delete case", e.json(t, "head", "DELETE", caseBase(e.a)+"/"+c.ID, ""), 409, "governance.case_in_use")
 		if n := e.rows(t, "case_documents"); n != 1 {
 			t.Errorf("documents = %d, want 1", n)
+		}
+	})
+	// The link is asked after the documents are locked: one added just then was not asked about, so it must stay.
+	t.Run("a document added while the справа is deleted", func(t *testing.T) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		add := func(name string) {
+			if got := e.upload(t, "head", e.a, c.ID, name, "application/pdf", casePDF, nil); got.status != 201 {
+				t.Errorf("upload = %d %s", got.status, got.body)
+			}
+		}
+		add("a.pdf")
+		e.gov.WithDocumentLinks(func(context.Context, uuid.UUID, []uuid.UUID) (bool, error) {
+			add("b.pdf")
+			return false, nil
+		})
+		wantProblem(t, "delete case", e.json(t, "head", "DELETE", caseBase(e.a)+"/"+c.ID, ""), 409, "governance.case_in_use")
+		if n := e.rows(t, "case_documents"); n != 2 || len(e.files.trashed) != 0 {
+			t.Errorf("documents = %d, want 2; trashed = %+v", n, e.files.trashed)
 		}
 	})
 	// The link is written while the document is held: a delete waits for it and then sees it.

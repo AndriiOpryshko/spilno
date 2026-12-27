@@ -158,8 +158,11 @@ func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string,
 		return nil, err
 	}
 	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
-	// The rows are locked first, so a card saved meanwhile cannot outlive the cards deleted below.
-	ids, err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
+	// Only the locked rows are checked, so only they are deleted: a document added meanwhile is left, and its
+	// foreign key to the справа then refuses the whole delete. The справа itself is not locked first: an upload of a
+	// new version would deadlock with that.
+	a := uuidOf(association)
+	ids, err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: a, CaseID: uuidOf(id)})
 	if err != nil {
 		return nil, err
 	}
@@ -168,16 +171,16 @@ func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string,
 	} else if linked {
 		return nil, inUse
 	}
-	if err := q.DeleteCaseDocumentCards(ctx, sqlcgen.DeleteCaseDocumentCardsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	if err := q.DeleteCaseDocumentReadingParts(ctx, sqlcgen.DeleteCaseDocumentReadingPartsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if err := q.DeleteReadingPartsOfDocuments(ctx, sqlcgen.DeleteReadingPartsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	if err := q.DeleteCaseDocumentReadings(ctx, sqlcgen.DeleteCaseDocumentReadingsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if err := q.DeleteReadingsOfDocuments(ctx, sqlcgen.DeleteReadingsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
+	files, err := q.DeleteDocumentVersions(ctx, sqlcgen.DeleteDocumentVersionsParams{AssociationID: a, Ids: ids})
 	if err != nil {
 		return nil, referenced(err, inUse)
 	}

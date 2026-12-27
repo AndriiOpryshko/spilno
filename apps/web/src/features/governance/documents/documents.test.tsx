@@ -464,7 +464,7 @@ describe('the document beside the card (AC-54)', () => {
     await openCard();
     const frame = await screen.findByTitle('koshtorys-2.pdf');
     expect(frame.tagName).toBe('IFRAME');
-    await waitFor(() => expect(frame.getAttribute('src')).toBe(`blob:${created.length - 1}#navpanes=0`));
+    await waitFor(() => expect(frame.getAttribute('src')).toBe(`blob:${created.length - 1}#navpanes=0&toolbar=0`));
     expect(created.at(-1)).toContain('application/pdf');
     expect(screen.getByRole('link', { name: t.download }).getAttribute('href')).toBe(getDownloadFileUrl(association, documents[v2]!.file.id));
     cleanup();

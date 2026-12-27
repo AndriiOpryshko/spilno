@@ -151,7 +151,7 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 	}
 	out, err := s.record(ctx, association, caseID, by, mediaType, stored, up)
 	if err != nil {
-		removeOrphan(ctx, store, stored.ID)
+		removeOrphan(ctx, store, stored.ID, err)
 		return DocumentDetail{}, err
 	}
 	return out, nil

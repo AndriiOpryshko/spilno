@@ -275,9 +275,21 @@ type casePage struct {
 	NextCursor *string    `json:"next_cursor"`
 }
 
-func newCaseEnv(t *testing.T) *caseEnv {
+// newCaseEnv serves on the app-role pool; configure changes how that pool connects.
+func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
+	if len(configure) > 0 {
+		cfg := pool.Config()
+		for _, c := range configure {
+			c(cfg)
+		}
+		var err error
+		if pool, err = pgxpool.NewWithConfig(context.Background(), cfg); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(pool.Close)
+	}
 	idm := identity.New(pool)
 	people := map[string]identity.ProviderIdentity{}
 	for name, email := range map[string]string{"head": caseHeadEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {

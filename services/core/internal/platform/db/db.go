@@ -36,6 +36,21 @@ var ErrNoTransaction = errors.New("db: no association transaction in context")
 // ErrOtherAssociation is returned when InAssociation nests for another association.
 var ErrOtherAssociation = errors.New("db: nested transaction for another association")
 
+// ErrCommitUnknown marks a failed commit after which the transaction may or may not be committed: do not undo
+// work the rows may point at.
+var ErrCommitUnknown = errors.New("db: commit outcome unknown")
+
+// commitError wraps a failed COMMIT. Nothing was committed when the server answered it with ROLLBACK or with an
+// ERROR. FATAL and PANIC (a shutdown, say) can arrive after the commit record is written, like a lost connection.
+func commitError(err error) error {
+	pgErr, answered := errors.AsType[*pgconn.PgError](err)
+	// 40003 is statement_completion_unknown.
+	if errors.Is(err, pgx.ErrTxCommitRollback) || answered && pgErr.SeverityUnlocalized == "ERROR" && pgErr.Code != "40003" {
+		return fmt.Errorf("commit: %w", err)
+	}
+	return fmt.Errorf("commit: %w: %w", ErrCommitUnknown, err)
+}
+
 // InAssociation runs fn in a transaction with app.association_id and
 // app.actor_email set. A nested call for the same association reuses the
 // transaction; for another association it fails.
@@ -65,7 +80,7 @@ func InAssociation(ctx context.Context, pool *pgxpool.Pool, associationID uuid.U
 		return err
 	}
 	if err = tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit: %w", err)
+		return commitError(err)
 	}
 	committed = true
 	return nil

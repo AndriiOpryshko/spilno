@@ -47,6 +47,7 @@ func (c *Contracts) Create(ctx context.Context, t domain.ContractTerms, eq *doma
 
 		UahAmountKopiyky: amount,
 		UahRateMicros:    rate,
+		AmountPeriod:     optText(string(t.AmountPeriod)),
 	})
 	if err != nil {
 		return domain.Contract{}, err
@@ -141,6 +142,7 @@ func toDomain(r sqlcgen.Contract) domain.Contract {
 			AmountCents:  r.AmountCents,
 			Currency:     domain.Currency(r.Currency),
 			SignedAt:     r.SignedAt.Time,
+			AmountPeriod: domain.AmountPeriod(r.AmountPeriod.String),
 		},
 		CreatedAt: r.CreatedAt.Time,
 		UpdatedAt: r.UpdatedAt.Time,

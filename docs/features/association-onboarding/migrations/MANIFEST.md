@@ -34,6 +34,7 @@ schema diff empty except the column position of `accounts.association_id` after 
 | 21 | `NNNNN_enable_rls_identity_state_changes.sql` | #48 (planned: PR 3) | 5, 9 | - |
 | 22 | `NNNNN_index_board_member_revisions_lower_sign_in_email.sql` | review follow-up (T59) | - | - (NO TRANSACTION) |
 | 23 | `NNNNN_index_files_association_id.sql` | second re-review follow-up (T114) | - | - (NO TRANSACTION) |
+| 24 | `NNNNN_create_association_requisites.sql` | T137 (live `00064`) | - | expand (new table) |
 
 The planned PR 3 was to ship together with the app change that connects as a login role in `spilno_app` and runs every
 association-scoped request through `platform/db.InAssociation` (ADR-0003); before that change, enabling

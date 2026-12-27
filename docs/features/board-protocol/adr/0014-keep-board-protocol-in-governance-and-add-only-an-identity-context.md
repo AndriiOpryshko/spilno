@@ -42,7 +42,7 @@ Ownership:
 |---|---|
 | `governance` (extended) | meetings (existing, + `association_id`), association settings (meeting form, signers, register start number), board roster with terms and sign-in email, справи with document versions and file metadata, protocols (state, revision, reserved number), agenda items, слоти рішення and confirmations, text fragments, conversations and proposals of the помічник протоколу, poll rounds and votes, print copies, meeting facts, locked snapshots, integrity runs |
 | `identity` (new) | the association record, accounts (Google subject, verified email), sessions, the association's Google connection (encrypted refresh token) |
-| `finance` | unchanged in Stage 1 (its route group is put behind sign-in in `cmd/api`) |
+| `finance` | unchanged in Stage 1 (its route group is put behind sign-in in `cmd/api`); since 2026-12-27 it also owns the fund, [repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md) |
 
 Integration rules (restated from ADR-0012, narrowed to two contexts):
 - `identity` → `governance`: `CurrentMember(ctx, email, date)` — is this email a current член правління on that date, and which roster person.

@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { AmountPeriod } from './amountPeriod';
 import type { Currency } from './currency';
 import type { UahEquivalent } from './uahEquivalent';
 
@@ -17,6 +18,7 @@ export interface Contract {
   signed_at: string;
   /** @nullable */
   ends_at: string | null;
+  amount_period: AmountPeriod;
   /** Null for a UAH contract and while the rate has not been read (AC-03, AC-04). */
   uah_equivalent: UahEquivalent | null;
   created_at: string;

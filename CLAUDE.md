@@ -89,10 +89,12 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   `GET /identity/sign-in?as=<email>` signs in as any address there only), Google (`SPILNO_GOOGLE_SIGN_IN=true`), or
   the temporary password of `SPILNO_OPERATOR_EMAIL` (`SPILNO_OPERATOR_PASSWORD`, ADR 0005).
 - One installation serves one association (repo ADR 0007): the admin `SPILNO_OPERATOR_EMAIL` and the current roster
-  sign in, the ревізор changes nothing, and the association is opened on the server with `api open-association`.
+  sign in, the ревізор changes nothing, and the admin opens the association in the browser on the first run, or on the
+  server with `api open-association`.
   Applications, the оператор's section and the picker exist only with `SPILNO_HOSTED=true`; the e2e specs of that
   flow run with it, signing in through the development shim; `E2E_SELF_HOSTED=1` runs only the default mode's spec,
-  against an API without `SPILNO_HOSTED` whose association was opened with `api open-association`.
+  against an API without `SPILNO_HOSTED`, on an empty database, where the browser opens the association, or on one
+  opened before.
 - The e2e suite seeds a signed protocol with `psql` over `E2E_OWNER_DATABASE_URL` (`apps/web/e2e/seed/`). The seed
   refuses a database not marked `ALTER DATABASE <name> SET spilno.e2e = 'on'` (undo: `RESET spilno.e2e`): mark only a
   throwaway database, seeded protocols cannot be deleted. Run the suite on a fresh database: the specs read only the

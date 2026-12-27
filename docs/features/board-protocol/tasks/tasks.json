@@ -612,7 +612,7 @@
         "AC-41",
         "AC-42"
       ],
-      "dod": "A unit test checks the Docs batchUpdate requests fill the frozen text, meeting date, meeting form, signers and number and leave blank fields for members present and vote counts with no poll result, and a fake Renderer produces a deterministic PDF for tests.",
+      "dod": "A unit test checks the Docs batchUpdate requests fill the frozen text, meeting date, meeting form, signers and number and leave blank fields for members present and vote counts with no poll result, and a fake Renderer produces a deterministic PDF for tests. The template prints the association's name, ЄДРПОУ, address, phone, mail and bank account.",
       "files_hint": [
         "services/core/internal/governance/ports/renderer.go",
         "services/core/internal/governance/adapters/gdocs/"
@@ -638,7 +638,7 @@
         "AC-41",
         "AC-42"
       ],
-      "dod": "Handler and job tests show markProtocolReadyForSigning refuses an incomplete agenda or unconfirmed slot naming all (AC-04, AC-21), otherwise freezes the text, takes the next register number once (concurrent calls give no duplicates), closes an open round (AC-33) and renders the copy; a return to draft voids the copy and keeps the number (AC-14b).",
+      "dod": "Handler and job tests show markProtocolReadyForSigning refuses an incomplete agenda or unconfirmed slot naming all (AC-04, AC-21), otherwise freezes the text, takes the next register number once (concurrent calls give no duplicates), closes an open round (AC-33) and renders the copy; a return to draft voids the copy and keeps the number (AC-14b). A change of the association's name, ЄДРПОУ, address, phone, mail or bank account after printing leaves the copy unchanged.",
       "files_hint": [
         "services/core/internal/governance/app/printing.go",
         "services/core/internal/governance/jobs/render_print_copy.go",
@@ -665,7 +665,7 @@
         "AC-17",
         "AC-41"
       ],
-      "dod": "Handler tests show lockProtocolWithSignedCopy locks only from готовий до підпису (AC-40), refuses missing facts naming all (AC-34) or corrections without a note (AC-15), records author and time, writes one `signed` snapshot with fingerprint in the same tx and enqueues apply_drive_restrictions; any later change gets 409 `governance.protocol_locked` (AC-17).",
+      "dod": "Handler tests show lockProtocolWithSignedCopy locks only from готовий до підпису (AC-40), refuses missing facts naming all (AC-34) or corrections without a note (AC-15), records author and time, writes one `signed` snapshot with fingerprint in the same tx and enqueues apply_drive_restrictions; any later change gets 409 `governance.protocol_locked` (AC-17). The signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy.",
       "files_hint": [
         "services/core/internal/governance/app/signing.go",
         "services/core/internal/governance/adapters/postgres/meeting_facts.go",

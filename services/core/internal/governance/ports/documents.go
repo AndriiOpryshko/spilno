@@ -113,3 +113,7 @@ type DocumentRepository interface {
 	// Uses returns, per document, the protocols that are not withdrawn and rest on any version of it.
 	Uses(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (map[uuid.UUID][]DocumentUse, error)
 }
+
+// LinkedDocuments reports whether another context links any of the association's documents, on the transaction in
+// ctx. It is asked after the documents are locked, so a link being written has committed by then. Nil links nothing.
+type LinkedDocuments func(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error)

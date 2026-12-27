@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
-import { boardOnlyText } from '@/features/identity/shell/use-rights';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { isDisabledProblem } from '../association';
@@ -41,6 +41,7 @@ export function NewProtocolDialog({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { selfHosted } = useRights(associationId);
   const [date, setDate] = useState('');
   const [chair, setChair] = useState('');
   const [dateMissing, setDateMissing] = useState(false);
@@ -103,7 +104,7 @@ export function NewProtocolDialog({
                   .join(', '),
               )}
               action={
-                <Link className="text-sm underline" to="/o/$associationId/settings" params={{ associationId }}>
+                <Link className="text-sm underline" to="/o/$associationId/settings" params={{ associationId }} search={selfHosted ? { tab: 'protocols' } : {}}>
                   {t.settingsLink}
                 </Link>
               }

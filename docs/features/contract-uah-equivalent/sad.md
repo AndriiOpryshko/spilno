@@ -71,6 +71,11 @@ separately in `mcp/nbu-rates`), governance, the web app.
 
 Ownership: `contracts` stays owned by `finance`. No other context reads the equivalent.
 
+> **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): contracts gain `amount_period`, and `finance` also owns the fund
+> (`association_funds`), whose monthly service fee is a UAH contract that the fund's save creates, updates and
+> deletes. `finance` and `governance` ask each other about library documents through ports wired in `cmd/api`. The
+> fund's flow is in the [association-onboarding SAD](../association-onboarding/sad.md) §6, Flow 13.
+
 ## 6. Runtime view
 
 ### Flow 1 — create a foreign-currency contract (AC-01, AC-03, AC-04)

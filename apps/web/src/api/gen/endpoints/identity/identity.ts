@@ -36,6 +36,8 @@ import type {
   AssociationCard,
   AssociationData,
   AssociationInput,
+  AssociationRequisites,
+  AssociationRequisitesInput,
   AssociationStateChange,
   CompleteSignInParams,
   CompleteStorageConnectionRequest,
@@ -3262,6 +3264,285 @@ export const useUpdateAssociation = <TError = globalThis.Error & { info?: Sessio
         TContext
       > => {
       return useMutation(getUpdateAssociationMutationOptions(options), queryClient);
+    }
+    export type getAssociationRequisitesResponse200 = {
+  data: AssociationRequisites
+  status: 200
+}
+
+export type getAssociationRequisitesResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type getAssociationRequisitesResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type getAssociationRequisitesResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type getAssociationRequisitesResponseSuccess = (getAssociationRequisitesResponse200) & {
+  headers: Headers;
+};
+export type getAssociationRequisitesResponseError = (getAssociationRequisitesResponse401 | getAssociationRequisitesResponse403 | getAssociationRequisitesResponse404) & {
+  headers: Headers;
+};
+
+export const getGetAssociationRequisitesUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}/requisites`
+}
+
+/**
+ * Every member of the roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it
+ * answers `404 identity.self_hosted_only`.
+ * @summary The association's phone, mail and bank account
+ */
+export const getAssociationRequisites = async (associationId: string, options?: RequestInit): Promise<getAssociationRequisitesResponseSuccess> => {
+
+  const res = await fetch(getGetAssociationRequisitesUrl(associationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getAssociationRequisitesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : getAssociationRequisitesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: getAssociationRequisitesResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAssociationRequisitesResponseSuccess
+}
+
+
+
+
+
+export const getGetAssociationRequisitesQueryKey = (associationId: string,) => {
+    return [
+    `/api/identity/associations/${associationId}/requisites`
+    ] as const;
+    }
+
+
+export const getGetAssociationRequisitesQueryOptions = <TData = Awaited<ReturnType<typeof getAssociationRequisites>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAssociationRequisitesQueryKey(associationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssociationRequisites>>> = ({ signal }) => getAssociationRequisites(associationId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAssociationRequisitesQueryResult = NonNullable<Awaited<ReturnType<typeof getAssociationRequisites>>>
+export type GetAssociationRequisitesQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+
+
+export function useGetAssociationRequisites<TData = Awaited<ReturnType<typeof getAssociationRequisites>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssociationRequisites>>,
+          TError,
+          Awaited<ReturnType<typeof getAssociationRequisites>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssociationRequisites<TData = Awaited<ReturnType<typeof getAssociationRequisites>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssociationRequisites>>,
+          TError,
+          Awaited<ReturnType<typeof getAssociationRequisites>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssociationRequisites<TData = Awaited<ReturnType<typeof getAssociationRequisites>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The association's phone, mail and bank account
+ */
+
+export function useGetAssociationRequisites<TData = Awaited<ReturnType<typeof getAssociationRequisites>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationRequisites>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAssociationRequisitesQueryOptions(associationId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type updateAssociationRequisitesResponse200 = {
+  data: AssociationRequisites
+  status: 200
+}
+
+export type updateAssociationRequisitesResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type updateAssociationRequisitesResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type updateAssociationRequisitesResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type updateAssociationRequisitesResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type updateAssociationRequisitesResponseSuccess = (updateAssociationRequisitesResponse200) & {
+  headers: Headers;
+};
+export type updateAssociationRequisitesResponseError = (updateAssociationRequisitesResponse401 | updateAssociationRequisitesResponse403 | updateAssociationRequisitesResponse404 | updateAssociationRequisitesResponse422) & {
+  headers: Headers;
+};
+
+export const getUpdateAssociationRequisitesUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}/requisites`
+}
+
+/**
+ * Board members and the admin. Replaces all four: one left out or blank is cleared. No history, the last save
+ * wins. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
+ * @summary Save the association's phone, mail and bank account
+ */
+export const updateAssociationRequisites = async (associationId: string,
+    associationRequisitesInput: AssociationRequisitesInput, options?: RequestInit): Promise<updateAssociationRequisitesResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateAssociationRequisitesUrl(associationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(associationRequisitesInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: updateAssociationRequisitesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : updateAssociationRequisitesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: updateAssociationRequisitesResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateAssociationRequisitesResponseSuccess
+}
+
+
+
+
+
+export const getUpdateAssociationRequisitesMutationKey = () => ['updateAssociationRequisites'] as const;
+
+export const getUpdateAssociationRequisitesMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociationRequisites>>, TError,UpdateAssociationRequisitesMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssociationRequisites>>, TError,UpdateAssociationRequisitesMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAssociationRequisitesMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssociationRequisites>>, UpdateAssociationRequisitesMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  updateAssociationRequisites(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssociationRequisitesMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssociationRequisites>>>
+    export type UpdateAssociationRequisitesMutationBody = AssociationRequisitesInput
+    export type UpdateAssociationRequisitesMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+    export type UpdateAssociationRequisitesMutationVariables = {associationId: string;data: AssociationRequisitesInput}
+
+    /**
+ * @summary Save the association's phone, mail and bank account
+ */
+export const useUpdateAssociationRequisites = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociationRequisites>>, TError,UpdateAssociationRequisitesMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssociationRequisites>>,
+        TError,
+        UpdateAssociationRequisitesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAssociationRequisitesMutationOptions(options), queryClient);
     }
     export type downloadConfirmationExtractResponse200 = {
   data: ExtractFileResponse

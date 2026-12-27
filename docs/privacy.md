@@ -48,6 +48,9 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 - Documents: in the folder `spilno` on the connected Google Drive.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
 - What Gemini read in a document or proposed for a protocol, the card and texts you saved, and your templates: in the same database.
+- The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its
+  code and monthly fee: in the same database. These entries are not sent to Google or Gemini and are not written to
+  logs. The contract and addendum they point to are documents like any other: files on the Drive.
 - The key Google issues for access to Drive: in the same database, encrypted.
 
 ## Who it is shared with

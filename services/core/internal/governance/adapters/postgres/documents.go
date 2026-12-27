@@ -17,7 +17,7 @@ import (
 )
 
 // Documents stores the document library on the transaction in ctx.
-type Documents struct{}
+type Documents struct{ Linked ports.LinkedDocuments }
 
 var _ ports.DocumentRepository = Documents{}
 
@@ -76,6 +76,30 @@ func (Documents) Lock(ctx context.Context, association, id uuid.UUID) (bool, err
 	return err == nil, err
 }
 
+// Hold reports whether the version exists and keeps it until the transaction ends.
+func (Documents) Hold(ctx context.Context, association, id uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	_, err = q.HoldDocument(ctx, sqlcgen.HoldDocumentParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func linkedElsewhere(ctx context.Context, linked ports.LinkedDocuments, association uuid.UUID, ids []pgtype.UUID) (bool, error) {
+	if linked == nil || len(ids) == 0 {
+		return false, nil
+	}
+	documents := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		documents[i] = id.Bytes
+	}
+	return linked(ctx, association, documents)
+}
+
 func (Documents) LockLinkingProtocols(ctx context.Context, association, document uuid.UUID) ([]uuid.UUID, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -92,12 +116,16 @@ func (Documents) LockLinkingProtocols(ctx context.Context, association, document
 	return out, nil
 }
 
-func (Documents) Held(ctx context.Context, association, document uuid.UUID) (bool, error) {
+func (d Documents) Held(ctx context.Context, association, document uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return false, err
 	}
-	return q.DocumentHeld(ctx, sqlcgen.DocumentHeldParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)})
+	held, err := q.DocumentHeld(ctx, sqlcgen.DocumentHeldParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)})
+	if err != nil || held {
+		return held, err
+	}
+	return linkedElsewhere(ctx, d.Linked, association, []pgtype.UUID{uuidOf(document)})
 }
 
 func (Documents) CopyReading(ctx context.Context, association, source uuid.UUID, r ports.NewReading, p domain.ReadingProposal) error {
@@ -211,7 +239,7 @@ func (Documents) Uses(ctx context.Context, association uuid.UUID, documents []uu
 
 // Delete locks every version before it looks for references: a link, value or new version being written holds the
 // row it refers to, so it has either committed by then or waits and finds the row gone.
-func (Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+func (d Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
@@ -249,6 +277,11 @@ func (Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]strin
 		return nil, err
 	}
 	if referencedByRow {
+		return nil, inUse
+	}
+	if linked, err := linkedElsewhere(ctx, d.Linked, association, ids); err != nil {
+		return nil, err
+	} else if linked {
 		return nil, inUse
 	}
 	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {

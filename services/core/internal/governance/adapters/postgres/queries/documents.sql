@@ -50,6 +50,12 @@ SELECT id FROM case_documents
 WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id)
 FOR UPDATE;
 
+-- name: HoldDocument :one
+-- Another context links the version: it stays until the transaction ends, because a delete or split takes FOR UPDATE.
+SELECT id FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id)
+FOR KEY SHARE;
+
 -- name: DocumentSuperseded :one
 SELECT EXISTS (
     SELECT 1 FROM case_documents

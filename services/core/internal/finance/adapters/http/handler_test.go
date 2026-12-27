@@ -14,7 +14,7 @@ import (
 // request validator is 422 naming the parameter, never the unfiltered list.
 // The handler has no service: answering before the read is part of the check.
 func TestListContractsRefusesUnknownUahEquivalentWithoutTheValidator(t *testing.T) {
-	h := financehttp.NewHandler(nil)
+	h := financehttp.NewHandler(nil, nil)
 	for _, v := range []string{"present", "MISSING", ""} {
 		f := gen.ListContractsParamsUahEquivalent(v)
 		resp, err := h.ListContracts(context.Background(), gen.ListContractsRequestObject{

@@ -49,35 +49,11 @@ INSERT INTO case_documents (id, association_id, case_id, file_id, previous_versi
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(case_id), sqlc.arg(file_id), sqlc.narg(previous_version_id),
         sqlc.narg(document_date), sqlc.arg(created_by_member_id));
 
--- name: LockCaseDocuments :exec
+-- name: LockCaseDocuments :many
 SELECT id FROM case_documents
 WHERE association_id = sqlc.arg(association_id) AND case_id = sqlc.arg(case_id)
 ORDER BY id
 FOR UPDATE;
-
--- name: DeleteCaseDocumentCards :exec
-DELETE FROM document_card_revisions r
-USING case_documents d
-WHERE r.association_id = sqlc.arg(association_id) AND r.document_id = d.id
-  AND d.association_id = r.association_id AND d.case_id = sqlc.arg(case_id);
-
--- name: DeleteCaseDocumentReadingParts :exec
-DELETE FROM document_reading_parts p
-USING document_readings r, case_documents d
-WHERE p.association_id = sqlc.arg(association_id) AND p.reading_id = r.id
-  AND r.association_id = p.association_id AND r.document_id = d.id
-  AND d.association_id = p.association_id AND d.case_id = sqlc.arg(case_id);
-
--- name: DeleteCaseDocumentReadings :exec
-DELETE FROM document_readings r
-USING case_documents d
-WHERE r.association_id = sqlc.arg(association_id) AND r.document_id = d.id
-  AND d.association_id = r.association_id AND d.case_id = sqlc.arg(case_id);
-
--- name: DeleteCaseDocuments :many
-DELETE FROM case_documents
-WHERE association_id = sqlc.arg(association_id) AND case_id = sqlc.arg(case_id)
-RETURNING file_id;
 
 -- name: DeleteFiles :many
 DELETE FROM files

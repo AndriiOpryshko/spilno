@@ -20,7 +20,7 @@ import { selectClass } from '@/components/ui/select-class';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
-import { boardOnlyText } from '@/features/identity/shell/use-rights';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -117,6 +117,7 @@ export function ProposalRefused({ associationId, proposing }: { associationId: s
 
 export function AskProposal({ associationId, item, description, proposing }: { associationId: string; item: AgendaItem; description: string; proposing: Proposing }) {
   const id = useId();
+  const { selfHosted } = useRights(associationId);
   const { propose, pending, templates, chosen, setChosen } = proposing;
   const why = proposing.why(description);
   // A refused update is said beside the proposal while there is one.
@@ -143,7 +144,7 @@ export function AskProposal({ associationId, item, description, proposing }: { a
         </Button>
         <InfoHint id={`${id}-why`}>{why ?? t.askHint}</InfoHint>
         {templates?.length === 0 && (
-          <Link className="ml-2 text-[13px] underline" to="/o/$associationId/settings" params={{ associationId }}>
+          <Link className="ml-2 text-[13px] underline" to="/o/$associationId/settings" params={{ associationId }} search={selfHosted ? { tab: 'protocols' } : {}}>
             {t.addTemplates}
           </Link>
         )}

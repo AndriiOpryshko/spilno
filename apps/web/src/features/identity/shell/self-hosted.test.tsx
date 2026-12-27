@@ -28,6 +28,10 @@ let refusal: Response | undefined;
 let calls: string[];
 let card: { name: string; edrpou: string | null; address: string | null };
 let bodies: Record<string, unknown>[];
+let requisites: Record<string, unknown>;
+let fund: Record<string, unknown>;
+const identityRecord = `/api/identity/associations/${association}/requisites`;
+const fundRecord = `/api/finance/associations/${association}/fund`;
 
 const amount = { amount_kopiyky: 100, confirmed_by_member_id: null, confirmed_at: null };
 const libraryDocument = {
@@ -68,6 +72,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
     const sent = JSON.parse(String(init?.body));
     bodies.push(sent);
     if (refusal) return refusal.clone();
+    if (path === identityRecord) return json(200, (requisites = { ...requisites, ...sent }));
+    if (path === fundRecord) return json(200, (fund = { ...fund, ...sent }));
     const open = path === '/api/identity/associations';
     if (open || path === `/api/identity/associations/${association}`) {
       card = { name: sent.association_name, edrpou: sent.edrpou, address: sent.association_address };
@@ -77,6 +83,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
     if (path === `${gov}/settings`) return json(200, { id: 's1', ...sent, next_number: 1, created_by_member_id: null, created_at: '2027-01-01T00:00:00Z' });
     return json(422, { status: 422, code: 'governance.roster_entry_invalid', errors: [{ pointer: '/position', detail: 'x' }] });
   }
+  if (path === identityRecord) return json(200, requisites);
+  if (path === fundRecord) return json(200, fund);
   if (path === '/api/identity/session') return json(200, { account_id: person, email: 'user-1@example.test', is_operator: admin, hosted });
   if (path === '/api/identity/memberships') {
     const items = position === undefined ? [] : [{ association_id: association, association_name: card.name, association_state: 'connected', board_member_id: position && person, position }];
@@ -117,6 +125,22 @@ beforeEach(() => {
   calls = [];
   card = { name: 'ОСББ «Липки»', edrpou: '12345678', address: 'вул. Тестова, 1' };
   bodies = [];
+  requisites = { phone: null, email: null, iban: null, bank_name: null };
+  fund = {
+    has_managing_company: false,
+    company_manages_fund: false,
+    name: null,
+    iban: null,
+    bank_name: null,
+    contribution_kopiyky: null,
+    service_fee_kopiyky: null,
+    agreement_signed_on: null,
+    managing_company_name: null,
+    managing_company_edrpou: null,
+    contract_document_id: null,
+    agreement_document_id: null,
+    contract_id: null,
+  };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => fakeApi(input, init)));
 });
 afterEach(() => {
@@ -185,7 +209,10 @@ const surfaces: [string, string, () => Promise<unknown>, (() => unknown)[]][] = 
     'the settings',
     '/settings',
     () => screen.findByLabelText(uk.settings.meetingForm),
-    [() => within(screen.getByRole('form', { name: uk.settings.title })).queryByRole('button', { name: uk.settings.save }), () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
+    [
+      // Three of the tabs are hidden at a time: `hidden` looks inside them too.
+      ...[uk.settings.title, uk.requisites.title, uk.fund.title].map((name) => () => within(screen.getByRole('form', { name, hidden: true })).queryByRole('button', { name: uk.settings.save, hidden: true })),
+      () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
   ],
 ];
 
@@ -208,7 +235,7 @@ describe.each(surfaces)('%s', (_, path, loaded, controls) => {
 });
 
 describe.each([
-  ['the settings', '/settings', uk.settings.meetingForm],
+  ['the settings', '/settings?tab=protocols', uk.settings.meetingForm],
   ['the document card', `/documents/${documentId}`, uk.documents.fields.number],
 ])('the form of %s', (_, path, label) => {
   const controls = async () => {
@@ -329,7 +356,10 @@ describe('what only a hosted installation has', () => {
     expect(await screen.findByRole('link', { name: uk.storage.connect })).toBeInTheDocument();
     expect(Boolean(link(uk.association.card.fileTransfer))).toBe(value);
     fireEvent.click(screen.getAllByRole('link', { name: uk.nav.settings })[0]!);
-    await screen.findByRole('navigation', { name: uk.shell.settingsTabs });
+    await screen.findByLabelText(uk.settings.meetingForm);
+    // Two bars only where the settings area holds more than the settings.
+    expect(Boolean(screen.queryByRole('navigation', { name: uk.shell.settingsTabs }))).toBe(value);
+    expect(Boolean(screen.queryByRole('tablist'))).toBe(!value);
     for (const name of [filing.linkOpen, filing.connectionTitle, uk.operator.entry]) expect(Boolean(link(name))).toBe(value);
   });
 
@@ -448,14 +478,66 @@ describe('the settings of a self-hosted installation', () => {
     return form;
   };
 
-  it('has one h1 and four sections, behind a tab of the same name', async () => {
-    open(at('/settings'));
+  const tab = (name: keyof typeof uk.settingsTabs) => screen.getByRole('tab', { name: uk.settingsTabs[name] });
+  const selected = () => screen.getAllByRole('tab').filter((x) => x.getAttribute('aria-selected') === 'true').map((x) => x.textContent);
+  // Radix selects on the press, not on the click.
+  const choose = (name: keyof typeof uk.settingsTabs) => fireEvent.mouseDown(tab(name), { button: 0 });
+  const headings = () => screen.queryAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+
+  it('has one h1 and four tabs, the first one open and with no second bar', async () => {
+    const router = open(at('/settings'));
     await dataForm();
-    const tabs = within(screen.getByRole('navigation', { name: uk.shell.settingsTabs }));
-    expect(tabs.getByRole('link', { name: uk.nav.settings })).toHaveAttribute('aria-current', 'page');
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([data.title, uk.settings.title, uk.decisionTemplates.title, uk.storage.title]);
-    expect(await screen.findByText(uk.storage.lineNotConnected)).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: uk.shell.settingsTabs })).toBeNull();
+    expect(screen.getAllByRole('tab').map((x) => x.textContent)).toEqual(Object.values(uk.settingsTabs));
+    expect(selected()).toEqual([uk.settingsTabs.association]);
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([uk.nav.settings]);
+    expect(headings()).toEqual([uk.associationData.title, uk.requisites.title]);
+    expect(screen.getAllByRole('tabpanel')).toHaveLength(1);
+    expect(router.state.location.search).toEqual({});
+  });
+
+  it.each([
+    ['company', () => screen.findByRole('form', { name: uk.fund.title }), []],
+    ['protocols', () => screen.findByRole('form', { name: uk.settings.title }), [uk.decisionTemplates.title]],
+    ['storage', () => screen.findByText(uk.storage.lineNotConnected), []],
+  ] as const)('opens the tab of the address: %s', async (name, content, titles) => {
+    open(at(`/settings?tab=${name}`));
+    await content();
+    expect(selected()).toEqual([uk.settingsTabs[name]]);
+    expect(screen.getByRole('tabpanel', { name: uk.settingsTabs[name] })).toBeVisible();
+    expect(screen.queryByRole('form', { name: data.title })).toBeNull();
+    expect(headings()).toEqual(titles);
+  });
+
+  it('takes an unknown tab for the first one', async () => {
+    open(at('/settings?tab=money'));
+    await dataForm();
+    expect(selected()).toEqual([uk.settingsTabs.association]);
+  });
+
+  it('keeps the tab in the address, goes back with the browser and keeps what was typed', async () => {
+    const router = open(at('/settings'));
+    typeIn(await dataForm(), data.name, 'Не збережено');
+    choose('company');
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
+    expect(router.state.location.pathname).toBe(at('/settings'));
+    // Hidden from a screen reader too, not only from sight.
+    expect(screen.queryByRole('form', { name: data.title })).toBeNull();
+    typeIn(within(await screen.findByRole('form', { name: uk.fund.title })), uk.fund.name, 'Теж не збережено');
+    router.history.back();
+    await waitFor(() => expect(selected()).toEqual([uk.settingsTabs.association]));
+    expect(router.state.location.search).toEqual({});
+    expect(field(await dataForm(), data.name)).toHaveValue('Не збережено');
+    choose('company');
+    expect(await screen.findByDisplayValue('Теж не збережено')).toBeVisible();
+  });
+
+  it('moves between the tabs with the arrow keys', async () => {
+    const router = open(at('/settings'));
+    await dataForm();
+    tab('association').focus();
+    fireEvent.keyDown(tab('association'), { key: 'ArrowRight' });
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
   });
 
   it('corrects the data, says so and renames the association in the header', async () => {
@@ -505,11 +587,20 @@ describe('the settings of a self-hosted installation', () => {
   it('lets the admin off the board save the protocol settings', async () => {
     admin = true;
     position = null;
-    open(at('/settings'));
+    open(at('/settings?tab=protocols'));
     const form = within(await screen.findByRole('form', { name: uk.settings.title }));
     await waitFor(() => expect(form.getByLabelText(uk.settings.meetingForm)).toBeEnabled());
     fireEvent.click(form.getByRole('button', { name: uk.settings.save }));
     expect(await form.findByText(uk.settings.saved)).toBeInTheDocument();
+  });
+
+  it('leads from the refusal of a new protocol to the tab of its settings', async () => {
+    refusal = problem(409, 'governance.settings_missing', ['/meeting_form']);
+    open(at('/protocols'));
+    fireEvent.click(await screen.findByRole('button', { name: uk.protocols.new }));
+    fireEvent.change(screen.getByLabelText(uk.protocols.dialog.date), { target: { value: '2027-01-13' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: uk.protocols.dialog.submit }));
+    expect(await screen.findByRole('link', { name: uk.protocols.dialog.settingsLink })).toHaveAttribute('href', at('/settings?tab=protocols'));
   });
 
   it('is only the protocol settings on a hosted installation', async () => {
@@ -520,7 +611,287 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.getByRole('link', { name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByText(uk.settings.intro)).toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.decisionTemplates.title]);
+    expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
     expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);
+  });
+});
+
+describe('the requisites and the fund in the settings', () => {
+  const r = uk.requisites;
+  const f = uk.fund;
+  const formOf = async (name: string) => within(await screen.findByRole('form', { name }));
+  const save = (form: ReturnType<typeof within>) => fireEvent.click(form.getByRole('button', { name: uk.settings.save }));
+  const groupOf = (form: ReturnType<typeof within>, name: string) => within(form.getByRole('group', { name }));
+  const openFund = async () => {
+    open(at('/settings?tab=company'));
+    return formOf(f.title);
+  };
+  const flag = (form: ReturnType<typeof within>, name: string) => form.getByRole('checkbox', { name });
+  const stored = {
+    has_managing_company: true,
+    company_manages_fund: true,
+    name: 'Фонд «Тест»',
+    iban: 'UA983000000000000000000000001',
+    bank_name: 'Тестовий банк',
+    contribution_kopiyky: 750,
+    service_fee_kopiyky: 123450000,
+    agreement_signed_on: '2027-01-12',
+    managing_company_name: 'ТОВ «Тестова компанія»',
+    managing_company_edrpou: '12345678',
+    contract_document_id: documentId,
+    agreement_document_id: null,
+  };
+
+  it('saves the requisites as typed, blank ones as null, and shows what the server made of them', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.phone, '0000000000');
+    typeIn(form, r.email, '');
+    save(form);
+    expect(await form.findByText(r.saved)).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ phone: '0000000000', email: null, iban: null, bank_name: null });
+  });
+
+  it('saves the fund with the money in kopiyky', async () => {
+    const form = await openFund();
+    typeIn(form, f.name, stored.name);
+    typeIn(form, f.iban, stored.iban);
+    typeIn(form, f.bank, stored.bank_name);
+    typeIn(form, f.contribution, '7,5');
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(flag(form, f.companyManagesFund));
+    typeIn(form, f.companyName, stored.managing_company_name);
+    typeIn(form, f.edrpou, stored.managing_company_edrpou);
+    typeIn(form, f.signedOn, stored.agreement_signed_on);
+    typeIn(form, f.serviceFee, '1 234 500');
+    fireEvent.click(groupOf(form, f.contractDocument).getByRole('button', { name: f.pick }));
+    fireEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Кошторис № 14/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await form.findByRole('link', { name: 'Кошторис № 14' })).toHaveAttribute('href', at(`/documents/${documentId}`));
+    save(form);
+    expect(await form.findByText(f.saved)).toBeInTheDocument();
+    expect(bodies).toEqual([stored]);
+    // The answer replaces the typed text.
+    expect(field(form, f.contribution)).toHaveValue('7,50');
+  });
+
+  it('sends null for what was cleared or removed', async () => {
+    fund = { ...stored, contract_id: 'c1' };
+    const form = await openFund();
+    fireEvent.click(groupOf(form, f.contractDocument).getByRole('button', { name: f.remove }));
+    for (const name of [f.name, f.contribution, f.signedOn, f.serviceFee]) typeIn(form, name, '');
+    save(form);
+    expect(await form.findByText(f.saved)).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ ...stored, name: null, contribution_kopiyky: null, agreement_signed_on: null, service_fee_kopiyky: null, contract_document_id: null });
+  });
+
+  it('sends nothing while a sum is not an amount or a date is partly typed', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    const form = await openFund();
+    typeIn(form, f.contribution, '7,555');
+    typeIn(form, f.serviceFee, 'тисяча');
+    Object.defineProperty(field(form, f.signedOn), 'validity', { value: { badInput: true } });
+    save(form);
+    expect(await form.findByText(f.fieldErrors.contribution_kopiyky)).toBeInTheDocument();
+    expect(form.getByText(f.fieldErrors.service_fee_kopiyky)).toBeInTheDocument();
+    expect(form.getByText(f.partialDate)).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+  });
+
+  it.each([
+    [r.title, r.iban, r.fieldErrors, 'identity.application_invalid'],
+    [f.title, f.iban, f.fieldErrors, undefined],
+  ] as const)('keeps the typed values of «%s» after a 422 and words every field', async (title, label, texts, code) => {
+    refusal = problem(422, code, Object.keys(texts).map((name) => `/${name}`));
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    open(at(`/settings${title === f.title ? '?tab=company' : ''}`));
+    const form = await formOf(title);
+    typeIn(form, label, 'UA00');
+    save(form);
+    for (const text of Object.values(texts)) expect((await form.findAllByText(text)).length).toBeGreaterThan(0);
+    expect(field(form, label)).toHaveValue('UA00');
+    expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  it('says so when a stored document cannot be read', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true, agreement_document_id: '00000000-0000-7000-8000-00000000d999' };
+    const form = await openFund();
+    expect(await groupOf(form, f.agreementDocument).findByText(f.unreadableDocument)).toBeInTheDocument();
+  });
+
+  const companyFields = [f.companyName, f.edrpou];
+  const fundFields = [f.signedOn, f.serviceFee];
+  const always = [f.name, f.iban, f.bank, f.contribution];
+  const nothing = { has_managing_company: false, company_manages_fund: false, name: null, iban: null, bank_name: null, contribution_kopiyky: null, service_fee_kopiyky: null, agreement_signed_on: null, managing_company_name: null, managing_company_edrpou: null, contract_document_id: null, agreement_document_id: null };
+  const sent = async (form: ReturnType<typeof within>) => {
+    const before = bodies.length;
+    await waitFor(() => expect(form.getByRole('button', { name: uk.settings.save })).toBeEnabled());
+    save(form);
+    await waitFor(() => expect(bodies).toHaveLength(before + 1));
+    return bodies[before];
+  };
+  const shown = (form: ReturnType<typeof within>, names: string[]) => names.map((name) => form.queryByLabelText(name) !== null);
+  const dialog = () => screen.queryByRole('dialog');
+
+  it('shows and sends only what each flag allows', async () => {
+    const form = await openFund();
+    expect(shown(form, always)).toEqual([true, true, true, true]);
+    expect(shown(form, [...companyFields, ...fundFields])).toEqual([false, false, false, false]);
+    expect(form.queryByRole('group', { name: f.contractDocument })).toBeNull();
+    expect(form.queryByRole('checkbox', { name: f.companyManagesFund })).toBeNull();
+    expect(await sent(form)).toEqual(nothing);
+
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(shown(form, [...companyFields, ...fundFields])).toEqual([true, true, false, false]);
+    expect(form.getByRole('group', { name: f.contractDocument })).toBeInTheDocument();
+    expect(form.queryByRole('group', { name: f.agreementDocument })).toBeNull();
+    typeIn(form, f.companyName, stored.managing_company_name);
+    expect(await sent(form)).toEqual({ ...nothing, has_managing_company: true, managing_company_name: stored.managing_company_name });
+
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(shown(form, fundFields)).toEqual([true, true]);
+    expect(form.getByRole('group', { name: f.agreementDocument })).toBeInTheDocument();
+    typeIn(form, f.signedOn, stored.agreement_signed_on);
+    typeIn(form, f.serviceFee, '10');
+    expect(await sent(form)).toEqual({ ...nothing, has_managing_company: true, company_manages_fund: true, managing_company_name: stored.managing_company_name, agreement_signed_on: stored.agreement_signed_on, service_fee_kopiyky: 1000 });
+  });
+
+  it('sends a fee of 0 for the server to refuse, not as no fee', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    const form = await openFund();
+    typeIn(form, f.serviceFee, '0');
+    expect(await sent(form)).toMatchObject({ service_fee_kopiyky: 0 });
+  });
+
+  it('switches a part with nothing in it off at once', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    const form = await openFund();
+    fireEvent.click(flag(form, f.companyManagesFund));
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(dialog()).toBeNull();
+    expect(flag(form, f.hasCompany)).not.toBeChecked();
+  });
+
+  it('asks before clearing the fund part, keeps everything on cancel and until the save', async () => {
+    fund = { ...stored, contract_id: 'c1' };
+    const form = await openFund();
+    const fee = (field(form, f.serviceFee) as HTMLInputElement).value;
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(screen.getByRole('dialog', { name: f.offFundTitle })).toHaveAccessibleDescription(`${f.offCleared([f.signedOn, f.serviceFee].join(', '))} ${f.offFeeRecord}`);
+    fireEvent.click(within(dialog()!).getByRole('button', { name: uk.protocolPage.cancel }));
+    expect(dialog()).toBeNull();
+    expect(flag(form, f.companyManagesFund)).toBeChecked();
+    await waitFor(() => expect(flag(form, f.companyManagesFund)).toHaveFocus());
+
+    fireEvent.click(flag(form, f.companyManagesFund));
+    fireEvent.click(within(dialog()!).getByRole('button', { name: f.off }));
+    expect(shown(form, fundFields)).toEqual([false, false]);
+    expect(bodies).toEqual([]);
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(field(form, f.signedOn)).toHaveValue(stored.agreement_signed_on);
+    expect(field(form, f.serviceFee)).toHaveValue(fee);
+  });
+
+  it('clears everything of the company for good, unreadable hidden text included', async () => {
+    fund = { ...stored, contract_id: 'c1' };
+    const form = await openFund();
+    typeIn(form, f.serviceFee, 'тисяча');
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(screen.getByRole('dialog', { name: f.offCompanyTitle })).toHaveAccessibleDescription(
+      `${f.offCleared([f.companyName, f.edrpou, f.contractDocument, f.signedOn, f.serviceFee].join(', '))} ${f.offFeeRecord} ${f.offFiles}`,
+    );
+    fireEvent.click(within(dialog()!).getByRole('button', { name: f.off }));
+    const { name, iban, bank_name, contribution_kopiyky } = stored;
+    expect(await sent(form)).toEqual({ ...nothing, name, iban, bank_name, contribution_kopiyky });
+    expect(await form.findByText(f.saved)).toBeInTheDocument();
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(field(form, f.companyName)).toHaveValue('');
+    expect(flag(form, f.companyManagesFund)).not.toBeChecked();
+    expect(dialog()).toBeNull();
+  });
+
+  it('asks about a value only typed, and says nothing of a record that does not exist', async () => {
+    fund = { ...fund, has_managing_company: true };
+    const form = await openFund();
+    typeIn(form, f.edrpou, '12345678');
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(f.offCleared(f.edrpou));
+  });
+
+  it('words a refusal of a flag', async () => {
+    fund = { ...fund, has_managing_company: true };
+    refusal = problem(422, undefined, ['/company_manages_fund']);
+    const form = await openFund();
+    save(form);
+    expect(await form.findByText(f.fieldErrors.company_manages_fund)).toBeInTheDocument();
+  });
+
+  it('gives the ревізор the flags off', async () => {
+    position = 'auditor';
+    fund = { ...stored, contract_id: 'c1' };
+    const form = await openFund();
+    for (const name of [f.hasCompany, f.companyManagesFund]) expect(flag(form, name)).toBeDisabled();
+  });
+
+  const marked = (form: ReturnType<typeof within>, names: string[]) => names.map((name) => form.getByLabelText(name).getAttribute('aria-required') === 'true');
+  const stars = (formElement: HTMLElement) => formElement.querySelectorAll('span[aria-hidden]:not(svg)').length;
+
+  it.each([
+    [data.title, '/settings', [data.name, data.edrpou, data.address]],
+    [uk.settings.title, '/settings?tab=protocols', [uk.settings.meetingForm, uk.settings.signers, uk.settings.registerStart]],
+  ])('marks the required fields of «%s» for the board and nothing for the ревізор', async (title, path, names) => {
+    open(at(path));
+    const element = await screen.findByRole('form', { name: title });
+    const form = within(element);
+    await waitFor(() => expect(marked(form, names)).toEqual(names.map(() => true)));
+    expect(stars(element)).toBe(names.length);
+    expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
+    cleanup();
+    position = 'auditor';
+    open(at(path));
+    const read = within(await screen.findByRole('form', { name: title }));
+    await waitFor(() => expect(read.getByLabelText(names[0]!)).toBeDisabled());
+    expect(marked(read, names)).toEqual(names.map(() => false));
+    expect(read.queryByText(uk.requiredNote)).toBeNull();
+  });
+
+  it('marks nothing among the requisites', async () => {
+    open(at('/settings'));
+    const element = await screen.findByRole('form', { name: r.title });
+    await waitFor(() => expect(within(element).getByRole('button', { name: uk.settings.save })).toBeEnabled());
+    expect(element.querySelector('[aria-required]')).toBeNull();
+    expect(within(element).queryByText(uk.requiredNote)).toBeNull();
+  });
+
+  it('marks the company name, and the date and fee each once the other is entered', async () => {
+    const form = await openFund();
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    expect(form.queryByText(uk.requiredNote)).toBeNull();
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(marked(form, [f.companyName, f.edrpou])).toEqual([true, false]);
+    expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(marked(form, fundFields)).toEqual([false, false]);
+    typeIn(form, f.serviceFee, '10');
+    expect(marked(form, fundFields)).toEqual([true, false]);
+    typeIn(form, f.signedOn, stored.agreement_signed_on);
+    expect(marked(form, fundFields)).toEqual([true, true]);
+    typeIn(form, f.serviceFee, '');
+    expect(marked(form, fundFields)).toEqual([false, true]);
+    typeIn(form, f.signedOn, '');
+    expect(marked(form, fundFields)).toEqual([false, false]);
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(form.queryByText(uk.requiredNote)).toBeNull();
+  });
+
+  it('shows neither on a hosted installation and reads neither', async () => {
+    hosted = true;
+    open(at('/settings'));
+    await screen.findByLabelText(uk.settings.meetingForm);
+    expect(screen.queryByRole('form', { name: r.title })).toBeNull();
+    expect(screen.queryByRole('form', { name: f.title })).toBeNull();
+    expect(calls.filter((c) => /requisites|fund/.test(c))).toEqual([]);
   });
 });

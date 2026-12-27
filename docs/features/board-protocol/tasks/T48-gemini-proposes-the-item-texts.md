@@ -35,7 +35,7 @@ of context and gets the item written as they would by hand, with sums that only 
 ## Order of work
 
 1. **Contract and migrations** (staged 36–40 in [data-model.md](../data-model.md), [delta](../contracts/openapi.yaml)), then `mise run gen`.
-   Live numbers start at `00064` (#103, merged, took `00063`). `createAssistantTurn`, `listAssistantTurns`,
+   Live numbers are `00067`–`00071` (#106 took `00064`–`00066`). `createAssistantTurn`, `listAssistantTurns`,
    their schemas and stubs go; `assistant_turn_id` of an old slot value and the tables stay.
 2. **ЄДРПОУ on the card**: column, contract, form, reading schema and prompt, split copies, text field `counterparty_code`.
 3. **Three texts and computed values** without a model: domain, saving, «Перед PDF», «було / стало», unlinking and document deletion rules, the editor

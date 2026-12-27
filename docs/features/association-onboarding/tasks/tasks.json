@@ -3035,11 +3035,29 @@
       "deps": [
         "T136"
       ],
-      "acs": [],
-      "dod": "The association's contacts, bank accounts, fund, managing company and its contract are kept as listed in the task's scope.",
+      "acs": [
+        "AC-34",
+        "AC-35",
+        "AC-36",
+        "AC-37",
+        "AC-38",
+        "AC-39",
+        "AC-40",
+        "AC-41",
+        "AC-42",
+        "AC-43",
+        "AC-44",
+        "AC-45",
+        "AC-46",
+        "AC-47",
+        "AC-48"
+      ],
+      "dod": "The board and the admin of a self-hosted installation keep the association's contacts and bank account and its fund, managing company, agreement and monthly service fee in the tabs of the settings, two flags say whether there is a managing company and whether it manages the fund, linked documents cannot be removed, and a hosted installation answers 404; `mise run lint`, `mise run test` and `mise run e2e` are green.",
       "files_hint": [
         "services/core/",
-        "apps/web/src/"
+        "apps/web/src/",
+        "apps/web/e2e/self-hosted.spec.ts",
+        "docs/"
       ]
     },
     {

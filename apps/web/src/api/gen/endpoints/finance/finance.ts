@@ -26,12 +26,15 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AssociationFund,
+  AssociationFundInput,
   Contract,
   ContractPage,
   ListContractsParams,
   MemberOrDisabledResponse,
   NewContract,
   NotFoundResponse,
+  Problem,
   RateUnavailableResponse,
   SessionRequiredResponse,
   UahEquivalentConflictResponse,
@@ -614,4 +617,289 @@ export const useResolveContractUahEquivalent = <TError = globalThis.Error & { in
         TContext
       > => {
       return useMutation(getResolveContractUahEquivalentMutationOptions(options), queryClient);
+    }
+    export type getAssociationFundResponse200 = {
+  data: AssociationFund
+  status: 200
+}
+
+export type getAssociationFundResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type getAssociationFundResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type getAssociationFundResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type getAssociationFundResponseSuccess = (getAssociationFundResponse200) & {
+  headers: Headers;
+};
+export type getAssociationFundResponseError = (getAssociationFundResponse401 | getAssociationFundResponse403 | getAssociationFundResponse404) & {
+  headers: Headers;
+};
+
+export const getGetAssociationFundUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/finance/associations/${associationId}/fund`
+}
+
+/**
+ * Every member of the roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it
+ * answers `404 identity.self_hosted_only`.
+ * @summary The association's fund, managing company and agreement
+ */
+export const getAssociationFund = async (associationId: string, options?: RequestInit): Promise<getAssociationFundResponseSuccess> => {
+
+  const res = await fetch(getGetAssociationFundUrl(associationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getAssociationFundResponseError['data'], status?: number} = new globalThis.Error();
+    const data : getAssociationFundResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: getAssociationFundResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getAssociationFundResponseSuccess
+}
+
+
+
+
+
+export const getGetAssociationFundQueryKey = (associationId: string,) => {
+    return [
+    `/api/finance/associations/${associationId}/fund`
+    ] as const;
+    }
+
+
+export const getGetAssociationFundQueryOptions = <TData = Awaited<ReturnType<typeof getAssociationFund>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAssociationFundQueryKey(associationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssociationFund>>> = ({ signal }) => getAssociationFund(associationId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetAssociationFundQueryResult = NonNullable<Awaited<ReturnType<typeof getAssociationFund>>>
+export type GetAssociationFundQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+
+
+export function useGetAssociationFund<TData = Awaited<ReturnType<typeof getAssociationFund>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssociationFund>>,
+          TError,
+          Awaited<ReturnType<typeof getAssociationFund>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssociationFund<TData = Awaited<ReturnType<typeof getAssociationFund>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getAssociationFund>>,
+          TError,
+          Awaited<ReturnType<typeof getAssociationFund>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetAssociationFund<TData = Awaited<ReturnType<typeof getAssociationFund>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The association's fund, managing company and agreement
+ */
+
+export function useGetAssociationFund<TData = Awaited<ReturnType<typeof getAssociationFund>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getAssociationFund>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetAssociationFundQueryOptions(associationId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type updateAssociationFundResponse200 = {
+  data: AssociationFund
+  status: 200
+}
+
+export type updateAssociationFundResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type updateAssociationFundResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type updateAssociationFundResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type updateAssociationFundResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type updateAssociationFundResponseSuccess = (updateAssociationFundResponse200) & {
+  headers: Headers;
+};
+export type updateAssociationFundResponseError = (updateAssociationFundResponse401 | updateAssociationFundResponse403 | updateAssociationFundResponse404 | updateAssociationFundResponse422) & {
+  headers: Headers;
+};
+
+export const getUpdateAssociationFundUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/finance/associations/${associationId}/fund`
+}
+
+/**
+ * Board members and the admin. Replaces every value: one left out or blank is cleared. No history, the last save
+ * wins. Two flags say what may be filled; a value they rule out is refused, and saving with a flag off and those
+ * values empty drops them. Without `has_managing_company`: `managing_company_name`, `managing_company_edrpou`,
+ * `contract_document_id` and the values below are empty and `company_manages_fund` is false; with it the name is
+ * required. Without `company_manages_fund`: `agreement_document_id`, `agreement_signed_on` and
+ * `service_fee_kopiyky` are empty. The fee and date come together: they are kept as a monthly UAH contract
+ * (`contract_id`), which an edit updates and clearing both deletes. A document id must be in the association's
+ * library; a linked document cannot be deleted or split.
+ * @summary Save the association's fund, managing company and agreement
+ */
+export const updateAssociationFund = async (associationId: string,
+    associationFundInput: AssociationFundInput, options?: RequestInit): Promise<updateAssociationFundResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateAssociationFundUrl(associationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(associationFundInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: updateAssociationFundResponseError['data'], status?: number} = new globalThis.Error();
+    const data : updateAssociationFundResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: updateAssociationFundResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateAssociationFundResponseSuccess
+}
+
+
+
+
+
+export const getUpdateAssociationFundMutationKey = () => ['updateAssociationFund'] as const;
+
+export const getUpdateAssociationFundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociationFund>>, TError,UpdateAssociationFundMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssociationFund>>, TError,UpdateAssociationFundMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAssociationFundMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssociationFund>>, UpdateAssociationFundMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  updateAssociationFund(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssociationFundMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssociationFund>>>
+    export type UpdateAssociationFundMutationBody = AssociationFundInput
+    export type UpdateAssociationFundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+    export type UpdateAssociationFundMutationVariables = {associationId: string;data: AssociationFundInput}
+
+    /**
+ * @summary Save the association's fund, managing company and agreement
+ */
+export const useUpdateAssociationFund = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociationFund>>, TError,UpdateAssociationFundMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssociationFund>>,
+        TError,
+        UpdateAssociationFundMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAssociationFundMutationOptions(options), queryClient);
     }

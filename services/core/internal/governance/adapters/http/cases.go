@@ -94,7 +94,7 @@ func (h *Handler) DeleteCase(ctx context.Context, req gen.DeleteCaseRequestObjec
 	}
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeCaseInUse {
 		return gen.DeleteCase409ApplicationProblemPlusJSONResponse{
-			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr("Справу або її документ використано в протоколі чи в шаблоні рішень"),
+			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr("Справу або її документ використано в протоколі, у шаблоні рішень чи в даних фонду ОСББ"),
 		}, nil
 	}
 	if err != nil {

@@ -11,7 +11,7 @@ files_hint:
   - "docs/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T136 — Set up the association in the browser

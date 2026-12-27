@@ -233,7 +233,7 @@ describe('asking (AC-26, AC-91, AC-92)', () => {
     templates = [];
     open();
     await loaded();
-    expect(await screen.findByRole('link', { name: t.addTemplates })).toHaveAttribute('href', `/o/${association}/settings`);
+    expect(await screen.findByRole('link', { name: t.addTemplates })).toHaveAttribute('href', `/o/${association}/settings?tab=protocols`);
     expect(screen.queryByLabelText(t.template)).toBeNull();
     press(t.ask);
     await region();

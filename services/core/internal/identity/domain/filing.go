@@ -83,17 +83,7 @@ func runeLenBetween(s string, lo, hi int) bool {
 	return n >= lo && n <= hi
 }
 
-func isEdrpou(s string) bool {
-	if len(s) != 8 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
+func isEdrpou(s string) bool { return len(s) == 8 && allDigits(s) }
 
 func dayOf(t time.Time) time.Time {
 	y, m, d := t.Date()

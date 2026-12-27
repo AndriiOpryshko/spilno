@@ -207,6 +207,7 @@ func (d *caseDrive) SetReadOnly(context.Context, string) error { return nil }
 func (d *caseDrive) Untrash(context.Context, string) error     { return nil }
 
 type caseEnv struct {
+	gov            *governance.Module
 	srv            *httptest.Server
 	pool           *pgxpool.Pool
 	a, b           string
@@ -332,6 +333,7 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		gov.WithWriter(e.writer)
 	}
 	gov.EnableHosted()
+	e.gov = gov
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(guardedRoster{gov}))

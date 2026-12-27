@@ -225,7 +225,7 @@ func TestGuardCoversEveryAssociationScopedOperation(t *testing.T) {
 				url = param.ReplaceAllString(url, uuid.NewString())
 				got := e.call(t, "member", m, url)
 				// Where many associations are served the operation does not exist, for anyone.
-				if m == "PUT" && path == "/identity/associations/{association_id}" {
+				if selfHostedPath(m, path) {
 					if got.status != http.StatusNotFound || got.code() != "identity.self_hosted_only" {
 						t.Errorf("%s %s where many are served: status = %d code = %q, want 404 identity.self_hosted_only", m, path, got.status, got.code())
 					}
@@ -313,4 +313,10 @@ func actorAccess(ctx context.Context) governance.Access {
 	a, ok := identity.ActorFrom(ctx)
 	return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
 		NotMemberCode: identity.CodeNotCurrentMember, DisabledCode: identity.CodeAssociationDisabled}
+}
+
+// selfHostedPath is an association-scoped operation that exists only where one association is served.
+func selfHostedPath(method, path string) bool {
+	return method == "PUT" && path == "/identity/associations/{association_id}" ||
+		strings.HasSuffix(path, "/{association_id}/requisites") || strings.HasSuffix(path, "/{association_id}/fund")
 }

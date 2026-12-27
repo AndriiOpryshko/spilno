@@ -70,6 +70,7 @@ func New(pool *pgxpool.Pool) *Module {
 	h.EnableRejections(app.NewRejections(postgres.NewRejections(pool)))
 	cards := app.NewCards(postgres.NewCards(pool))
 	h.EnableCards(cards)
+	h.EnableRequisites(postgres.Requisites{})
 	// The browser's opening seats no голова. Where many associations are served the guard answers 404 first.
 	h.EnableInstallation(func(ctx context.Context, name, edrpou, address, email string) (uuid.UUID, error) {
 		id, err := OpenAssociation(ctx, pool, NewAssociation{Name: name, Edrpou: edrpou, Address: address}, email, false,

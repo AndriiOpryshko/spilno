@@ -451,6 +451,25 @@ func (q *Queries) GetSucceededReading(ctx context.Context, arg GetSucceededReadi
 	return i, err
 }
 
+const holdDocument = `-- name: HoldDocument :one
+SELECT id FROM case_documents
+WHERE association_id = $1 AND id = $2
+FOR KEY SHARE
+`
+
+type HoldDocumentParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Another context links the version: it stays until the transaction ends, because a delete or split takes FOR UPDATE.
+func (q *Queries) HoldDocument(ctx context.Context, arg HoldDocumentParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, holdDocument, arg.AssociationID, arg.ID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertDocumentCard = `-- name: InsertDocumentCard :exec
 INSERT INTO document_card_revisions (
     id, association_id, document_id, revision, kind, number, document_date, counterparty, counterparty_code, subject,

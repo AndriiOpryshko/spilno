@@ -80,25 +80,18 @@ func driveGuardServer(t *testing.T) (srv *httptest.Server, assocWith, assocWitho
 	return srv, assocWith, assocWithout
 }
 
-func driveGuardMultipart(t *testing.T, fields map[string]string, fileField string) (*bytes.Buffer, string) {
+func driveGuardMultipart(t *testing.T, fileField string) (*bytes.Buffer, string) {
 	t.Helper()
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	for k, v := range fields {
-		if err := w.WriteField(k, v); err != nil {
-			t.Fatal(err)
-		}
+	h := textproto.MIMEHeader{}
+	h.Set("Content-Disposition", `form-data; name="`+fileField+`"; filename="doc.pdf"`)
+	h.Set("Content-Type", "application/pdf")
+	fw, err := w.CreatePart(h)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if fileField != "" {
-		h := textproto.MIMEHeader{}
-		h.Set("Content-Disposition", `form-data; name="`+fileField+`"; filename="doc.pdf"`)
-		h.Set("Content-Type", "application/pdf")
-		fw, err := w.CreatePart(h)
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, _ = fw.Write([]byte("%PDF-1.4 test"))
-	}
+	_, _ = fw.Write([]byte("%PDF-1.4 test"))
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -106,31 +99,33 @@ func driveGuardMultipart(t *testing.T, fields map[string]string, fileField strin
 }
 
 // AC-28: with no storage connection these operations answer 409 governance.drive_not_connected;
-// with one createAssistantTurn reaches its stub (501 until
-// board-protocol T25); addCaseDocument and uploadDocument are served and covered by cases_endpoints_test.go and
-// documents_endpoints_test.go.
-func TestDriveNotConnectedRefusesDocumentsAndAssistantTurns(t *testing.T) {
+// with one readDocument passes the storage check and, with no reader configured, answers 503
+// governance.reading_unavailable; addCaseDocument and uploadDocument are served and covered by
+// cases_endpoints_test.go and documents_endpoints_test.go.
+func TestDriveNotConnectedRefusesDocumentCalls(t *testing.T) {
 	srv, assocWith, assocWithout := driveGuardServer(t)
-	caseID, meetingID := uuid.NewString(), uuid.NewString()
+	caseID, documentID := uuid.NewString(), uuid.NewString()
 	ops := []struct {
 		name, path string
-		fields     map[string]string
 		file       string
-		stubbed    bool // still answers 501 once the storage is connected
+		connected  string // code of the 503 once the storage is connected; empty: covered elsewhere
 	}{
-		{"addCaseDocument", "/cases/" + caseID + "/documents", nil, "file", false},
-		{"uploadDocument", "/documents", nil, "file", false},
-		{"createAssistantTurn", "/meetings/" + meetingID + "/assistant-turns", map[string]string{"message": "Підготуйте проєкт"}, "", true},
+		{"addCaseDocument", "/cases/" + caseID + "/documents", "file", ""},
+		{"uploadDocument", "/documents", "file", ""},
+		{"readDocument", "/documents/" + documentID + "/readings", "", "governance.reading_unavailable"},
 	}
 	for _, op := range ops {
 		send := func(assoc string) (int, []byte) {
-			body, ct := driveGuardMultipart(t, op.fields, op.file)
+			var body io.Reader
+			var ct string
+			if op.file != "" {
+				body, ct = driveGuardMultipart(t, op.file)
+			}
 			req, err := http.NewRequest("POST", srv.URL+"/governance/associations/"+assoc+op.path, body)
 			if err != nil {
 				t.Fatal(err)
 			}
 			req.Header.Set("Content-Type", ct)
-			req.Header.Set("Idempotency-Key", uuid.NewString())
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatal(err)
@@ -158,13 +153,13 @@ func TestDriveNotConnectedRefusesDocumentsAndAssistantTurns(t *testing.T) {
 				t.Errorf("detail = %q, want the connect-the-storage message", p.Detail)
 			}
 		})
-		if !op.stubbed {
+		if op.connected == "" {
 			continue
 		}
 		t.Run(op.name+"/connected", func(t *testing.T) {
 			status, b := send(assocWith)
-			if status != http.StatusNotImplemented {
-				t.Fatalf("status = %d, want 501 (current stub); body %s", status, b)
+			if status != http.StatusServiceUnavailable || !strings.Contains(string(b), op.connected) {
+				t.Fatalf("status = %d, want 503 %s; body %s", status, op.connected, b)
 			}
 		})
 	}

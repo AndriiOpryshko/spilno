@@ -30,6 +30,8 @@ contexts — `governance` is both producer and consumer.
 
 ## Event: `governance.propose_draft.v1`
 
+> **Not built, replaced 2026-12-27:** texts are proposed in the request, without a job ([ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)).
+
 ```json
 {
   "kind": "governance.propose_draft",

@@ -30,6 +30,11 @@ export interface DocumentReading {
      */
   counterparty: string | null;
   /**
+     * @maxLength 8
+     * @nullable
+     */
+  counterparty_code: string | null;
+  /**
      * @maxLength 500
      * @nullable
      */

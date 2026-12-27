@@ -1620,8 +1620,8 @@ paths:
         "409":
           description: |
             `governance.document_in_use`: a version is linked to an agenda item, is the source of a decision value
-            or was given to the assistant, its справа is behind a protocol that is no longer a draft, or the
-            association's fund links it.
+            or was given to the assistant, is the basis of a decision template, its справа is behind a
+            protocol that is no longer a draft, or the association's fund links it.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1723,7 +1723,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { document_unreadable: { $ref: "#/components/examples/DocumentUnreadable" } }
         "429":
-          description: The association used its readings of the last 24 hours (`governance.reading_limit_reached`, AC-75).
+          description: Readings and proposals of the last 24 hours reached the limit (`governance.reading_limit_reached`, AC-75, AC-92).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1796,64 +1796,6 @@ paths:
         "503": { $ref: "#/components/responses/StorageUnavailable" }
 
   # ─────────────────────── governance: drafting ───────────────────────
-  /governance/associations/{association_id}/meetings/{meeting_id}/assistant-turns:
-    parameters:
-      - $ref: '#/components/parameters/AssociationId'
-      - $ref: "#/components/parameters/MeetingId"
-    post:
-      operationId: createAssistantTurn
-      tags: [governance]
-      summary: Ask the помічник протоколу for a draft of the meeting's protocol, or refine it (US-12, Flow 1)
-      description: |
-        Opens the meeting's protocol draft if it has none (AC-26), otherwise adds the справа as a new agenda
-        item to the existing draft (AC-03c) or refines it. Uploaded files become document versions of the
-        справа. Answers at once with the job that builds the proposal; poll `getJob` (SAD §4). A change to a
-        готовий до голосування / готовий до підпису draft returns it to чернетка (AC-05d, AC-14b).
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-      requestBody:
-        required: true
-        content:
-          multipart/form-data:
-            schema: { $ref: "#/components/schemas/AssistantTurnInput" }
-            encoding:
-              files: { contentType: "application/pdf, image/jpeg, image/png" }
-            example:
-              message: Затвердити договір на гідроізоляцію покрівлі з ремонтного фонду
-              case_id: 0192f6a0-0000-7000-8000-000000000c01
-              case_document_ids: [0192f6a0-0000-7000-8000-000000000d01, 0192f6a0-0000-7000-8000-000000000d02]
-      responses:
-        "202":
-          description: Turn stored with the draft; the proposal is being built.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/AssistantTurnAccepted" }
-              example:
-                turn: {"id": "0192f6a0-0000-7000-8000-000000000901", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "role": "member", "author_member_id": "0192f6a0-0000-7000-8000-000000000b01", "message": "Затвердити договір на гідроізоляцію покрівлі з ремонтного фонду", "protocol_revision": 1, "case_document_ids": ["0192f6a0-0000-7000-8000-000000000d01", "0192f6a0-0000-7000-8000-000000000d02"], "created_at": "2026-10-27T10:00:00Z"}
-                protocol_id: 0192f6a0-0000-7000-8000-000000000e01
-                job: {"id": 1042, "kind": "governance.propose_draft", "state": "pending", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "attempt": 0, "max_attempts": 5, "created_at": "2026-10-27T10:00:00Z", "finalized_at": null}
-        "401": { $ref: "#/components/responses/SessionRequired" }
-        "403": { $ref: "#/components/responses/MemberOrDisabled" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409":
-          description: |
-            `governance.settings_missing` — meeting form, signers or start number not saved, every missing
-            setting named (AC-42); `governance.protocol_locked` — the meeting's protocol is already signed;
-            `governance.drive_not_connected` — the association has not connected its document storage (AC-28).
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                settings_missing: { $ref: "#/components/examples/SettingsMissing" }
-                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
-                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
-        "422":
-          description: A file is over 20 MB or not PDF / JPEG / PNG (`governance.file_invalid`), or files are sent without `case_id`.
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
-        "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/associations/{association_id}/meetings/{meeting_id}/agenda-items:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -2195,30 +2137,207 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
-  /governance/associations/{association_id}/protocols/{protocol_id}/assistant-turns:
+  /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
       - $ref: "#/components/parameters/ProtocolId"
-    get:
-      operationId: listAssistantTurns
+      - $ref: "#/components/parameters/AgendaItemId"
+    post:
+      operationId: proposeAgendaItemTexts
       tags: [governance]
-      summary: The conversation kept with the draft, newest first (AC-26)
-      parameters:
-        - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/Cursor"
+      summary: Ask the model for the texts of an item (US-17, AC-26, AC-84–AC-94)
+      description: |
+        Sends the files and cards of the item's documents, its texts, the description and the templates to Google Gemini
+        and answers when the proposal is ready, within 60 seconds. No wording and no revision changes. The work goes on
+        if the client disconnects; the result is `AgendaItem.proposal`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProposalRequest" }
+            example: { description: Оплатити рахунок з фонду. Насос вийшов з ладу., template_id: null, refine: null }
       responses:
         "200":
-          description: One page of turns.
+          description: The proposal.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/AssistantTurnPage" }
-              example:
-                items: [{"id": "0192f6a0-0000-7000-8000-000000000901", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "role": "member", "author_member_id": "0192f6a0-0000-7000-8000-000000000b01", "message": "Затвердити договір на гідроізоляцію покрівлі з ремонтного фонду", "protocol_revision": 1, "case_document_ids": ["0192f6a0-0000-7000-8000-000000000d01", "0192f6a0-0000-7000-8000-000000000d02"], "created_at": "2026-10-27T10:00:00Z"}]
-                next_cursor: null
+              schema: { $ref: "#/components/schemas/ItemProposal" }
+              examples: { proposal: { $ref: "#/components/examples/ItemProposal" } }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.proposal_in_progress`: a proposal of this item is being made (AC-93);
+            `governance.proposal_outdated`: the proposal to refine is no longer offered (AC-93, AC-97);
+            `governance.transition_not_allowed`: the protocol is not a чернетка;
+            `governance.drive_not_connected`: the files cannot be taken.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { proposal_in_progress: { $ref: "#/components/examples/ProposalInProgress" } }
+        "422":
+          description: |
+            `governance.proposal_input_invalid`: neither a document nor a description, more than 10 files or 40 MB;
+            or a broken field, without a code. An unknown template is `/template_id`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { proposal_input_invalid: { $ref: "#/components/examples/ProposalInputInvalid" } }
+        "429":
+          description: Readings and proposals of the last 24 hours reached the limit (`governance.reading_limit_reached`, AC-92).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" } }
+        "503":
+          description: "`governance.reading_unavailable`, `governance.reading_refused` or `governance.storage_unavailable`, as for `readDocument`."
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+                storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals/{proposal_id}:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+      - $ref: "#/components/parameters/AgendaItemId"
+      - $ref: "#/components/parameters/ProposalId"
+    delete:
+      operationId: rejectItemProposal
+      tags: [governance]
+      summary: Stop offering a proposal (AC-84)
+      description: Nothing of the protocol changes. Rejecting it again changes nothing.
+      responses:
+        "204": { description: No longer offered. }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals/{proposal_id}/apply:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+      - $ref: "#/components/parameters/AgendaItemId"
+      - $ref: "#/components/parameters/ProposalId"
+    post:
+      operationId: applyItemProposal
+      tags: [governance]
+      summary: Turn a proposal with several questions into items (AC-89)
+      description: |
+        In one transaction: the first question becomes the wording of this item, the others become items after it, each
+        with its documents. A proposal with one question is taken through `saveAgendaItemWording` with `proposal_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolRevisionInput" }
+            example: { protocol_revision: 7 }
+      responses:
+        "200":
+          description: The updated protocol.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Protocol" }
+              examples: { protocol: { $ref: "#/components/examples/Protocol" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.proposal_outdated`: it was taken or rejected, a wording was saved after it, or one of its documents left
+            the item (AC-93); `governance.draft_revision_conflict`; `governance.transition_not_allowed`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                proposal_outdated: { $ref: "#/components/examples/ProposalOutdated" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+  /governance/associations/{association_id}/decision-templates:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listDecisionTemplates
+      tags: [governance]
+      summary: Every template of the association, oldest first (AC-90, AC-91)
+      description: Not paginated, at most 20.
+      responses:
+        "200":
+          description: The templates.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DecisionTemplateList" }
+              example: { items: [] }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createDecisionTemplate
+      tags: [governance]
+      summary: Add a template (AC-90)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecisionTemplateInput" }
+            examples: { template: { $ref: "#/components/examples/DecisionTemplateInput" } }
+      responses:
+        "201":
+          description: The template.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DecisionTemplate" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: There are 20 already (`governance.template_limit_reached`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { template_limit_reached: { $ref: "#/components/examples/TemplateLimitReached" } }
         "422": { $ref: "#/components/responses/ValidationFailed" }
+  /governance/associations/{association_id}/decision-templates/{template_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/TemplateId"
+    put:
+      operationId: saveDecisionTemplate
+      tags: [governance]
+      summary: Change a template (AC-90)
+      description: Texts already saved keep the areas they were made with (AC-86).
+      parameters:
+        - $ref: "#/components/parameters/TemplateRevision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DecisionTemplateInput" }
+            examples: { template: { $ref: "#/components/examples/DecisionTemplateInput" } }
+      responses:
+        "200":
+          description: The changed template.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DecisionTemplate" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/TemplateConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+    delete:
+      operationId: deleteDecisionTemplate
+      tags: [governance]
+      summary: Delete a template (AC-90)
+      parameters:
+        - $ref: "#/components/parameters/TemplateRevision"
+      responses:
+        "204": { description: Deleted; texts and proposals made with it stay. }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/TemplateConflict" }
   /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/wording:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -2231,7 +2350,8 @@ paths:
       description: |
         Any current член правління may edit. Saves a new wording version with its author and time; every
         slot keeps its value and source. A `document` or `slot` that is not of this item is a 422 at
-        `/fragments/<index>`. A protocol out of чернетка is refused with `409
+        `/fragments/<index>`,
+        `/report_fragments/<index>` or `/motion_fragments/<index>`, the list it is in. A protocol out of чернетка is refused with `409
         governance.transition_not_allowed` (`governance.protocol_locked` once signed) until voting and
         printing exist.
       requestBody:
@@ -2243,6 +2363,9 @@ paths:
               protocol_revision: 7
               subject: Заміна циркуляційного насоса
               description: Старий насос у котельні вийшов з ладу.
+              report_fragments: []
+              motion_fragments: []
+              proposal_id: null
               fragments:
                 - { text: "Затвердити кошторис № " }
                 - { document: 0192f6a0-0000-7000-8000-000000001301, field: number }
@@ -2476,7 +2599,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProtocolWithJob" }
               example:
-                protocol: {"id": "0192f6a0-0000-7000-8000-000000000e01", "meeting": {"id": "0192f6a0-0000-7000-8000-000000000f01", "held_at": "2026-11-05T16:00:00Z", "meeting_date": "2026-11-05", "chair_board_member_id": "0192f6a0-0000-7000-8000-000000000b01"}, "state": "draft", "revision": 8, "number": 14, "copied_from_protocol_id": null, "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z", "roster_in_force": [{"id": "0192f6a0-0000-7000-8000-000000000b02", "full_name": "Test User", "sign_in_email": "user-2@example.test", "term_start": "2025-03-01", "term_end": null, "revised_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "revised_at": "2026-10-27T09:05:00Z", "position": "member", "decision_id": null, "decision_effect": null}], "agenda_items": [{"id": "0192f6a0-0000-7000-8000-000000001001", "position": 1, "case_id": "0192f6a0-0000-7000-8000-000000000c01", "subject": "Про затвердження договору на гідроізоляцію покрівлі", "description": null, "documents": [], "fragments": [{"text": "Затвердити договір з "}, {"slot": "0192f6a0-0000-7000-8000-000000001101"}], "wording_author_member_id": null, "wording_revised_at": "2026-10-27T10:00:20Z", "slots": [{"id": "0192f6a0-0000-7000-8000-000000001101", "kind": "counterparty", "status": "unconfirmed", "values": [{"id": "0192f6a0-0000-7000-8000-000000001201", "origin": "ai", "amount_kopiyky": null, "currency": null, "text_value": "ТОВ Тест Покрівля", "date_value": null, "date_end_value": null, "person_member_id": null, "source_document_id": "0192f6a0-0000-7000-8000-000000000d01", "source_fragment": "Підрядник: ТОВ «Тест Покрівля»", "assistant_turn_id": "0192f6a0-0000-7000-8000-000000000902", "author_member_id": null, "created_at": "2026-10-27T10:00:20Z"}]}]}], "documents": [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}], "before_pdf": [], "poll_rounds": [], "print_copies": [], "transitions": [{"from_state": null, "to_state": "draft", "revision": 1, "actor_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z"}]}
+                protocol: {"id": "0192f6a0-0000-7000-8000-000000000e01", "meeting": {"id": "0192f6a0-0000-7000-8000-000000000f01", "held_at": "2026-11-05T16:00:00Z", "meeting_date": "2026-11-05", "chair_board_member_id": "0192f6a0-0000-7000-8000-000000000b01"}, "state": "draft", "revision": 8, "number": 14, "copied_from_protocol_id": null, "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z", "roster_in_force": [{"id": "0192f6a0-0000-7000-8000-000000000b02", "full_name": "Test User", "sign_in_email": "user-2@example.test", "term_start": "2025-03-01", "term_end": null, "revised_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "revised_at": "2026-10-27T09:05:00Z", "position": "member", "decision_id": null, "decision_effect": null}], "agenda_items": [{"id": "0192f6a0-0000-7000-8000-000000001001", "position": 1, "case_id": "0192f6a0-0000-7000-8000-000000000c01", "subject": "Про затвердження договору на гідроізоляцію покрівлі", "description": null, "documents": [], "report_fragments": [], "motion_fragments": [], "proposal": null, "outdated_proposal": false, "fragments": [{"text": "Затвердити договір з "}, {"slot": "0192f6a0-0000-7000-8000-000000001101"}], "wording_author_member_id": null, "wording_revised_at": "2026-10-27T10:00:20Z", "slots": [{"id": "0192f6a0-0000-7000-8000-000000001101", "kind": "counterparty", "status": "unconfirmed", "values": [{"id": "0192f6a0-0000-7000-8000-000000001201", "origin": "ai", "amount_kopiyky": null, "currency": null, "text_value": "ТОВ Тест Покрівля", "date_value": null, "date_end_value": null, "person_member_id": null, "source_document_id": "0192f6a0-0000-7000-8000-000000000d01", "source_fragment": "Підрядник: ТОВ «Тест Покрівля»", "assistant_turn_id": "0192f6a0-0000-7000-8000-000000000902", "author_member_id": null, "created_at": "2026-10-27T10:00:20Z"}]}]}], "documents": [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}], "proposing_available": true, "before_pdf": [], "poll_rounds": [], "print_copies": [], "transitions": [{"from_state": null, "to_state": "draft", "revision": 1, "actor_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z"}]}
                 job: {"id": 1042, "kind": "governance.propose_draft", "state": "pending", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "attempt": 0, "max_attempts": 5, "created_at": "2026-10-27T10:00:00Z", "finalized_at": null}
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
@@ -2762,13 +2885,6 @@ components:
       in: query
       description: Opaque cursor from a previous page's next_cursor; omit for the first page.
       schema: { type: string, minLength: 1 }
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      description: Client-generated key; a retry with the same key within 24 h returns the first result instead of a second turn and upload.
-      schema: { type: string, format: uuid }
-      example: 0192f6a0-0000-7000-8000-00000000ffff
     ProtocolId:
       name: protocol_id
       in: path
@@ -2812,6 +2928,22 @@ components:
       description: The link between an agenda item and a document, not the document.
       schema: { type: string, format: uuid }
       example: 0192f6a0-0000-7000-8000-000000001301
+    ProposalId:
+      name: proposal_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TemplateId:
+      name: template_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TemplateRevision:
+      name: revision
+      in: query
+      required: true
+      description: The revision the person saw.
+      schema: { type: integer, format: int32, minimum: 1 }
     SlotId:
       name: slot_id
       in: path
@@ -2904,6 +3036,12 @@ components:
           examples:
             document_card_conflict: { $ref: "#/components/examples/DocumentCardStale" }
             document_superseded: { $ref: "#/components/examples/DocumentSuperseded" }
+    TemplateConflict:
+      description: Somebody else changed the template (`governance.template_conflict`, AC-90).
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples: { template_conflict: { $ref: "#/components/examples/TemplateStale" } }
     ProtocolEditConflict:
       description: |
         `governance.draft_revision_conflict` — the draft changed since the shown revision, reload (ADR-0009);
@@ -3127,9 +3265,13 @@ components:
     ProtocolNotDeletable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол або її документ зазначено в даних фонду ОСББ }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: "Справу або її документ використано в протоколі, у шаблоні рішень чи в даних фонду ОСББ" }
     DocumentInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ уже використано в протоколі або зазначено в даних фонду ОСББ, тому його не можна видалити." }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ використовується в протоколі, у шаблоні рішень або в даних фонду ОСББ, тому його не можна видалити." }
+    TemplateStale:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_conflict, detail: "Шаблон щойно змінили. Оновіть сторінку." }
+    TemplateLimitReached:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_limit_reached, detail: "Вже є 20 шаблонів. Видаліть непотрібний, щоб додати новий." }
     DriveNotConnected:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.drive_not_connected, detail: Спершу підключіть сховище документів ОСББ }
     SettingsMissing:
@@ -3164,7 +3306,7 @@ components:
     DocumentCardStale:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_card_conflict, detail: Картку документа щойно змінили. Оновіть сторінку. }
     DocumentCardInput:
-      value: { card_revision: 2, kind: estimate, number: "14", document_date: "2027-01-08", counterparty: ТОВ «Приклад-Сервіс», subject: Заміна циркуляційного насоса, due_text: null, description: null, net_kopiyky: 4275000, vat_kopiyky: 855000, total_kopiyky: 5130000 }
+      value: { card_revision: 2, kind: estimate, number: "14", document_date: "2027-01-08", counterparty: ТОВ «Приклад-Сервіс», counterparty_code: null, subject: Заміна циркуляційного насоса, due_text: null, description: null, net_kopiyky: 4275000, vat_kopiyky: 855000, total_kopiyky: 5130000 }
     LibraryDocumentPage:
       value:
         items:
@@ -3176,6 +3318,7 @@ components:
               number: "14"
               document_date: "2027-01-08"
               counterparty: ТОВ «Приклад-Сервіс»
+              counterparty_code: null
               subject: Заміна циркуляційного насоса
               due_text: null
               description: null
@@ -3200,6 +3343,7 @@ components:
           number: "14"
           document_date: "2027-01-08"
           counterparty: ТОВ «Приклад-Сервіс»
+          counterparty_code: null
           subject: Заміна циркуляційного насоса
           due_text: null
           description: null
@@ -3231,10 +3375,31 @@ components:
       value: { type: about:blank, title: Request Entity Too Large, status: 413 }
     StorageUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.storage_unavailable, detail: Сховище файлів недоступне, спробуйте пізніше }
+    ProposalInProgress:
+      value: { type: about:blank, title: Conflict, status: 409, detail: "a proposal of this item is being made", code: governance.proposal_in_progress }
+    ProposalOutdated:
+      value: { type: about:blank, title: Conflict, status: 409, detail: "the item changed after the proposal", code: governance.proposal_outdated }
+    ProposalInputInvalid:
+      value: { type: about:blank, title: Unprocessable Entity, status: 422, detail: "the item has neither a document nor a description", code: governance.proposal_input_invalid }
+    DecisionTemplateInput:
+      value: { name: Спільні витрати, context: "Платить управляюча компанія з фонду будинку. Частка від спільних витрат.", share_part: 400000, share_whole: 5000000, basis_document_id: 0192f6a0-0000-7000-8000-000000001701 }
+    ItemProposal:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000001801
+        template_id: null
+        finished_at: "2027-01-09T10:00:20Z"
+        clarifications: ["Хто платить за рахунком?"]
+        questions:
+          - subject: Оплата заміни циркуляційного насоса
+            item_document_ids: [0192f6a0-0000-7000-8000-000000001301]
+            report_fragments: [{ text: "Доповідач: " }, { meeting: chair }, { text: ". Насос у котельні вийшов з ладу." }]
+            motion_fragments: [{ text: "Оплатити рахунок № " }, { document: 0192f6a0-0000-7000-8000-000000001301, field: number }, { text: "." }]
+            fragments: [{ text: "Оплатити рахунок у сумі " }, { document: 0192f6a0-0000-7000-8000-000000001301, field: total }, { text: "." }]
+            remarks: []
     ReadingInProgress:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.reading_in_progress, detail: Модель уже читає цей документ }
     ReadingLimitReached:
-      value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше }
+      value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу вичерпано 100 запитів до моделі. Заповніть картку вручну або спробуйте пізніше }
     ReadingUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_unavailable, detail: Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше }
     ReadingRefused:
@@ -3344,16 +3509,6 @@ components:
         document_date: "2026-10-18"
         created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
         created_at: "2026-10-20T09:10:00Z"
-    AssistantTurn:
-      value:
-        id: 0192f6a0-0000-7000-8000-000000000901
-        protocol_id: 0192f6a0-0000-7000-8000-000000000e01
-        role: member
-        author_member_id: 0192f6a0-0000-7000-8000-000000000b01
-        message: Затвердити договір на гідроізоляцію покрівлі з ремонтного фонду
-        protocol_revision: 1
-        case_document_ids: [0192f6a0-0000-7000-8000-000000000d01, 0192f6a0-0000-7000-8000-000000000d02]
-        created_at: "2026-10-27T10:00:00Z"
     JobPending:
       value:
         id: 1042
@@ -3412,6 +3567,10 @@ components:
             subject: Про затвердження договору на гідроізоляцію покрівлі
             description: null
             documents: []
+            report_fragments: []
+            motion_fragments: []
+            proposal: null
+            outdated_proposal: false
             fragments:
               - { text: "Затвердити договір з " }
               - { slot: 0192f6a0-0000-7000-8000-000000001101 }
@@ -3436,6 +3595,7 @@ components:
                     author_member_id: null
                     created_at: "2026-10-27T10:00:20Z"
         documents: [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}]
+        proposing_available: true
         before_pdf: []
         poll_rounds: []
         print_copies: []
@@ -3869,7 +4029,7 @@ components:
       description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
       type: object
       additionalProperties: false
-      required: [revision, kind, number, document_date, counterparty, subject, due_text, description, currency, net, vat, total, amounts_state, reading_id]
+      required: [revision, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, currency, net, vat, total, amounts_state, reading_id]
       properties:
         revision: { type: integer, minimum: 0 }
         kind:
@@ -3879,6 +4039,7 @@ components:
         number: { type: [string, "null"], maxLength: 100 }
         document_date: { type: [string, "null"], format: date }
         counterparty: { type: [string, "null"], maxLength: 200 }
+        counterparty_code: { type: [string, "null"], maxLength: 8 }
         subject: { type: [string, "null"], maxLength: 500 }
         due_text: { type: [string, "null"], maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
@@ -3900,7 +4061,7 @@ components:
         not in the document.
       type: object
       additionalProperties: false
-      required: [id, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, page_count, parts, unsaved, finished_at]
+      required: [id, kind, number, document_date, counterparty, counterparty_code, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, page_count, parts, unsaved, finished_at]
       properties:
         id: { type: string, format: uuid }
         kind:
@@ -3910,6 +4071,7 @@ components:
         number: { type: [string, "null"], maxLength: 100 }
         document_date: { type: [string, "null"], format: date }
         counterparty: { type: [string, "null"], maxLength: 200 }
+        counterparty_code: { type: [string, "null"], maxLength: 8 }
         subject: { type: [string, "null"], maxLength: 500 }
         due_text: { type: [string, "null"], maxLength: 200 }
         net_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
@@ -3937,7 +4099,7 @@ components:
     DocumentReadingPart:
       type: object
       additionalProperties: false
-      required: [first_page, last_page, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue]
+      required: [first_page, last_page, kind, number, document_date, counterparty, counterparty_code, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue]
       properties:
         first_page: { type: integer, minimum: 1 }
         last_page: { type: integer, minimum: 1 }
@@ -3948,6 +4110,7 @@ components:
         number: { type: [string, "null"], maxLength: 100 }
         document_date: { type: [string, "null"], format: date }
         counterparty: { type: [string, "null"], maxLength: 200 }
+        counterparty_code: { type: [string, "null"], maxLength: 8 }
         subject: { type: [string, "null"], maxLength: 500 }
         due_text: { type: [string, "null"], maxLength: 200 }
         net_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
@@ -4008,6 +4171,7 @@ components:
         number: { type: [string, "null"], maxLength: 100 }
         document_date: { type: [string, "null"], format: date }
         counterparty: { type: [string, "null"], maxLength: 200 }
+        counterparty_code: { type: [string, "null"], pattern: "^[0-9]{8}$" }
         subject: { type: [string, "null"], maxLength: 500 }
         due_text: { type: [string, "null"], maxLength: 200 }
         description: { type: [string, "null"], maxLength: 2000 }
@@ -4091,60 +4255,6 @@ components:
           items: { $ref: "#/components/schemas/DocumentVersion" }
 
     # ── assistant & jobs ──
-    AssistantTurnInput:
-      type: object
-      required: [message]
-      properties:
-        message:
-          description: Conversation text — confidential, never logged.
-          type: string
-          minLength: 1
-        case_id:
-          description: The справа this turn is about; becomes an agenda item if the draft has none for it (AC-03c). Required with files.
-          type: string
-          format: uuid
-        case_document_ids:
-          description: Existing document versions of the справа attached to this turn.
-          type: array
-          items: { type: string, format: uuid }
-        files:
-          description: New documents uploaded into the справа with this turn; each PDF, JPEG or PNG ≤ 20 MB.
-          type: array
-          items: { type: string, contentMediaType: application/octet-stream }
-    AssistantTurn:
-      type: object
-      additionalProperties: false
-      required: [id, protocol_id, role, author_member_id, message, protocol_revision, case_document_ids, created_at]
-      properties:
-        id: { type: string, format: uuid }
-        protocol_id: { type: string, format: uuid }
-        role: { type: string, enum: [member, assistant] }
-        author_member_id:
-          description: Null for an assistant turn.
-          type: [string, "null"]
-          format: uuid
-        message: { type: string }
-        protocol_revision: { type: integer, format: int32 }
-        case_document_ids:
-          type: array
-          items: { type: string, format: uuid }
-        created_at: { type: string, format: date-time }
-    AssistantTurnPage:
-      type: object
-      required: [items, next_cursor]
-      properties:
-        items:
-          type: array
-          items: { $ref: "#/components/schemas/AssistantTurn" }
-        next_cursor: { type: [string, "null"] }
-    AssistantTurnAccepted:
-      type: object
-      additionalProperties: false
-      required: [turn, protocol_id, job]
-      properties:
-        turn: { $ref: "#/components/schemas/AssistantTurn" }
-        protocol_id: { type: string, format: uuid }
-        job: { $ref: "#/components/schemas/Job" }
     Job:
       description: |
         A River job (ADR-0006) the SPA polls. `state` folds River's states: available/scheduled/retryable →
@@ -4202,10 +4312,165 @@ components:
           minItems: 1
           maxItems: 20
           items: { type: string, format: uuid }
+    ProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [description, template_id, refine]
+      properties:
+        refine:
+          description: What to change in an offered proposal (AC-97); null for a first one.
+          oneOf:
+            - $ref: "#/components/schemas/ProposalRefinement"
+            - type: "null"
+        description:
+          description: «Ваш опис» as it stands in the form, saved or not.
+          type: [string, "null"]
+          maxLength: 2000
+        template_id:
+          description: Null lets the model choose among all templates (AC-91).
+          type: [string, "null"]
+          format: uuid
+    ProposalRefinement:
+      description: At least one answer or a wish; both empty is a 422.
+      type: object
+      additionalProperties: false
+      required: [proposal_id, answers, change]
+      properties:
+        proposal_id: { type: string, format: uuid }
+        answers:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            additionalProperties: false
+            required: [clarification, text]
+            properties:
+              clarification: { type: integer, format: int32, minimum: 0, maximum: 2, description: Index in `ItemProposal.clarifications`. }
+              text: { type: string, minLength: 1, maxLength: 500 }
+        change:
+          description: «Що змінити».
+          type: [string, "null"]
+          maxLength: 1000
+    ItemProposal:
+      description: What the model proposed, already checked (AC-85, AC-87). The item holds it only after a person takes it.
+      type: object
+      additionalProperties: false
+      required: [id, template_id, questions, clarifications, finished_at]
+      properties:
+        clarifications:
+          description: What the model asks the person (AC-97); empty when nothing is missing.
+          type: array
+          maxItems: 3
+          items: { type: string, maxLength: 300 }
+        id: { type: string, format: uuid }
+        template_id:
+          description: The template used; null when none fitted or it was deleted.
+          type: [string, "null"]
+          format: uuid
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ProposedQuestion" }
+        finished_at: { type: string, format: date-time }
+    ProposedQuestion:
+      type: object
+      additionalProperties: false
+      required: [subject, item_document_ids, report_fragments, motion_fragments, fragments, remarks]
+      properties:
+        subject: { type: [string, "null"], maxLength: 500 }
+        item_document_ids:
+          description: The `AgendaItemDocument.id`s this question rests on.
+          type: array
+          items: { type: string, format: uuid }
+        report_fragments: { $ref: "#/components/schemas/TextFragments" }
+        motion_fragments: { $ref: "#/components/schemas/TextFragments" }
+        fragments: { $ref: "#/components/schemas/TextFragments" }
+        remarks:
+          type: array
+          items: { $ref: "#/components/schemas/ProposalRemark" }
+    ProposalRemark:
+      description: A fact that stands as plain text, or a reference that was thrown out and left as «___» (AC-85, AC-87).
+      type: object
+      additionalProperties: false
+      required: [part, kind, text]
+      properties:
+        part: { type: string, enum: [subject, report, motion, decision] }
+        kind: { type: string, enum: [in_description, in_template, nowhere, bad_reference] }
+        text:
+          description: The words found; null for `bad_reference`.
+          type: [string, "null"]
+          maxLength: 500
+    DecisionTemplateInput:
+      type: object
+      additionalProperties: false
+      required: [name, context, share_part, share_whole, basis_document_id]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        context: { type: string, minLength: 1, maxLength: 2000 }
+        share_part:
+          description: Area of the building in hundredths of a square metre; null together with `share_whole` (AC-86).
+          type: [integer, "null"]
+          format: int64
+          minimum: 1
+          maximum: 99999999999
+        share_whole: { type: [integer, "null"], format: int64, minimum: 1, maximum: 99999999999 }
+        basis_document_id:
+          description: The document the areas come from; allowed only with the areas.
+          type: [string, "null"]
+          format: uuid
+    DecisionTemplate:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, context, share_part, share_whole, basis_document, changed_by_member_id]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: integer, format: int32, minimum: 1 }
+        name: { type: string, maxLength: 100 }
+        context: { type: string, maxLength: 2000 }
+        share_part: { type: [integer, "null"], format: int64 }
+        share_whole: { type: [integer, "null"], format: int64 }
+        basis_document:
+          oneOf:
+            - $ref: "#/components/schemas/LibraryDocument"
+            - type: "null"
+        changed_by_member_id: { type: string, format: uuid }
+    DecisionTemplateList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/DecisionTemplate" }
+    TextFragments:
+      type: array
+      maxItems: 500
+      items: { $ref: "#/components/schemas/TextFragment" }
+    ComputedTerm:
+      type: object
+      additionalProperties: false
+      required: [document, field, sign]
+      properties:
+        document:
+          description: An `AgendaItemDocument.id` of the same item.
+          type: string
+          format: uuid
+        field: { type: string, enum: [net, vat, total] }
+        sign: { type: string, enum: [plus, minus] }
+    AreaShare:
+      description: Areas in hundredths of a square metre, copied from the template; part is at most whole (AC-86).
+      type: object
+      additionalProperties: false
+      required: [part, whole]
+      properties:
+        part: { type: integer, format: int64, minimum: 1, maximum: 99999999999 }
+        whole: { type: integer, format: int64, minimum: 1, maximum: 99999999999 }
     DocumentTextField:
       description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
       type: string
-      enum: [net, vat, total, number, date, counterparty]
+      enum: [net, vat, total, number, date, counterparty, counterparty_code]
     AgendaItemDocument:
       description: A document an item rests on, always in its newest version (ADR-0020).
       type: object
@@ -4259,7 +4524,7 @@ components:
       properties:
         case_id: { type: string, format: uuid }
     TextFragment:
-      description: ADR-0011, ADR-0020 — a plain text fragment, a slot placeholder, a meeting fact, or a value of a document card.
+      description: ADR-0011, ADR-0020, ADR-0023 — a plain text fragment, a slot placeholder, a meeting fact, a value of a document card, a sum computed from cards, or a share printed as a percent.
       oneOf:
         - type: object
           additionalProperties: false
@@ -4285,10 +4550,34 @@ components:
           required: [meeting]
           properties:
             meeting: { type: string, enum: [date, chair, present] }
+        - type: object
+          additionalProperties: false
+          required: [computed]
+          properties:
+            computed:
+              description: Cards' sums added or subtracted, and optionally the share of the result; spilno computes it (AC-85, AC-86).
+              type: object
+              additionalProperties: false
+              required: [terms, share]
+              properties:
+                terms:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { $ref: "#/components/schemas/ComputedTerm" }
+                share:
+                  oneOf:
+                    - $ref: "#/components/schemas/AreaShare"
+                    - type: "null"
+        - type: object
+          additionalProperties: false
+          required: [share]
+          properties:
+            share: { $ref: "#/components/schemas/AreaShare" }
     AgendaItemWordingInput:
       type: object
       additionalProperties: false
-      required: [protocol_revision, subject, description, fragments]
+      required: [protocol_revision, subject, description, report_fragments, motion_fragments, fragments, proposal_id]
       properties:
         protocol_revision: { type: integer, format: int32, minimum: 1 }
         subject:
@@ -4299,6 +4588,16 @@ components:
           description: «Ваш опис»; never printed (AC-59).
           type: [string, "null"]
           maxLength: 2000
+        report_fragments:
+          description: «Розгляд»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          description: «Запропонував»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        proposal_id:
+          description: The proposal the person started from; null for a text written by hand. Not a proposal of this item is a 422.
+          type: [string, "null"]
+          format: uuid
         fragments:
           type: array
           maxItems: 500
@@ -4403,7 +4702,7 @@ components:
     AgendaItem:
       type: object
       additionalProperties: false
-      required: [id, position, case_id, subject, description, fragments, wording_author_member_id, wording_revised_at, documents, slots]
+      required: [id, position, case_id, subject, description, report_fragments, motion_fragments, fragments, proposal, outdated_proposal, wording_author_member_id, wording_revised_at, documents, slots]
       properties:
         id: { type: string, format: uuid }
         position: { type: integer, format: int32, minimum: 1, maximum: 32767 }
@@ -4414,6 +4713,22 @@ components:
           description: In the order they were linked.
           type: array
           items: { $ref: "#/components/schemas/AgendaItemDocument" }
+        report_fragments:
+          description: «Розгляд»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          description: «Запропонував»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        proposal:
+          description: |
+            The latest succeeded proposal while it is offered (AC-93), so a later failed one leaves it offered; null
+            otherwise and outside чернетка.
+          oneOf:
+            - $ref: "#/components/schemas/ItemProposal"
+            - type: "null"
+        outdated_proposal:
+          description: A proposal is not offered because one of its documents left the item (AC-93).
+          type: boolean
         fragments:
           type: array
           items: { $ref: "#/components/schemas/TextFragment" }
@@ -4521,9 +4836,12 @@ components:
       description: The protocol aggregate in its current state (draft view).
       type: object
       additionalProperties: false
-      required: [id, meeting, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, roster_in_force, agenda_items, documents, before_pdf, poll_rounds, print_copies, transitions]
+      required: [id, meeting, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, roster_in_force, agenda_items, documents, proposing_available, before_pdf, poll_rounds, print_copies, transitions]
       properties:
         id: { type: string, format: uuid }
+        proposing_available:
+          description: Whether a model is configured (AC-92).
+          type: boolean
         before_pdf:
           description: Everything missing for the PDF, in agenda order; no blocking line means ready. Empty outside чернетка.
           type: array

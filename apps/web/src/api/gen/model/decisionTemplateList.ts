@@ -6,8 +6,9 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { DecisionTemplate } from './decisionTemplate';
 
-/**
- * Client-generated key; a retry with the same key within 24 h returns the first result instead of a second turn and upload.
- */
-export type IdempotencyKeyParameter = string;
+export interface DecisionTemplateList {
+  /** @maxItems 20 */
+  items: DecisionTemplate[];
+}

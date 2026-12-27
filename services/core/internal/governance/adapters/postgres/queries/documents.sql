@@ -5,7 +5,7 @@
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
        f.uploaded_by_member_id, f.created_at AS file_created_at,
-       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
@@ -33,7 +33,7 @@ LIMIT sqlc.arg(row_limit);
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
        f.uploaded_by_member_id, f.created_at AS file_created_at,
-       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
@@ -86,14 +86,14 @@ ORDER BY created_at, id;
 
 -- name: InsertDocumentCard :exec
 INSERT INTO document_card_revisions (
-    id, association_id, document_id, revision, kind, number, document_date, counterparty, subject, due_text,
-    description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
+    id, association_id, document_id, revision, kind, number, document_date, counterparty, counterparty_code, subject,
+    due_text, description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
     net_confirmed_by_member_id, net_confirmed_at, vat_confirmed_by_member_id, vat_confirmed_at,
     total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id, reading_id)
 VALUES (
     sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(document_id), sqlc.arg(revision), sqlc.narg(kind),
-    sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(subject), sqlc.narg(due_text),
-    sqlc.narg(description), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), 'UAH',
+    sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(counterparty_code),
+    sqlc.narg(subject), sqlc.narg(due_text), sqlc.narg(description), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), 'UAH',
     sqlc.narg(net_confirmed_by_member_id), sqlc.narg(net_confirmed_at), sqlc.narg(vat_confirmed_by_member_id),
     sqlc.narg(vat_confirmed_at), sqlc.narg(total_confirmed_by_member_id), sqlc.narg(total_confirmed_at),
     sqlc.arg(amounts_state), sqlc.arg(created_by_member_id), sqlc.narg(reading_id));
@@ -134,7 +134,7 @@ ORDER BY u.document_id, u.held_at DESC, u.protocol_id DESC;
 
 -- name: ListCardRevisions :many
 -- Every card revision of the documents, oldest first.
-SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject,
        c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
@@ -177,7 +177,9 @@ SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
      OR EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = ANY(sqlc.arg(ids)::uuid[]))
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
-                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
+                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = sqlc.arg(association_id) AND dt.basis_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
 
 -- name: DeleteCardsOfDocuments :exec
 DELETE FROM document_card_revisions
@@ -201,7 +203,7 @@ RETURNING file_id;
 
 -- name: GetSucceededReading :one
 -- The successful reading with the id, or the latest one when the id is NULL.
-SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
+SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.counterparty_code, r.subject, r.due_text,
        r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at, r.page_count,
        (NOT EXISTS (SELECT 1 FROM document_card_revisions c
                     WHERE c.association_id = r.association_id AND c.document_id = r.document_id
@@ -224,8 +226,11 @@ SELECT pg_advisory_xact_lock(hashtextextended('document_readings:' || sqlc.arg(a
 
 -- name: CountReadingsOfTheDay :one
 -- A statement of its own after the lock: its snapshot sees what the previous holder committed.
-SELECT count(*) FROM document_readings
-WHERE association_id = sqlc.arg(association_id) AND created_at > now() - interval '24 hours';
+-- Proposals of item texts share the limit (AC-92).
+SELECT ((SELECT count(*) FROM document_readings r
+         WHERE r.association_id = sqlc.arg(association_id) AND r.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM decision_proposals p
+         WHERE p.association_id = sqlc.arg(association_id) AND p.created_at > now() - interval '24 hours'))::bigint;
 
 -- name: InsertReading :exec
 INSERT INTO document_readings (id, association_id, document_id, state, model, created_by_member_id)
@@ -236,7 +241,8 @@ VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(document_id), 'started'
 UPDATE document_readings SET
     state = sqlc.arg(state), error_class = sqlc.narg(error_class),
     kind = sqlc.narg(kind), number = sqlc.narg(number), document_date = sqlc.narg(document_date),
-    counterparty = sqlc.narg(counterparty), subject = sqlc.narg(subject), due_text = sqlc.narg(due_text),
+    counterparty = sqlc.narg(counterparty), counterparty_code = sqlc.narg(counterparty_code),
+    subject = sqlc.narg(subject), due_text = sqlc.narg(due_text),
     net_kopiyky = sqlc.narg(net_kopiyky), vat_kopiyky = sqlc.narg(vat_kopiyky),
     total_kopiyky = sqlc.narg(total_kopiyky), amounts_issue = sqlc.narg(amounts_issue),
     input_tokens = sqlc.arg(input_tokens), output_tokens = sqlc.arg(output_tokens),
@@ -246,15 +252,15 @@ WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) AND state 
 -- name: InsertReadingPart :exec
 INSERT INTO document_reading_parts (
     id, association_id, reading_id, position, first_page, last_page, kind, number, document_date, counterparty,
-    subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
+    counterparty_code, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
 VALUES (
     sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(reading_id), sqlc.arg(position), sqlc.arg(first_page),
     sqlc.arg(last_page), sqlc.narg(kind), sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty),
-    sqlc.narg(subject), sqlc.narg(due_text), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky),
+    sqlc.narg(counterparty_code), sqlc.narg(subject), sqlc.narg(due_text), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky),
     sqlc.narg(total_kopiyky), sqlc.narg(amounts_issue));
 
 -- name: ListReadingParts :many
-SELECT first_page, last_page, kind, number, document_date, counterparty, subject, due_text,
+SELECT first_page, last_page, kind, number, document_date, counterparty, counterparty_code, subject, due_text,
        net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue
 FROM document_reading_parts
 WHERE association_id = sqlc.arg(association_id) AND reading_id = sqlc.arg(reading_id)
@@ -277,6 +283,8 @@ SELECT (EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = sqlc.arg(document_id)::uuid)
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
                 WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = sqlc.arg(document_id)::uuid)
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = sqlc.arg(association_id) AND dt.basis_document_id = sqlc.arg(document_id)::uuid)
      OR EXISTS (SELECT 1 FROM case_documents d
                 JOIN agenda_items i ON i.case_id = d.case_id AND i.association_id = d.association_id
                 JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
@@ -286,11 +294,12 @@ SELECT (EXISTS (SELECT 1 FROM slot_values v
 -- name: CopyReading :exec
 -- A part of a split file gets its values as a reading of its own, by the model that read the whole (ADR-0022).
 INSERT INTO document_readings (
-    id, association_id, document_id, state, model, kind, number, document_date, counterparty, subject, due_text,
+    id, association_id, document_id, state, model, kind, number, document_date, counterparty, counterparty_code,
+    subject, due_text,
     net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, finished_at, created_by_member_id)
 SELECT sqlc.arg(id), r.association_id, sqlc.arg(document_id), 'succeeded', r.model, sqlc.narg(kind), sqlc.narg(number),
-       sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(subject), sqlc.narg(due_text),
-       sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), sqlc.narg(amounts_issue), now(),
+       sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(counterparty_code), sqlc.narg(subject),
+       sqlc.narg(due_text), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), sqlc.narg(amounts_issue), now(),
        sqlc.arg(created_by_member_id)
 FROM document_readings r
 WHERE r.association_id = sqlc.arg(association_id) AND r.id = sqlc.arg(source_id);

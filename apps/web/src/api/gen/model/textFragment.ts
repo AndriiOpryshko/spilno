@@ -6,10 +6,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { AreaShare } from './areaShare';
+import type { ComputedTerm } from './computedTerm';
 import type { DocumentTextField } from './documentTextField';
 
 /**
- * ADR-0011, ADR-0020 — a plain text fragment, a slot placeholder, a meeting fact, or a value of a document card.
+ * ADR-0011, ADR-0020, ADR-0023 — a plain text fragment, a slot placeholder, a meeting fact, a value of a document card, a sum computed from cards, or a share printed as a percent.
  */
 export type TextFragment = {
   /** @maxLength 10000 */
@@ -22,4 +24,16 @@ export type TextFragment = {
   slot: string;
 } | {
   meeting: 'date' | 'chair' | 'present';
+} | {
+  /** Cards' sums added or subtracted, and optionally the share of the result; spilno computes it (AC-85, AC-86). */
+  computed: {
+  /**
+     * @minItems 1
+     * @maxItems 20
+     */
+  terms: ComputedTerm[];
+  share: AreaShare | null;
+};
+} | {
+  share: AreaShare;
 };

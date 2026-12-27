@@ -39,7 +39,7 @@
 | [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | replaced by T46 |
 | [T23a](./T23a-decision-slots.md) | Confirm, correct and add слоти рішення of a draft: rules, endpoints, web components | ports | Andrii Opryshko | L | T20, T22 | done |
 | [T24](./T24-gemini-textmodel-adapter.md) | Implement the Gemini TextModel adapter as the only importer of the SDK | infra | Andrii Opryshko | M | T07, T17 | replaced by T47 |
-| [T25](./T25-assistant-propose-draft.md) | Take conversation turns and propose a draft in the propose_draft job | app | Andrii Opryshko | L | T04, T14, T23, T24 | todo |
+| [T25](./T25-assistant-propose-draft.md) | Take conversation turns and propose a draft in the propose_draft job | app | Andrii Opryshko | L | T04, T14, T23, T24 | replaced by T48 |
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | Andrii Opryshko | L | T04, T18, T22 | todo |
 | [T27](./T27-gdocs-renderer-adapter.md) | Render the print copy from a pinned Google Docs template, with a fake Renderer | infra | Andrii Opryshko | M | T12 | todo |
 | [T28](./T28-ready-for-signing-print.md) | Mark ready for signing: reserve the number and render the print copy in a job | ports | Andrii Opryshko | L | T05, T14, T23, T26, T27 | todo |
@@ -54,7 +54,7 @@
 | [T37a](./T37a-ui-open-draft.md) | Create a protocol draft from the browser: settings, справа, meeting, draft page | ui | Andrii Opryshko | L | T10, T22, T23a, T36 | done |
 | [T37](./T37-ui-protocol-on-hooks.md) | Move the protocol screen to generated hooks: agenda, slots and revision conflicts | ui | Andrii Opryshko | L | T07 | replaced by T46 |
 | [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | Andrii Opryshko | L | T37 | replaced by T46 |
-| [T39](./T39-ui-assistant-panel.md) | Add the помічник протоколу conversation panel with job polling | ui | Andrii Opryshko | M | T38 | todo |
+| [T39](./T39-ui-assistant-panel.md) | Add the помічник протоколу conversation panel with job polling | ui | Andrii Opryshko | M | T38 | replaced by T48 |
 | [T40](./T40-ui-live-poll.md) | Make the попереднє голосування live: start, own vote, tally, informal label, return to draft | ui | Andrii Opryshko | M | T39 | todo |
 | [T41](./T41-ui-print-withdraw.md) | Wire printing and withdrawal: ready for signing, job polling, void warning, withdraw and copy | ui | Andrii Opryshko | L | T40 | todo |
 | [T42](./T42-ui-signed-copy-form.md) | Build the signed-scan upload with the meeting facts form | ui | Andrii Opryshko | M | T41 | todo |
@@ -63,8 +63,9 @@
 | [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | done |
 | [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | done |
 | [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document and fills the card form (task C) | ports | Andrii Opryshko | L | T45, T46 | done |
+| [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the texts of an agenda item (task D) | ports | Andrii Opryshko | L | T46, T47 | done |
 
-**Total:** 47 tasks, ~33.25 person-days, 12 dependency phases.
+**Total:** 48 tasks, ~33.25 person-days, 12 dependency phases.
 
 ## Delivered by association-onboarding (2026-11-18)
 

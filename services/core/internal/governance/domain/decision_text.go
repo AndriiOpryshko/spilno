@@ -21,16 +21,71 @@ const (
 	FieldNumber       TextField = "number"
 	FieldDate         TextField = "date"
 	FieldCounterparty TextField = "counterparty"
+	// FieldCounterpartyCode is the counterparty's ЄДРПОУ.
+	FieldCounterpartyCode TextField = "counterparty_code"
 )
 
-// Fragment is one piece of a decision text (ADR-0011, ADR-0020). Exactly one of Text, Slot, Meeting and
-// Document is set; Field goes with Document only. A zero Fragment is an empty text.
+// Fragment is one piece of a decision text (ADR-0011, ADR-0020, ADR-0023). Exactly one of Text, Slot, Meeting,
+// Document, Computed and Share is set; Field goes with Document only. A zero Fragment is an empty text.
 type Fragment struct {
 	Text     string    `json:"text,omitempty"`
 	Slot     string    `json:"slot,omitempty"`     // slot id
 	Meeting  string    `json:"meeting,omitempty"`  // date, chair or present
 	Document string    `json:"document,omitempty"` // id of the link between the item and the document
 	Field    TextField `json:"field,omitempty"`
+	Computed *Computed `json:"computed,omitempty"` // a sum of card sums
+	Share    *Share    `json:"share,omitempty"`    // the percent of the areas
+}
+
+// Texts are the three texts of an agenda item (AC-95); Decision is «Вирішили».
+type Texts struct {
+	Report   []Fragment `json:"report"`
+	Motion   []Fragment `json:"motion"`
+	Decision []Fragment `json:"decision"`
+}
+
+// All is every fragment of the three texts, for the rules that look at any of them.
+func (t Texts) All() []Fragment { return slices.Concat(t.Report, t.Motion, t.Decision) }
+
+// ParseTexts reads the stored texts; an absent one is empty.
+func ParseTexts(report, motion, decision json.RawMessage) (out Texts, err error) {
+	if out.Report, err = ParseFragments(report); err != nil {
+		return Texts{}, err
+	}
+	if out.Motion, err = ParseFragments(motion); err != nil {
+		return Texts{}, err
+	}
+	out.Decision, err = ParseFragments(decision)
+	return out, err
+}
+
+// isValue reports whether spilno puts something in the fragment's place.
+func (f Fragment) isValue() bool {
+	return f.Slot != "" || f.Meeting != "" || f.Document != "" || f.Computed != nil || f.Share != nil
+}
+
+type cardRef struct {
+	document string // id of the link
+	field    TextField
+}
+
+// refs are the card values the fragment shows, directly or as terms of a sum.
+func (f Fragment) refs() []cardRef {
+	if f.Computed != nil {
+		out := make([]cardRef, len(f.Computed.Terms))
+		for i, t := range f.Computed.Terms {
+			out[i] = cardRef{t.Document, t.Field}
+		}
+		return out
+	}
+	if f.Document != "" {
+		return []cardRef{{f.Document, f.Field}}
+	}
+	return nil
+}
+
+func refersTo(fragments []Fragment, match func(cardRef) bool) bool {
+	return slices.ContainsFunc(fragments, func(f Fragment) bool { return slices.ContainsFunc(f.refs(), match) })
 }
 
 // ParseFragments reads a stored decision text.
@@ -48,7 +103,7 @@ func ParseFragments(raw json.RawMessage) ([]Fragment, error) {
 // CheckWording validates the wording of an agenda item and returns it in the form to store: subject and
 // description trimmed (blank is nil), ids in lower case, adjacent texts merged and empty ones dropped.
 // links and slots are the ids the item has. Broken fields are all named in one *CodedFieldsError without a code.
-func CheckWording(subject, description *string, fragments []Fragment, links, slots []string) (*string, *string, []Fragment, error) {
+func CheckWording(subject, description *string, texts Texts, links, slots []string) (*string, *string, Texts, error) {
 	var issues []FieldIssue
 	line := func(pointer string, value *string, max int) *string {
 		if value == nil {
@@ -68,25 +123,45 @@ func CheckWording(subject, description *string, fragments []Fragment, links, slo
 	subject = line("/subject", subject, 500)
 	description = line("/description", description, 2000)
 
-	var out []Fragment
-	for i, f := range fragments {
-		if detail := f.broken(links, slots); detail != "" {
-			issues = append(issues, FieldIssue{fmt.Sprintf("/fragments/%d", i), detail})
-			continue
+	text := func(pointer string, fragments []Fragment) (out []Fragment) {
+		for i, f := range fragments {
+			if detail := f.broken(links, slots); detail != "" {
+				issues = append(issues, FieldIssue{fmt.Sprintf("%s/%d", pointer, i), detail})
+				continue
+			}
+			f = f.lowered()
+			switch {
+			case f == Fragment{}:
+			case f.Text != "" && len(out) > 0 && out[len(out)-1].Text != "":
+				out[len(out)-1].Text += f.Text
+			default:
+				out = append(out, f)
+			}
 		}
-		f.Slot, f.Document = strings.ToLower(f.Slot), strings.ToLower(f.Document)
-		switch {
-		case f == Fragment{}:
-		case f.Text != "" && len(out) > 0 && out[len(out)-1].Text != "":
-			out[len(out)-1].Text += f.Text
-		default:
-			out = append(out, f)
-		}
+		return out
+	}
+	texts = Texts{
+		Report: text("/report_fragments", texts.Report), Motion: text("/motion_fragments", texts.Motion),
+		Decision: text("/fragments", texts.Decision),
 	}
 	if len(issues) > 0 {
-		return nil, nil, nil, &CodedFieldsError{Fields: issues}
+		return nil, nil, Texts{}, &CodedFieldsError{Fields: issues}
 	}
-	return subject, description, out, nil
+	return subject, description, texts, nil
+}
+
+// lowered is f with its ids in lower case, the form they are stored in.
+func (f Fragment) lowered() Fragment {
+	f.Slot, f.Document = strings.ToLower(f.Slot), strings.ToLower(f.Document)
+	if f.Computed != nil {
+		c := *f.Computed
+		c.Terms = slices.Clone(c.Terms)
+		for i := range c.Terms {
+			c.Terms[i].Document = strings.ToLower(c.Terms[i].Document)
+		}
+		f.Computed = &c
+	}
+	return f
 }
 
 // broken says what is wrong with f, "" when nothing is.
@@ -96,6 +171,12 @@ func (f Fragment) broken(links, slots []string) string {
 		if v != "" {
 			kinds++
 		}
+	}
+	if f.Computed != nil {
+		kinds++
+	}
+	if f.Share != nil {
+		kinds++
 	}
 	has := func(ids []string, id string) bool {
 		return slices.ContainsFunc(ids, func(v string) bool { return strings.EqualFold(v, id) })
@@ -111,8 +192,12 @@ func (f Fragment) broken(links, slots []string) string {
 		return "names no meeting fact"
 	case f.Document != "" && !has(links, f.Document):
 		return "names no document of this item"
-	case f.Document != "" && !slices.Contains([]TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty}, f.Field):
+	case f.Document != "" && !slices.Contains([]TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty, FieldCounterpartyCode}, f.Field):
 		return "names no field of a document card"
+	case f.Computed != nil:
+		return f.Computed.broken(func(link string) bool { return has(links, link) })
+	case f.Share != nil:
+		return f.Share.broken()
 	}
 	return ""
 }
@@ -166,15 +251,15 @@ func (c DocumentCard) amount(name AmountName) Amount {
 
 // UsesDocument reports whether the text holds a value of the linked document (AC-63).
 func UsesDocument(fragments []Fragment, linkID string) bool {
-	return slices.ContainsFunc(fragments, func(f Fragment) bool { return strings.EqualFold(f.Document, linkID) })
+	return refersTo(fragments, func(r cardRef) bool { return strings.EqualFold(r.document, linkID) })
 }
 
 // ShownAmounts lists the sums of the linked document the text holds, each once, in the order net, vat, total.
 func ShownAmounts(fragments []Fragment, linkID string) []AmountName {
 	var out []AmountName
 	for _, name := range []AmountName{AmountNet, AmountVAT, AmountTotal} {
-		if slices.ContainsFunc(fragments, func(f Fragment) bool {
-			return strings.EqualFold(f.Document, linkID) && f.Field == TextField(name)
+		if refersTo(fragments, func(r cardRef) bool {
+			return strings.EqualFold(r.document, linkID) && r.field == TextField(name)
 		}) {
 			out = append(out, name)
 		}
@@ -193,6 +278,8 @@ func CardValueMissing(card DocumentCard, field TextField) bool {
 		return card.DocumentDate == nil
 	case FieldCounterparty:
 		return card.Counterparty == nil
+	case FieldCounterpartyCode:
+		return card.CounterpartyCode == nil
 	}
 	return true
 }
@@ -236,7 +323,7 @@ type PDFInput struct {
 type PDFItem struct {
 	ID        [16]byte
 	Subject   *string
-	Fragments []Fragment
+	Texts     Texts
 	Documents []PDFDocument
 }
 
@@ -262,19 +349,10 @@ func BeforePDF(in PDFInput) []PDFIssue {
 		if it.Subject == nil || strings.TrimSpace(*it.Subject) == "" {
 			add(IssueSubjectMissing, &it.ID, nil)
 		}
-		// The typed text, with a mark where a value stands so that a digit and «грн» around it do not meet.
-		var text strings.Builder
-		hasValue := false
-		for _, f := range it.Fragments {
-			if f.Slot != "" || f.Meeting != "" || f.Document != "" {
-				hasValue = true
-				text.WriteByte('|')
-			}
-			text.WriteString(f.Text)
-		}
-		if !hasValue && strings.TrimSpace(text.String()) == "" {
+		if !slices.ContainsFunc(it.Texts.Decision, Fragment.isValue) && strings.TrimSpace(typedText(it.Texts.Decision)) == "" {
 			add(IssueTextMissing, &it.ID, nil)
 		}
+		fragments := it.Texts.All()
 		for _, d := range it.Documents {
 			switch d.Card.State {
 			case AmountsNoCard:
@@ -282,21 +360,62 @@ func BeforePDF(in PDFInput) []PDFIssue {
 			case AmountsNeedsReview:
 				add(IssueAmountsUnconfirmed, &it.ID, &d.ID)
 			}
-			if d.lacksValue(it.Fragments) {
+			if d.lacksValue(fragments) {
 				add(IssueValueMissing, &it.ID, &d.ID)
 			}
 		}
-		if HasTypedAmount(text.String()) {
+		// A sum whose cards hold every term but that comes to nothing is the item's, no document is at fault.
+		if slices.ContainsFunc(fragments, func(f Fragment) bool { return it.noResult(f.Computed) }) {
+			add(IssueValueMissing, &it.ID, nil)
+		}
+		if slices.ContainsFunc([][]Fragment{it.Texts.Report, it.Texts.Motion, it.Texts.Decision}, func(t []Fragment) bool {
+			return HasTypedAmount(typedText(t))
+		}) {
 			add(IssueTypedAmount, &it.ID, nil)
 		}
 	}
 	return out
 }
 
+// typedText is what a person typed, with a mark where a value stands so that a digit and «грн» around it do not meet.
+func typedText(fragments []Fragment) string {
+	var out strings.Builder
+	for _, f := range fragments {
+		if f.isValue() {
+			out.WriteByte('|')
+		}
+		out.WriteString(f.Text)
+	}
+	return out.String()
+}
+
+func (d PDFDocument) linkID() string {
+	return fmt.Sprintf("%x-%x-%x-%x-%x", d.ID[0:4], d.ID[4:6], d.ID[6:8], d.ID[8:10], d.ID[10:])
+}
+
 // lacksValue reports whether the text names a value of d that its card does not have.
 func (d PDFDocument) lacksValue(fragments []Fragment) bool {
-	id := fmt.Sprintf("%x-%x-%x-%x-%x", d.ID[0:4], d.ID[4:6], d.ID[6:8], d.ID[8:10], d.ID[10:])
-	return slices.ContainsFunc(fragments, func(f Fragment) bool {
-		return strings.EqualFold(f.Document, id) && CardValueMissing(d.Card, f.Field)
+	id := d.linkID()
+	return refersTo(fragments, func(r cardRef) bool {
+		return strings.EqualFold(r.document, id) && CardValueMissing(d.Card, r.field)
 	})
+}
+
+// noResult reports a sum with every term on a card and no result: zero or less.
+func (it PDFItem) noResult(c *Computed) bool {
+	if c == nil {
+		return false
+	}
+	terms := make([]SumTerm, len(c.Terms))
+	for i, t := range c.Terms {
+		for _, d := range it.Documents {
+			if strings.EqualFold(t.Document, d.linkID()) {
+				terms[i] = SumTerm{d.Card.amount(AmountName(t.Field)).Kopiyky, t.Sign}
+			}
+		}
+		if terms[i].Kopiyky == nil {
+			return false
+		}
+	}
+	return ComputeSum(terms, c.Share) == nil
 }

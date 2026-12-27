@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -43,17 +44,18 @@ type Amount struct {
 
 // DocumentCard is one revision of the card of a document version. Revision 0 means none is stored.
 type DocumentCard struct {
-	Revision        int
-	Kind            *string
-	Number          *string
-	Counterparty    *string
-	Subject         *string
-	DueText         *string
-	Description     *string
-	DocumentDate    *time.Time // a calendar date
-	Net, VAT, Total Amount
-	State           AmountsState
-	ReadingID       *[16]byte // the model's reading the person started from (AC-72)
+	Revision         int
+	Kind             *string
+	Number           *string
+	Counterparty     *string
+	CounterpartyCode *string // ЄДРПОУ
+	Subject          *string
+	DueText          *string
+	Description      *string
+	DocumentDate     *time.Time // a calendar date
+	Net, VAT, Total  Amount
+	State            AmountsState
+	ReadingID        *[16]byte // the model's reading the person started from (AC-72)
 }
 
 type textField struct {
@@ -95,6 +97,23 @@ func (f textField) clean() string {
 	return ""
 }
 
+var (
+	companyCode = regexp.MustCompile(`^[0-9]{8}$`) // ЄДРПОУ
+	taxNumber   = regexp.MustCompile(`^[0-9]{10}$`)
+)
+
+// cleanCode trims the ЄДРПОУ and says why it is not one, never repeating it: a ten-digit number is a person's (AC-96).
+func cleanCode(code **string) string {
+	problem := textField{value: code, max: 10}.clean() // trims; the form is checked below
+	switch v := *code; {
+	case v == nil, companyCode.MatchString(*v):
+		return problem
+	case taxNumber.MatchString(*v):
+		return "must be exactly 8 digits; a person's tax number (10 digits) is not entered"
+	}
+	return "must be exactly 8 digits"
+}
+
 // Save is the next revision with the fields of in; in's confirmations, revision and state are ignored. An amount
 // that is unchanged keeps its confirmation. Broken fields are all named in one *CodedFieldsError without a code.
 func (c DocumentCard) Save(in DocumentCard) (DocumentCard, error) {
@@ -103,6 +122,9 @@ func (c DocumentCard) Save(in DocumentCard) (DocumentCard, error) {
 		if problem := f.clean(); problem != "" {
 			issues = append(issues, FieldIssue{f.pointer, problem})
 		}
+	}
+	if problem := cleanCode(&in.CounterpartyCode); problem != "" {
+		issues = append(issues, FieldIssue{"/counterparty_code", problem})
 	}
 	for _, a := range []struct {
 		pointer   string
@@ -163,7 +185,8 @@ func (c DocumentCard) Confirm(name AmountName, by [16]byte, at time.Time) (next 
 // NewVersion is the card a new version of the document starts with (AC-47): no amounts, date only if given.
 func (c DocumentCard) NewVersion(date *time.Time) DocumentCard {
 	return DocumentCard{
-		Revision: 1, Kind: c.Kind, Number: c.Number, Counterparty: c.Counterparty, Subject: c.Subject,
+		Revision: 1, Kind: c.Kind, Number: c.Number, Counterparty: c.Counterparty,
+		CounterpartyCode: c.CounterpartyCode, Subject: c.Subject,
 		DueText: c.DueText, Description: c.Description, DocumentDate: date, State: AmountsNoCard,
 	}
 }

@@ -101,3 +101,15 @@ func TestDocumentCardKeepsItsReading(t *testing.T) {
 		t.Errorf("new version reading = %v, want none", next.ReadingID)
 	}
 }
+
+// AC-96: a model's value of another form is dropped, a person's tax number among them.
+func TestProposalCounterpartyCode(t *testing.T) {
+	if got := (PrintedDocument{CounterpartyCode: " 12345678 "}).Proposal(); got.CounterpartyCode == nil || *got.CounterpartyCode != "12345678" || got.Empty() {
+		t.Errorf("got %v", got.CounterpartyCode)
+	}
+	for _, v := range []string{"1234567890", "1234567", "ЄДРПОУ 12345678", ""} {
+		if got := (PrintedDocument{CounterpartyCode: v}).Proposal(); got.CounterpartyCode != nil {
+			t.Errorf("%q kept", v)
+		}
+	}
+}

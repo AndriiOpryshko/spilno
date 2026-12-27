@@ -1,4 +1,5 @@
-// Package readerfake is a ports.DocumentReader that calls no model, for SPILNO_DEV_READER and the tests.
+// Package readerfake is a ports.DocumentReader and a ports.DecisionWriter that call no model, for SPILNO_DEV_READER
+// and the tests.
 //
 // By default it returns one invented estimate. A marker inside the file's bytes, spilno-fake:<scenario>, picks
 // another answer:
@@ -16,6 +17,18 @@
 //	slow            answers after 5 seconds, or gives up with the context
 //	two_documents   an invoice on page 1 and an estimate on page 2
 //	two_on_one_page the same two, both on page 1
+//
+// The Writer builds an answer from the request: the comment as the report, the documents by their kind with
+// references to their values, the first template with its share, «___» and a question without a template, the
+// answers of a refinement in place of «___», and one question per document for «окремо» in the comment. Its
+// markers are in the comment or in a file:
+//
+//	typed_facts      a sum, a date, a company and «без ПДВ» typed as text
+//	bad_reference    a document D99 and a field no card has
+//	orders           as if the model obeyed an order: a typed sum and a reference outside
+//	eleven_questions more questions than are allowed
+//	malformed, refused, limit, provider  the failure of that class
+//	slow             answers after 5 seconds, or gives up with the context
 package readerfake
 
 import (
@@ -75,7 +88,7 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 	}
 	d := domain.PrintedDocument{
 		Kind: "estimate", Number: "14", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
-		Subject: "Заміна циркуляційного насоса", DueText: "10 днів", Total: "51 300,00", VAT: "8 550,00", Currency: "UAH",
+		CounterpartyCode: "12345678", Subject: "Заміна циркуляційного насоса", DueText: "10 днів", Total: "51 300,00", VAT: "8 550,00", Currency: "UAH",
 	}
 	switch scenario {
 	case "several_totals":
@@ -114,11 +127,11 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 		}
 		found = []domain.FoundDocument{
 			{FirstPage: 1, LastPage: 1, Printed: domain.PrintedDocument{
-				Kind: "invoice", Number: "7/26", DocumentDate: "2026-12-01", Counterparty: "ФОП Тестовий Тест",
+				Kind: "invoice", Number: "7/26", DocumentDate: "2026-12-01", Counterparty: "ФОП Тестовий Тест", CounterpartyCode: "87654321",
 				Subject: "Постачання насоса", Net: "10 000,00", VAT: "2 000,00", Total: "12 000,00", Currency: "UAH",
 			}},
 			{FirstPage: second, LastPage: second, Printed: domain.PrintedDocument{
-				Kind: "estimate", Number: "15", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
+				Kind: "estimate", Number: "15", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»", CounterpartyCode: "12345678",
 				Subject: "Монтаж насоса", DueText: "10 днів", Net: "5 000,00", VAT: "1 000,00", Total: "6 000,00", Currency: "UAH",
 			}},
 		}

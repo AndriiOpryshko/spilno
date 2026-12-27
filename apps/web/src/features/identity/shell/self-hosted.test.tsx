@@ -37,7 +37,7 @@ const amount = { amount_kopiyky: 100, confirmed_by_member_id: null, confirmed_at
 const libraryDocument = {
   id: documentId,
   file: { id: 'f1', original_name: 'koshtorys.pdf', media_type: 'application/pdf', size_bytes: 10, sha256: 'x', uploaded_by_member_id: person, created_at: '2027-01-08T10:00:00Z' },
-  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: null, subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: { ...amount, amount_kopiyky: 200 }, amounts_state: 'needs_review' },
+  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: null, counterparty_code: null, subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: { ...amount, amount_kopiyky: 200 }, amounts_state: 'needs_review' },
   used_in: [],
   created_by_member_id: person,
   created_at: '2027-01-08T10:00:00Z',
@@ -52,7 +52,7 @@ const protocol = {
   created_by_member_id: person,
   created_at: '2027-01-09T10:00:00Z',
   roster_in_force: [],
-  agenda_items: [{ id: 'i1', position: 1, case_id: null, subject: 'Ліфт', description: null, documents: [{ id: 'l1', document: libraryDocument, changed_amounts: [] }], fragments: [], wording_author_member_id: person, wording_revised_at: '2027-01-09T10:00:00Z', slots: [] }],
+  agenda_items: [{ id: 'i1', position: 1, case_id: null, subject: 'Ліфт', description: null, documents: [{ id: 'l1', document: libraryDocument, changed_amounts: [] }], report_fragments: [], motion_fragments: [], fragments: [], wording_author_member_id: person, wording_revised_at: '2027-01-09T10:00:00Z', slots: [] }],
   documents: [],
   before_pdf: [],
   poll_rounds: [],
@@ -97,6 +97,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   if (path === `${gov}/protocols/${protocolId}`) return json(200, protocol);
   if (path === `${gov}/documents`) return json(200, { items: [libraryDocument], next_cursor: null });
   if (path === `${gov}/documents/${documentId}`) return json(200, { ...libraryDocument, reading_available: true, reading: null, card_reading: null, superseded: false, versions: [{ id: documentId, previous_version_id: null, created_at: '2027-01-08T10:00:00Z' }] });
+  if (path === `${gov}/decision-templates`) return json(200, { items: [] });
   if (path === `${gov}/settings`) return json(200, { id: 's1', meeting_form: 'Засідання правління в очній формі', signers: 'Голова правління', register_start_number: 1, next_number: 1, created_by_member_id: person, created_at: '2027-01-01T00:00:00Z' });
   if (path === `${gov}/registry/protocols/${protocolId}`) {
     const facts = { present_member_ids: [], item_votes: [], has_handwritten_corrections: false, corrections_note: null, signed_scan: libraryDocument.file };
@@ -496,16 +497,16 @@ describe('the settings of a self-hosted installation', () => {
   });
 
   it.each([
-    ['company', () => screen.findByRole('form', { name: uk.fund.title })],
-    ['protocols', () => screen.findByRole('form', { name: uk.settings.title })],
-    ['storage', () => screen.findByText(uk.storage.lineNotConnected)],
-  ] as const)('opens the tab of the address: %s', async (name, content) => {
+    ['company', () => screen.findByRole('form', { name: uk.fund.title }), []],
+    ['protocols', () => screen.findByRole('form', { name: uk.settings.title }), [uk.decisionTemplates.title]],
+    ['storage', () => screen.findByText(uk.storage.lineNotConnected), []],
+  ] as const)('opens the tab of the address: %s', async (name, content, titles) => {
     open(at(`/settings?tab=${name}`));
     await content();
     expect(selected()).toEqual([uk.settingsTabs[name]]);
     expect(screen.getByRole('tabpanel', { name: uk.settingsTabs[name] })).toBeVisible();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
-    expect(headings()).toEqual([]);
+    expect(headings()).toEqual(titles);
   });
 
   it('takes an unknown tab for the first one', async () => {
@@ -609,7 +610,7 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.getByRole('heading', { level: 1, name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByText(uk.settings.intro)).toBeInTheDocument();
-    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.decisionTemplates.title]);
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
     expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);

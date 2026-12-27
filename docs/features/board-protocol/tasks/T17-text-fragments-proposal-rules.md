@@ -17,7 +17,7 @@ status: "replaced"
 
 # T17 — Add text fragments, the fact validator and the amount recommendation rule
 
-> **Replaced 2026-12-27** by [T46](./T46-protocol-page.md) ([ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)): the text and its values are part of the protocol page. The amount rule is delivered in [T17b](./T17b-amount-recommendation.md); the fact validator and merging a proposal, needed only for text a model writes, go to task D.
+> **Replaced 2026-12-27** by [T46](./T46-protocol-page.md) ([ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)): the text and its values are part of the protocol page. The amount rule is delivered in [T17b](./T17b-amount-recommendation.md); the fact validator and merging a proposal, needed only for text a model writes, are replaced by [T48](./T48-gemini-proposes-the-item-texts.md): facts are reported, nothing is merged.
 
 ## Why
 

@@ -16,7 +16,7 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readNothing, Sums, toInput, unreadFields, type Values } from './amounts';
+import { amounts, cardRefusal, codeError, type ControlProps, Field, fromCard, modelFields, readNothing, Sums, toInput, unreadFields, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
 import { changes, type Draft, useReading } from './reading';
 import { storeDocument } from './shared';
@@ -24,7 +24,7 @@ import { SplitOffer } from './split';
 
 const t = uk.documents;
 // No maxLength here: it would cut pasted text silently; the server refuses and names the field (AC-48).
-const texts = ['number', 'counterparty', 'subject', 'due_text'] as const;
+const texts = ['number', 'counterparty', 'counterparty_code', 'subject', 'due_text'] as const;
 
 // A card inside the window after a split (AC-82): the window holds what is typed and saves and confirms all at once.
 export type CardBatch = {
@@ -120,6 +120,10 @@ export function CardForm({
   const fromModel = modelFields(values, [draft?.reading, detail.card_reading]);
   const { gone, code, named, refusal } = cardRefusal(failed);
   const errorOf = (field: string) => {
+    if (field === 'counterparty_code') {
+      // The server's refusal too is worded by what stands in the field.
+      return (batch?.unread ?? unread).includes(field) || named.includes(field) ? (codeError(values.counterparty_code) ?? t.fieldErrors[field]) : undefined;
+    }
     if ((batch?.unread ?? unread).includes(field)) return field === 'document_date' ? t.fieldErrors[field] : t.badAmount;
     return named.includes(field) ? t.fieldErrors[field] : undefined;
   };
@@ -187,7 +191,7 @@ export function CardForm({
         {texts.map((name) => (
           <div key={name}>
             {field(name, t.fields[name], (p) => (
-              <Input {...p} disabled={off} value={values[name]} onChange={set(name)} />
+              <Input {...p} inputMode={name === 'counterparty_code' ? 'numeric' : undefined} disabled={off} value={values[name]} onChange={set(name)} />
             ))}
           </div>
         ))}

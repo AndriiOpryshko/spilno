@@ -17,7 +17,7 @@ const t = uk.documents;
 export type AmountName = Exclude<DocumentAmountConfirmationAmount, 'all'>;
 export const amounts: AmountName[] = ['net', 'vat', 'total'];
 
-// Kopiyky as they are typed, without going through a float.
+// Kopiyky as they are typed, without going through a float. Areas in hundredths of a square metre are typed alike.
 export const writeAmount = (kopiyky: number | null) =>
   kopiyky === null ? '' : `${Math.trunc(kopiyky / 100).toLocaleString('uk-UA')},${String(kopiyky % 100).padStart(2, '0')}`;
 
@@ -26,6 +26,7 @@ export const fromCard = (card: DocumentCard) => ({
   number: card.number ?? '',
   document_date: card.document_date ?? '',
   counterparty: card.counterparty ?? '',
+  counterparty_code: card.counterparty_code ?? '',
   subject: card.subject ?? '',
   due_text: card.due_text ?? '',
   description: card.description ?? '',
@@ -46,10 +47,18 @@ const toKopiyky = (input: string) => {
 // null for an empty field, undefined for text that is not an amount.
 export const readAmount = (text: string) => (text.trim() ? toKopiyky(text) : null);
 
-// The fields that cannot be read in the card form inside `form`: an amount that is not money, and a partly typed date,
-// which reads as '' (and fires no change) and must not be saved as «no date».
+// «ЄДРПОУ контрагента» is eight digits or nothing (AC-96). Ten are a person's tax number, which is not entered.
+export function codeError(code: string) {
+  const digits = code.trim();
+  if (!digits || /^\d{8}$/.test(digits)) return undefined;
+  return /^\d{10}$/.test(digits) ? t.taxNumber : t.fieldErrors.counterparty_code;
+}
+
+// The fields that cannot be read in the card form inside `form`: an amount that is not money, a ЄДРПОУ of another
+// form, and a partly typed date, which reads as '' (and fires no change) and must not be saved as «no date».
 export function unreadFields(values: Values, form: ParentNode | null) {
   const fields: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
+  if (codeError(values.counterparty_code)) fields.push('counterparty_code');
   if (form?.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) fields.push('document_date');
   return fields;
 }
@@ -62,6 +71,7 @@ export const toInput = (base: DocumentCard, v: Values, readingId = base.reading_
   number: v.number || null,
   document_date: v.document_date || null,
   counterparty: v.counterparty || null,
+  counterparty_code: v.counterparty_code.trim() || null,
   subject: v.subject || null,
   due_text: v.due_text || null,
   description: v.description || null,
@@ -157,7 +167,7 @@ const readSums = (r: DocumentReading) => {
   return { net: writeAmount(net), vat: writeAmount(vat), total: writeAmount(total) };
 };
 
-const readTexts = ['kind', 'number', 'document_date', 'counterparty', 'subject', 'due_text'] as const;
+const readTexts = ['kind', 'number', 'document_date', 'counterparty', 'counterparty_code', 'subject', 'due_text'] as const;
 
 // «Замінити всі» ('all') takes what the reading has; «Лише порожні» ('empty') fills empty fields only (AC-71).
 // «Ваш опис» is never touched.

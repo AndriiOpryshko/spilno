@@ -37,6 +37,10 @@ var liveRelations = []string{
 	"document_readings", "idx_document_readings_document_created", "idx_document_readings_association_created",
 	"idx_document_readings_created_by", "idx_document_card_revisions_reading",
 	"document_reading_parts",
+	"decision_templates", "idx_decision_templates_association", "idx_decision_templates_basis_document",
+	"idx_decision_templates_changed_by", "decision_proposals", "idx_decision_proposals_item_created",
+	"idx_decision_proposals_association_created", "idx_decision_proposals_template",
+	"idx_decision_proposals_created_by", "idx_agenda_item_versions_proposal",
 	"association_requisites", "association_funds", "idx_association_funds_contract_id",
 }
 
@@ -48,6 +52,9 @@ var liveColumns = [][2]string{
 	{"board_member_revisions", "position"}, {"board_member_revisions", "decision_id"},
 	{"contracts", "association_id"}, {"agenda_item_versions", "description"},
 	{"document_card_revisions", "reading_id"}, {"document_readings", "page_count"},
+	{"agenda_item_versions", "report_fragments"}, {"agenda_item_versions", "motion_fragments"},
+	{"agenda_item_versions", "proposal_id"}, {"document_card_revisions", "counterparty_code"},
+	{"document_readings", "counterparty_code"}, {"document_reading_parts", "counterparty_code"},
 	{"contracts", "amount_period"},
 }
 

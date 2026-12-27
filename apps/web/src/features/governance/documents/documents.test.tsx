@@ -38,7 +38,7 @@ const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
   kind: 'estimate',
   number: '14',
   document_date: '2027-01-08',
-  counterparty: 'ТОВ «Приклад-Сервіс»',
+  counterparty: 'ТОВ «Приклад-Сервіс»', counterparty_code: '12345678',
   subject: 'Заміна насоса',
   due_text: null,
   description: null,
@@ -72,7 +72,7 @@ const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): Librar
   versions: [{ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' }],
   ...over,
 });
-const emptyCard = card({ revision: 0, kind: null, number: null, document_date: null, counterparty: null, subject: null, net: amount(null), vat: amount(null), total: amount(null), amounts_state: 'no_card' });
+const emptyCard = card({ revision: 0, kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, net: amount(null), vat: amount(null), total: amount(null), amounts_state: 'no_card' });
 
 let documents: Record<string, LibraryDocumentDetail>;
 let calls: string[];
@@ -411,6 +411,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
       number: '208',
       document_date: '2027-01-08',
       counterparty: null,
+      counterparty_code: '12345678',
       subject: 'Заміна насоса',
       due_text: 'до 1 березня',
       description: 'примітка',
@@ -842,6 +843,8 @@ describe('deleting a document', () => {
       init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.document_in_use')) : fakeApi(url, init)));
     await remove();
     expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+    // No protocol is named: a decision template may be what holds it.
+    expect(screen.getByRole('alert')).toHaveTextContent('шаблон рішень');
   });
 
   it('keeps the dialog with the reason open when the refreshed card turns out to be in use', async () => {
@@ -894,7 +897,7 @@ const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
   kind: 'invoice',
   number: '208',
   document_date: '2027-02-01',
-  counterparty: 'ПП «Модель»',
+  counterparty: 'ПП «Модель»', counterparty_code: null,
   subject: 'Ремонт даху',
   due_text: null,
   net_kopiyky: null,
@@ -962,7 +965,7 @@ describe('«Заповнити з документа» (US-16)', () => {
       kind: 'invoice',
       number: '208',
       document_date: '2027-02-01',
-      counterparty: 'ПП «Модель»',
+      counterparty: 'ПП «Модель»', counterparty_code: null,
       subject: 'Ремонт даху',
       due_text: null,
       description: 'мій опис',
@@ -1048,7 +1051,7 @@ describe('«Заповнити з документа» (US-16)', () => {
   it('says that the model found nothing new, and still says why there are no sums', async () => {
     setup({ card: card() });
     readAnswer = () =>
-      answerWith(reading({ kind: null, number: '14', document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }));
+      answerWith(reading({ kind: null, number: '14', document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }));
     await openCard();
     fireEvent.click(readButton());
     click(t.replaceAll);
@@ -1144,7 +1147,7 @@ describe('«Заповнити з документа» (US-16)', () => {
   it.each([
     ['a saved or confirmed card', { reading: reading({ unsaved: false }) }],
     ['a replaced version', { reading: reading(), superseded: true }],
-    ['only a reason about the sums', { reading: reading({ kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }) }],
+    ['only a reason about the sums', { reading: reading({ kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }) }],
   ])('offers nothing for %s', async (_, over) => {
     setup(over);
     await openCard();
@@ -1220,7 +1223,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     kind: 'invoice',
     number: '208',
     document_date: '2027-02-01',
-    counterparty: 'ТОВ «Приклад-Дах»',
+    counterparty: 'ТОВ «Приклад-Дах»', counterparty_code: null,
     subject: 'Ремонт даху',
     due_text: null,
     net_kopiyky: null,
@@ -1235,12 +1238,12 @@ describe('a file with several documents (AC-78–AC-81)', () => {
       kind: null,
       number: null,
       document_date: null,
-      counterparty: null,
+      counterparty: null, counterparty_code: null,
       subject: null,
       vat_kopiyky: null,
       total_kopiyky: null,
       page_count: 3,
-      parts: [part(1, 1), part(2, 3, { kind: 'estimate', number: null, counterparty: null, total_kopiyky: null })],
+      parts: [part(1, 1), part(2, 3, { kind: 'estimate', number: null, counterparty: null, counterparty_code: null, total_kopiyky: null })],
       ...over,
     });
   const setup = (over: Partial<LibraryDocumentDetail> = {}) => {
@@ -1357,7 +1360,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
   });
 
   it('offers a document found without values among the others and opens it as an empty card to read', async () => {
-    const nothing = { kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null };
+    const nothing = { kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null };
     setup({ reading: several({ parts: [part(1, 1), part(2, 2, { kind: 'estimate', number: '7' }), part(3, 3, nothing)] }) });
     const n3 = '00000000-0000-7000-8000-000000000d13';
     const [first, second, third] = [created(n1), created(n2, { kind: 'estimate', number: '7' }), created(n3, nothing)];
@@ -1433,5 +1436,56 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(!!screen.queryByRole('button', { name: t.loadCurrent })).toBe(loads);
     const reread = () => expect(calls.filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toHaveLength(2);
     if (status === 0 || status === 500) await waitFor(reread);
+  });
+});
+
+describe('«ЄДРПОУ контрагента» (AC-96)', () => {
+  const code = () => input(t.fields.counterparty_code);
+
+  it('saves eight digits, and nothing for an empty field', async () => {
+    await openCard();
+    expect(code().value).toBe('12345678');
+    type(t.fields.counterparty_code, ' 00000000 ');
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ counterparty_code: '00000000' }));
+    cleanup();
+    documents = { [v2]: document(v2, { card: card({ counterparty_code: null }) }) };
+    await openCard();
+    type(t.fields.number, '15');
+    click(t.save);
+    await waitFor(() => expect(bodies[1]).toMatchObject({ counterparty_code: null }));
+  });
+
+  it.each([
+    ['1234567', t.fieldErrors.counterparty_code!],
+    ['123456789', t.fieldErrors.counterparty_code!],
+    ['1234abcd', t.fieldErrors.counterparty_code!],
+    ['1234567890', t.taxNumber],
+  ])('refuses %s before anything is sent', async (value, words) => {
+    await openCard();
+    type(t.fields.counterparty_code, value);
+    click(t.save);
+    expect(code()).toHaveAccessibleDescription(words);
+    expect(code()).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toEqual([]);
+  });
+
+  it('shows the server’s refusal at the field', async () => {
+    writeAnswer = () => problem(422, undefined, [{ pointer: '/counterparty_code', detail: 'server text' }]);
+    await openCard();
+    type(t.fields.counterparty_code, '00000000');
+    click(t.save);
+    await waitFor(() => expect(code()).toHaveAccessibleDescription(t.fieldErrors.counterparty_code!));
+    expect(screen.queryByText('server text')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is filled by a reading and marked as the model’s', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard, reading_available: true }) };
+    readAnswer = () => answerWith(reading({ counterparty_code: '00000000' }));
+    await openCard();
+    click(t.read);
+    await waitFor(() => expect(code().value).toBe('00000000'));
+    expect(code()).toHaveAccessibleDescription(t.fromModel);
   });
 });

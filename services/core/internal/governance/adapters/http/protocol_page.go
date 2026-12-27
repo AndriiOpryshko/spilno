@@ -130,13 +130,16 @@ func (h *Handler) UnlinkAgendaItemDocument(ctx context.Context, req gen.UnlinkAg
 
 func (h *Handler) SaveAgendaItemWording(ctx context.Context, req gen.SaveAgendaItemWordingRequestObject) (gen.SaveAgendaItemWordingResponseObject, error) {
 	b := req.Body
-	in := app.Wording{Subject: b.Subject, Description: b.Description, Fragments: make([]domain.Fragment, len(b.Fragments))}
-	for i, f := range b.Fragments {
-		raw, err := f.MarshalJSON()
+	in := app.Wording{Subject: b.Subject, Description: b.Description, ProposalID: b.ProposalId}
+	for _, t := range []struct {
+		to   *[]domain.Fragment
+		from []gen.TextFragment
+	}{{&in.Texts.Report, b.ReportFragments}, {&in.Texts.Motion, b.MotionFragments}, {&in.Texts.Decision, b.Fragments}} {
+		raw, err := json.Marshal(t.from)
 		if err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(raw, &in.Fragments[i]); err != nil {
+		if err := json.Unmarshal(raw, t.to); err != nil {
 			return nil, err
 		}
 	}

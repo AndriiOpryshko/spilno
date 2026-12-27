@@ -14,10 +14,10 @@ import (
 
 // PrintedDocument is the raw answer of a model: every value as printed, "" when the document lacks it.
 type PrintedDocument struct {
-	Kind, Number, DocumentDate /* YYYY-MM-DD */, Counterparty, Subject, DueText string
-	Net, VAT, Total                                                             string // digits as printed
-	Currency                                                                    string // ISO code, "" when none is printed
-	AmountsIssue                                                                string // the model's own doubt: "", several_totals, other_currency, unreadable
+	Kind, Number, DocumentDate /* YYYY-MM-DD */, Counterparty, CounterpartyCode, Subject, DueText string
+	Net, VAT, Total                                                                               string // digits as printed
+	Currency                                                                                      string // ISO code, "" when none is printed
+	AmountsIssue                                                                                  string // the model's own doubt: "", several_totals, other_currency, unreadable
 }
 
 // MaxDocumentsInFile is the most documents one file is split into (ADR-0022).
@@ -135,6 +135,7 @@ const (
 // ReadingProposal is what of a model's answer passed the checks; nil means not proposed.
 type ReadingProposal struct {
 	Kind, Number, Counterparty, Subject, DueText *string
+	CounterpartyCode                             *string
 	DocumentDate                                 *time.Time // a calendar date
 	NetKopiyky, VATKopiyky, TotalKopiyky         *int64
 	AmountsIssue                                 *string
@@ -153,6 +154,9 @@ func (p PrintedDocument) Proposal() ReadingProposal {
 		}
 	}
 	out := ReadingProposal{Number: card.Number, Counterparty: card.Counterparty, Subject: card.Subject, DueText: card.DueText}
+	if code := strings.TrimSpace(p.CounterpartyCode); companyCode.MatchString(code) {
+		out.CounterpartyCode = &code // any other form, a person's ten digits among them, is dropped (AC-96)
+	}
 	switch p.Kind {
 	case "estimate", "invoice", "contract", "act", "other":
 		out.Kind = &p.Kind
@@ -192,7 +196,7 @@ func (p PrintedDocument) Proposal() ReadingProposal {
 // Empty reports that nothing was read: «other» or unreadable sums alone say nothing about the document.
 func (r ReadingProposal) Empty() bool {
 	return (r.Kind == nil || *r.Kind == "other") &&
-		r.Number == nil && r.Counterparty == nil && r.Subject == nil && r.DueText == nil && r.DocumentDate == nil &&
+		r.Number == nil && r.Counterparty == nil && r.CounterpartyCode == nil && r.Subject == nil && r.DueText == nil && r.DocumentDate == nil &&
 		r.NetKopiyky == nil && r.VATKopiyky == nil && r.TotalKopiyky == nil &&
 		(r.AmountsIssue == nil || *r.AmountsIssue == IssueUnreadable)
 }

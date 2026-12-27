@@ -30,8 +30,9 @@ Traceability and deliberate decisions:
 - Decision override (Stage 2 since 2026-10-25): deterministic блокуючі перевірки stop a draft from being marked готовий до підпису, while idea-brief §5/§14 rejected blocking — rationale: the rejection targets blocking on automated legal judgments; checks here are arithmetic against правила статуту, and an обхід блокування with a recorded reason keeps the emergency path open (AC-05b, AC-05c, AC-06, AC-12).
 - Deliberate simplification (clarify-prd, 2026-10-24): the draft lifecycle and the signed scan get a naive first cut — an uploaded signed scan means the protocol was adopted (AC-14); reading the scan is Stage 2 (AC-14d); stricter rules can follow once the first protocols run through the system.
 - Stage 1 rescoped by product owner, 2026-10-25: «суть — AI помічник, який складе чернетку, ну і саме ведення документу. Не обов'язково перевірки всякі робити на цьому етапі. Головне чернетка: я перевірив, може підправив; внутрішнє голосування чисто щоб глянути що заходить; можна вернутися назад у чернетку та перезапустити голосування. Потім я друкую, підписуємо і закидую скан.» Consequences: conversational drafting and pre-fill (US-12, US-09) move into Stage 1; blocking checks, overrides, dated rules, scan reading and the export move to Stage 2 (§3); any current член правління edits a draft (AC-03b dropped); withdrawal is in scope (US-13); a handwritten correction on the signed paper is recorded as a note and does not stop the lock (AC-15); the protocol number is reserved at the first print copy and never reused (AC-14c, AC-14b, AC-37).
-- Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D.
+- Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D (US-17).
 - A model fills the card, product owner, 2026-12-27: Gemini reads a document only when a person presses a button, and its values reach the card only when a person saves them (US-16, [ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)).
+- A model writes the item, product owner, 2026-12-27: a little context, and the item is written as he would write it by hand. From the documents of an item, a comment and a saved template Gemini proposes all its texts; sums stay references to cards or arithmetic over them that spilno does; nothing enters the protocol without a press (US-17, [ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)). It replaces the conversation of US-12.
 
 ## 2. Goals
 
@@ -118,6 +119,8 @@ Traceability and deliberate decisions:
 **So that** I'm reminded of what I may not know or remember, and decide myself
 
 ### US-12: Draft a protocol through a conversation  _(Stage 1)_
+> **Replaced since 2026-12-27** by US-17: a comment and a button instead of a conversation.
+
 **As a** член правління
 **I want** to describe in a conversation what the protocol should decide, attach case documents, get a proposed protocol with recommended numbers, and refine it through the conversation or by hand
 **So that** I review and correct a protocol instead of assembling it
@@ -142,6 +145,11 @@ Traceability and deliberate decisions:
 **I want** a model to read an estimate, invoice, contract or act and fill in the card form beside it
 **So that** I check values against the document instead of typing them, and nothing I did not accept reaches a protocol
 
+### US-17: Get the texts of an item proposed  _(Stage 1)_
+**As a** член правління
+**I want** to link documents to an item, say in a line what it is about, pick a template or let the model pick one, and get the item written the way I write it by hand
+**So that** I check and correct a protocol instead of assembling it, and its sums still come from the documents
+
 ## 5. Acceptance criteria
 
 ### AC-42 (US-01) — domain invariant
@@ -161,10 +169,12 @@ Traceability and deliberate decisions:
 **When** they save the entry without a term start, or with a term end before the term start
 **Then** the system rejects the entry and names every missing or inconsistent field at once
 
-### AC-26 (US-12) — happy path
-**Given** a член правління, filled association settings (AC-42), a recorded board meeting with its agenda and a справа holding a contract and an invoice
-**When** they ask in the conversation to approve the roof waterproofing contract from the repair fund and attach both documents
-**Then** the system creates a protocol draft for that meeting with that agenda item and its слоти рішення filled with recommended values, each marked unconfirmed with its source fragment and a link to the document, and keeps the request, the conversation and every attached document with the draft
+### AC-26 (US-17) — happy path
+
+> **Rewritten 2026-12-27** (task D): it described a conversation that made a draft from a справа.
+**Given** an item of a чернетка with an estimate, an invoice, a contract or an act, or with no document but with «Ваш опис»
+**When** a член правління presses «Запропонувати текст»
+**Then** within 60 seconds the item shows a proposal in Ukrainian with «Розгляд», «Запропонував» and «Вирішили», and a name when the item has none; it follows the comment and the template; the (i) beside the button says that the files of the item, their cards, the comment, the texts and the templates go to Google, and advises not to link files with data of co-owners. Without the press nothing is sent
 
 ### AC-03 (US-02) — traceability
 **Given** a protocol draft
@@ -238,21 +248,29 @@ Traceability and deliberate decisions:
 **Then** the system marks the proposed text and the slots that cited it as needing review, shows the confirmed value next to the value in the current document, and no longer counts the slot as confirmed (AC-21); like any change, this returns a draft готовий до голосування or готовий до підпису to draft (AC-05d, AC-14b)
 
 ### AC-21 (US-09) — domain invariant
+
+> **For sums taken from a card** AC-60, AC-64 and AC-85 say it since 2026-12-27: a value is confirmed once, on the card. The rule stays for слоти рішення entered earlier.
 **Given** a справа with a contract stating the total amount and the counterparty
 **When** the system proposes the draft for it
 **Then** the amount and counterparty slots are pre-filled, each marked "from document, unconfirmed" with the quoted fragment and a link to the document; they become confirmed only when a член правління confirms or corrects them, and the draft cannot be marked готовий до підпису while any of them is unconfirmed
 
 ### AC-22 (US-09) — happy path
+
+> **Since 2026-12-27** AC-88 says which sum a proposal takes; this rule is its default when the comment does not tell.
 **Given** a справа whose documents state different amounts for the same works (with and without VAT, an estimate superseded by a newer one, an advance and the full amount)
 **When** the system pre-fills the amount slot
 **Then** it recommends the final amount billed — from the document with the latest document date (not upload date) that states the full cost of the works, VAT included, or the amount payable for a contractor who is not a VAT payer; with no invoice yet, from the latest estimate or contract — marks it unconfirmed, and lists the other values with their documents so the член правління sees them before confirming
 
 ### AC-28 (US-12) — domain invariant
+
+> **Replaced 2026-12-27** by AC-85 and AC-87: a fact in the text of a model is reported to the person, it does not become a слот рішення.
 **Given** a proposed draft with confirmed слоти рішення
 **When** the system writes or rewrites the connecting text of a decision, including after a change asked for in the conversation
 **Then** the text holds no amount, date, document reference, name or count that is not one of the decision's слоти рішення (amount, counterparty, джерело коштів, document reference with its number and date, term or date, person, votes, неучасть у голосуванні) or a meeting fact from the meeting record (meeting date, головуючий); members present and vote counts stay blank fields on the print copy and are entered from the signed paper with the scan (AC-14); a requested change that would add one becomes a new slot to confirm instead
 
 ### AC-28b (US-12) — domain invariant
+
+> **Since 2026-12-27** a proposal changes no value at all (AC-84). The rule stays for слоти рішення entered earlier.
 **Given** a слот рішення a член правління has already confirmed
 **When** a change asked for in the conversation would alter its value
 **Then** the system does not overwrite it: it shows the new value next to the confirmed one and marks the slot as needing review until a член правління confirms one of them
@@ -534,6 +552,76 @@ Traceability and deliberate decisions:
 **When** a член правління checks the documents and presses «Зберегти картки й підтвердити суми»
 **Then** every document is there with its own card, filled by the model and editable, its sums and its own pages; before the press nothing is saved or confirmed. The press saves every card and confirms the sums it shows, by the rules of a hand-typed card (AC-48, AC-50, AC-51). A card without a total, or whose sums do not add up, is saved without a confirmation, an empty card is not saved, and the window says so before the press. A refusal is shown at its document and stops no other; what was typed stays, and the next press does only the rest. Leaving the window loses no document; afterwards each is an ordinary document, and «Назад до протоколу» leads to the protocol the split started from
 
+### AC-84 (US-17) — domain invariant
+**Given** a proposal
+**When** nobody has taken it
+**Then** the texts, cards and protocol are unchanged and the proposal stands beside the person's text. For one question «Замінити мій текст» («Взяти текст» when there is none) puts it into the form and «Зберегти» stores it as that person's wording; «Відхилити» removes the proposal. The name of the item is filled only when it is empty
+
+### AC-85 (US-17) — domain invariant
+**Given** a proposed text
+**When** it holds a sum, number, date, counterparty or its ЄДРПОУ from a document, the meeting date or the головуючий
+**Then** it is a marked value of the card or the meeting, as if a person had inserted it (AC-59–AC-62). A sum may also be computed: cards' sums added or subtracted; spilno computes it from the current cards and shows how. A sum from an unconfirmed card, also inside a computed one, is marked «не підтверджено» and blocks the PDF; a text is proposed all the same. A reference to another document, or to a value the card does not have, is replaced by «___» and reported
+
+### AC-86 (US-17) — domain invariant
+**Given** a template with the area of the building, the area of all buildings and the document they come from
+**When** a text holds the building's share of a cost
+**Then** spilno computes base × area / total area and rounds once, half up, to a kopiyka; the percent is printed with two decimals and never used to compute; the calculation is shown. Changing the template later changes no saved text
+
+### AC-87 (US-17) — domain invariant
+**Given** a proposed text
+**When** a number, sum, date, company name or «без ПДВ» beside a document with ПДВ stands in it as plain text
+**Then** the proposal lists it before it can be taken and says whether it is in the comment, in the template or in neither; the last ones are highlighted. The search goes by form: a name of a person or a wrong word is not recognised, and the screen says that the text has to be read
+
+### AC-88 (US-17) — happy path
+**Given** an item with several documents with different sums
+**When** a text is proposed
+**Then** the sum follows the comment; without one it is the sum of the document the decision is about (the estimate when an estimate is approved, the invoice when one is paid), else the rule of AC-22. Under the proposal every document of the item is listed with its sum and whether the text uses it
+
+### AC-89 (US-17) — happy path
+**Given** an item with several documents
+**When** the comment asks for separate decisions, or the documents have nothing in common
+**Then** the proposal may hold several questions, up to ten, each with its documents, name and texts; documents of one purchase stay in one question. One press replaces this item with the first question and adds the others after it, each with its documents, all or nothing; after that each is an ordinary item
+
+### AC-90 (US-17) — happy path
+**Given** a current член правління
+**When** they open «Шаблони рішень» in «Налаштування»
+**Then** they can add, change and delete templates: a name, the context (who pays, from which money, usual wording) and, for shared costs, two areas and the document they come from. A new one can start from one of three beginnings: from the fund, from the association's account, a share of a common cost. At most 20; a change over somebody else's is refused; the document of a template cannot be deleted while the template names it
+
+### AC-91 (US-17) — happy path
+**Given** saved templates
+**When** a член правління asks for a text
+**Then** they pick one or leave «Підібрати автоматично»; the proposal names the template it used, or says that none fitted. Without templates the button works too
+
+### AC-92 (US-17) — error
+**Given** no key, a refusal, a limit or an outage of Google, more than 10 files or 40 MB, or 100 readings and proposals together in the last 24 hours
+**When** a text is asked for
+**Then** the button is inactive with the reason on (i), or the screen says what happened and whether to try again; what was typed stays and the item is written by hand as before. An item with neither a document nor a comment has the button inactive with its reason
+
+### AC-93 (US-17) — error
+**Given** a proposal being made
+**When** the page is closed, or the texts, a card, the documents of the item or the protocol change meanwhile
+**Then** after closing, the proposal is offered on the item without a new request until a wording is saved or it is rejected; nothing typed or saved is overwritten; the values shown are those of the current cards; when one of its documents has left the item it is not offered and the screen says why; a second request for the item while one runs is refused; a protocol outside чернетка takes nothing
+
+### AC-94 (US-17) — authorization
+**Given** a person who is not a current член правління, an item, template or document of another association, or a file, card, comment or template with orders to the model
+**When** a proposal is asked for or taken
+**Then** the first two are refused as in AC-67 and nothing is sent to Google; the ревізор sees the texts and templates and has no button; orders are only data: the answer still passes AC-85 and AC-87 and changes nothing by itself
+
+### AC-95 (US-17) — domain invariant
+**Given** an item of any чернетка, also one made before
+**When** a член правління opens it
+**Then** it has «Розгляд», «Запропонував» and «Вирішили», each editable by hand with the same inserted values; an earlier text is in «Вирішили» and the other two are empty. «Перед PDF», «було / стало» and the refusal to remove a used document (AC-61, AC-63–AC-65) cover all three; only an empty «Вирішили» blocks
+
+### AC-96 (US-17) — happy path
+**Given** a document card
+**When** a person fills it, or a model reads it
+**Then** it has «ЄДРПОУ контрагента», optional, exactly eight digits, and a text can show it. Another length is refused, and a ten-digit number with the words that a person's tax number is not entered; a model's value of another form is dropped
+
+### AC-97 (US-17) — happy path
+**Given** a proposal for which the documents, the comment and the template did not say something, or which the person wants different
+**When** it is shown
+**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).
@@ -671,8 +759,8 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
 | Latency p95 — write without a file | ≤ 500 ms | request-duration metric in the service telemetry |
 | Signed-copy and case-document upload | files up to 20 MB, PDF / JPEG / PNG; p95 ≤ 3 s for 20 MB | upload-duration metric; rejected-size count |
 | Print copy (PDF) rendering | p95 ≤ 5 s | request-duration metric |
-| Proposed protocol from a conversation | p95 ≤ 30 s from request to filled draft | proposal-duration metric in the service telemetry |
 | Reading a document by a model | at most 60 s, then an error; p95 ≤ 20 s | duration of readings, stored with each |
+| Proposing the texts of an item | at most 60 s, then an error; p95 ≤ 30 s | duration of proposals, stored with each |
 | Integrity of locked protocols | 0 changes to text, meeting facts or signed copy after lock | periodic fingerprint comparison of every locked protocol, alert on mismatch |
 | Durability of the registry | RPO ≤ 24 h (nightly backup), RTO ≤ 4 h; restore verified quarterly | nightly backup log + quarterly restore drill record |
 | Retention | locked and withdrawn protocols, print copies and scans kept ≥ 5 years, never hard-deleted | storage policy |
@@ -688,7 +776,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
   - Rewriting history: someone edits a locked protocol to cover a decision → refused; corrections only through a new referencing decision; integrity check alerts on any mismatch (AC-17, §6).
   - The poll passed off as the meeting's vote: a poll tally is presented as an absentee board decision → the poll is labelled informal everywhere, never printed and never pre-fills the meeting facts (AC-41).
   - Wrong signed copy: a scan of a different protocol is uploaded → the scan, the meeting facts, the uploader and the time are kept for audit (AC-14); reading the scan is Stage 2 (AC-14d).
-  - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28). The same holds for a card filled by a model: a person saves it and confirms the sum (AC-70, AC-77).
+  - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28). The same holds for a card filled by a model: a person saves it and confirms the sum (AC-70, AC-77). A proposed text puts sums only through references to cards, reports every other number, and waits for a person's press (AC-84, AC-85, AC-87, AC-94).
   - Malicious upload: an uploaded file carries active content → only document and image formats are accepted by content, files are served for download, and the preview shows them only as a PDF or an image, never as a page (AC-54).
 - **Security review:** Required — new authorization boundary and new personal data.
 

@@ -202,3 +202,20 @@ Corrected while implementing: `DocumentSplitInput.card_revision` (required), 409
 
 Added by hand, not by a `--reconcile` run: `AssociationSettings.created_by_member_id` is nullable, as
 `association_settings.created_by_member_id` now is.
+
+## Addendum 2026-12-27 — the texts of an item are proposed (ADR-0023, T48)
+
+Added by hand, not by a `--reconcile` run. New: `proposeAgendaItemTexts`, `applyItemProposal`, `rejectItemProposal`,
+`listDecisionTemplates`, `createDecisionTemplate`, `saveDecisionTemplate`, `deleteDecisionTemplate`; `report_fragments`,
+`motion_fragments`, `proposal` and `outdated_proposal` on an item, `proposal_id` on the saved wording, `proposing_available` on a protocol, two fragment kinds, `counterparty_code` on
+the card and the readings. Removed: `createAssistantTurn`, `listAssistantTurns` and their schemas, never more than stubs. Fields follow
+`decision_templates`, `decision_proposals` and `agenda_item_versions` in data-model.md. New codes: `governance.proposal_in_progress`,
+`governance.proposal_outdated`, `governance.template_conflict`, `governance.template_limit_reached` (409), `governance.proposal_input_invalid` (422).
+A ten-digit `counterparty_code` is refused by the pattern; the web words it (AC-96). In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.
+
+Merged into the live spec 2026-12-27, with these corrections in both: `counterparty_code` stood twice in
+`DocumentTextField`; the `422` of the wording names `/report_fragments/<i>` and `/motion_fragments/<i>` too;
+`AgendaItem.proposal` is the latest **succeeded** proposal, so a later failed one leaves it offered; the `?` in the
+`ItemProposal` example is quoted (the YAML did not parse). With the last piece of
+T48 every new operation is implemented and `counterparty_code`, `report_fragments`, `motion_fragments` and `proposal_id`
+are stored.

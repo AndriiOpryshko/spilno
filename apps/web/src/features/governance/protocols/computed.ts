@@ -1,0 +1,35 @@
+// Sums computed from cards and shares of areas (AC-85, AC-86, ADR-0023). The web twin of the core's computation,
+// tested over the same table: integers only, rounded half up once, at the end.
+import type { AreaShare, ComputedTerm, TextFragment } from '@/api/gen/model';
+
+export type ResolvedTerm = { kopiyky: number | null; sign: ComputedTerm['sign'] };
+
+// Half up, for a numerator that is not negative.
+const divide = (n: bigint, d: bigint) => (2n * n + d) / (2n * d);
+
+// null while a term has no sum, or when the result is not positive.
+export function computedSum(terms: ResolvedTerm[], share: AreaShare | null): number | null {
+  let sum = 0n;
+  for (const { kopiyky, sign } of terms) {
+    if (kopiyky === null) return null;
+    sum += sign === 'minus' ? -BigInt(kopiyky) : BigInt(kopiyky);
+  }
+  if (sum <= 0n) return null;
+  const result = share ? divide(sum * BigInt(share.part), BigInt(share.whole)) : sum;
+  // Twenty of the largest sums stay within the integers a number holds exactly.
+  return result > 0n ? Number(result) : null;
+}
+
+// Hundredths as they are read, «4 000,00».
+export const hundredths = (value: number) => `${Math.trunc(value / 100).toLocaleString('uk-UA')},${String(value % 100).padStart(2, '0')}`;
+
+// «8,00 %»: for reading only, never to compute from.
+export const percentText = ({ part, whole }: AreaShare) => `${hundredths(Number(divide(BigInt(part) * 10000n, BigInt(whole))))} %`;
+
+// The documents of the item a fragment takes a value from.
+export function documentsOf(fragment: TextFragment): string[] {
+  if ('document' in fragment) return [fragment.document];
+  if ('computed' in fragment) return fragment.computed.terms.map((term) => term.document);
+  if ('text' in fragment || 'slot' in fragment || 'meeting' in fragment || 'share' in fragment) return [];
+  return fragment satisfies never;
+}

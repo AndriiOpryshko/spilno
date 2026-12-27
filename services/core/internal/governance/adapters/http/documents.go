@@ -123,7 +123,7 @@ func (h *Handler) DeleteDocument(ctx context.Context, req gen.DeleteDocumentRequ
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeDocumentInUse {
 		return gen.DeleteDocument409ApplicationProblemPlusJSONResponse{
 			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code),
-			Detail: ptr("Документ уже використано в протоколі або зазначено в даних фонду ОСББ, тому його не можна видалити."),
+			Detail: ptr("Документ використовується в протоколі, у шаблоні рішень або в даних фонду ОСББ, тому його не можна видалити."),
 		}, nil
 	}
 	if err != nil {
@@ -135,7 +135,7 @@ func (h *Handler) DeleteDocument(ctx context.Context, req gen.DeleteDocumentRequ
 func (h *Handler) SaveDocumentCard(ctx context.Context, req gen.SaveDocumentCardRequestObject) (gen.SaveDocumentCardResponseObject, error) {
 	b := req.Body
 	in := domain.DocumentCard{
-		Number: b.Number, Counterparty: b.Counterparty, Subject: b.Subject, DueText: b.DueText, Description: b.Description,
+		Number: b.Number, Counterparty: b.Counterparty, CounterpartyCode: b.CounterpartyCode, Subject: b.Subject, DueText: b.DueText, Description: b.Description,
 		Net: domain.Amount{Kopiyky: b.NetKopiyky}, VAT: domain.Amount{Kopiyky: b.VatKopiyky},
 		Total: domain.Amount{Kopiyky: b.TotalKopiyky},
 	}
@@ -216,7 +216,7 @@ func (h *Handler) ReadDocument(ctx context.Context, req gen.ReadDocumentRequestO
 				"У документі не вдалося нічого прочитати. Заповніть картку вручну")), nil
 		case domain.CodeReadingLimitReached:
 			return gen.ReadDocument429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests,
-				"За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше")), nil
+				"За добу вичерпано 100 запитів до моделі. Заповніть картку вручну або спробуйте пізніше")), nil
 		case domain.CodeReadingUnavailable:
 			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
 				"Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше")), nil
@@ -267,7 +267,7 @@ func (h *Handler) SplitDocument(ctx context.Context, req gen.SplitDocumentReques
 		case domain.CodeDocumentNotSplittable:
 			return conflict("Цей файл не можна розділити. Завантажте документи окремо"), nil
 		case domain.CodeDocumentInUse:
-			return conflict("Документ уже використано в протоколі або зазначено в даних фонду ОСББ, тому його не можна розділити."), nil
+			return conflict("Документ використовується в протоколі, у шаблоні рішень або в даних фонду ОСББ, тому його не можна розділити."), nil
 		case domain.CodeDocumentInText:
 			return conflict(draftConflicts[de.Code]), nil
 		case domain.CodeDocumentUnreadable:
@@ -339,7 +339,7 @@ func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
 
 func cardToAPI(c domain.DocumentCard) gen.DocumentCard {
 	out := gen.DocumentCard{
-		Revision: c.Revision, Number: c.Number, Counterparty: c.Counterparty, Subject: c.Subject, DueText: c.DueText,
+		Revision: c.Revision, Number: c.Number, Counterparty: c.Counterparty, CounterpartyCode: c.CounterpartyCode, Subject: c.Subject, DueText: c.DueText,
 		Description: c.Description, Currency: "UAH", AmountsState: gen.DocumentAmountsState(c.State),
 		Net: amountToAPI(c.Net), Vat: amountToAPI(c.VAT), Total: amountToAPI(c.Total),
 		DocumentDate: datePtr(c.DocumentDate),
@@ -358,14 +358,14 @@ func readingToAPI(r *ports.DocumentReading) *gen.DocumentReading {
 		return nil
 	}
 	out := &gen.DocumentReading{
-		Id: r.ID, Number: r.Number, Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText,
+		Id: r.ID, Number: r.Number, Counterparty: r.Counterparty, CounterpartyCode: r.CounterpartyCode, Subject: r.Subject, DueText: r.DueText,
 		DocumentDate: datePtr(r.DocumentDate), NetKopiyky: r.NetKopiyky, VatKopiyky: r.VATKopiyky, TotalKopiyky: r.TotalKopiyky,
 		Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.UTC(), PageCount: r.PageCount,
 		Parts: make([]gen.DocumentReadingPart, len(r.Parts)),
 	}
 	for i, p := range r.Parts {
 		part := gen.DocumentReadingPart{
-			FirstPage: p.FirstPage, LastPage: p.LastPage, Number: p.Number, Counterparty: p.Counterparty, Subject: p.Subject,
+			FirstPage: p.FirstPage, LastPage: p.LastPage, Number: p.Number, Counterparty: p.Counterparty, CounterpartyCode: p.CounterpartyCode, Subject: p.Subject,
 			DueText: p.DueText, DocumentDate: datePtr(p.DocumentDate),
 			NetKopiyky: p.NetKopiyky, VatKopiyky: p.VATKopiyky, TotalKopiyky: p.TotalKopiyky,
 		}

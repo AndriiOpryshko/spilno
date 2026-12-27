@@ -13,14 +13,15 @@ import (
 
 const copyReading = `-- name: CopyReading :exec
 INSERT INTO document_readings (
-    id, association_id, document_id, state, model, kind, number, document_date, counterparty, subject, due_text,
+    id, association_id, document_id, state, model, kind, number, document_date, counterparty, counterparty_code,
+    subject, due_text,
     net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, finished_at, created_by_member_id)
 SELECT $1, r.association_id, $2, 'succeeded', r.model, $3, $4,
        $5, $6, $7, $8,
-       $9, $10, $11, $12, now(),
-       $13
+       $9, $10, $11, $12, $13, now(),
+       $14
 FROM document_readings r
-WHERE r.association_id = $14 AND r.id = $15
+WHERE r.association_id = $15 AND r.id = $16
 `
 
 type CopyReadingParams struct {
@@ -30,6 +31,7 @@ type CopyReadingParams struct {
 	Number            pgtype.Text
 	DocumentDate      pgtype.Date
 	Counterparty      pgtype.Text
+	CounterpartyCode  pgtype.Text
 	Subject           pgtype.Text
 	DueText           pgtype.Text
 	NetKopiyky        pgtype.Int8
@@ -50,6 +52,7 @@ func (q *Queries) CopyReading(ctx context.Context, arg CopyReadingParams) error 
 		arg.Number,
 		arg.DocumentDate,
 		arg.Counterparty,
+		arg.CounterpartyCode,
 		arg.Subject,
 		arg.DueText,
 		arg.NetKopiyky,
@@ -64,16 +67,19 @@ func (q *Queries) CopyReading(ctx context.Context, arg CopyReadingParams) error 
 }
 
 const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
-SELECT count(*) FROM document_readings
-WHERE association_id = $1 AND created_at > now() - interval '24 hours'
+SELECT ((SELECT count(*) FROM document_readings r
+         WHERE r.association_id = $1 AND r.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM decision_proposals p
+         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours'))::bigint
 `
 
 // A statement of its own after the lock: its snapshot sees what the previous holder committed.
+// Proposals of item texts share the limit (AC-92).
 func (q *Queries) CountReadingsOfTheDay(ctx context.Context, associationID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countReadingsOfTheDay, associationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteCardsOfDocuments = `-- name: DeleteCardsOfDocuments :exec
@@ -160,6 +166,8 @@ SELECT (EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = $1 AND v.source_document_id = $2::uuid)
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
                 WHERE t.association_id = $1 AND t.case_document_id = $2::uuid)
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = $1 AND dt.basis_document_id = $2::uuid)
      OR EXISTS (SELECT 1 FROM case_documents d
                 JOIN agenda_items i ON i.case_id = d.case_id AND i.association_id = d.association_id
                 JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
@@ -205,7 +213,9 @@ SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
      OR EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = $1 AND v.source_document_id = ANY($2::uuid[]))
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
-                WHERE t.association_id = $1 AND t.case_document_id = ANY($2::uuid[])))::bool
+                WHERE t.association_id = $1 AND t.case_document_id = ANY($2::uuid[]))
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = $1 AND dt.basis_document_id = ANY($2::uuid[])))::bool
 `
 
 type DocumentsReferencedParams struct {
@@ -224,33 +234,35 @@ const finishReading = `-- name: FinishReading :execrows
 UPDATE document_readings SET
     state = $1, error_class = $2,
     kind = $3, number = $4, document_date = $5,
-    counterparty = $6, subject = $7, due_text = $8,
-    net_kopiyky = $9, vat_kopiyky = $10,
-    total_kopiyky = $11, amounts_issue = $12,
-    input_tokens = $13, output_tokens = $14,
-    duration_ms = $15, page_count = $16, finished_at = now()
-WHERE association_id = $17 AND id = $18 AND state = 'started'
+    counterparty = $6, counterparty_code = $7,
+    subject = $8, due_text = $9,
+    net_kopiyky = $10, vat_kopiyky = $11,
+    total_kopiyky = $12, amounts_issue = $13,
+    input_tokens = $14, output_tokens = $15,
+    duration_ms = $16, page_count = $17, finished_at = now()
+WHERE association_id = $18 AND id = $19 AND state = 'started'
 `
 
 type FinishReadingParams struct {
-	State         string
-	ErrorClass    pgtype.Text
-	Kind          pgtype.Text
-	Number        pgtype.Text
-	DocumentDate  pgtype.Date
-	Counterparty  pgtype.Text
-	Subject       pgtype.Text
-	DueText       pgtype.Text
-	NetKopiyky    pgtype.Int8
-	VatKopiyky    pgtype.Int8
-	TotalKopiyky  pgtype.Int8
-	AmountsIssue  pgtype.Text
-	InputTokens   pgtype.Int4
-	OutputTokens  pgtype.Int4
-	DurationMs    pgtype.Int4
-	PageCount     pgtype.Int4
-	AssociationID pgtype.UUID
-	ID            pgtype.UUID
+	State            string
+	ErrorClass       pgtype.Text
+	Kind             pgtype.Text
+	Number           pgtype.Text
+	DocumentDate     pgtype.Date
+	Counterparty     pgtype.Text
+	CounterpartyCode pgtype.Text
+	Subject          pgtype.Text
+	DueText          pgtype.Text
+	NetKopiyky       pgtype.Int8
+	VatKopiyky       pgtype.Int8
+	TotalKopiyky     pgtype.Int8
+	AmountsIssue     pgtype.Text
+	InputTokens      pgtype.Int4
+	OutputTokens     pgtype.Int4
+	DurationMs       pgtype.Int4
+	PageCount        pgtype.Int4
+	AssociationID    pgtype.UUID
+	ID               pgtype.UUID
 }
 
 func (q *Queries) FinishReading(ctx context.Context, arg FinishReadingParams) (int64, error) {
@@ -261,6 +273,7 @@ func (q *Queries) FinishReading(ctx context.Context, arg FinishReadingParams) (i
 		arg.Number,
 		arg.DocumentDate,
 		arg.Counterparty,
+		arg.CounterpartyCode,
 		arg.Subject,
 		arg.DueText,
 		arg.NetKopiyky,
@@ -284,7 +297,7 @@ const getLibraryDocument = `-- name: GetLibraryDocument :one
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
        f.uploaded_by_member_id, f.created_at AS file_created_at,
-       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
@@ -320,6 +333,7 @@ type GetLibraryDocumentRow struct {
 	Number                   pgtype.Text
 	CardDate                 pgtype.Date
 	Counterparty             pgtype.Text
+	CounterpartyCode         pgtype.Text
 	Subject                  pgtype.Text
 	DueText                  pgtype.Text
 	Description              pgtype.Text
@@ -357,6 +371,7 @@ func (q *Queries) GetLibraryDocument(ctx context.Context, arg GetLibraryDocument
 		&i.Number,
 		&i.CardDate,
 		&i.Counterparty,
+		&i.CounterpartyCode,
 		&i.Subject,
 		&i.DueText,
 		&i.Description,
@@ -376,7 +391,7 @@ func (q *Queries) GetLibraryDocument(ctx context.Context, arg GetLibraryDocument
 }
 
 const getSucceededReading = `-- name: GetSucceededReading :one
-SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
+SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.counterparty_code, r.subject, r.due_text,
        r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at, r.page_count,
        (NOT EXISTS (SELECT 1 FROM document_card_revisions c
                     WHERE c.association_id = r.association_id AND c.document_id = r.document_id
@@ -395,20 +410,21 @@ type GetSucceededReadingParams struct {
 }
 
 type GetSucceededReadingRow struct {
-	ID           pgtype.UUID
-	Kind         pgtype.Text
-	Number       pgtype.Text
-	DocumentDate pgtype.Date
-	Counterparty pgtype.Text
-	Subject      pgtype.Text
-	DueText      pgtype.Text
-	NetKopiyky   pgtype.Int8
-	VatKopiyky   pgtype.Int8
-	TotalKopiyky pgtype.Int8
-	AmountsIssue pgtype.Text
-	FinishedAt   pgtype.Timestamptz
-	PageCount    pgtype.Int4
-	Unsaved      bool
+	ID               pgtype.UUID
+	Kind             pgtype.Text
+	Number           pgtype.Text
+	DocumentDate     pgtype.Date
+	Counterparty     pgtype.Text
+	CounterpartyCode pgtype.Text
+	Subject          pgtype.Text
+	DueText          pgtype.Text
+	NetKopiyky       pgtype.Int8
+	VatKopiyky       pgtype.Int8
+	TotalKopiyky     pgtype.Int8
+	AmountsIssue     pgtype.Text
+	FinishedAt       pgtype.Timestamptz
+	PageCount        pgtype.Int4
+	Unsaved          bool
 }
 
 // The successful reading with the id, or the latest one when the id is NULL.
@@ -421,6 +437,7 @@ func (q *Queries) GetSucceededReading(ctx context.Context, arg GetSucceededReadi
 		&i.Number,
 		&i.DocumentDate,
 		&i.Counterparty,
+		&i.CounterpartyCode,
 		&i.Subject,
 		&i.DueText,
 		&i.NetKopiyky,
@@ -455,17 +472,17 @@ func (q *Queries) HoldDocument(ctx context.Context, arg HoldDocumentParams) (pgt
 
 const insertDocumentCard = `-- name: InsertDocumentCard :exec
 INSERT INTO document_card_revisions (
-    id, association_id, document_id, revision, kind, number, document_date, counterparty, subject, due_text,
-    description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
+    id, association_id, document_id, revision, kind, number, document_date, counterparty, counterparty_code, subject,
+    due_text, description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
     net_confirmed_by_member_id, net_confirmed_at, vat_confirmed_by_member_id, vat_confirmed_at,
     total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id, reading_id)
 VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10,
-    $11, $12, $13, $14, 'UAH',
-    $15, $16, $17,
-    $18, $19, $20,
-    $21, $22, $23)
+    $6, $7, $8, $9,
+    $10, $11, $12, $13, $14, $15, 'UAH',
+    $16, $17, $18,
+    $19, $20, $21,
+    $22, $23, $24)
 `
 
 type InsertDocumentCardParams struct {
@@ -477,6 +494,7 @@ type InsertDocumentCardParams struct {
 	Number                   pgtype.Text
 	DocumentDate             pgtype.Date
 	Counterparty             pgtype.Text
+	CounterpartyCode         pgtype.Text
 	Subject                  pgtype.Text
 	DueText                  pgtype.Text
 	Description              pgtype.Text
@@ -504,6 +522,7 @@ func (q *Queries) InsertDocumentCard(ctx context.Context, arg InsertDocumentCard
 		arg.Number,
 		arg.DocumentDate,
 		arg.Counterparty,
+		arg.CounterpartyCode,
 		arg.Subject,
 		arg.DueText,
 		arg.Description,
@@ -551,31 +570,32 @@ func (q *Queries) InsertReading(ctx context.Context, arg InsertReadingParams) er
 const insertReadingPart = `-- name: InsertReadingPart :exec
 INSERT INTO document_reading_parts (
     id, association_id, reading_id, position, first_page, last_page, kind, number, document_date, counterparty,
-    subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
+    counterparty_code, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
 VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
-    $11, $12, $13, $14,
-    $15, $16)
+    $11, $12, $13, $14, $15,
+    $16, $17)
 `
 
 type InsertReadingPartParams struct {
-	ID            pgtype.UUID
-	AssociationID pgtype.UUID
-	ReadingID     pgtype.UUID
-	Position      int32
-	FirstPage     int32
-	LastPage      int32
-	Kind          pgtype.Text
-	Number        pgtype.Text
-	DocumentDate  pgtype.Date
-	Counterparty  pgtype.Text
-	Subject       pgtype.Text
-	DueText       pgtype.Text
-	NetKopiyky    pgtype.Int8
-	VatKopiyky    pgtype.Int8
-	TotalKopiyky  pgtype.Int8
-	AmountsIssue  pgtype.Text
+	ID               pgtype.UUID
+	AssociationID    pgtype.UUID
+	ReadingID        pgtype.UUID
+	Position         int32
+	FirstPage        int32
+	LastPage         int32
+	Kind             pgtype.Text
+	Number           pgtype.Text
+	DocumentDate     pgtype.Date
+	Counterparty     pgtype.Text
+	CounterpartyCode pgtype.Text
+	Subject          pgtype.Text
+	DueText          pgtype.Text
+	NetKopiyky       pgtype.Int8
+	VatKopiyky       pgtype.Int8
+	TotalKopiyky     pgtype.Int8
+	AmountsIssue     pgtype.Text
 }
 
 func (q *Queries) InsertReadingPart(ctx context.Context, arg InsertReadingPartParams) error {
@@ -590,6 +610,7 @@ func (q *Queries) InsertReadingPart(ctx context.Context, arg InsertReadingPartPa
 		arg.Number,
 		arg.DocumentDate,
 		arg.Counterparty,
+		arg.CounterpartyCode,
 		arg.Subject,
 		arg.DueText,
 		arg.NetKopiyky,
@@ -601,7 +622,7 @@ func (q *Queries) InsertReadingPart(ctx context.Context, arg InsertReadingPartPa
 }
 
 const listCardRevisions = `-- name: ListCardRevisions :many
-SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject,
        c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
@@ -622,6 +643,7 @@ type ListCardRevisionsRow struct {
 	Number                   pgtype.Text
 	CardDate                 pgtype.Date
 	Counterparty             pgtype.Text
+	CounterpartyCode         pgtype.Text
 	Subject                  pgtype.Text
 	DueText                  pgtype.Text
 	Description              pgtype.Text
@@ -656,6 +678,7 @@ func (q *Queries) ListCardRevisions(ctx context.Context, arg ListCardRevisionsPa
 			&i.Number,
 			&i.CardDate,
 			&i.Counterparty,
+			&i.CounterpartyCode,
 			&i.Subject,
 			&i.DueText,
 			&i.Description,
@@ -850,7 +873,7 @@ const listLibraryDocuments = `-- name: ListLibraryDocuments :many
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
        f.uploaded_by_member_id, f.created_at AS file_created_at,
-       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
+       c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.counterparty_code, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
        c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
@@ -903,6 +926,7 @@ type ListLibraryDocumentsRow struct {
 	Number                   pgtype.Text
 	CardDate                 pgtype.Date
 	Counterparty             pgtype.Text
+	CounterpartyCode         pgtype.Text
 	Subject                  pgtype.Text
 	DueText                  pgtype.Text
 	Description              pgtype.Text
@@ -957,6 +981,7 @@ func (q *Queries) ListLibraryDocuments(ctx context.Context, arg ListLibraryDocum
 			&i.Number,
 			&i.CardDate,
 			&i.Counterparty,
+			&i.CounterpartyCode,
 			&i.Subject,
 			&i.DueText,
 			&i.Description,
@@ -983,7 +1008,7 @@ func (q *Queries) ListLibraryDocuments(ctx context.Context, arg ListLibraryDocum
 }
 
 const listReadingParts = `-- name: ListReadingParts :many
-SELECT first_page, last_page, kind, number, document_date, counterparty, subject, due_text,
+SELECT first_page, last_page, kind, number, document_date, counterparty, counterparty_code, subject, due_text,
        net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue
 FROM document_reading_parts
 WHERE association_id = $1 AND reading_id = $2
@@ -996,18 +1021,19 @@ type ListReadingPartsParams struct {
 }
 
 type ListReadingPartsRow struct {
-	FirstPage    int32
-	LastPage     int32
-	Kind         pgtype.Text
-	Number       pgtype.Text
-	DocumentDate pgtype.Date
-	Counterparty pgtype.Text
-	Subject      pgtype.Text
-	DueText      pgtype.Text
-	NetKopiyky   pgtype.Int8
-	VatKopiyky   pgtype.Int8
-	TotalKopiyky pgtype.Int8
-	AmountsIssue pgtype.Text
+	FirstPage        int32
+	LastPage         int32
+	Kind             pgtype.Text
+	Number           pgtype.Text
+	DocumentDate     pgtype.Date
+	Counterparty     pgtype.Text
+	CounterpartyCode pgtype.Text
+	Subject          pgtype.Text
+	DueText          pgtype.Text
+	NetKopiyky       pgtype.Int8
+	VatKopiyky       pgtype.Int8
+	TotalKopiyky     pgtype.Int8
+	AmountsIssue     pgtype.Text
 }
 
 func (q *Queries) ListReadingParts(ctx context.Context, arg ListReadingPartsParams) ([]ListReadingPartsRow, error) {
@@ -1026,6 +1052,7 @@ func (q *Queries) ListReadingParts(ctx context.Context, arg ListReadingPartsPara
 			&i.Number,
 			&i.DocumentDate,
 			&i.Counterparty,
+			&i.CounterpartyCode,
 			&i.Subject,
 			&i.DueText,
 			&i.NetKopiyky,

@@ -26,7 +26,7 @@ import { isDisabledProblem, useAssociationName } from '../association';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, applyReading, cardRefusal, fromCard, readAmount, toInput, unreadFields } from './amounts';
+import { amounts, applyReading, cardRefusal, codeError, fromCard, readAmount, toInput, unreadFields } from './amounts';
 import { CardForm } from './card-form';
 import { DocumentPreview } from './document-preview';
 import { changes, type Draft } from './reading';
@@ -47,6 +47,7 @@ function planOf({ card }: LibraryDocumentDetail, draft: Draft | undefined) {
   const values = draft?.values ?? fromCard(card);
   const [net, vat, total] = amounts.map((name) => readAmount(values[name]));
   const bad = [net, vat, total].includes(undefined);
+  const badCode = !!codeError(values.counterparty_code);
   const saved = card.revision > 0 && !changes(fromCard(card), values);
   // A card that was never saved may carry the date of the upload: that alone is not a card to save (AC-82).
   const untouched = !draft?.reading && !changes(fromCard(card), values);
@@ -59,12 +60,13 @@ function planOf({ card }: LibraryDocumentDetail, draft: Draft | undefined) {
     vat,
     total,
     bad,
+    badCode,
     saved,
     empty,
     mismatch,
     confirmed,
     save: !saved && !empty,
-    confirm: !empty && !confirmed && !bad && total != null && !mismatch,
+    confirm: !empty && !confirmed && !bad && !badCode && total != null && !mismatch,
     // Nothing is left to do here: the form gives way to a summary.
     finished: saved && (confirmed || total === null),
   };
@@ -73,6 +75,7 @@ function planOf({ card }: LibraryDocumentDetail, draft: Draft | undefined) {
 function planText(plan: ReturnType<typeof planOf>) {
   if (plan.bad) return w.badAmount;
   if (plan.empty) return w.emptyCard;
+  if (plan.badCode) return w.badCode;
   if (plan.confirm) {
     const sums = [
       t.total(formatUah(plan.total! / 100)),

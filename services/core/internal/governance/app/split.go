@@ -315,11 +315,11 @@ func (s *DraftService) draftsMayMove(ctx context.Context, association uuid.UUID,
 					continue
 				}
 				linked = true
-				_, fragments, err := currentWording(item)
+				_, texts, err := currentWording(item)
 				if err != nil {
 					return nil, err
 				}
-				used = used || domain.UsesDocument(fragments, l.ID.String())
+				used = used || domain.UsesDocument(texts.All(), l.ID.String())
 			}
 		}
 		if linked {

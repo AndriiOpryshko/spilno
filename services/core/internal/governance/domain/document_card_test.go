@@ -117,13 +117,15 @@ func TestDocumentCardLimits(t *testing.T) {
 func TestDocumentCardNewVersion(t *testing.T) {
 	in := amounts(kop(100), kop(20), kop(120))
 	in.Kind, in.Number, in.Counterparty = str("estimate"), str("14"), str("ТОВ Приклад-Сервіс")
+	in.CounterpartyCode = str("12345678")
 	in.Subject, in.DueText, in.Description, in.DocumentDate = str("насос"), str("10 днів"), str("опис"), &cardTime
 	card, _ := DocumentCard{}.Save(in)
 	card, _, _ = card.Confirm(AmountNet, cardMember, cardTime)
 
 	got := card.NewVersion(nil)
 	want := DocumentCard{Revision: 1, Kind: card.Kind, Number: card.Number, Counterparty: card.Counterparty,
-		Subject: card.Subject, DueText: card.DueText, Description: card.Description, State: AmountsNoCard}
+		CounterpartyCode: card.CounterpartyCode,
+		Subject:          card.Subject, DueText: card.DueText, Description: card.Description, State: AmountsNoCard}
 	if got != want {
 		t.Errorf("new version = %+v, want %+v", got, want)
 	}
@@ -176,5 +178,27 @@ func TestDocumentCardConfirmAll(t *testing.T) {
 	var fields *CodedFieldsError
 	if _, _, err := empty.Confirm("all", cardMember, cardTime); !errors.As(err, &fields) || !slices.Equal(fields.Pointers(), []string{"/amount"}) {
 		t.Errorf("no amounts = %v, want /amount", err)
+	}
+}
+
+// AC-96: exactly eight ASCII digits, and the refused value is in no answer.
+func TestDocumentCardCounterpartyCode(t *testing.T) {
+	for in, want := range map[string]string{" 01234567 ": "01234567", "   ": ""} {
+		got, err := DocumentCard{}.Save(DocumentCard{CounterpartyCode: str(in)})
+		if err != nil || (got.CounterpartyCode == nil) != (want == "") || got.CounterpartyCode != nil && *got.CounterpartyCode != want {
+			t.Errorf("%q: %v %v", in, got.CounterpartyCode, err)
+		}
+	}
+	for _, in := range []string{"1234567", "123456789", "1234567890", "12345678901234", "1234567a", "１２３４５６７８", "1234 5678"} {
+		_, err := DocumentCard{}.Save(DocumentCard{CounterpartyCode: str(in)})
+		var fields *CodedFieldsError
+		if !errors.As(err, &fields) || !slices.Equal(fields.Pointers(), []string{"/counterparty_code"}) {
+			t.Errorf("%q: %v", in, err)
+			continue
+		}
+		detail := fields.Fields[0].Detail
+		if strings.Contains(detail, in) || strings.Contains(err.Error(), in) || strings.Contains(detail, "tax number") != (in == "1234567890") {
+			t.Errorf("%q: detail %q", in, detail)
+		}
 	}
 }

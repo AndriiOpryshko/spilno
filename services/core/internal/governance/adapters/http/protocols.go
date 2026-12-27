@@ -154,6 +154,7 @@ var draftConflicts = map[string]string{
 	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
 	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 	domain.CodeDocumentInText:       "Спершу приберіть значення цього документа з тексту рішення.",
+	domain.CodeProposalOutdated:     "Пункт змінився після пропозиції: попросіть текст ще раз.",
 }
 
 func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {
@@ -170,10 +171,11 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		Meeting: gen.ProtocolMeeting{
 			Id: v.Meeting.ID, HeldAt: v.Meeting.HeldAt.UTC(), MeetingDate: openapi_types.Date{Time: v.MeetingDate},
 		},
-		RosterInForce: make([]gen.BoardMember, len(v.Roster)),
-		AgendaItems:   make([]gen.AgendaItem, len(r.Items)),
-		Documents:     make([]gen.CaseDocument, len(v.Documents)),
-		BeforePdf:     beforePDFToAPI(v.BeforePDF),
+		RosterInForce:      make([]gen.BoardMember, len(v.Roster)),
+		AgendaItems:        make([]gen.AgendaItem, len(r.Items)),
+		Documents:          make([]gen.CaseDocument, len(v.Documents)),
+		BeforePdf:          beforePDFToAPI(v.BeforePDF),
+		ProposingAvailable: v.ProposingAvailable,
 		// Poll rounds and print copies arrive with board-protocol T26 and T28.
 		PollRounds:  []gen.PollRound{},
 		PrintCopies: []gen.PrintCopy{},
@@ -203,6 +205,14 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		if err != nil {
 			return gen.Protocol{}, err
 		}
+		if p, ok := v.Proposals[it.ID]; ok {
+			proposal, err := proposalToAPI(p)
+			if err != nil {
+				return gen.Protocol{}, err
+			}
+			item.Proposal = &proposal
+		}
+		item.OutdatedProposal = v.Outdated[it.ID]
 		out.AgendaItems[i] = item
 	}
 	return out, nil
@@ -219,9 +229,18 @@ func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (g
 		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),
+		ReportFragments: gen.TextFragments{}, MotionFragments: gen.TextFragments{},
 	}
-	if err := json.Unmarshal(cur.Fragments, &out.Fragments); err != nil {
-		return gen.AgendaItem{}, fmt.Errorf("agenda item %s fragments: %w", it.ID, err)
+	for _, t := range []struct {
+		stored json.RawMessage
+		to     any
+	}{{cur.Report, &out.ReportFragments}, {cur.Motion, &out.MotionFragments}, {cur.Fragments, &out.Fragments}} {
+		if len(t.stored) == 0 { // never written (AC-95)
+			continue
+		}
+		if err := json.Unmarshal(t.stored, t.to); err != nil {
+			return gen.AgendaItem{}, fmt.Errorf("agenda item %s fragments: %w", it.ID, err)
+		}
 	}
 	for i, s := range it.Slots {
 		out.Slots[i] = slotToAPI(s)

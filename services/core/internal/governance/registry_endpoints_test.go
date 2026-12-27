@@ -483,7 +483,14 @@ func TestRegistryIsScopedToOneAssociation(t *testing.T) {
 func TestGetSignedProtocolReturnsTheSignedProtocol(t *testing.T) {
 	e := newRegistryEnv(t)
 	s := e.signedA[2]
-	got, _ := e.get(t, "head", e.a, s.ProtocolID)
+	got, raw := e.get(t, "head", e.a, s.ProtocolID)
+
+	// The seeded snapshot was frozen before items had three texts: they answer empty lists, not null.
+	for _, want := range []string{`"report_fragments":[]`, `"motion_fragments":[]`, `"proposal":null`, `"outdated_proposal":false`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("body = %s, want %s", raw, want)
+		}
+	}
 
 	if got.ProtocolID != s.ProtocolID.String() || got.Number != 2 || got.MeetingDate != "2026-02-10" {
 		t.Errorf("protocol_id/number/meeting_date = %s/%d/%s, want %s/2/2026-02-10", got.ProtocolID, got.Number, got.MeetingDate, s.ProtocolID)

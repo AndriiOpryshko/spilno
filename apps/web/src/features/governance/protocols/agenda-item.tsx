@@ -11,16 +11,36 @@ import { formatDateTime, uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from '../confirm-delete';
 import { InlineAlert } from '../inline-alert';
+import { AskProposal, useProposing } from './ask-proposal';
 import { SlotCard } from '../slots/slot-card';
-import { DecisionText, RenderedText } from './decision-text';
+import { documentsOf } from './computed';
+import { DecisionText, ItemTexts } from './decision-text';
 import { ItemDocuments } from './item-documents';
+import { Proposal, type Reply } from './proposal';
 import { pointersOf, Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
-type Values = { subject: string; description: string; fragments: TextFragment[] };
-const fromItem = (item: AgendaItem): Values => ({ subject: item.subject ?? '', description: item.description ?? '', fragments: item.fragments });
+// In the order they are read; the last is the one that is printed as the decision.
+const texts = [
+  { name: 'report_fragments', label: t.report, hint: t.reportHint, example: t.reportExample },
+  { name: 'motion_fragments', label: t.motion, hint: t.motionHint, example: t.motionExample },
+  { name: 'fragments', label: t.text, hint: t.textHint, example: t.textExample },
+] as const;
+type Texts = Record<(typeof texts)[number]['name'], TextFragment[]>;
+type Values = Texts & { subject: string; description: string };
+const fromItem = (item: AgendaItem): Values => ({
+  subject: item.subject ?? '',
+  description: item.description ?? '',
+  report_fragments: item.report_fragments,
+  motion_fragments: item.motion_fragments,
+  fragments: item.fragments,
+});
+const all = (v: Texts) => texts.flatMap(({ name }) => v[name]);
 const same = (a: Values, b: Values) => JSON.stringify(a) === JSON.stringify(b);
+// `proposalId`: the proposal the texts were taken from; `before`: what to give back until something else is typed.
+type Draft = { at: string; base: Values; values: Values; proposalId?: string; before?: { draft: Draft | undefined } };
+const noReply: Reply = { answers: {}, change: '' };
 
 interface ItemProps {
   associationId: string;
@@ -41,30 +61,73 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   const remove = useDeleteAgendaItem({ mutation: writes.mutation });
   // What the person types, and the wording they started from. Until then the form follows the server; from then on
   // a refetch changes neither, and somebody else's wording is not written over without being asked (AC-59).
-  const [draft, setDraft] = useState<{ at: string; base: Values; values: Values }>();
+  const [draft, setDraft] = useState<Draft>();
   const dirty = !!draft && !same(draft.values, draft.base);
   const values = dirty ? draft.values : fromItem(item);
   const theirs = dirty && draft.at !== item.wording_revised_at;
   const { canEdit } = useRights(associationId);
   const editable = canEdit && protocol.state === 'draft';
 
+  // What was typed beside the proposal, to have it redone.
+  const [reply, setReply] = useState(noReply);
+  const replied = [reply.change, ...Object.values(reply.answers)].filter((x) => x.trim());
+  const unsaved = dirty || replied.length > 0;
+  const proposing = useProposing(associationId, protocol, item, editable);
+  // Still offered, and its texts are in the form.
+  const taken = dirty && !!item.proposal && draft.proposalId === item.proposal.id && all(values).length > 0;
+
   useEffect(() => {
-    onUnsaved(item.id, dirty ? { item, number } : undefined);
-  }, [item, number, dirty, onUnsaved]);
+    onUnsaved(item.id, unsaved ? { item, number } : undefined);
+  }, [item, number, unsaved, onUnsaved]);
   useEffect(() => () => onUnsaved(item.id, undefined), [item.id, onUnsaved]);
 
   const change = (patch: Partial<Values>) =>
     setDraft((d) => {
       const from = d && !same(d.values, d.base) ? d : { at: item.wording_revised_at, base: fromItem(item), values: fromItem(item) };
-      return { ...from, values: { ...from.values, ...patch } };
+      return { ...from, before: undefined, values: { ...from.values, ...patch } };
     });
+  // «Створити пункти» replaced the wording: what was typed stays, unsaved, on top of the new one.
+  const rebase = (applied: Protocol) => {
+    const next = applied.agenda_items.find((i) => i.id === item.id);
+    if (!next) return;
+    setDraft((d) => {
+      if (!d) return undefined;
+      const base = fromItem(next);
+      const typed = Object.entries(d.values).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(d.base[key as keyof Values]));
+      return { at: next.wording_revised_at, base, values: { ...base, ...Object.fromEntries(typed) } };
+    });
+  };
+  const take = () => {
+    const question = item.proposal!.questions[0]!;
+    setDraft({
+      at: dirty ? draft.at : item.wording_revised_at,
+      base: dirty ? draft.base : fromItem(item),
+      values: {
+        ...values,
+        subject: values.subject || (question.subject ?? ''),
+        report_fragments: question.report_fragments,
+        motion_fragments: question.motion_fragments,
+        fragments: question.fragments,
+      },
+      proposalId: item.proposal!.id,
+      before: { draft: dirty ? draft : undefined },
+    });
+  };
   const send = () =>
     save.mutate(
       {
         associationId,
         protocolId: protocol.id,
         agendaItemId: item.id,
-        data: { protocol_revision: protocol.revision, subject: values.subject || null, description: values.description || null, fragments: values.fragments },
+        data: {
+          protocol_revision: protocol.revision,
+          subject: values.subject || null,
+          description: values.description || null,
+          report_fragments: values.report_fragments,
+          motion_fragments: values.motion_fragments,
+          fragments: values.fragments,
+          proposal_id: taken ? item.proposal!.id : null,
+        },
       },
       { onSuccess: () => setDraft(undefined) },
     );
@@ -77,10 +140,11 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
 
   const named = pointersOf(save.error);
   // The server names a fragment both for a long text and for a value of a document that left the item.
-  const goneValue = values.fragments.some((f) => 'document' in f && !item.documents.some((d) => d.id === f.document));
+  const goneValue = (list: TextFragment[]) => list.some((f) => documentsOf(f).some((d) => !item.documents.some((x) => x.id === d)));
   const errorOf = (field: string) => {
     if (!named.some((p) => p === field || p.startsWith(`${field}/`))) return undefined;
-    return field === 'fragments' && goneValue && named.some((p) => p.startsWith('fragments/')) ? t.goneValue : t.fieldErrors[field];
+    const list = texts.find((x) => x.name === field)?.name;
+    return list && goneValue(values[list]) && named.some((p) => p.startsWith(`${list}/`)) ? t.goneValue : t.fieldErrors[field];
   };
   const unexplained = !!save.error && !(named.length > 0 && named.every((p) => t.fieldErrors[p.split('/')[0]!]));
   const author = item.wording_author_member_id
@@ -95,15 +159,27 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   const invalid = (field: string) => ({ 'aria-invalid': errorOf(field) ? true : undefined, 'aria-describedby': errorOf(field) ? `${id}-${field}-error` : undefined });
 
   // What was typed and can no longer be saved stays to be copied.
-  const lost = dirty && (gone || !editable) && (
+  const lost = unsaved && (gone || !editable) && (
     <div className="space-y-3">
       <InlineAlert title={gone ? t.lost.deleted : protocol.state === 'draft' ? uk.association.boardOnly : t.lost.locked} />
       <div role="group" aria-label={t.lost.label} className="space-y-2 rounded-lg border p-3">
         <p className="text-sm font-medium break-words">{values.subject || t.noSubject}</p>
         {values.description && <p className="text-sm break-words whitespace-pre-wrap">{values.description}</p>}
-        <RenderedText value={values.fragments} item={item} protocol={protocol} />
+        <ItemTexts associationId={associationId} texts={values} item={item} protocol={protocol} />
+        {replied.length > 0 && (
+          <p className="text-sm break-words whitespace-pre-wrap">
+            {t.proposal.typed}: {replied.join('; ')}
+          </p>
+        )}
       </div>
-      <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          setDraft(undefined);
+          setReply(noReply);
+        }}
+      >
         {t.lost.dismiss}
       </Button>
     </div>
@@ -166,7 +242,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
           </div>
         )}
 
-        <ItemDocuments associationId={associationId} protocol={protocol} item={item} typed={values.fragments} />
+        <ItemDocuments associationId={associationId} protocol={protocol} item={item} typed={all(values)} />
 
         {editable ? (
           <>
@@ -183,16 +259,46 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               />
               {fieldError('description')}
             </div>
-            <DecisionText
-              associationId={associationId}
-              protocol={protocol}
-              item={item}
-              form={formId}
-              disabled={save.isPending}
-              error={errorOf('fragments')}
-              value={values.fragments}
-              onChange={(fragments) => change({ fragments })}
-            />
+            <AskProposal associationId={associationId} item={item} description={values.description} proposing={proposing} />
+            {texts.map(({ name, label, hint, example }) => (
+              <DecisionText
+                key={name}
+                associationId={associationId}
+                protocol={protocol}
+                item={item}
+                form={formId}
+                disabled={save.isPending}
+                label={label}
+                hint={hint}
+                placeholder={example}
+                main={name === 'fragments'}
+                error={errorOf(name)}
+                value={values[name]}
+                saved={item[name]}
+                onChange={(next) => change({ [name]: next })}
+              />
+            ))}
+            {item.proposal && (
+              <Proposal
+                key={item.proposal.id}
+                associationId={associationId}
+                protocol={protocol}
+                item={item}
+                number={number}
+                proposal={item.proposal}
+                proposing={proposing}
+                description={values.description}
+                reply={reply}
+                onReply={setReply}
+                textsTyped={dirty && texts.some(({ name }) => JSON.stringify(draft.values[name]) !== JSON.stringify(draft.base[name]))}
+                onApplied={rebase}
+                empty={all(values).length === 0}
+                saving={save.isPending}
+                taken={taken}
+                onTake={take}
+                onUndo={draft?.before && (() => setDraft(draft.before!.draft))}
+              />
+            )}
           </>
         ) : (
           <>
@@ -202,10 +308,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
                 <p className="text-sm break-words whitespace-pre-wrap">{item.description}</p>
               </div>
             )}
-            <div className="space-y-1">
-              <h3 className="text-sm font-medium">{t.text}</h3>
-              <RenderedText value={item.fragments} item={item} protocol={protocol} />
-            </div>
+            <ItemTexts associationId={associationId} texts={item} item={item} protocol={protocol} headed />
           </>
         )}
 
@@ -222,7 +325,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               <p className="text-xs font-semibold text-muted-foreground">{t.saved}</p>
               <p className="text-sm font-medium break-words">{item.subject ?? t.noSubject}</p>
               {item.description && <p className="text-sm break-words whitespace-pre-wrap">{item.description}</p>}
-              <RenderedText value={item.fragments} item={item} protocol={protocol} />
+              <ItemTexts associationId={associationId} texts={item} item={item} protocol={protocol} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button

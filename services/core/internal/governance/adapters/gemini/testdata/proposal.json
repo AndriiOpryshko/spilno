@@ -1,0 +1,14 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {"text": "{\"template\":null,\"questions\":[{\"documents\":[\"D1\"],\"name\":\"Оплата заміни насоса\",\"report\":[{\"kind\":\"text\",\"text\":\"Доповідач: \"},{\"kind\":\"meeting\",\"field\":\"chair\"}],\"motion\":[{\"kind\":\"sum\",\"terms\":[{\"document\":\"D1\",\"field\":\"total\",\"sign\":\"plus\"}],\"share\":false}],\"decision\":[{\"kind\":\"text\",\"text\":\"Оплатити рахунок № \"},{\"kind\":\"value\",\"document\":\"D1\",\"field\":\"number\"}]}],\"clarifications\":[\"Хто платить?\"]}"}
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 6000, "candidatesTokenCount": 300, "thoughtsTokenCount": 50}
+}

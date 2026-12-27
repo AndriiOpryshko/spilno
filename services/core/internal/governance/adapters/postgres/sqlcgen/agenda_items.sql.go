@@ -24,6 +24,8 @@ WITH items AS (
     DELETE FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.id IN (SELECT slots.id FROM slots)
 ), d4 AS (
     DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = $1 AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d6 AS (
+    DELETE FROM decision_proposals WHERE decision_proposals.association_id = $1 AND decision_proposals.agenda_item_id IN (SELECT items.id FROM items)
 ), d5 AS (
     DELETE FROM agenda_item_documents WHERE agenda_item_documents.association_id = $1 AND agenda_item_documents.agenda_item_id IN (SELECT items.id FROM items)
 )
@@ -124,10 +126,12 @@ func (q *Queries) InsertAgendaItemDocument(ctx context.Context, arg InsertAgenda
 
 const insertAgendaItemVersion = `-- name: InsertAgendaItemVersion :exec
 INSERT INTO agenda_item_versions (id, association_id, agenda_item_id, protocol_revision, subject, fragments,
-                                  author_member_id, created_at, description)
+                                  author_member_id, created_at, description, report_fragments, motion_fragments,
+                                  proposal_id)
 VALUES ($1, $2, $3, $4,
         $5, $6, $7,
-        COALESCE($8::timestamptz, now()), $9)
+        COALESCE($8::timestamptz, now()), $9,
+        $10, $11, $12)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -141,6 +145,9 @@ type InsertAgendaItemVersionParams struct {
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 	Description      pgtype.Text
+	ReportFragments  []byte
+	MotionFragments  []byte
+	ProposalID       pgtype.UUID
 }
 
 func (q *Queries) InsertAgendaItemVersion(ctx context.Context, arg InsertAgendaItemVersionParams) error {
@@ -154,6 +161,9 @@ func (q *Queries) InsertAgendaItemVersion(ctx context.Context, arg InsertAgendaI
 		arg.AuthorMemberID,
 		arg.CreatedAt,
 		arg.Description,
+		arg.ReportFragments,
+		arg.MotionFragments,
+		arg.ProposalID,
 	)
 	return err
 }
@@ -208,7 +218,8 @@ func (q *Queries) ListAgendaItemDocuments(ctx context.Context, arg ListAgendaIte
 }
 
 const listAgendaItemVersions = `-- name: ListAgendaItemVersions :many
-SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at, v.description
+SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at, v.description,
+       v.report_fragments, v.motion_fragments, v.proposal_id
 FROM agenda_item_versions v
 JOIN agenda_items i ON i.id = v.agenda_item_id AND i.association_id = v.association_id
 WHERE v.association_id = $1 AND i.protocol_id = $2
@@ -229,6 +240,9 @@ type ListAgendaItemVersionsRow struct {
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 	Description      pgtype.Text
+	ReportFragments  []byte
+	MotionFragments  []byte
+	ProposalID       pgtype.UUID
 }
 
 // Every wording of the protocol's items, oldest first per item. Served by
@@ -251,6 +265,9 @@ func (q *Queries) ListAgendaItemVersions(ctx context.Context, arg ListAgendaItem
 			&i.AuthorMemberID,
 			&i.CreatedAt,
 			&i.Description,
+			&i.ReportFragments,
+			&i.MotionFragments,
+			&i.ProposalID,
 		); err != nil {
 			return nil, err
 		}
@@ -305,4 +322,25 @@ func (q *Queries) ListAgendaItems(ctx context.Context, arg ListAgendaItemsParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const proposalOfItem = `-- name: ProposalOfItem :one
+SELECT EXISTS (
+    SELECT 1 FROM decision_proposals
+    WHERE association_id = $1 AND agenda_item_id = $2 AND id = $3
+      AND state = 'succeeded'
+)::bool
+`
+
+type ProposalOfItemParams struct {
+	AssociationID pgtype.UUID
+	AgendaItemID  pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) ProposalOfItem(ctx context.Context, arg ProposalOfItemParams) (bool, error) {
+	row := q.db.QueryRow(ctx, proposalOfItem, arg.AssociationID, arg.AgendaItemID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

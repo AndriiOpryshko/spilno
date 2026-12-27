@@ -43,8 +43,8 @@ test('US-16: a document is read on the press only, saved by a person and confirm
   await expect(field(head, 'Сума до сплати')).toHaveValue(total51300);
   await expect(head.getByLabel('У сумі є ПДВ 20%')).toBeChecked();
   await expect(head.getByText(/^Без ПДВ: 42\s750,00 · ПДВ: 8\s550,00$/)).toBeVisible();
-  // Type, number, date, counterparty, subject, term and the total.
-  await expect(head.getByText(marked)).toHaveCount(7);
+  // Type, number, date, counterparty and its ЄДРПОУ, subject, term and the total.
+  await expect(head.getByText(marked)).toHaveCount(8);
 
   await head.getByRole('button', { name: 'Зберегти' }).click();
   await expect(head.getByText('Перевірте суми', { exact: true })).toBeVisible();
@@ -54,7 +54,7 @@ test('US-16: a document is read on the press only, saved by a person and confirm
 
   await head.reload();
   await expectRead(head);
-  await expect(head.getByText(marked)).toHaveCount(7);
+  await expect(head.getByText(marked)).toHaveCount(8);
 
   await head.locator('aside').getByRole('link', { name: 'Документи', exact: true }).click();
   const rows = head.getByRole('list', { name: 'Документи' }).getByRole('listitem');

@@ -23,6 +23,7 @@ import {
   seedSignedProtocol,
   suspendedText,
   uploadDocument,
+  uploadIntoItem,
 } from './association-support';
 import { daysAgo, newEmail, newFiling, openCard } from './support';
 
@@ -115,7 +116,7 @@ test('AC-28: a document uploaded into a protocol item names the missing storage 
   const c = await connected(browser, newFiling());
   await fillSettings(c.head);
   await newProtocol(c.head, '2027-01-12');
-  await uploadDocument(c.head, pdf, 409); // no storage is connected yet
+  await uploadIntoItem(c.head, pdf, 409); // no storage is connected yet
 
   const refusal = c.head.getByRole('alert');
   await expect(refusal.getByText('Спершу підключіть сховище документів ОСББ')).toBeVisible();

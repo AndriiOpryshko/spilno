@@ -520,17 +520,46 @@ describe('the documents of an item (AC-58, AC-63)', () => {
   });
 
   const upload = () => {
+    press(uk.documents.upload);
     const file = new File(['x'], 'koshtorys.pdf', { type: 'application/pdf' });
     fireEvent.change(screen.getByLabelText(uk.documents.fileLabel), { target: { files: [file] } });
     press(uk.documents.upload);
   };
 
-  it('uploads into the item', async () => {
+  it('opens the upload form on demand, with the cursor on the file field, and lets it be cancelled', async () => {
+    open();
+    await loaded();
+    const toggle = screen.getByRole('button', { name: uk.documents.upload });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByLabelText(uk.documents.fileLabel)).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText(uk.documents.fileLabel)).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // One button of this name at a time: the form's own.
+    expect(screen.getByRole('button', { name: uk.documents.upload })).not.toBe(toggle);
+    press(t.cancel);
+    expect(screen.queryByLabelText(uk.documents.fileLabel)).toBeNull();
+    expect(screen.getByRole('button', { name: uk.documents.upload })).toHaveFocus();
+    expect(writes).toEqual([]);
+  });
+
+  it('uploads into the item and closes the form', async () => {
     open();
     await loaded();
     upload();
     await screen.findByRole('list', { name: t.documents });
     expect(writes[0]!.body).toEqual({ protocol_revision: 3, document_ids: [docId] });
+    expect(screen.queryByLabelText(uk.documents.fileLabel)).toBeNull();
+    expect(screen.getByRole('button', { name: uk.documents.upload })).toHaveFocus();
+  });
+
+  it('keeps the upload form open with its message when the file is not sent', async () => {
+    open();
+    await loaded();
+    press(uk.documents.upload);
+    press(uk.documents.upload, screen.getByLabelText(uk.documents.fileLabel).closest('form')!);
+    expect(screen.getByRole('alert')).toHaveTextContent(uk.documents.chooseFile);
+    expect(screen.getByLabelText(uk.documents.fileLabel)).toBeInTheDocument();
   });
 
   it('says that the uploaded document stayed in «Документи» when the link fails, and links it again', async () => {
@@ -869,8 +898,14 @@ describe('changing a sum from the protocol (AC-62)', () => {
     await loaded();
     fireEvent.change(field(), { target: { value: `${valuesText}.` } });
     const d = await window_();
-    expect(d).toHaveTextContent(t.sumWindow.warning);
-    expect(d).toHaveTextContent(squeeze(t.sumWindow.inText(sum(5130000))));
+    const warning = within(d).getByRole('note');
+    expect(warning).toHaveTextContent(t.sumWindow.warning);
+    expect(d).toHaveAccessibleDescription(t.sumWindow.warning);
+    // Only «Разом» stands in the text: the others are not said to.
+    for (const [kopiyky, inText] of [[4000000, false], [800000, false], [5130000, true]] as const) {
+      const line = within(d).getByText(squeeze(t.sumWindow.confirmed(sum(kopiyky))), { exact: false });
+      expect(line.textContent!.includes(t.sumWindow.inText)).toBe(inText);
+    }
     expect(within(d).getByRole('link', { name: t.sumWindow.openCard })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
     expect(d).toHaveTextContent(t.sumWindow.drafts);
     expect(within(d).getByRole('link', { name: formatDate('2027-03-03') })).toBeInTheDocument();
@@ -881,6 +916,16 @@ describe('changing a sum from the protocol (AC-62)', () => {
     expect(cardWrites).toEqual([]);
     expect(writes).toEqual([]);
     expect(field()).toHaveValue(`${valuesText}.`);
+  });
+
+  it('says so when no sum of the document was ever confirmed', async () => {
+    setup();
+    withText([{ document: linkId, field: 'total' }], { document: stored, text_card: null });
+    open();
+    await loaded();
+    const d = await window_();
+    expect(within(d).getAllByText(t.sumWindow.neverConfirmed)).toHaveLength(3);
+    expect(d).not.toHaveTextContent(t.sumWindow.inText);
   });
 
   it('saves the whole card, confirms each amount on its own, and the text shows the new sum', async () => {

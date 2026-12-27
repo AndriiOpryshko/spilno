@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import { useLinkAgendaItemDocuments, useUnlinkAgendaItemDocument } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, AgendaItemDocument, LibraryDocumentDetail, Protocol, TextFragment } from '@/api/gen/model';
@@ -35,7 +36,8 @@ export function ItemDocuments({
   const unlink = useUnlinkAgendaItemDocument({ mutation: writes.mutation });
   const [picking, setPicking] = useState(false);
   const [uploaded, setUploaded] = useState<LibraryDocumentDetail>();
-  const [uploads, setUploads] = useState(0);
+  const [uploading, setUploading] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   const [inText, setInText] = useState(false);
   const editable = protocol.state === 'draft';
   const at = { associationId, protocolId: protocol.id, agendaItemId: item.id };
@@ -45,6 +47,12 @@ export function ItemDocuments({
       { ...at, data: { protocol_revision: writes.latestRevision(protocol.revision), document_ids: [document.id] } },
       { onSuccess: () => setUploaded(undefined) },
     );
+
+  // The toggle is hidden while the form is open: it is shown again before it takes the cursor back.
+  const closeUpload = () => {
+    flushSync(() => setUploading(false));
+    toggle.current?.focus();
+  };
 
   const drop = (itemDocumentId: string) => {
     unlink.reset();
@@ -101,15 +109,25 @@ export function ItemDocuments({
 
       {editable && (
         <>
-          <DocumentUpload
-            key={uploads}
-            associationId={associationId}
-            onUploaded={(document) => {
-              setUploads((n) => n + 1);
-              setUploaded(document);
-              add(document);
-            }}
-          />
+          <div className="flex flex-wrap gap-2">
+            <Button ref={toggle} variant="outline" hidden={uploading} aria-expanded={uploading} onClick={() => setUploading(true)}>
+              {uk.documents.upload}
+            </Button>
+            <Button variant="outline" onClick={() => setPicking(true)}>
+              {t.pick}
+            </Button>
+          </div>
+          {uploading && (
+            <DocumentUpload
+              associationId={associationId}
+              onCancel={closeUpload}
+              onUploaded={(document) => {
+                closeUpload();
+                setUploaded(document);
+                add(document);
+              }}
+            />
+          )}
           {uploaded && link.isError && (
             <div className="space-y-2">
               <Refused error={link.error} onRetry={link.reset} />
@@ -123,9 +141,6 @@ export function ItemDocuments({
               />
             </div>
           )}
-          <Button variant="outline" onClick={() => setPicking(true)}>
-            {t.pick}
-          </Button>
           {picking && <DocumentPicker {...at} protocol={protocol} item={item} onClose={() => setPicking(false)} />}
         </>
       )}

@@ -227,7 +227,7 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
           {t.typedSum(typed.join(', '))}
         </p>
       )}
-      {sumOf && <SumDialog associationId={associationId} protocol={protocol} item={item} itemDocumentId={sumOf} onClose={() => setSumOf(undefined)} />}
+      {sumOf && <SumDialog associationId={associationId} protocol={protocol} item={item} itemDocumentId={sumOf} text={value} onClose={() => setSumOf(undefined)} />}
     </div>
   );
 }

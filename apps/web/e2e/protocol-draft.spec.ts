@@ -6,11 +6,12 @@ import {
   connected,
   connectStorage,
   createCase,
+  documentFileField,
   fillSettings,
   newProtocol,
   openSection,
   problemOf,
-  uploadDocument,
+  uploadIntoItem,
 } from './association-support';
 import { newEmail, newFiling } from './support';
 
@@ -67,7 +68,8 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
   const protocolUrl = head.url();
 
   await test.step('a document is uploaded in the item and its sums are confirmed on its card', async () => {
-    await uploadDocument(head, estimate);
+    await uploadIntoItem(head, estimate);
+    await expect(head.getByLabel(documentFileField)).toHaveCount(0);
     await item.getByRole('link', { name: `Відкрити ${estimate.name}` }).click();
     await head.getByLabel('Тип').selectOption('estimate');
     await head.getByLabel('Номер').fill('14');
@@ -120,7 +122,7 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await shown.getByRole('button', { name: `${title}: Разом: змінити суму` }).click();
     const window = head.getByRole('dialog', { name: `Суми документа «${title}»` });
     await expect(window.getByText('Перед збереженням перевірте суму в самому документі.', { exact: false })).toBeVisible();
-    await expect(window.getByText(/У тексті зараз 51\s300,00/)).toBeVisible();
+    await expect(window.getByText(/Було підтверджено: 51\s300,00 грн\. Ця сума стоїть у тексті\./)).toBeVisible();
     await confirmSums(head, ['43 000,00', '8 600,00', '51 600,00']);
     await window.getByRole('button', { name: 'Закрити' }).last().click();
     await expect(window).toHaveCount(0);

@@ -126,6 +126,8 @@ export const EmptyDraft: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText(t.noDocuments)).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: uk.documents.upload }));
+    await expect(canvas.getByLabelText(uk.documents.fileLabel)).toHaveFocus();
     await expect(canvas.getByText(t.beforePdf.kind.chair_missing)).toBeVisible();
   },
 };

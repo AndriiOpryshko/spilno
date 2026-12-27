@@ -152,7 +152,7 @@ export interface Upload {
 
 export const documentFileField = 'Файл (PDF, JPEG або PNG, до 20 МБ)';
 
-// The upload form of the library and of a protocol item. It is asserted to land (201); a spec whose subject is a
+// The upload form, as the library shows it. It is asserted to land (201); a spec whose subject is a
 // refusal names the status it expects instead.
 export async function uploadDocument(page: Page, file: Upload, expected = 201) {
   await page.getByLabel(documentFileField).setInputFiles(file);
@@ -160,6 +160,13 @@ export async function uploadDocument(page: Page, file: Upload, expected = 201) {
   await page.getByRole('button', { name: 'Завантажити документ' }).click();
   const response = await answer;
   expect(response.status(), `document upload answered ${response.status()}`).toBe(expected);
+}
+
+// A protocol item keeps the upload form closed until it is asked for.
+export async function uploadIntoItem(page: Page, file: Upload, expected = 201) {
+  await page.getByRole('button', { name: 'Завантажити документ' }).click();
+  await expect(page.getByLabel(documentFileField)).toBeFocused();
+  await uploadDocument(page, file, expected);
 }
 
 // No screen creates a справа; what is left of it is reached through the API (AC-43, AC-66).

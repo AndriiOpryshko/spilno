@@ -279,6 +279,28 @@ func TestApprovalTransfer_AHandMadeAssociationGetsItsCodeAndItsHead(t *testing.T
 	}
 }
 
+// AC-19, repo ADR 0006: no decision seated the голова of an association opened on the server; a transfer still ends
+// that term.
+func TestApprovalTransfer_EndsAHeadThatNoDecisionSeated(t *testing.T) {
+	e := newApprovalEnv(t, nil)
+	transferApprovalSeedMember(t, e, transferApprovalHandAssoc, "first@example.test", "head")
+	transferApprovalSeedMember(t, e, transferApprovalHandAssoc, "other@example.test", "member")
+	if _, err := e.pool.Exec(t.Context(), `UPDATE associations SET edrpou = '55667788' WHERE id = $1`, transferApprovalHandAssoc); err != nil {
+		t.Fatal(err)
+	}
+	f := transferApprovalFile(t, e, "second", "55667788", "", "2026-11-05")
+	approvalRecordCheck(t, e, f, true, "55667788", "Test User")
+	if status, body := approvalApprove(e, t, "operator", f, ""); status != http.StatusOK {
+		t.Fatalf("approveApplication = %d, want 200: %s", status, body)
+	}
+	if prev := transferApprovalLatest(t, e, transferApprovalHandAssoc, "first@example.test"); !transferApprovalSameDay(prev.TermEnd, "2026-11-04") {
+		t.Errorf("previous head = %+v, want ended 2026-11-04", prev)
+	}
+	if other := transferApprovalLatest(t, e, transferApprovalHandAssoc, "other@example.test"); other.TermEnd != nil {
+		t.Errorf("other member's entry = %+v, want untouched", other)
+	}
+}
+
 // AC-19c, AC-16c: while the голова of the hand-made association is the оператор, it is refused.
 func TestApprovalTransfer_AnOperatorHeadOfAHandMadeAssociationCannotBeDecided(t *testing.T) {
 	e := newApprovalEnv(t, nil)

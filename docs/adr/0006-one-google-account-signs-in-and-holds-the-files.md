@@ -19,7 +19,8 @@ refuses every other before an account or a session is stored. While it is on:
 
 - that one address, and no other member's, may connect its own Drive as the association's storage;
 - the оператор opens their association on the server with `api open-association`, as «підключено вручну, без витягу»
-  (AC-29). The refusal to decide one's own заявка is not changed.
+  (AC-29). The refusal to decide one's own заявка is not changed. A later запит на передачу ends their term, as
+  after a confirmed голова (AC-19).
 
 The storage consent asks for `drive.file` only. It reaches the files spilno created, for Drive and Docs alike. The
 `documents` scope, which opens every document of the account, is dropped.

@@ -57,5 +57,16 @@ JOIN LATERAL (
     LIMIT 1
 ) l ON true;
 
+-- name: ListHeadsOn :many
+-- The entries whose latest revision is a голова with a term that is not over on the date.
+SELECT l.board_member_id, l.sign_in_email, l.term_start FROM (
+    SELECT DISTINCT ON (r.board_member_id) r.board_member_id, COALESCE(r.sign_in_email, '')::text AS sign_in_email,
+           r.term_start, r.term_end, r.position
+    FROM board_member_revisions r
+    WHERE r.association_id = @association_id
+    ORDER BY r.board_member_id, r.created_at DESC, r.id DESC
+) l
+WHERE l.position = 'head' AND (l.term_end IS NULL OR l.term_end >= @on_date::date);
+
 -- name: SetAssociationEdrpou :exec
 UPDATE associations SET edrpou = @edrpou WHERE id = @id AND edrpou IS NULL;

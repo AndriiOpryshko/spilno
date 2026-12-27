@@ -211,6 +211,49 @@ func (q *Queries) GetLatestFilingForApproval(ctx context.Context, applicationID 
 	return i, err
 }
 
+const listHeadsOn = `-- name: ListHeadsOn :many
+SELECT l.board_member_id, l.sign_in_email, l.term_start FROM (
+    SELECT DISTINCT ON (r.board_member_id) r.board_member_id, COALESCE(r.sign_in_email, '')::text AS sign_in_email,
+           r.term_start, r.term_end, r.position
+    FROM board_member_revisions r
+    WHERE r.association_id = $1
+    ORDER BY r.board_member_id, r.created_at DESC, r.id DESC
+) l
+WHERE l.position = 'head' AND (l.term_end IS NULL OR l.term_end >= $2::date)
+`
+
+type ListHeadsOnParams struct {
+	AssociationID pgtype.UUID
+	OnDate        pgtype.Date
+}
+
+type ListHeadsOnRow struct {
+	BoardMemberID pgtype.UUID
+	SignInEmail   string
+	TermStart     pgtype.Date
+}
+
+// The entries whose latest revision is a голова with a term that is not over on the date.
+func (q *Queries) ListHeadsOn(ctx context.Context, arg ListHeadsOnParams) ([]ListHeadsOnRow, error) {
+	rows, err := q.db.Query(ctx, listHeadsOn, arg.AssociationID, arg.OnDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListHeadsOnRow
+	for rows.Next() {
+		var i ListHeadsOnRow
+		if err := rows.Scan(&i.BoardMemberID, &i.SignInEmail, &i.TermStart); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setApplicationApproved = `-- name: SetApplicationApproved :exec
 UPDATE applications SET state = 'approved', association_id = $1 WHERE id = $2
 `

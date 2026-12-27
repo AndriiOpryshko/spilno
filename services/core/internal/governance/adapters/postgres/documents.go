@@ -76,6 +76,44 @@ func (Documents) Lock(ctx context.Context, association, id uuid.UUID) (bool, err
 	return err == nil, err
 }
 
+func (Documents) LockLinkingProtocols(ctx context.Context, association, document uuid.UUID) ([]uuid.UUID, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.LockProtocolsLinkingDocument(ctx, sqlcgen.LockProtocolsLinkingDocumentParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, len(rows))
+	for i, id := range rows {
+		out[i] = uuid.UUID(id.Bytes)
+	}
+	return out, nil
+}
+
+func (Documents) Held(ctx context.Context, association, document uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.DocumentHeld(ctx, sqlcgen.DocumentHeldParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)})
+}
+
+func (Documents) CopyReading(ctx context.Context, association, source uuid.UUID, r ports.NewReading, p domain.ReadingProposal) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.CopyReading(ctx, sqlcgen.CopyReadingParams{
+		ID: uuidOf(r.ID), AssociationID: uuidOf(association), SourceID: uuidOf(source), DocumentID: uuidOf(r.DocumentID),
+		Kind: textOf(p.Kind), Number: textOf(p.Number), DocumentDate: optDateOf(p.DocumentDate),
+		Counterparty: textOf(p.Counterparty), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
+		NetKopiyky: int8Of(p.NetKopiyky), VatKopiyky: int8Of(p.VATKopiyky), TotalKopiyky: int8Of(p.TotalKopiyky),
+		AmountsIssue: textOf(p.AmountsIssue), CreatedByMemberID: uuidOf(r.ByMemberID),
+	})
+}
+
 func (Documents) Superseded(ctx context.Context, association, id uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -379,7 +417,7 @@ func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument 
 		}
 	}
 	return ports.LibraryDocument{
-		ID: uuid.UUID(r.ID.Bytes), CaseID: optUUIDPtr(r.CaseID),
+		ID: uuid.UUID(r.ID.Bytes), CaseID: optUUIDPtr(r.CaseID), DocumentDate: datePtr(r.DocumentDate),
 		File: ports.StoredDocumentFile{
 			ID: uuid.UUID(r.FileID.Bytes), Name: r.OriginalName, MediaType: r.MediaType, Size: r.SizeBytes,
 			SHA256: hex.EncodeToString(r.Sha256), UploadedByMemberID: optUUIDPtr(r.UploadedByMemberID),

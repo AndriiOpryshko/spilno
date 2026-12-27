@@ -60,10 +60,10 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
 		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())
+	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,

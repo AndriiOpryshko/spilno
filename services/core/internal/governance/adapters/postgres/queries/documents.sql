@@ -253,3 +253,38 @@ SELECT first_page, last_page, kind, number, document_date, counterparty, subject
 FROM document_reading_parts
 WHERE association_id = sqlc.arg(association_id) AND reading_id = sqlc.arg(reading_id)
 ORDER BY position;
+
+-- name: LockProtocolsLinkingDocument :many
+-- The protocols with an item linked to the version, held against every writer until the split commits (ADR-0022).
+SELECT p.id FROM protocols p
+WHERE p.association_id = sqlc.arg(association_id)
+  AND EXISTS (SELECT 1 FROM agenda_items i
+              JOIN agenda_item_documents l ON l.agenda_item_id = i.id AND l.association_id = i.association_id
+              WHERE i.association_id = p.association_id AND i.protocol_id = p.id
+                AND l.document_id = sqlc.arg(document_id))
+ORDER BY p.id
+FOR UPDATE;
+
+-- name: DocumentHeld :one
+-- Whether something besides a link rests on the version: what DeleteDocument refuses, links of drafts aside.
+SELECT (EXISTS (SELECT 1 FROM slot_values v
+                WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = sqlc.arg(document_id)::uuid)
+     OR EXISTS (SELECT 1 FROM assistant_turn_documents t
+                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = sqlc.arg(document_id)::uuid)
+     OR EXISTS (SELECT 1 FROM case_documents d
+                JOIN agenda_items i ON i.case_id = d.case_id AND i.association_id = d.association_id
+                JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+                WHERE d.association_id = sqlc.arg(association_id) AND d.id = sqlc.arg(document_id)::uuid
+                  AND p.state <> 'draft'))::bool;
+
+-- name: CopyReading :exec
+-- A part of a split file gets its values as a reading of its own, by the model that read the whole (ADR-0022).
+INSERT INTO document_readings (
+    id, association_id, document_id, state, model, kind, number, document_date, counterparty, subject, due_text,
+    net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, finished_at, created_by_member_id)
+SELECT sqlc.arg(id), r.association_id, sqlc.arg(document_id), 'succeeded', r.model, sqlc.narg(kind), sqlc.narg(number),
+       sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(subject), sqlc.narg(due_text),
+       sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), sqlc.narg(amounts_issue), now(),
+       sqlc.arg(created_by_member_id)
+FROM document_readings r
+WHERE r.association_id = sqlc.arg(association_id) AND r.id = sqlc.arg(source_id);

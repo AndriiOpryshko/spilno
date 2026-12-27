@@ -82,6 +82,8 @@ type caseDrive struct {
 	trashErr    error  // TrashFolder fails with it
 	badRevision bool   // hands out a revision id the files row cannot hold, so the insert fails
 	onUpload    func() // runs after the bytes are stored, before Upload returns
+	openErr     error  // Open fails with it
+	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
 }
 
 // caseTrash is one TrashFolder call.
@@ -113,7 +115,7 @@ func (d *caseDrive) handedOut() []string {
 
 func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	d.mu.Lock()
-	unavailable, wrongSHA := d.unavailable, d.wrongSHA
+	unavailable, wrongSHA := d.unavailable || d.failUpload == len(d.uploads)+1, d.wrongSHA
 	d.mu.Unlock()
 	if unavailable {
 		return ports.StoredFile{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
@@ -169,6 +171,9 @@ func (d *caseDrive) Open(_ context.Context, id string) (io.ReadCloser, error) {
 	defer d.mu.Unlock()
 	if d.unavailable {
 		return nil, &domain.DomainError{Code: domain.CodeStorageUnavailable}
+	}
+	if d.openErr != nil {
+		return nil, d.openErr
 	}
 	b, ok := d.data[id]
 	if !ok {

@@ -11,6 +11,58 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const copyReading = `-- name: CopyReading :exec
+INSERT INTO document_readings (
+    id, association_id, document_id, state, model, kind, number, document_date, counterparty, subject, due_text,
+    net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, finished_at, created_by_member_id)
+SELECT $1, r.association_id, $2, 'succeeded', r.model, $3, $4,
+       $5, $6, $7, $8,
+       $9, $10, $11, $12, now(),
+       $13
+FROM document_readings r
+WHERE r.association_id = $14 AND r.id = $15
+`
+
+type CopyReadingParams struct {
+	ID                pgtype.UUID
+	DocumentID        pgtype.UUID
+	Kind              pgtype.Text
+	Number            pgtype.Text
+	DocumentDate      pgtype.Date
+	Counterparty      pgtype.Text
+	Subject           pgtype.Text
+	DueText           pgtype.Text
+	NetKopiyky        pgtype.Int8
+	VatKopiyky        pgtype.Int8
+	TotalKopiyky      pgtype.Int8
+	AmountsIssue      pgtype.Text
+	CreatedByMemberID pgtype.UUID
+	AssociationID     pgtype.UUID
+	SourceID          pgtype.UUID
+}
+
+// A part of a split file gets its values as a reading of its own, by the model that read the whole (ADR-0022).
+func (q *Queries) CopyReading(ctx context.Context, arg CopyReadingParams) error {
+	_, err := q.db.Exec(ctx, copyReading,
+		arg.ID,
+		arg.DocumentID,
+		arg.Kind,
+		arg.Number,
+		arg.DocumentDate,
+		arg.Counterparty,
+		arg.Subject,
+		arg.DueText,
+		arg.NetKopiyky,
+		arg.VatKopiyky,
+		arg.TotalKopiyky,
+		arg.AmountsIssue,
+		arg.CreatedByMemberID,
+		arg.AssociationID,
+		arg.SourceID,
+	)
+	return err
+}
+
 const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
 SELECT count(*) FROM document_readings
 WHERE association_id = $1 AND created_at > now() - interval '24 hours'
@@ -101,6 +153,31 @@ type DeleteReadingsOfDocumentsParams struct {
 func (q *Queries) DeleteReadingsOfDocuments(ctx context.Context, arg DeleteReadingsOfDocumentsParams) error {
 	_, err := q.db.Exec(ctx, deleteReadingsOfDocuments, arg.AssociationID, arg.Ids)
 	return err
+}
+
+const documentHeld = `-- name: DocumentHeld :one
+SELECT (EXISTS (SELECT 1 FROM slot_values v
+                WHERE v.association_id = $1 AND v.source_document_id = $2::uuid)
+     OR EXISTS (SELECT 1 FROM assistant_turn_documents t
+                WHERE t.association_id = $1 AND t.case_document_id = $2::uuid)
+     OR EXISTS (SELECT 1 FROM case_documents d
+                JOIN agenda_items i ON i.case_id = d.case_id AND i.association_id = d.association_id
+                JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+                WHERE d.association_id = $1 AND d.id = $2::uuid
+                  AND p.state <> 'draft'))::bool
+`
+
+type DocumentHeldParams struct {
+	AssociationID pgtype.UUID
+	DocumentID    pgtype.UUID
+}
+
+// Whether something besides a link rests on the version: what DeleteDocument refuses, links of drafts aside.
+func (q *Queries) DocumentHeld(ctx context.Context, arg DocumentHeldParams) (bool, error) {
+	row := q.db.QueryRow(ctx, documentHeld, arg.AssociationID, arg.DocumentID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const documentSuperseded = `-- name: DocumentSuperseded :one
@@ -980,6 +1057,43 @@ type LockDocumentsParams struct {
 func (q *Queries) LockDocuments(ctx context.Context, arg LockDocumentsParams) error {
 	_, err := q.db.Exec(ctx, lockDocuments, arg.AssociationID, arg.Ids)
 	return err
+}
+
+const lockProtocolsLinkingDocument = `-- name: LockProtocolsLinkingDocument :many
+SELECT p.id FROM protocols p
+WHERE p.association_id = $1
+  AND EXISTS (SELECT 1 FROM agenda_items i
+              JOIN agenda_item_documents l ON l.agenda_item_id = i.id AND l.association_id = i.association_id
+              WHERE i.association_id = p.association_id AND i.protocol_id = p.id
+                AND l.document_id = $2)
+ORDER BY p.id
+FOR UPDATE
+`
+
+type LockProtocolsLinkingDocumentParams struct {
+	AssociationID pgtype.UUID
+	DocumentID    pgtype.UUID
+}
+
+// The protocols with an item linked to the version, held against every writer until the split commits (ADR-0022).
+func (q *Queries) LockProtocolsLinkingDocument(ctx context.Context, arg LockProtocolsLinkingDocumentParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockProtocolsLinkingDocument, arg.AssociationID, arg.DocumentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lockProtocolsOfDocumentCases = `-- name: LockProtocolsOfDocumentCases :many

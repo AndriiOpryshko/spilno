@@ -24,13 +24,14 @@ type DocumentService struct {
 	catalog ports.FileCatalog
 	reader  ports.DocumentReader // nil while reading is off
 	pages   ports.PageCutter
+	drafts  *DraftService // moves the links of a split document
 	now     func() time.Time
 }
 
 func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter,
-	catalog ports.FileCatalog, pages ports.PageCutter,
+	catalog ports.FileCatalog, pages ports.PageCutter, drafts *DraftService,
 ) *DocumentService {
-	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, pages: pages, now: time.Now}
+	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, pages: pages, drafts: drafts, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.

@@ -63,10 +63,6 @@ func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequ
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) SplitDocument(_ context.Context, _ gen.SplitDocumentRequestObject) (gen.SplitDocumentResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 // driveNotConnectedProblem is the 409 for a document or assistant call while the
 // association has no storage connection (AC-28).
 func driveNotConnectedProblem() gen.Problem {

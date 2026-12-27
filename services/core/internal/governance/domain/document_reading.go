@@ -2,6 +2,7 @@ package domain
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"regexp"
 	"slices"
@@ -61,6 +62,52 @@ func PlaceParts(parts []ReadingPart, pageCount int) {
 	slices.SortStableFunc(parts, func(a, b ReadingPart) int {
 		return cmp.Or(cmp.Compare(a.FirstPage, b.FirstPage), cmp.Compare(a.LastPage, b.LastPage))
 	})
+}
+
+// PageRange is the pages first..last of a file, from 1, both included.
+type PageRange struct{ First, Last int }
+
+// CheckPageRanges reports ranges that do not split a file of pageCount pages: a range outside the file is named at its
+// index, and every page belongs to at least one range. Two ranges may share a page.
+func CheckPageRanges(ranges []PageRange, pageCount int) error {
+	var issues []FieldIssue
+	for i, r := range ranges {
+		if r.First < 1 || r.Last < r.First || r.Last > pageCount {
+			issues = append(issues, FieldIssue{fmt.Sprintf("/parts/%d", i), "is not a range of pages of this file"})
+		}
+	}
+	if len(issues) == 0 {
+		covered := 0 // every page up to here is in a range
+		for _, r := range slices.SortedFunc(slices.Values(ranges), func(a, b PageRange) int { return cmp.Compare(a.First, b.First) }) {
+			if r.First > covered+1 {
+				break
+			}
+			covered = max(covered, r.Last)
+		}
+		if covered < pageCount {
+			issues = []FieldIssue{{"/parts", "leave a page of the file in no document"}}
+		}
+	}
+	if issues != nil {
+		return &CodedFieldsError{Fields: issues}
+	}
+	return nil
+}
+
+// ProposedFor is, per range, the values of the proposed part with the same pages, nil for a range a person moved.
+// Identical ranges take identical parts in order.
+func ProposedFor(ranges []PageRange, parts []ReadingPart) []*ReadingProposal {
+	out := make([]*ReadingProposal, len(ranges))
+	taken := make([]bool, len(parts))
+	for i, r := range ranges {
+		for n, p := range parts {
+			if !taken[n] && p.FirstPage == r.First && p.LastPage == r.Last {
+				taken[n], out[i] = true, &parts[n].ReadingProposal
+				break
+			}
+		}
+	}
+	return out
 }
 
 // Why the amounts of a document that has some are not proposed (AC-73).

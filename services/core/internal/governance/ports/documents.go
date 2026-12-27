@@ -13,6 +13,7 @@ import (
 type LibraryDocument struct {
 	ID                uuid.UUID
 	CaseID            *uuid.UUID // nil for a document uploaded to the library
+	DocumentDate      *time.Time // of the version itself; the card may say another
 	File              StoredDocumentFile
 	Card              domain.DocumentCard
 	CreatedByMemberID uuid.UUID
@@ -99,6 +100,14 @@ type DocumentRepository interface {
 	// AddCard appends a card revision. A revision that exists is
 	// *domain.DomainError{Code: CodeDocumentCardConflict}; the transaction is then lost.
 	AddCard(ctx context.Context, association, document uuid.UUID, card domain.DocumentCard, by uuid.UUID) error
+	// LockLinkingProtocols holds, in id order, every protocol with an item linked to the version until the
+	// transaction ends, and returns their ids.
+	LockLinkingProtocols(ctx context.Context, association, document uuid.UUID) ([]uuid.UUID, error)
+	// Held reports whether something rests on the version that a split cannot move: a decision value, an assistant
+	// turn, or a protocol of its справа out of draft. Links are not counted.
+	Held(ctx context.Context, association, document uuid.UUID) (bool, error)
+	// CopyReading stores p as a finished successful reading r, with the model of the reading source.
+	CopyReading(ctx context.Context, association, source uuid.UUID, r NewReading, p domain.ReadingProposal) error
 	// Cards returns every card revision of the documents, oldest first.
 	Cards(ctx context.Context, association uuid.UUID, documents []uuid.UUID) ([]domain.CardRevision, error)
 	// Uses returns, per document, the protocols that are not withdrawn and rest on any version of it.

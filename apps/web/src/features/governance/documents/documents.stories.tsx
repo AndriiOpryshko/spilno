@@ -133,6 +133,7 @@ export const EmptyLibrary = libraryStory([], t.empty);
 
 export const Card = cardStory(document(second, 'needs_review'), async (canvas) => {
   await expect(canvas.getByRole('status')).toHaveTextContent(t.matches);
+  await expect(canvas.getByRole('note')).toHaveTextContent(t.savedNotConfirmed);
   await expect(canvas.getByRole('button', { name: t.confirmAmount(t.amount.net) })).toBeEnabled();
 });
 export const ReplacedCard = cardStory(document(first, 'confirmed', true), async (canvas) => {

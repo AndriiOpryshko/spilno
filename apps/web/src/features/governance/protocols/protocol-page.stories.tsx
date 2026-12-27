@@ -194,3 +194,12 @@ export const SumWindow: Story = {
     await expect(dialog.getByText(t.sumWindow.warning)).toBeVisible();
   },
 };
+
+export const UnconfirmedCard: Story = {
+  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, text_card: null, outdated: false, changed_amounts: [] }], fragments: [] }] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: t.checkCardOf('Кошторис № 14') })).toBeVisible();
+    await expect(canvas.getByLabelText(t.text)).toHaveAttribute('placeholder', t.textExample);
+  },
+};

@@ -58,6 +58,18 @@ export function CardForm({
   });
   const busy = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
+  // Why the saved card is still not confirmed (AC-50). Single sums can be confirmed while they do not add up.
+  const [net, vat, total] = amounts.map((name) => base[name].amount_kopiyky);
+  const unconfirmed =
+    !dirty && !replaced && base.amounts_state === 'needs_review'
+      ? [
+          net != null && vat != null && total != null && net + vat !== total && t.differsBlocks,
+          amounts.some((name) => base[name].amount_kopiyky !== null && !base[name].confirmed_at) && t.savedNotConfirmed,
+          t.notInProtocol,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : undefined;
 
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
@@ -157,9 +169,10 @@ export function CardForm({
             <InfoHint>{t.sumsHint}</InfoHint>
           </legend>
           {amounts.map(amountRow)}
-          <p role="status" className="text-[13px] text-muted-foreground">
-            {sumLine(values)}
-          </p>
+          <div className={unconfirmed ? 'space-y-1 rounded-md bg-warning-subtle px-3 py-2 text-[13px]' : 'text-[13px] text-muted-foreground'}>
+            <p role="status">{sumLine(values)}</p>
+            {unconfirmed && <p role="note">{unconfirmed}</p>}
+          </div>
         </fieldset>
         {field('description', t.fields.description, (p) => (
           <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />

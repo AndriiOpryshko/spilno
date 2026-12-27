@@ -470,6 +470,35 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     expect(line()).toBe(t.missing);
   });
 
+  it('says in sight that a saved card is not a confirmed one, until the person types', async () => {
+    await openCard();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent(`${t.savedNotConfirmed} ${t.notInProtocol}`);
+    expect(note).not.toHaveTextContent(t.differsBlocks);
+    type(t.fields.number, '15');
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('names sums that do not add up as the reason, also when each one is confirmed', async () => {
+    const at = '2027-01-10T12:05:00Z';
+    documents = { [v2]: document(v2, { card: card({ total: amount(5130001) }) }) };
+    await openCard();
+    expect(screen.getByRole('note').textContent).toBe(`${t.differsBlocks} ${t.savedNotConfirmed} ${t.notInProtocol}`);
+    cleanup();
+    documents = { [v2]: document(v2, { card: card({ net: amount(4275000, at), vat: amount(855000, at), total: amount(5130001, at) }) }) };
+    await openCard();
+    expect(screen.getByRole('note').textContent).toBe(`${t.differsBlocks} ${t.notInProtocol}`);
+  });
+
+  it.each([
+    ['confirmed', false],
+    ['needs_review', true],
+  ] as const)('has no such note for a %s card, replaced: %s', async (amounts_state, superseded) => {
+    documents = { [v2]: document(v2, { card: card({ amounts_state }), superseded }) };
+    await openCard();
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('confirms one amount with the shown revision and then says when and who', async () => {
     const at = '2027-01-10T12:05:00Z';
     writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, total: amount(5130000, at) }) }));

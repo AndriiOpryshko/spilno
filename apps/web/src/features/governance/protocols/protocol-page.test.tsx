@@ -838,7 +838,37 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
         t.option('Засідання: Дата', formatDate('2027-01-12')),
       ],
     );
-    expect(within(article()).getByText(t.notConfirmed('«Кошторис № 15»'))).toBeInTheDocument();
+    expect(within(article()).getByText(t.notConfirmed('Кошторис № 15'))).toBeInTheDocument();
+  });
+
+  it('says in sight which document’s sums cannot be inserted and leads to each card, keeping unsaved text', async () => {
+    const without = (id: string, number: string, link: string) => linked({ id: link, document: libraryDocument(id, number, { amounts_state: 'needs_review' }), text_card: null });
+    protocol = draft({ agenda_items: [item({ documents: [without(docId, '14', linkId), without('d2', '15', 'link-2')] })] });
+    const router = open();
+    await loaded();
+    const notes = screen.getAllByRole('note');
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toHaveTextContent(t.notConfirmed('Кошторис № 14'));
+    expect(notes[1]).toHaveTextContent(t.notConfirmed('Кошторис № 15'));
+    const link = within(notes[0]!).getByRole('link', { name: t.checkCardOf('Кошторис № 14') });
+    expect(link).toHaveTextContent(t.checkCard);
+    expect(link).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+    expect(within(notes[1]!).getByRole('link', { name: t.checkCardOf('Кошторис № 15') })).toBeInTheDocument();
+
+    type(t.text, 'Мій текст');
+    fireEvent.click(link);
+    press(t.leave.stay, await screen.findByRole('dialog', { name: t.leave.title }));
+    expect(router.state.location.pathname).toBe(`${listPath}/${protocolId}`);
+    expect(screen.getByLabelText(t.text)).toHaveValue('Мій текст');
+  });
+
+  it('shows an example in the empty field and keeps the rule in the hint once there is text', async () => {
+    open();
+    await loaded();
+    expect(screen.getByLabelText(t.text)).toHaveAttribute('placeholder', t.textExample);
+    type(t.text, 'Мій текст');
+    expect(within(article()).getByText(t.textHint)).toBeInTheDocument();
+    expect(t.textHint).toContain('суму не набирайте');
   });
 
   it('keeps «Вставити» inactive with a reason until a value is chosen', async () => {

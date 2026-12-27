@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 
 import type { AgendaItem, Protocol, TextFragment } from '@/api/gen/model';
@@ -158,7 +159,7 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
     write(text.slice(0, start) + picked.token + text.slice(end));
   };
 
-  const unconfirmed = item.documents.filter((d) => !d.text_card).map((d) => `«${documentTitle(d.document)}»`);
+  const unconfirmed = item.documents.filter((d) => !d.text_card);
   const typed = value.flatMap((f) => ('text' in f ? splitTypedAmounts(f.text).filter((p) => p.typed).map((p) => `«${p.text}»`) : []));
   const describedBy = error ? `${id}-error` : undefined;
 
@@ -177,6 +178,7 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
         value={text}
+        placeholder={t.textExample}
         onFocus={() => {
           focused.current = true;
         }}
@@ -207,12 +209,20 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
           {!picked && <InfoHint id={`${id}-choose`}>{t.chooseFirst}</InfoHint>}
         </div>
       </div>
-      {unconfirmed.length > 0 && (
-        <div className="flex items-center gap-1 text-[13px] text-muted-foreground">
-          {t.someNotOffered}
-          <InfoHint>{t.notConfirmed(unconfirmed.join(', '))}</InfoHint>
-        </div>
-      )}
+      {unconfirmed.map((d) => (
+        <p key={d.id} role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px] break-words">
+          {t.notConfirmed(documentTitle(d.document))}{' '}
+          <Link
+            className="underline"
+            aria-label={t.checkCardOf(documentTitle(d.document))}
+            to="/o/$associationId/documents/$documentId"
+            params={{ associationId, documentId: d.document.id }}
+            search={{ protocol: protocol.id }}
+          >
+            {t.checkCard}
+          </Link>
+        </p>
+      ))}
 
       {value.length > 0 && (
         <div role="group" aria-labelledby={`${id}-shown`} className="space-y-1 rounded-lg border p-3">

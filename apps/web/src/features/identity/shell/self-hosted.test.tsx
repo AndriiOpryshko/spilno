@@ -275,6 +275,31 @@ describe('the roster', () => {
   });
 });
 
+describe('the hint for the admin off the board', () => {
+  const t = uk.association.adminOffBoard;
+
+  it.each(['/protocols', '/documents'])('on %s names their address and leads to the roster', async (path) => {
+    admin = true;
+    position = null;
+    const router = open(at(path));
+    expect(await screen.findByText(t.hint('user-1@example.test'))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: t.action }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(at('/roster')));
+  });
+
+  it.each([
+    ['an admin on the board', true, 'member'],
+    ['an admin who is the ревізор', true, 'auditor'],
+    ['a ревізор', false, 'auditor'],
+  ] as const)('is not shown to %s', async (_, isAdmin, seat) => {
+    admin = isAdmin;
+    position = seat;
+    open(at('/protocols'));
+    await screen.findByRole('link', { name: /Ліфт/ });
+    expect(screen.queryByText(t.title)).toBeNull();
+  });
+});
+
 it('offers no ревізор as головуючий', async () => {
   open(at('/protocols'));
   fireEvent.click(await screen.findByRole('button', { name: uk.protocols.new }));

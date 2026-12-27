@@ -111,6 +111,11 @@ Traceability and deviations:
 **I want** to open the association and correct its data in the browser
 **So that** I set up spilno without commands on the server
 
+### US-11: Keep the association's contacts, accounts, fund and managing company
+**As a** член правління or the адміністратор of an installation that serves one association
+**I want** to keep its phone, mail and bank account, and the fund with its account, contribution, managing company, contract and service fee
+**So that** what the association's decisions cite is in one place
+
 ## 5. Acceptance criteria
 
 ### AC-01 (US-01) — happy path
@@ -363,11 +368,61 @@ Traceability and deviations:
 **When** a член правління or the адміністратор connects again, from «Сховище» in the settings or on the card
 **Then** Google lets them choose the account: the connected one or another, which replaces it under AC-27 and AC-28b. With a file in the association only the connected account is accepted (AC-27b, unchanged)
 
+### AC-34 (US-11) — happy path (requisites, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
+**Given** the association of an installation that serves one
+**When** a член правління or the адміністратор saves the phone, mail, IBAN and bank in «Налаштування» → «Контакти і рахунок ОСББ»
+**Then** the system keeps them with spaces around them cut off, the phone as `+380XXXXXXXXX`, the IBAN in capitals without spaces; every value is optional, a save replaces all four (one left blank is cleared), no history is kept and the last save wins
+
+### AC-35 (US-11) — error
+**Given** the form of AC-34
+**When** it is saved with a phone that is not a Ukrainian number, a broken mail, an IBAN that is not UA and 27 digits with a correct check number, or a bank name over 200 characters
+**Then** the system refuses, names every broken field at once and at the field, with a fixed text that does not repeat the value, and nothing is changed
+
+### AC-36 (US-11) — happy path (fund)
+**Given** the association of an installation that serves one, without a fund record
+**When** a член правління or the адміністратор saves in «Фонд і управляюча компанія» the fund's name, IBAN, bank and contribution per m² a month, the company's name and ЄДРПОУ, the contract and the addendum from the document library, the addendum's date and the monthly service fee
+**Then** the system keeps the fund, and one finance contract holds the fee: the company as counterparty, UAH, `amount_period` «на місяць», signed on the addendum's date; the answer names it (`contract_id`)
+
+### AC-37 (US-11) — domain invariant (one record of the fee)
+**Given** a saved fund with a service fee
+**When** it is saved again with another fee, date or company name, or with the fee and date cleared
+**Then** the same finance contract is updated, or deleted; two saves at once make one contract
+
+### AC-38 (US-11) — error (fund)
+**Given** the form of AC-36
+**When** the fee is given without the date or the date without the fee, either without the company's name, or a field is broken (a name over 200 characters, IBAN, an ЄДРПОУ not of 8 digits, an amount not above zero, a document that is not in this association's library)
+**Then** the system refuses, names every broken field at once without repeating a value, and nothing is changed
+
+### AC-39 (US-11) — domain invariant (linked documents)
+**Given** a document the fund links as the contract or the addendum
+**When** a член правління tries to delete it (by any version of it), to split it, or to delete the справа that holds it
+**Then** the system refuses (`governance.document_in_use`, for the справа `governance.case_in_use`) and nothing is removed; after the link is taken off the fund the document can be deleted
+
+### AC-40 (US-11) — authorization
+**Given** the association of an installation that serves one
+**When** a ревізор opens the two sections, the адміністратор off the board saves them, or a person off the roster, a ревізор or a member of a вимкнене ОСББ tries to save
+**Then** the ревізор only sees the values; the адміністратор saves them and can link documents, though not upload any; the others are refused (`identity.not_current_member`, `identity.board_only`, `identity.association_disabled`) and nothing changes
+
+### AC-41 (US-11) — authorization (hosted)
+**Given** an installation with `SPILNO_HOSTED=true`
+**When** anyone reads or saves the requisites or the fund
+**Then** the system answers `404 identity.self_hosted_only`
+
+### AC-42 (US-11) — cross-context (nothing filled in)
+**Given** an installation where no requisites and no fund were saved, new or upgraded
+**When** its members use spilno
+**Then** everything works as before: the two sections are empty (the API answers 200 with nulls), nothing has to be filled in, and the contracts registered earlier read as one-off (`one_off`)
+
+### AC-43 (US-11) — domain invariant (isolation)
+**Given** two associations in one database
+**When** the requisites, the fund, its contract or a document link of one are read, changed or deleted in the scope of the other
+**Then** nothing of the first is visible or changed
+
 ## 5.1 Error catalogue
 
 | Code | Kind | Message to the actor | AC |
 |---|---|---|---|
-| `identity.application_invalid` | validation | Перевірте поля заявки: <поля> | AC-02, AC-32c |
+| `identity.application_invalid` | validation | Перевірте поля заявки: <поля> | AC-02, AC-32c, AC-35 |
 | `identity.signature_not_checked` | invariant | Спершу перевірте підпис КЕП і внесіть підписанта, керівника, код і дату витягу | AC-03, AC-18b |
 | `identity.extract_code_mismatch` | invariant | Витяг стосується іншого ОСББ — відхиліть заявку або перевірте внесений код | AC-03b, AC-18b |
 | `identity.association_already_connected` | conflict | Це ОСББ вже підключене — зверніться до голови вашого ОСББ або подайте запит на передачу | AC-04, AC-04c, AC-31b, AC-32 |
@@ -384,8 +439,10 @@ Traceability and deviations:
 | `identity.term_ended` | invariant | Строк повноважень голови вже завершився — подайте витяг після переобрання | AC-30 |
 | `identity.storage_account_personal` | invariant | Це особистий акаунт члена правління — підключіть акаунт ОСББ | AC-28b |
 | `identity.storage_has_files` | conflict | У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені | AC-27b |
-| `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008) |
+| `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008), AC-41 |
 | `governance.drive_not_connected` | invariant | Спершу підключіть сховище документів ОСББ | AC-28 |
+| `governance.document_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
+| `governance.case_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
 
 Objects of another association, and another person's заявка, answer as not existing (same body as `identity.not_current_member`), so their existence is not revealed. The `identity.*` codes are registered in `identity/domain.ErrorRegistry` (with `identity.session_required`, which the board-protocol feature added), `governance.drive_not_connected` in `governance/domain.ErrorRegistry`; each is defined once, with the string above.
 
@@ -442,9 +499,10 @@ Objects of another association, and another person's заявка, answer as not
 - [ ] Which findings of the [security review](./_review/security-2026-11-10.md) are still open? Default now: no High. Closed since: SEC-02 and SEC-12 (T99), SEC-04 (T57), SEC-08 (T50), SEC-13 (T112), SEC-16 (the consent state is named in the tracker's gaps); SEC-03 in part (T53: body caps and a `ReadTimeout`; still without a session check before the validator, a `WriteTimeout` and `IdleTimeout`). Open: SEC-01 (the shim logs nothing and nothing stops it in a deployment), SEC-05 (no cap on filings per account), SEC-06 (any член правління downloads the голова's signed extract: a decision for the product owner, to be written into §6.1 and SAD §8 or reversed), the rest of SEC-03; SEC-07, SEC-09 (the download name; the DER length check came with T56), SEC-10, SEC-11, SEC-14, SEC-15, SEC-17, SEC-18, SEC-19 and SEC-20. The review has not been run again after any of the three follow-ups. — owner: Andrii Opryshko, due: 2026-11-24 for SEC-01, SEC-03, SEC-05 and SEC-06; 2026-12-08 for the others (the dates of the review)
 - [ ] Should every operation advertise the 413 the API answers? Default now: `BodyLimit` answers 413 on every operation of a context; the contract names `PayloadTooLarge` on the three upload operations only, so `createAssistantTurn`, `lockProtocolWithSignedCopy` (21 MB multipart) and the JSON operations (1 MB) answer it unnamed ([api-sync-report.md](./contracts/api-sync-report.md) run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
 - [ ] Should SAD §6 Flow 10 draw the refusal of AC-27b (409 `identity.storage_has_files`)? Default now: it is a guard step inside the write transaction of the connection and the coverage row says so; no branch is drawn, on the standing decision for guard steps (api-sync-report run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
-- [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko
+- [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko. **Amended 2026-12-27** (T137): that form is unchanged; contacts, accounts, the fund and the managing company have their own two sections (AC-34, AC-36).
 - [x] Who edits the association's data there? Closed 2026-12-27 by the product owner: every current член правління and the адміністратор (AC-32, AC-32b). — owner: Andrii Opryshko
 - [x] Is a history of the association's data kept, and what of two people saving at once? Closed 2026-12-27 by the product owner: no history, the last save wins (AC-32). — owner: Andrii Opryshko
+- [x] Who keeps the association's contacts, accounts, fund and managing company, and where? Closed 2026-12-27 by the product owner: the board and the адміністратор, in «Налаштування»; the contract is kept both as a file in the library and as a record in finance (AC-34..AC-43, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). — owner: Andrii Opryshko
 
 ## 9. Migration plan
 
@@ -453,6 +511,7 @@ Objects of another association, and another person's заявка, answer as not
 - **The signed extract is kept by Спільно itself**, not in the association's document storage: at filing time no storage is connected, and the proof must survive a change of the storage account.
 - **Existing records:** the one association set up by hand becomes підключене ОСББ with no заявка, no ЄДРПОУ, marked «підключено вручну, без витягу»; its address is entered by the board in the settings, its ЄДРПОУ and голова come from its голова's запит на передачу (AC-19c) — not while that голова is the оператор (AC-16c). Existing roster entries get the position член правління; nobody is marked голова until AC-19c. Its accounts keep their association as a roster-derived membership; sessions, protocols and the storage connection stay untouched.
   > **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): on an installation that serves one association the адміністратор opens it in the browser (AC-31), and the board or the адміністратор enters and corrects the name, ЄДРПОУ and address in the settings (AC-32).
+  > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the requisites and the fund start empty, contracts keep no period and read as one-off; the migrations need no manual step (AC-42).
 - **Board-protocol plan:** tasks T08 and T12 are replaced by this feature; board-protocol PRD §3 and AC-19 are amended (§1 ¶4).
 - **Reversibility:** rolling the release back keeps every заявка, extract and decision; new associations then go back to manual setup. Signed extracts and decisions are never deleted. Restoring «one association per account» is possible only while no account has none or several.
 - **Rollout order:**
@@ -476,6 +535,8 @@ Objects of another association, and another person's заявка, answer as not
 > **Amended 2026-12-27** ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): a ревізор on the current roster reads the association's records and changes nothing; a співвласник still has no access. The installation's admin reads, manages people and connects storage even off the board.
 
 > **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): without `SPILNO_HOSTED=true` the admin also opens the association, once (AC-31), and, like a current член правління, corrects its name, code and address (AC-32); off the board the admin saves the protocol settings too ([board-protocol AC-83](../board-protocol/PRD.md)).
+
+> **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): there the board and the admin also keep the requisites and the fund (AC-34..AC-38), the ревізор sees them; off the board the admin links library documents to the fund but uploads none (AC-40).
 
 Scope is one association at a time: a person on several rosters has these rights in each association separately; a член правління's rights come from a term in force on the date of the action; a person whose term ended keeps no rights there. The оператор role and a roster membership may sit on one sign-in account: that person has the оператор's rights in the queue and a член правління's rights in their own association, and neither role widens the other.
 

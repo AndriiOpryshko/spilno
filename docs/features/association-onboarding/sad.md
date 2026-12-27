@@ -118,9 +118,9 @@ Hexagonal per context, as the repo already does. The feature extends `identity` 
 
 | Context | New? | Owns (aggregates, tables) | Provides to others via module.go | Uses from others |
 |---|---|---|---|---|
-| identity | existing, extended | association (+ ЄДРПОУ, address, state, state changes); account (no association); session; заявка на підключення / запит на передачу with filings, stored extract, оператор's check and decision; storage connection | `ActorFrom(ctx)` (account, email, association, member, read-only flag); storage token source | governance: memberships by email, current member in an association, seat a голова, end a term, members' sign-in addresses |
-| governance | existing, extended | roster entry + revisions (+ position голова правління / член правління, + decision reference); everything of board-protocol | `CurrentMember(ctx, association, email, date)`, `MembershipsOf(ctx, email, date)`, `SeatHead(ctx, association, person, term, decision)`, `EndTerm(ctx, association, member, date, decision)`, `MemberSignInAddresses(ctx, association)` | identity: actor, storage token source |
-| finance | existing | contracts (+ `association_id`) | — | identity: actor |
+| identity | existing, extended | association (+ ЄДРПОУ, address, state, state changes); requisites (phone, mail, IBAN, bank; repo ADR 0009); account (no association); session; заявка на підключення / запит на передачу with filings, stored extract, оператор's check and decision; storage connection | `ActorFrom(ctx)` (account, email, association, member, read-only flag); storage token source | governance: memberships by email, current member in an association, seat a голова, end a term, members' sign-in addresses |
+| governance | existing, extended | roster entry + revisions (+ position голова правління / член правління, + decision reference); everything of board-protocol | `CurrentMember(ctx, association, email, date)`, `MembershipsOf(ctx, email, date)`, `SeatHead(ctx, association, person, term, decision)`, `EndTerm(ctx, association, member, date, decision)`, `MemberSignInAddresses(ctx, association)`; `HoldDocument(ctx, association, id)` (repo ADR 0009) | identity: actor, storage token source; finance: is a document linked, before it is deleted or split |
+| finance | existing | contracts (+ `association_id`, `amount_period`); the fund, its managing company and agreement (repo ADR 0009) | `LinksDocument(ctx, association, documents)` | identity: actor; governance: hold a library document |
 | platform | existing | `platform/db`: `InAssociation(ctx, id, fn)` transaction helper; `testdb` seeds two associations | helpers only | — |
 
 **Layout inside identity** (no new context, so no CLAUDE.md wiring checklist; new operations stay under the `identity` tag):
@@ -174,6 +174,8 @@ C4Container
 ```
 
 Dropped recommended containers: `files` (case files stay in the association's Drive, board-protocol ADR-0005; extracts live in `db`, ADR-0005), `ai` and `qes` (no AI; the КЕП is checked by hand).
+
+> **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): finance and governance call each other through ports that `cmd/api` wires (`financeOf`); neither imports the other, and no foreign key crosses the contexts. The diagram above does not draw the two calls.
 
 **Roster change on approval** → [ADR-0006](./adr/0006-apply-approvals-to-the-roster-through-a-governance-facade-in-one-transaction.md): identity's approval use case calls `governance.SeatHead` / `EndTerm` inside one transaction carried in `ctx`. `SeatHead` creates the entry of a person who is not on the roster; for a person with a current entry it appends a revision of that entry with the position голова правління and the decision reference, never a second entry (AC-19, AC-19c) — the entry keeps its own term, the term typed in the запит stays with the filing. `EndTerm` ends the whole entry of the голова recorded by the previous approval and no other member's; it is not called when no голова is recorded (AC-19c) or when that голова is the applicant.
 
@@ -560,6 +562,39 @@ sequenceDiagram
     Note over M,UI: Postcondition: records of each association only in its own space
 ```
 
+**Flow 13: saving the fund — covers AC-36, AC-37, AC-38, AC-39** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
+
+```mermaid
+sequenceDiagram
+    actor B as член правління or адміністратор
+    participant W as web
+    participant F as finance
+    participant G as governance
+    participant D as db
+    B->>W: fill «Фонд і управляюча компанія»
+    W->>F: save the fund
+    Note over F,D: the identity middleware has checked who may, one association transaction
+    F->>F: validate every field at once
+    loop each document named
+        F->>G: hold the document
+        G->>D: find the version and lock it until commit
+        G-->>F: in the library or not
+    end
+    alt broken field or unknown document
+        F-->>W: refused with every broken field named
+    else valid
+        F->>D: create the fund row if missing and lock it
+        alt fee and date given
+            F->>D: create the monthly contract, or update the linked one
+        end
+        F->>D: save the fund with its links
+        alt fee cleared and a contract was linked
+            F->>D: delete the contract
+        end
+        F-->>W: the fund as stored
+    end
+```
+
 ### Coverage: US/AC → flows
 
 | ID | Realized by (§6 heading) | How | Note |
@@ -616,8 +651,10 @@ sequenceDiagram
 | AC-28b | `Flow 10: connecting the document storage` | branch | `alt the address is a member's sign-in address`; the оператор sees the account in Flow 7, step `read the storage account of the association, for a transfer` |
 | AC-29 | `Flow 12: my associations, the association card and the roster` | flow | |
 | AC-30 | `Flow 1: filing a заявка на підключення`, `Flow 5: following and refiling an application`, `Flow 6: filing a запит на передачу` | branch | Flow 1 `alt invalid fields or term ended`; Flow 5 `else term already ended`; Flow 6 `else term ended` |
+| AC-36..AC-39 | `Flow 13: saving the fund` | flow | added 2026-12-27; AC-39's refusal is a guard step of the library's delete and split |
+| AC-34, AC-35, AC-40..AC-43 | no flow | - | added 2026-12-27: one read or upsert behind the identity guard and RLS |
 
-Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A.
+Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A. Counted before US-10 and US-11.
 
 **Flags:** Flow 1–4 predate this pass: they are titled with a bold line instead of a `###` heading and use the container aliases of §5 (`W`, `I`, `G`, `D`) instead of generic participants; they are kept as written. No new participant, no decision worth an ADR. Reconciled 2026-11-10 by ao-architecture with the clarified PRD: Flows 2, 3 and 8 refuse the оператор's own filing (AC-16c), Flow 3 re-seats an applicant who is on the roster (AC-19), Flow 4 no longer names the оператор (AC-16b), Flow 6 has the invalid-fields branch (AC-02). After the critic: Flow 1 refuses a duplicate by the same person in its own branch (AC-04b), Flow 3 records the ЄДРПОУ of the hand-made association (AC-19c) and never ends an entry before its first day, Flow 5 repeats the filing checks (PRD §10), Flow 10 asks governance for the members' addresses through `module.go`.
 

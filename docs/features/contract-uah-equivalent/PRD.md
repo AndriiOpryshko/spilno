@@ -4,7 +4,7 @@ owner: "Andrii Opryshko"
 reviewers: ["Andrii Opryshko"]
 approved_by: "Andrii Opryshko"
 approved_at: "2026-11-20"
-updated_at: "2026-11-25"
+updated_at: "2026-12-27"
 feature_size: "S"
 stage: "03"
 depth: "easy"
@@ -39,7 +39,7 @@ the National Bank of Ukraine for a currency and a day. This feature is its first
 
 - Revaluation at another day, exchange differences, payments.
 - Rates other than the NBU official one; currencies other than EUR and USD.
-- A web screen: the finance context has no pages yet; the API and its generated client carry the data.
+- A web screen: the finance context has no pages yet; the API and its generated client carry the data. (Since 2026-12-27 «Налаштування» saves the fund's service fee as a contract; contracts still have no screen of their own.)
 - Editing or deleting a stored equivalent.
 
 ## 4. User stories
@@ -148,6 +148,12 @@ Amended 2026-11-25 after approval, per [review 2026-11-24](./_review/review-2026
 Reused: `identity.session_required` (401), `identity.not_current_member` / `identity.association_disabled`
 (403), the uncoded `404` and `422` of the existing contract operations.
 
+### AC-12 (US-01) — domain invariant (amount period, added 2026-12-27, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
+
+**Given** a contract, whose `amount_cents` is the whole value (`one_off`) or what is paid every month (`month`),
+**When** it is created without `amount_period`, or read when it was registered before the field existed,
+**Then** it reads `one_off`; a `month` contract reads `month`; another value is refused. The гривневий еквівалент is of `amount_cents` as it is, so for a `month` contract it is the equivalent of one month.
+
 ## 6. Non-functional requirements
 
 - **Latency:** a rate lookup is bounded by 3 s (AC-04); contract creation adds no more than that. No retries
@@ -170,6 +176,7 @@ Reused: `identity.session_required` (401), `identity.not_current_member` / `iden
 | AC-06 (concurrency) | integration | two parallel calls, one stored value |
 | AC-08 (isolation) | integration | `internal/platform/isolation_test.go` |
 | AC-11 | end to end | built `nbu-rates` binary + `httptest` NBU + finance module |
+| AC-12 | integration | `cmd/api/requisites_fund_test.go` `TestContractWithoutAPeriodIsOneOff`; `internal/platform/postgres/fund_migration_test.go` (existing contracts) |
 
 No web or Playwright level: the feature has no UI surface.
 

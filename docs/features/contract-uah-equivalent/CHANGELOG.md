@@ -61,3 +61,12 @@ AC-11 (end to end through the real `nbu-rates` binary).
 log line is misleading when the address is refused, a stale HTTP status can mislabel a timeout's class, and
 the SAD and one test assertion are imprecise. Parked product items ([PRD](../PRD.md) §8): the equivalent in a
 protocol slot (issue #65), and a retry job for contracts left without one.
+
+
+## amount_period — a contract's amount is the whole value or a month's (T137, 2026-12-27)
+
+`NewContract` takes an optional `amount_period` (`one_off` or `month`); every `Contract` answer carries it. A
+`month` contract in EUR or USD gets the equivalent of one month. Migration `00066_add_contracts_amount_period` adds
+a nullable column, `NULL` = `one_off`, no backfill and no manual step; `00065_create_association_funds` adds the
+fund's table, whose service fee is a `month` contract in UAH
+([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)).

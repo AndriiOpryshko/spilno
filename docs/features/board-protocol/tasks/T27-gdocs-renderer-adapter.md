@@ -24,6 +24,7 @@ status: "todo"
 
 - `Renderer` port; Docs adapter: copy template → batchUpdate → export PDF → upload via Files.
 - Fake Renderer for tests and e2e.
+- Added 2026-12-27 ([repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the template also prints the association's requisites and data: name, ЄДРПОУ, address, phone, mail and bank account.
 
 ## Definition of Done
 

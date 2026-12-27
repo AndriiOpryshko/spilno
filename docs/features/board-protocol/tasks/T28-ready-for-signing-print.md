@@ -29,6 +29,7 @@ status: "todo"
 - Number from `protocol_registers` counter in the transition tx (`SELECT … FOR UPDATE`).
 - Job renders via Renderer, stores `print_copies` row with sha256; print-duration metric (p95 ≤ 5 s).
 - Void current copy on any return to чернетка (hook into T23/T26 transitions).
+- Added 2026-12-27 ([repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the association's name, ЄДРПОУ, address, phone, mail and bank account are printed and frozen with the copy, as they are at the moment of printing; a later change of them does not alter it.
 
 ## Definition of Done
 

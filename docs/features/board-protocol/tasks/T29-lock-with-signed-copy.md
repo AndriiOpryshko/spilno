@@ -29,6 +29,7 @@ status: "todo"
 
 - multipart scan + facts in one request; snapshot + registry entry insert; job sets Drive read-only.
 - Ended term is refused by T11 middleware (AC-16) — covered by a test here.
+- Added 2026-12-27 ([repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy, not as they are at the lock.
 
 ## Definition of Done
 

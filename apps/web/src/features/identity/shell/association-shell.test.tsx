@@ -54,7 +54,7 @@ function fakeApi(input: RequestInfo | URL) {
       return Promise.resolve(json(403, { type: 'about:blank', title: 'Forbidden', status: 403, detail: reason, code: 'identity.association_disabled' }));
     }
     if (scoped[2]?.startsWith('/storage-connection')) {
-      return Promise.resolve(json(200, { connected: false, google_account_email: null, connected_by_member_id: null, connected_at: null }));
+      return Promise.resolve(json(200, { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null }));
     }
     if (!scoped[2]) {
       return Promise.resolve(

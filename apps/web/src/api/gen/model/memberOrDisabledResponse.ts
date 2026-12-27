@@ -13,7 +13,8 @@ import type { Problem } from './problem';
  * association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
  * outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is checked first.
  * `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not on the
- * board; the admin may still add and change roster entries and connect the storage.
+ * board; the admin may still add and change roster entries, connect the storage, save the protocol settings and
+ * correct the association's name, code and address.
  * With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
  * `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more (AC-16b,
  * ADR-0009). Otherwise the оператор is the installation's admin, who is never `identity.not_current_member` in

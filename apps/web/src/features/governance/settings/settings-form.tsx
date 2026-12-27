@@ -92,7 +92,7 @@ function Fields({
 }) {
   const queryClient = useQueryClient();
   const save = useSaveAssociationSettings();
-  const { canEdit } = useRights(associationId);
+  const { canManage } = useRights(associationId);
   // Only what the person changed is kept here; every other field follows the latest read.
   const [edits, setEdits] = useState<Partial<Record<Name, string>>>({});
   // Fields the person switched to an own text; a saved text that is not on the list counts as one without it.
@@ -179,7 +179,7 @@ function Fields({
         <select
           {...p}
           className={selectClass}
-          disabled={!canEdit}
+          disabled={!canManage}
           value={isOwn ? OTHER : values[name]}
           onChange={(e) => {
             const other = e.target.value === OTHER;
@@ -200,7 +200,7 @@ function Fields({
             aria-label={t.ownText(label)}
             aria-invalid={p['aria-invalid']}
             aria-describedby={p['aria-describedby']}
-            disabled={!canEdit}
+            disabled={!canManage}
             value={values[name]}
             onChange={(e) => {
               // Stays an own text while it is empty or equal to a ready answer.
@@ -214,7 +214,7 @@ function Fields({
   };
 
   return (
-    <form noValidate onSubmit={submit} className="grid gap-4">
+    <form aria-label={t.title} noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
       {/* A reader gets the same fields, all off; no disabled fieldset, the hints must still open. */}
       {choice('meeting_form', t.meetingForm)}
@@ -228,7 +228,7 @@ function Fields({
           <Input
             {...p}
             type="number"
-            disabled={!canEdit}
+            disabled={!canManage}
             min={1}
             readOnly={locked}
             value={values.register_start_number}
@@ -236,7 +236,7 @@ function Fields({
           />
         ),
       )}
-      {canEdit && (
+      {canManage && (
         <Button type="submit" disabled={save.isPending} className="justify-self-start">
           {save.isPending ? t.saving : t.save}
         </Button>

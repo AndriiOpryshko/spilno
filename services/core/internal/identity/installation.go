@@ -21,7 +21,7 @@ var ErrManyAssociations = errors.New("identity: this database holds more than on
 
 // SoleAssociation is the one association of an installation that is not hosted; false when there is none yet.
 // The seeded row does not count while it has no ЄДРПОУ code and no board members. A database without the tables
-// has none. It is read every time: `api open-association` adds it while the API runs.
+// has none. It is read every time: the browser or `api open-association` adds it while the API runs.
 func SoleAssociation(ctx context.Context, pool *pgxpool.Pool) (uuid.UUID, bool, error) {
 	var ids []uuid.UUID
 	// Scoped to the seeded row, so that RLS shows its board members.

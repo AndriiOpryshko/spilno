@@ -34,6 +34,8 @@ import type {
   ApplicationReview,
   ApproveApplicationRequest,
   AssociationCard,
+  AssociationData,
+  AssociationInput,
   AssociationStateChange,
   CompleteSignInParams,
   CompleteStorageConnectionRequest,
@@ -2842,6 +2844,146 @@ export const useEnableAssociation = <TError = globalThis.Error & { info?: Sessio
       > => {
       return useMutation(getEnableAssociationMutationOptions(options), queryClient);
     }
+    export type openAssociationResponse201 = {
+  data: AssociationData
+  status: 201
+}
+
+export type openAssociationResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type openAssociationResponse403 = {
+  data: NotOperatorResponse
+  status: 403
+}
+
+export type openAssociationResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type openAssociationResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type openAssociationResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type openAssociationResponseSuccess = (openAssociationResponse201) & {
+  headers: Headers;
+};
+export type openAssociationResponseError = (openAssociationResponse401 | openAssociationResponse403 | openAssociationResponse404 | openAssociationResponse409 | openAssociationResponse422) & {
+  headers: Headers;
+};
+
+export const getOpenAssociationUrl = () => {
+
+
+
+
+  return `/api/identity/associations`
+}
+
+/**
+ * Only where one association is served; with `SPILNO_HOSTED=true` it answers `404 identity.self_hosted_only`
+ * before anything is read. Seats no голова. The three values are trimmed.
+ * @summary The admin opens the installation's one association (repo ADR 0008)
+ */
+export const openAssociation = async (associationInput: AssociationInput, options?: RequestInit): Promise<openAssociationResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getOpenAssociationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(associationInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: openAssociationResponseError['data'], status?: number} = new globalThis.Error();
+    const data : openAssociationResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: openAssociationResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as openAssociationResponseSuccess
+}
+
+
+
+
+
+export const getOpenAssociationMutationKey = () => ['openAssociation'] as const;
+
+export const getOpenAssociationMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | NotOperatorResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openAssociation>>, TError,OpenAssociationMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof openAssociation>>, TError,OpenAssociationMutationVariables, TContext> => {
+
+const mutationKey = getOpenAssociationMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof openAssociation>>, OpenAssociationMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  openAssociation(data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type OpenAssociationMutationResult = NonNullable<Awaited<ReturnType<typeof openAssociation>>>
+    export type OpenAssociationMutationBody = AssociationInput
+    export type OpenAssociationMutationError = globalThis.Error & { info?: SessionRequiredResponse | NotOperatorResponse | Problem; status?: number }
+    export type OpenAssociationMutationVariables = {data: AssociationInput}
+
+    /**
+ * @summary The admin opens the installation's one association (repo ADR 0008)
+ */
+export const useOpenAssociation = <TError = globalThis.Error & { info?: SessionRequiredResponse | NotOperatorResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof openAssociation>>, TError,OpenAssociationMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof openAssociation>>,
+        TError,
+        OpenAssociationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getOpenAssociationMutationOptions(options), queryClient);
+    }
     export type getAssociationCardResponse200 = {
   data: AssociationCard
   status: 200
@@ -2980,7 +3122,148 @@ export function useGetAssociationCard<TData = Awaited<ReturnType<typeof getAssoc
 
 
 
-export type downloadConfirmationExtractResponse200 = {
+export type updateAssociationResponse200 = {
+  data: AssociationData
+  status: 200
+}
+
+export type updateAssociationResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type updateAssociationResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type updateAssociationResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type updateAssociationResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type updateAssociationResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type updateAssociationResponseSuccess = (updateAssociationResponse200) & {
+  headers: Headers;
+};
+export type updateAssociationResponseError = (updateAssociationResponse401 | updateAssociationResponse403 | updateAssociationResponse404 | updateAssociationResponse409 | updateAssociationResponse422) & {
+  headers: Headers;
+};
+
+export const getUpdateAssociationUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}`
+}
+
+/**
+ * Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+ * `404 identity.self_hosted_only`. The three values are trimmed; no history, the last save wins.
+ * @summary Correct the name, code and address of the installation's association (repo ADR 0008)
+ */
+export const updateAssociation = async (associationId: string,
+    associationInput: AssociationInput, options?: RequestInit): Promise<updateAssociationResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateAssociationUrl(associationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(associationInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: updateAssociationResponseError['data'], status?: number} = new globalThis.Error();
+    const data : updateAssociationResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: updateAssociationResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateAssociationResponseSuccess
+}
+
+
+
+
+
+export const getUpdateAssociationMutationKey = () => ['updateAssociation'] as const;
+
+export const getUpdateAssociationMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociation>>, TError,UpdateAssociationMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssociation>>, TError,UpdateAssociationMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAssociationMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssociation>>, UpdateAssociationMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  updateAssociation(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssociationMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssociation>>>
+    export type UpdateAssociationMutationBody = AssociationInput
+    export type UpdateAssociationMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+    export type UpdateAssociationMutationVariables = {associationId: string;data: AssociationInput}
+
+    /**
+ * @summary Correct the name, code and address of the installation's association (repo ADR 0008)
+ */
+export const useUpdateAssociation = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssociation>>, TError,UpdateAssociationMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssociation>>,
+        TError,
+        UpdateAssociationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAssociationMutationOptions(options), queryClient);
+    }
+    export type downloadConfirmationExtractResponse200 = {
   data: ExtractFileResponse
   status: 200
 }

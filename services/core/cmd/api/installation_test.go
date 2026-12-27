@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -18,12 +19,14 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/finance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/config"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 )
@@ -44,15 +47,27 @@ type installation struct {
 // newInstallation serves a fresh database; when not hosted, its association is opened without a голова.
 func newInstallation(t *testing.T, hosted bool) *installation {
 	t.Helper()
+	e := emptyInstallation(t, hosted)
+	if !hosted {
+		e.openByCommand()
+	}
+	return e
+}
+
+func (e *installation) openByCommand(extra ...string) {
+	e.t.Helper()
+	var out bytes.Buffer
+	if err := openAssociation(e.t.Context(), e.pool, adminEmail, false, append(append([]string{}, openArgs...), extra...), &out); err != nil {
+		e.t.Fatal(err)
+	}
+	e.id = strings.TrimSpace(strings.TrimPrefix(out.String(), "opened association "))
+}
+
+// emptyInstallation serves a fresh database with no association.
+func emptyInstallation(t *testing.T, hosted bool) *installation {
+	t.Helper()
 	pool := testdb.NewApp(t)
 	e := &installation{t: t, pool: pool}
-	if !hosted {
-		var out bytes.Buffer
-		if err := openAssociation(t.Context(), pool, adminEmail, false, openArgs, &out); err != nil {
-			t.Fatal(err)
-		}
-		e.id = strings.TrimSpace(strings.TrimPrefix(out.String(), "opened association "))
-	}
 	idm := identity.New(pool)
 	gov := governance.New(pool, func(context.Context, uuid.UUID) (bool, error) { return true, nil }, consentActorAccess)
 	if hosted {
@@ -177,6 +192,7 @@ type entry struct {
 type memberships struct {
 	Items []struct {
 		AssociationID string  `json:"association_id"`
+		Name          string  `json:"association_name"`
 		BoardMemberID *string `json:"board_member_id"`
 		Position      *string `json:"position"`
 	} `json:"items"`
@@ -424,7 +440,7 @@ func TestRunRefusesSeveralAssociations(t *testing.T) {
 }
 
 // Every association-scoped operation of the contract: a ревізор passes the reads and gets identity.board_only on
-// the rest; the admin off the board the same, but for four.
+// the rest; the admin off the board the same, but for six.
 func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
 	if err != nil {
@@ -434,7 +450,10 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 	admin, _ := e.signIn("")
 	e.add(admin, "auditor@example.test", "auditor", "")
 	auditor, _ := e.signIn("auditor@example.test")
-	adminMay := map[string]bool{"createBoardMember": true, "updateBoardMember": true, "startStorageConnection": true, "completeStorageConnection": true}
+	adminMay := map[string]bool{
+		"createBoardMember": true, "updateBoardMember": true, "startStorageConnection": true, "completeStorageConnection": true,
+		"saveAssociationSettings": true, "updateAssociation": true,
+	}
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	seen, allowed := 0, 0
 	for path, item := range doc.Paths.Map() {
@@ -462,7 +481,7 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 		}
 	}
 	if seen < 30 || allowed != len(adminMay) {
-		t.Fatalf("walked %d operations and %d of the admin's four; the walk is broken", seen, allowed)
+		t.Fatalf("walked %d operations and %d of the admin's six; the walk is broken", seen, allowed)
 	}
 }
 
@@ -580,4 +599,287 @@ func TestCheckOfADatabaseWithoutTables(t *testing.T) {
 	if _, found, err := identity.SoleAssociation(t.Context(), pool); err != nil || found {
 		t.Errorf("found %v, %v; want zero associations", found, err)
 	}
+}
+
+// Repo ADR 0008: the admin opens and corrects the installation's association in the browser.
+
+type associationData struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Edrpou  string `json:"edrpou"`
+	Address string `json:"address"`
+}
+
+func association(name, edrpou, address string) map[string]any {
+	return map[string]any{"association_name": name, "edrpou": edrpou, "association_address": address}
+}
+
+// refusedAs fails unless the request answers status with code, naming every pointer.
+func (e *installation) refusedAs(status int, code, method, path string, cookie *http.Cookie, body any, pointers ...string) {
+	e.t.Helper()
+	resp, b := e.do(method, path, cookie, body)
+	if resp.StatusCode != status || problemCode(b) != code {
+		e.t.Errorf("%s %s = %d %s, want %d %s", method, path, resp.StatusCode, b, status, code)
+	}
+	for _, p := range pointers {
+		if !strings.Contains(string(b), `"`+p+`"`) {
+			e.t.Errorf("%s %s = %s, want %s named", method, path, b, p)
+		}
+	}
+}
+
+// rows is every association row, so that a refusal or an edit can be shown to have touched nothing else.
+func (e *installation) rows(except string) (out string) {
+	e.t.Helper()
+	if err := e.pool.QueryRow(e.t.Context(), `SELECT coalesce(string_agg(concat_ws('|', id, name, edrpou, address, state), ';' ORDER BY id), '')
+		FROM associations WHERE id::text <> $1`, except).Scan(&out); err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}
+
+func TestInstallationAdminOpensTheAssociation(t *testing.T) {
+	e := emptyInstallation(t, false)
+	const path = "/identity/associations"
+	admin, _ := e.signIn("")
+	good := association("  ОСББ Тест ", " 12345678 ", " Test street 1 ")
+	before := e.rows("")
+
+	e.refusedAs(401, "identity.session_required", "POST", path, nil, good)
+	e.refusedAs(422, "identity.application_invalid", "POST", path, admin, association("   ", "1", " "),
+		"/association_name", "/edrpou", "/association_address")
+	if after := e.rows(""); after != before {
+		t.Fatalf("associations after refusals = %s, want %s", after, before)
+	}
+
+	var got associationData
+	e.call(201, "POST", path, admin, good, &got)
+	if got.Name != "ОСББ Тест" || got.Edrpou != "12345678" || got.Address != "Test street 1" {
+		t.Errorf("opened = %+v, want the trimmed values", got)
+	}
+	e.id = got.ID
+	var ms memberships
+	e.call(200, "GET", "/identity/memberships", admin, nil, &ms)
+	if len(ms.Items) != 1 || ms.Items[0].AssociationID != e.id || ms.Items[0].BoardMemberID != nil {
+		t.Errorf("memberships = %+v, want the opened association without a roster entry", ms)
+	}
+	var roster struct{ Items []entry }
+	e.call(200, "GET", e.members(), admin, nil, &roster)
+	if len(roster.Items) != 0 {
+		t.Errorf("roster = %+v, want nobody seated", roster.Items)
+	}
+
+	before = e.rows("")
+	e.refusedAs(409, "identity.association_already_connected", "POST", path, admin, association("Other", "87654321", "Test street 2"))
+	// A member of the roster, then the same session once their entry has ended.
+	id := e.add(admin, "member@example.test", "", "")
+	member, _ := e.signIn("member@example.test")
+	e.refusedAs(403, "identity.not_operator", "POST", path, member, association("Other", "87654321", "Test street 2"))
+	e.call(200, "PUT", e.members()+"/"+id, admin, person("member@example.test", "", "2020-12-31"), nil)
+	e.refusedAs(403, "identity.not_operator", "POST", path, member, association("Other", "87654321", "Test street 2"))
+	if after := e.rows(""); after != before {
+		t.Errorf("associations = %s, want unchanged %s", after, before)
+	}
+}
+
+// The seeded row of migration 00004 with board members is an association; RLS hides them from the locked re-check.
+func TestOpeningRefusedOverASeededRosterRow(t *testing.T) {
+	e := emptyInstallation(t, false)
+	const seeded = "00000000-0000-7000-8000-000000000001"
+	err := db.InAssociation(t.Context(), e.pool, uuid.MustParse(seeded), "", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, "INSERT INTO board_members (id, association_id) VALUES (gen_random_uuid(), $1)", seeded)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, _ := e.signIn("")
+	e.refusedAs(409, "identity.association_already_connected", "POST", "/identity/associations", admin, association("A", "12345678", "B"))
+}
+
+// A database that once served many: the browser answers as for one association, the command says what to set.
+func TestOpeningRefusedOverSeveralAssociations(t *testing.T) {
+	e := emptyInstallation(t, false)
+	admin, _ := e.signIn("")
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO associations (id, name, state) VALUES (gen_random_uuid(), 'A', 'connected'), (gen_random_uuid(), 'B', 'connected')`); err != nil {
+		t.Fatal(err)
+	}
+	before := e.rows("")
+	e.refusedAs(409, "identity.association_already_connected", "POST", "/identity/associations", admin, association("C", "12345678", "D"))
+	if err := openAssociation(t.Context(), e.pool, adminEmail, false, openArgs, io.Discard); !errors.Is(err, identity.ErrManyAssociations) {
+		t.Errorf("the command = %v, want ErrManyAssociations", err)
+	}
+	if after := e.rows(""); after != before {
+		t.Errorf("associations = %s, want %s", after, before)
+	}
+}
+
+func TestHostedInstallationHasNoOpeningAndNoEditing(t *testing.T) {
+	e := emptyInstallation(t, true)
+	admin, _ := e.signIn("")
+	for _, c := range []*http.Cookie{nil, admin} {
+		body := association("A", "12345678", "B")
+		e.refusedAs(404, "identity.self_hosted_only", "POST", "/identity/associations", c, body)
+		e.refusedAs(404, "identity.self_hosted_only", "PUT", "/identity/associations/"+uuid.NewString(), c, body)
+	}
+}
+
+// The browser and the command opening at once: one association. A SHARE lock on the table lets every opening pass
+// its first check and holds them there, so nothing but the lock of the opening itself keeps them apart.
+func TestConcurrentOpeningsMakeOneAssociation(t *testing.T) {
+	e := emptyInstallation(t, false)
+	admin, _ := e.signIn("")
+	holder, err := pgx.Connect(t.Context(), e.pool.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close(context.Background()) }()
+	tx, err := holder.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(t.Context(), "LOCK TABLE associations IN SHARE MODE"); err != nil {
+		t.Fatal(err)
+	}
+
+	const each = 2 // the pool has at least four connections, so all of them wait in the database at once
+	results := make(chan bool, 2*each)
+	for i := range each {
+		go func() {
+			created := false
+			// Sent even when e.do ends the goroutine, so the receive below cannot block.
+			defer func() { results <- created }()
+			resp, b := e.do("POST", "/identity/associations", admin, association("HTTP", fmt.Sprintf("1000000%d", i), "B"))
+			if resp.StatusCode != http.StatusCreated && problemCode(b) != "identity.association_already_connected" {
+				t.Errorf("opening over HTTP = %d %s", resp.StatusCode, b)
+			}
+			created = resp.StatusCode == http.StatusCreated
+		}()
+		go func() {
+			created := false
+			defer func() { results <- created }()
+			err := openAssociation(context.Background(), e.pool, adminEmail, false,
+				[]string{"-name", "CLI", "-edrpou", fmt.Sprintf("2000000%d", i), "-address", "B"}, io.Discard)
+			if err != nil && !errors.Is(err, identity.ErrAssociationExists) {
+				t.Errorf("opening by the command: %v", err)
+			}
+			created = err == nil
+		}()
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for waiting := 0; waiting < 2*each; {
+		if err := tx.QueryRow(t.Context(), `SELECT count(*) FROM pg_locks WHERE NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d openings wait on a lock, want %d", waiting, 2*each)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	opened := 0
+	for range 2 * each {
+		if <-results {
+			opened++
+		}
+	}
+	var stored int
+	if err := e.pool.QueryRow(t.Context(), "SELECT count(*) FROM associations WHERE edrpou IS NOT NULL").Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if opened != 1 || stored != 1 {
+		t.Errorf("openings that succeeded = %d, associations = %d, want 1 and 1", opened, stored)
+	}
+}
+
+func TestInstallationAssociationIsCorrected(t *testing.T) {
+	e := emptyInstallation(t, false)
+	e.openByCommand("-head", "Test User", "-term-start", "2020-01-01")
+	admin, _ := e.signIn("")
+	e.refusedAs(409, "identity.association_already_connected", "POST", "/identity/associations", admin, association("Other", "87654321", "B"))
+
+	// The голова's entry moves to another address, which leaves the admin off the board.
+	var roster struct{ Items []entry }
+	e.call(200, "GET", e.members(), admin, nil, &roster)
+	e.call(200, "PUT", e.members()+"/"+roster.Items[0].ID, admin, person("head@example.test", "", ""), nil)
+	e.add(admin, "auditor@example.test", "auditor", "")
+	head, _ := e.signIn("head@example.test")
+	auditor, _ := e.signIn("auditor@example.test")
+	path := "/identity/associations/" + e.id
+	others := e.rows(e.id)
+
+	for who, c := range map[string]*http.Cookie{"head": head, "admin": admin} {
+		var got associationData
+		e.call(200, "PUT", path, c, association(" Name by "+who, "87654321", "Street by "+who+" "), &got)
+		if got != (associationData{ID: e.id, Name: "Name by " + who, Edrpou: "87654321", Address: "Street by " + who}) {
+			t.Errorf("%s: saved = %+v", who, got)
+		}
+		var card associationData
+		e.call(200, "GET", path, c, nil, &card)
+		var ms memberships
+		e.call(200, "GET", "/identity/memberships", c, nil, &ms)
+		if card.Name != got.Name || card.Address != got.Address || card.Edrpou != got.Edrpou || ms.Items[0].Name != got.Name {
+			t.Errorf("%s: card %+v, memberships %+v; want the new values", who, card, ms)
+		}
+	}
+	mine := e.rows("")
+	e.refusedAs(422, "identity.application_invalid", "PUT", path, head, association(" ", "1", ""),
+		"/association_name", "/edrpou", "/association_address")
+	e.refusedAs(403, "identity.board_only", "PUT", path, auditor, association("A", "87654321", "B"))
+	e.refusedAs(401, "identity.session_required", "PUT", path, nil, association("A", "87654321", "B"))
+	e.refusedAs(403, "identity.not_current_member", "PUT", "/identity/associations/00000000-0000-7000-8000-000000000001", head, association("A", "87654321", "B"))
+	if after := e.rows(""); after != mine {
+		t.Errorf("associations after refusals = %s, want %s", after, mine)
+	}
+	if after := e.rows(e.id); after != others {
+		t.Errorf("another row changed: %s, want %s", after, others)
+	}
+
+	if _, err := e.pool.Exec(t.Context(), "UPDATE associations SET state = 'disabled' WHERE id = $1", e.id); err != nil {
+		t.Fatal(err)
+	}
+	e.refusedAs(403, "identity.association_disabled", "PUT", path, head, association("A", "87654321", "B"))
+	e.refusedAs(403, "identity.association_disabled", "PUT", path, admin, association("A", "87654321", "B"))
+
+	// A second row with the code, as only a database that once served many can hold.
+	if _, err := e.pool.Exec(t.Context(), `UPDATE associations SET state = 'connected' WHERE id = $1`, e.id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(t.Context(), `INSERT INTO associations (id, name, edrpou, state) VALUES (gen_random_uuid(), 'Other', '55555555', 'connected')`); err != nil {
+		t.Fatal(err)
+	}
+	e.refusedAs(409, "identity.association_already_connected", "PUT", path, head, association("A", "55555555", "B"))
+}
+
+func TestInstallationAdminOffTheBoardSavesTheSettings(t *testing.T) {
+	e := newInstallation(t, false)
+	admin, _ := e.signIn("")
+	assoc := "/governance/associations/" + e.id
+	settings := map[string]any{"meeting_form": "очна", "signers": "голова", "register_start_number": 1}
+	type saved struct {
+		Author *string `json:"created_by_member_id"`
+	}
+	var got saved
+	e.call(200, "PUT", assoc+"/settings", admin, settings, &got)
+	var read saved
+	e.call(200, "GET", assoc+"/settings", admin, nil, &read)
+	if got.Author != nil || read.Author != nil {
+		t.Errorf("author of the admin's save = %v, read %v; want none", got.Author, read.Author)
+	}
+	headID := e.add(admin, "head@example.test", "head", "")
+	head, _ := e.signIn("head@example.test")
+	e.call(200, "PUT", assoc+"/settings", head, settings, &got)
+	if got.Author == nil || *got.Author != headID {
+		t.Errorf("author of the head's save = %v, want %s", got.Author, headID)
+	}
+	e.refusedAs(403, "identity.board_only", "POST", assoc+"/protocols", admin,
+		map[string]any{"meeting_date": "2026-01-01", "chair_board_member_id": headID})
+	e.refusedAs(403, "identity.board_only", "POST", assoc+"/documents", admin, nil)
 }

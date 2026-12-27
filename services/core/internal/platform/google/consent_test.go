@@ -453,3 +453,15 @@ func TestConsent_AC7_CompleteReportsDriveFailureWithoutTokens(t *testing.T) {
 		})
 	}
 }
+
+// Where one association is served the person also picks the account (repo ADR 0008).
+func TestConsent_AuthURLOffersTheAccountChoiceWhenAsked(t *testing.T) {
+	c := Consent{OAuth: oauthClient("https://accounts.example.test/token"), ChooseAccount: true}
+	u, err := url.Parse(c.AuthURL("state-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query()["prompt"]; len(got) != 1 || got[0] != "select_account consent" {
+		t.Errorf("prompt = %q, want select_account consent", got)
+	}
+}

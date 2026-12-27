@@ -198,6 +198,11 @@ Added by hand, not by a `--reconcile` run: `splitDocument`; `parts` and `page_co
 Corrected while implementing: `DocumentSplitInput.card_revision` (required), 409 also `governance.document_card_conflict` and
 `governance.drive_not_connected`; `page_count` is set only when several documents were found in a PDF that can be counted.
 
+## Addendum 2026-12-27 — settings saved by the admin (AC-83, repo ADR 0008)
+
+Added by hand, not by a `--reconcile` run: `AssociationSettings.created_by_member_id` is nullable, as
+`association_settings.created_by_member_id` now is.
+
 ## Addendum 2026-12-27 — the texts of an item are proposed (ADR-0023, T48)
 
 Added by hand, not by a `--reconcile` run. New: `proposeAgendaItemTexts`, `applyItemProposal`, `rejectItemProposal`,

@@ -2,8 +2,12 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 
 import { newEmail, operatorEmail } from './support';
 
-// The installation that serves one association (repo ADR 0007). It needs an API started WITHOUT SPILNO_HOSTED and an
-// association opened on it with `api open-association -head ... -term-start ...`: run with E2E_SELF_HOSTED=1.
+// The installation that serves one association (repo ADR 0007, 0008). It needs an API started WITHOUT SPILNO_HOSTED and
+// with SPILNO_DEV_STORAGE: run with E2E_SELF_HOSTED=1. On an empty database the browser opens the association; one
+// opened before (a second run, or `api open-association`) is taken as it is.
+
+// A retry would find the association already opened, skip the first run and pass as «flaky».
+test.describe.configure({ retries: 0 });
 
 const signIn = (page: Page, email: string) => page.goto(`/api/identity/sign-in?as=${encodeURIComponent(email)}`);
 
@@ -26,6 +30,52 @@ async function noHostedLinks(page: Page) {
 const section = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
 const heading = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 
+const settingsForm = (page: Page) => page.getByRole('form', { name: 'Налаштування протоколу' });
+
+async function saveProtocolSettings(page: Page) {
+  const form = settingsForm(page);
+  await form.getByLabel('Форма засідання').selectOption({ index: 1 });
+  await form.getByLabel('Хто підписує протокол').selectOption({ index: 1 });
+  // Read-only once a number was issued (a second run).
+  const first = form.getByLabel('Перший номер у реєстрі протоколів');
+  if (await first.isEditable()) await first.fill('1');
+  await form.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(page.getByText('Налаштування збережено')).toBeVisible();
+}
+
+// The first run of an empty installation: the admin, on no roster, opens it and configures it.
+async function openIfEmpty(browser: Browser, run: string) {
+  const admin = await (await browser.newContext()).newPage();
+  await signIn(admin, operatorEmail);
+  await admin.goto('/');
+  const first = admin.getByRole('heading', { level: 1, name: 'Відкрийте своє ОСББ' });
+  await expect(first.or(admin.getByRole('heading', { level: 1, name: 'Протоколи', exact: true }))).toBeVisible();
+  if (await first.isVisible()) {
+    await admin.getByLabel('Назва').fill('ОСББ Тест');
+    await admin.getByLabel('ЄДРПОУ').fill('12345678');
+    await admin.getByLabel('Адреса').fill('вул. Тестова, 1');
+    await admin.getByRole('button', { name: 'Відкрити ОСББ' }).click();
+    await expect(admin).toHaveURL(/\/o\/[^/]+\/settings$/);
+    await saveProtocolSettings(admin);
+    const data = admin.getByRole('form', { name: 'Дані ОСББ' });
+    await data.getByLabel('Назва').fill(`ОСББ Тест ${run}`);
+    await data.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(data.getByText('Дані ОСББ збережено')).toBeVisible();
+    await expect(admin.locator('header').getByText(`ОСББ Тест ${run}`)).toBeVisible();
+
+    // The development consent: connect, then connect the same account again.
+    await admin.getByRole('link', { name: 'Підключити сховище' }).click();
+    await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
+    // The page is on /association already, so only the answer tells that the reconnect finished.
+    const reconnected = admin.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/storage-connection'));
+    await admin.getByRole('link', { name: 'Підключити знову або змінити акаунт' }).click();
+    expect((await reconnected).status()).toBe(201);
+    await expect(admin).toHaveURL(/\/association$/);
+    await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
+  }
+  await admin.context().close();
+}
+
 async function addPerson(admin: Page, name: string, email: string, position: string) {
   await admin.getByRole('button', { name: 'Додати людину' }).click();
   const form = admin.getByRole('dialog');
@@ -44,6 +94,8 @@ test('the admin adds the board and the ревізор, a member writes, the ре
   const run = member.split(/[-@]/)[1]!;
   const subject = `Ліфт ${run}`;
 
+  await openIfEmpty(browser, run);
+
   const admin = await sessionOf(browser, operatorEmail);
   await noHostedLinks(admin);
   await section(admin, 'Правління');
@@ -57,11 +109,7 @@ test('the admin adds the board and the ревізор, a member writes, the ре
   const board = await sessionOf(browser, member);
   await board.getByRole('link', { name: 'Налаштування', exact: true }).click();
   await noHostedLinks(board);
-  await board.getByLabel('Форма засідання').selectOption({ index: 1 });
-  await board.getByLabel('Хто підписує протокол').selectOption({ index: 1 });
-  await board.getByLabel('Перший номер у реєстрі протоколів').fill('1');
-  await board.getByRole('button', { name: 'Зберегти' }).click();
-  await expect(board.getByText('Налаштування збережено')).toBeVisible();
+  await saveProtocolSettings(board);
   await board.getByRole('link', { name: 'До протоколів' }).click();
   await board.getByRole('button', { name: 'Новий протокол' }).click();
   await board.getByRole('dialog').getByLabel('Дата засідання').fill('2027-01-13');
@@ -99,11 +147,12 @@ test('the admin adds the board and the ревізор, a member writes, the ре
 
   await section(reader, 'ОСББ');
   await expect(reader.getByText(/сховище не підключене|Сховище документів:/)).toBeVisible();
-  await expect(reader.getByRole('link', { name: 'Підключити сховище' })).toHaveCount(0);
+  await expect(reader.getByRole('link', { name: /^Підключити/ })).toHaveCount(0);
   await expect(reader.getByRole('link', { name: 'Подати запит на передачу' })).toHaveCount(0);
 
   await reader.getByRole('link', { name: 'Налаштування', exact: true }).click();
   await expect(reader.getByLabel('Форма засідання')).toBeDisabled();
+  await expect(reader.getByLabel('Назва')).toBeDisabled();
   await absent('Зберегти');
   await noHostedLinks(reader);
 

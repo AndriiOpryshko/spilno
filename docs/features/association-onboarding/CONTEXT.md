@@ -10,6 +10,7 @@ Shared terms (голова правління, член правління, ре
 
 ## Glossary
 
+- відкрити ОСББ — to create the one association of an installation from its назва, ЄДРПОУ and address, by its [адміністратор](../board-protocol/CONTEXT.md) in the browser or by `api open-association` on the server; no голова comes with the browser way ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). NOT a заявка на підключення (nobody reviews it, hosted variant only).
 - вимкнене ОСББ — an association the оператор has disabled with a reason: its members can only read and download the signed protocols of its реєстр протоколів, nothing changes, and the оператор can enable it again. NOT a deleted association (all data is kept); NOT a member whose term ended (that is the roster, managed by the board).
 - витяг з ЄДР — the state-register extract for the association's ЄДРПОУ that names its керівник (голова правління), attached to an заявка на підключення or a запит на передачу and signed with the голова's КЕП. NOT the election protocol (a decision of the association, not the register's record).
 - голова правління — the elected head of the association's board, recorded in ЄДР as its керівник; the only person who may file an заявка на підключення or a запит на передачу. NOT головуючий (a per-meeting role).

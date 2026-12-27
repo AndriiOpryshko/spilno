@@ -27,6 +27,10 @@ type Handler struct {
 	cards        *app.Cards              // nil until EnableCards
 	memberships  *app.Memberships        // nil until EnableMemberships
 	hosted       bool
+
+	// nil until EnableInstallation
+	openAssociation   openAssociationFunc
+	updateAssociation updateAssociationFunc
 }
 
 // EnableHosted makes getSession say that many associations are served.

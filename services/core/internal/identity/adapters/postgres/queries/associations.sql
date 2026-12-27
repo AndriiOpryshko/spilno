@@ -26,3 +26,15 @@ WHERE a.id <> @seeded_id
    OR a.edrpou IS NOT NULL
    OR EXISTS (SELECT 1 FROM board_members m WHERE m.association_id = a.id)
 LIMIT 2;
+
+-- name: LockOpening :exec
+-- Held to the end of the transaction.
+SELECT pg_advisory_xact_lock(@key);
+
+-- name: AssociationExists :one
+-- The re-check of an opening under LockOpening. The seeded row counts only once it has a code; its board members
+-- are behind RLS here and SoleAssociationCandidates, asked before, covers them.
+SELECT EXISTS (SELECT 1 FROM associations WHERE id <> @seeded_id OR edrpou IS NOT NULL);
+
+-- name: UpdateAssociation :exec
+UPDATE associations SET name = @name, edrpou = @edrpou, address = @address WHERE id = @id;

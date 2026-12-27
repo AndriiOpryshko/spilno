@@ -152,7 +152,7 @@ func TestDecide_OperatorPathAsksTheOperatorFlagOnly(t *testing.T) {
 	}
 }
 
-// Repo ADR 0007: the board writes; the ревізор reads; the admin off the board reads and runs four operations.
+// Repo ADR 0007: the board writes; the ревізор reads; the admin off the board reads and runs six operations.
 func TestDecide_AuditorAndAdmin(t *testing.T) {
 	board := Actor{Member: true, Position: "head"}
 	auditor := Actor{Member: true, Position: PositionAuditor}
@@ -179,6 +179,9 @@ func TestDecide_AuditorAndAdmin(t *testing.T) {
 		{"admin changes", admin, "updateBoardMember", true, ""},
 		{"admin starts the storage", admin, opStartStorage, false, ""},
 		{"admin completes the storage", admin, "completeStorageConnection", true, ""},
+		{"admin saves the settings", admin, "saveAssociationSettings", true, ""},
+		{"admin edits the association", admin, "updateAssociation", true, ""},
+		{"auditor edits the association", auditor, "updateAssociation", true, CodeBoardOnly},
 		{"admin who is the auditor adds", adminAuditor, "createBoardMember", true, ""},
 		{"admin who is the auditor writes", adminAuditor, opEditDraft, true, CodeBoardOnly},
 		{"admin of a disabled association adds", disabled, "createBoardMember", true, CodeAssociationDisabled},

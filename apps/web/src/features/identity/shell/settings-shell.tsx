@@ -73,7 +73,7 @@ export function SettingsShell({ associationId, children }: { associationId?: str
           <nav aria-label={uk.shell.settingsTabs} className="mx-auto flex w-full max-w-2xl flex-wrap gap-1 px-4 pt-4 text-sm">
             {settingsId && (
               <Link to="/o/$associationId/settings" params={{ associationId: settingsId }} {...tab(pathname.startsWith('/o/'))}>
-                {uk.settings.title}
+                {session.data.data.hosted === false ? uk.nav.settings : uk.settings.title}
               </Link>
             )}
             {session.data.data.hosted !== false && (

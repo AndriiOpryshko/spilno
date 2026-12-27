@@ -100,6 +100,8 @@ C4Context
 
 > **Amended 2026-12-27** ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): pillars 3–5 as far as they concern applicants, the picker and the оператор apply only with `SPILNO_HOSTED=true`; by default only the admin and the current roster sign in.
 
+> **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md); AC-31..AC-33, no flow in §6): by default the admin opens the association (`openAssociation`) and, with the board, corrects it (`updateAssociation`). The browser and `api open-association` share one opening: the transaction takes `pg_advisory_xact_lock` and re-checks before the insert. **RLS trap:** `associations` has no policy, so the id is the only guard of an update, and the re-check cannot see the board members of the seeded row (they are behind RLS); the check made before the transaction covers them and must stay.
+
 **Strategic pillars:**
 
 1. **The association is explicit in every association-scoped path** — `/<context>/associations/{association_id}/...` in the API and `/o/{association_id}/...` in the web app; the identity middleware checks the person against that association's roster before any context runs ([ADR-0002](./adr/0002-put-the-association-id-in-every-association-scoped-path.md)). Constraint: repo ADR 0003 (`/<context>/` prefix kept), AC-04d.

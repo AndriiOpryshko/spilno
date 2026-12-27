@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const associationExists = `-- name: AssociationExists :one
+SELECT EXISTS (SELECT 1 FROM associations WHERE id <> $1 OR edrpou IS NOT NULL)
+`
+
+// The re-check of an opening under LockOpening. The seeded row counts only once it has a code; its board members
+// are behind RLS here and SoleAssociationCandidates, asked before, covers them.
+func (q *Queries) AssociationExists(ctx context.Context, seededID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, associationExists, seededID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const createStateChange = `-- name: CreateStateChange :one
 INSERT INTO association_state_changes (id, association_id, to_state, reason, changed_by_email)
 VALUES ($1, $2, $3, $4, $5)
@@ -100,6 +113,16 @@ func (q *Queries) ListAssociations(ctx context.Context, arg ListAssociationsPara
 	return items, nil
 }
 
+const lockOpening = `-- name: LockOpening :exec
+SELECT pg_advisory_xact_lock($1)
+`
+
+// Held to the end of the transaction.
+func (q *Queries) LockOpening(ctx context.Context, key int64) error {
+	_, err := q.db.Exec(ctx, lockOpening, key)
+	return err
+}
+
 const soleAssociationCandidates = `-- name: SoleAssociationCandidates :many
 SELECT a.id
 FROM associations a
@@ -129,6 +152,27 @@ func (q *Queries) SoleAssociationCandidates(ctx context.Context, seededID pgtype
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateAssociation = `-- name: UpdateAssociation :exec
+UPDATE associations SET name = $1, edrpou = $2, address = $3 WHERE id = $4
+`
+
+type UpdateAssociationParams struct {
+	Name    string
+	Edrpou  pgtype.Text
+	Address pgtype.Text
+	ID      pgtype.UUID
+}
+
+func (q *Queries) UpdateAssociation(ctx context.Context, arg UpdateAssociationParams) error {
+	_, err := q.db.Exec(ctx, updateAssociation,
+		arg.Name,
+		arg.Edrpou,
+		arg.Address,
+		arg.ID,
+	)
+	return err
 }
 
 const updateAssociationState = `-- name: UpdateAssociationState :exec

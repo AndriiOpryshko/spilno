@@ -37,6 +37,7 @@ var wantStatus = map[string]int{
 	CodeSessionRequired:             http.StatusUnauthorized,
 	CodeHostedOnly:                  http.StatusNotFound,
 	CodeBoardOnly:                   http.StatusForbidden,
+	CodeSelfHostedOnly:              http.StatusNotFound,
 }
 
 // prdIdentityCodes returns the identity.* codes of the PRD §5.1 catalogue.
@@ -108,6 +109,7 @@ func TestErrorRegistry_ConstantsMatchCatalogueStrings(t *testing.T) {
 		"CodeSessionRequired":             "identity.session_required",
 		"CodeHostedOnly":                  "identity.hosted_only",
 		"CodeBoardOnly":                   "identity.board_only",
+		"CodeSelfHostedOnly":              "identity.self_hosted_only",
 	}
 	got := map[string]string{
 		"CodeApplicationInvalid":          CodeApplicationInvalid,
@@ -130,6 +132,7 @@ func TestErrorRegistry_ConstantsMatchCatalogueStrings(t *testing.T) {
 		"CodeSessionRequired":             CodeSessionRequired,
 		"CodeHostedOnly":                  CodeHostedOnly,
 		"CodeBoardOnly":                   CodeBoardOnly,
+		"CodeSelfHostedOnly":              CodeSelfHostedOnly,
 	}
 	for name, s := range want {
 		if got[name] != s {

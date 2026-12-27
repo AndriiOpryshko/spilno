@@ -176,11 +176,13 @@ Matches SAD §5. `sessions` is untouched (no association; the association is in 
 | Column | Type | Constraints | Origin | Notes |
 |---|---|---|---|---|
 | `edrpou` | `VARCHAR(8)` | NULL; partial UNIQUE where not null | AC-04, AC-19c | NULL only for the association set up by hand until its запит |
-| `address` | `VARCHAR(500)` | NULL | PRD §9 | entered by the board (settings) or from the approved заявка |
+| `address` | `VARCHAR(500)` | NULL | PRD §9 | entered at the opening or in the settings (board, admin; repo ADR 0008), or from the approved заявка |
 | `state` | `VARCHAR(32)` | NOT NULL after 3 steps | AC-21, AC-23 | `connected` / `disabled`; transitions in Go |
 | `confirmed_by_decision_id` | `UUID` | NULL, FK → `application_decisions(id)` | AC-29 | NULL = «підключено вручну, без витягу» |
 
 **Mutability:** mutable (`state`, `address`, `confirmed_by_decision_id` change); history of `state` in `association_state_changes`. The legacy `name text CHECK` and `id` without default stay as they are (debt, audit).
+
+**Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)), no schema change: without `SPILNO_HOSTED=true` `name`, `edrpou` and `address` are inserted by the admin's opening (or `api open-association`) and updated in place by a член правління or the admin; no history is kept.
 **Unique keys:** `uq_associations_edrpou` — serves `identity.association_already_connected`.
 
 ### `association_state_changes` (identity) — new, insert-only

@@ -26,6 +26,10 @@ future is decided later.
   (`403 identity.board_only`).
 - An admin who is not on the board reads, manages people and connects the storage, but writes no protocols, documents
   or settings: those records name a roster entry as their author.
+
+  > **Amended 2026-12-27** by [ADR 0008](0008-the-admin-configures-the-installation-in-the-browser.md): the admin off the board saves the protocol settings, with no
+  > author, and corrects the association's name, code and address.
+
 - A verified Google account signs in if it is the admin or is on the current roster. Everyone else is refused before an
   account or a session is stored and lands on `/no-access`. Access ends with the term. `SPILNO_GOOGLE_SIGN_IN` still
   turns Google on.
@@ -36,6 +40,10 @@ future is decided later.
 - With more than one association in the database the API refuses to start and names `SPILNO_HOSTED=true`. A direct
   start applies pending schema migrations first; association data is untouched. `api check`, which the deploy script
   runs before it, does the same check and changes nothing. `api open-association` refuses a second association.
+
+  > **Amended 2026-12-27** by [ADR 0008](0008-the-admin-configures-the-installation-in-the-browser.md): the command is no longer the only way to open the
+  > association, the admin also does it in the browser.
+
 - A roster entry never changes between the board and the ревізор (`422 governance.roster_entry_invalid` on
   `/position`): its latest position applies to the whole term. End it and add a new one.
 - Also changed with `SPILNO_HOSTED=true`: a Google account that is not let in now lands on `/no-access`, with a link

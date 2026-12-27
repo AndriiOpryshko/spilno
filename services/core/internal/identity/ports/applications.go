@@ -11,6 +11,9 @@ import (
 var (
 	// ErrAssociationConnected is returned when the code already belongs to a connected association.
 	ErrAssociationConnected = errors.New("identity: association already connected")
+	// ErrAssociationExists refuses a second association where one is served; its text is what whoever runs the
+	// installation reads.
+	ErrAssociationExists = errors.New("this installation already has its association; set SPILNO_HOSTED=true to serve many; nothing was changed")
 	// ErrApplicationOpen is returned when the account already has a pending заявка for the code.
 	ErrApplicationOpen = errors.New("identity: application already open")
 	// ErrAssociationNotConnected is returned when a запит на передачу finds no association to attach to.

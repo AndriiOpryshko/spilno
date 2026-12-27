@@ -31,12 +31,22 @@ Task B of the order in [_epic.md](./_epic.md). [T45](./T45-document-library-and-
 ## Why
 
 [ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md): the protocol is where the work starts, and
-a sum in its text is read from the confirmed card of a document.
+a sum in its text is read from the card of a document.
 
 **Satisfies:** [PRD §5](../PRD.md) US-15, AC-55–AC-67, AC-03, AC-04 (as «Перед PDF»), AC-29 ·
 **Replaces:** [T17](./T17-text-fragments-proposal-rules.md), [T23](./T23-wording-slot-endpoints.md),
 [T37](./T37-ui-protocol-on-hooks.md), [T38](./T38-ui-text-editor-slot-chips.md), the needs-review event of
 [T21](./T21-cases-endpoints.md)
+
+## Amended 2026-12-27 (product owner, after trying the page)
+
+- The text shows the current card of the newest version, confirmed or not; an unconfirmed sum is marked «не
+  підтверджено» and «Перед PDF» blocks with a link to the card. `text_card`, `text_document_id` and `outdated` leave the
+  contract (AC-59–AC-61, ADR-0020).
+- A library document can be deleted on its page and in «Документи»: `deleteDocument`, 409 `governance.document_in_use`
+  (AC-68).
+- The card and the sum window ask for one sum «Сума до сплати» with «У сумі є ПДВ 20%», «Ввести вручну» and one
+  «Підтвердити» (`amount: all`); «Разом» is now «Сума до сплати» (AC-49, AC-62).
 
 ## What
 
@@ -46,8 +56,7 @@ a sum in its text is read from the confirmed card of a document.
   `unlinkAgendaItemDocument` and the changed schemas of the [delta](../contracts/openapi.yaml); `saveAgendaItemWording`
   stops answering 501. Then `mise run gen`. The new code `governance.document_in_text` (409) gets its example in the
   delta together with its `ErrorRegistry` entry: `errors_test.go` ties the two.
-- **Core**: every change goes through the revision guard of `DraftService`. Pure rules in `domain`: which card the text
-  shows, what changed since the wording was saved, «Перед PDF», a typed sum (digits followed by грн, гривень, гривні or ₴).
+- **Core**: every change goes through the revision guard of `DraftService`. Pure rules in `domain`: what changed since the wording was saved, «Перед PDF», a typed sum (digits followed by грн, гривень, гривні or ₴).
 - **One line of versions**: `addCaseDocument` refuses a new version of a replaced one with `governance.document_superseded`,
   as the library does (AC-47, left open by T45), so a linked document has one newest version. Branches made earlier stay;
   a link to a version that has several newer ends shows the one uploaded last.
@@ -57,9 +66,9 @@ a sum in its text is read from the confirmed card of a document.
   documents, «Ваш опис» and the text; «Перед PDF» beside them, below on a narrow screen. Each item is one form with one
   save; leaving with unsaved text asks first.
 - **Web, the text editor**: a `Textarea`, not a rich editor. An inserted value stands in it as a named token, for example
-  `[Кошторис № 14: Разом]`, chosen from a list of what the cards hold; under it the same text is shown with real values,
-  the marks of AC-60 and AC-61 and highlighted typed sums. A damaged token is plain text. Pressing a sum opens the window
-  of AC-62, which uses `saveDocumentCard` and `confirmDocumentAmount` and the amount fields of the card form.
+  `[Кошторис № 14: Сума до сплати]`, chosen from a list of what the cards hold; under it the same text is shown with real values,
+  the mark of AC-60, the line of AC-61 and highlighted typed sums. A damaged token is plain text. Pressing a sum opens the window
+  of AC-62, which uses `saveDocumentCard` and `confirmDocumentAmount` and the sum fields of the card form.
 - **Web, the rest**: the library column «У протоколах» and «Використано в протоколі…» on the card; a card opened from a
   protocol leads back to it. The справа screens, their dialogs, the mock protocol screen and what only they use are
   deleted; `/o/…/cases…` and `/cases…` redirect to «Документи».
@@ -71,7 +80,7 @@ a sum in its text is read from the confirmed card of a document.
 - The number, the PDF and freezing the shown sums: task E. Reading a document by a model: task C. Proposing the text and
   the fact validator for text a model writes (the rest of T17): task D.
 - Reordering items; a second protocol for one meeting; polls, withdrawal.
-- Deleting a library document; removing the справа operations from the API; adding or changing слоти рішення.
+- Removing the справа operations from the API; adding or changing слоти рішення.
 
 ## Definition of Done
 
@@ -86,3 +95,4 @@ a sum in its text is read from the confirmed card of a document.
 - [x] The e2e specs that went through «Справи» go through the new page, none is dropped
 - [x] No name, number, counterparty, amount or text in logs
 - [x] `mise run lint`, `mise run test`, `mise run e2e` green
+- [ ] Amendments of 2026-12-27: AC-49, AC-59–AC-62 as amended and AC-68 each have a test that fails without the change

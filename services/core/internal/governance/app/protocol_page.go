@@ -268,8 +268,6 @@ func currentWording(item ports.AgendaItemRecord) (ports.AgendaItemVersionRecord,
 type ItemDocument struct {
 	ID       uuid.UUID // of the link
 	Document ports.LibraryDocument
-	TextCard *domain.CardRevision // nil when no card of the document is confirmed or without amounts
-	Outdated bool
 	Changed  []domain.ChangedAmount
 }
 
@@ -297,13 +295,17 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 				d.chain[version.ID] = true
 				versionIDs = append(versionIDs, version.ID)
 			}
+			// The document may have been unlinked and deleted since the protocol was read: its link is left out.
+			if len(versions) == 0 {
+				continue
+			}
 			// Oldest first: the last one is the newest, of older branches the end uploaded last.
 			newest := versions[len(versions)-1].ID
 			var ok bool
 			if d.newest, ok, err = s.documents.Get(ctx, association, newest); err != nil {
 				return err
 			} else if !ok {
-				return fmt.Errorf("document %s of a link is gone", newest)
+				continue
 			}
 			linked[l.DocumentID] = d
 			newestIDs = append(newestIDs, newest)
@@ -332,7 +334,10 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 		}
 		item := domain.PDFItem{ID: it.ID, Subject: cur.Subject, Fragments: fragments}
 		for _, l := range it.Links {
-			d := linked[l.DocumentID]
+			d, ok := linked[l.DocumentID]
+			if !ok {
+				continue
+			}
 			var own []domain.CardRevision
 			for _, r := range revisions {
 				if d.chain[r.DocumentID] {
@@ -341,16 +346,11 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 			}
 			out := ItemDocument{
 				ID: l.ID, Document: d.newest,
-				Changed: domain.ChangedAmounts(own, cur.At, domain.ShownAmounts(fragments, l.ID.String())),
+				Changed: domain.ChangedAmounts(own, cur.At, d.newest.Card, domain.ShownAmounts(fragments, l.ID.String())),
 			}
 			out.Document.UsedIn = uses[d.newest.ID]
-			pdf := domain.PDFDocument{ID: l.ID, Card: d.newest.Card}
-			if tc, ok := domain.TextCard(own, nil); ok {
-				out.TextCard, pdf.TextCard = &tc, &tc.Card
-				out.Outdated = uuid.UUID(tc.DocumentID) != d.newest.ID || tc.Card.Revision != d.newest.Card.Revision
-			}
 			v.ItemDocuments[it.ID] = append(v.ItemDocuments[it.ID], out)
-			item.Documents = append(item.Documents, pdf)
+			item.Documents = append(item.Documents, domain.PDFDocument{ID: l.ID, Card: d.newest.Card})
 		}
 		in.Items = append(in.Items, item)
 	}

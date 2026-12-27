@@ -53,6 +53,10 @@ type DocumentRepository interface {
 	Superseded(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// Versions returns the ancestors and descendants of the version and itself, oldest first.
 	Versions(ctx context.Context, association, id uuid.UUID) ([]DocumentVersion, error)
+	// Delete removes every version connected to the one with the id, with its cards and files rows, and returns
+	// the storage ids of the files. An unknown id is domain.ErrDocumentNotFound; a document something rests on is
+	// *domain.DomainError{Code: CodeDocumentInUse}, the transaction is then lost.
+	Delete(ctx context.Context, association, id uuid.UUID) ([]string, error)
 	// AddCard appends a card revision. A revision that exists is
 	// *domain.DomainError{Code: CodeDocumentCardConflict}; the transaction is then lost.
 	AddCard(ctx context.Context, association, document uuid.UUID, card domain.DocumentCard, by uuid.UUID) error

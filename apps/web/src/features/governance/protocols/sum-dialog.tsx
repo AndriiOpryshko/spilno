@@ -3,14 +3,14 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 
 import { useConfirmDocumentAmount, useGetDocument, useSaveDocumentCard } from '@/api/gen/endpoints/governance/governance';
-import type { AgendaItem, DocumentCard, LibraryDocumentDetail, Protocol, TextFragment } from '@/api/gen/model';
+import type { AgendaItem, DocumentCard, LibraryDocumentDetail, Protocol } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatUah, uk } from '@/i18n/uk';
 
-import { AmountRow, amounts, cardRefusal, fromCard, readAmount, sumLine, toInput, type Values } from '../documents/amounts';
+import { amounts, cardRefusal, fromCard, readAmount, Sums, toInput, type Values } from '../documents/amounts';
 import { documentTitle, ProtocolLinks, storeDocument } from '../documents/shared';
 import { InlineAlert } from '../inline-alert';
 import { useProtocolWrites } from './writes';
@@ -24,15 +24,12 @@ export function SumDialog({
   protocol,
   item,
   itemDocumentId,
-  text,
   onClose,
 }: {
   associationId: string;
   protocol: Protocol;
   item: AgendaItem;
   itemDocumentId: string;
-  // The item's text on screen, saved or not.
-  text: TextFragment[];
   onClose: () => void;
 }) {
   const id = useId();
@@ -103,14 +100,7 @@ export function SumDialog({
     const replaced = detail.superseded;
     const why = replaced ? documents.replaced : dirty ? undefined : t.unchanged;
     const errorOf = (field: string) => (unread.includes(field) ? documents.badAmount : named.includes(field) ? documents.fieldErrors[field] : undefined);
-    // The last confirmed value, which is what a text holding this sum shows.
-    const confirmed = (name: (typeof amounts)[number]) => {
-      if (!linked.text_card) return t.neverConfirmed;
-      const kopiyky = linked.text_card[name].amount_kopiyky;
-      if (kopiyky == null) return undefined;
-      const stands = text.some((f) => 'document' in f && f.document === itemDocumentId && f.field === name);
-      return [t.confirmed(formatUah(kopiyky / 100)), stands && t.inText].filter(Boolean).join('. ');
-    };
+    const now = linked.document.card.total.amount_kopiyky;
     const others = detail.used_in.filter((u) => u.protocol_id !== protocol.id);
     const drafts = others.filter((u) => u.state === 'draft');
     const rest = others.filter((u) => u.state !== 'draft');
@@ -127,31 +117,23 @@ export function SumDialog({
     return (
       <>
         <form noValidate onSubmit={submit} className="grid gap-3">
-          {amounts.map((name) => (
-            <div key={name} className="space-y-1">
-              <AmountRow
-                id={id}
-                name={name}
-                value={values[name]}
-                saved={saved[name]}
-                confirmedAt={base[name].confirmed_at}
-                confirmedBy={protocol.roster_in_force.find((m) => m.id === base[name].confirmed_by_member_id)?.full_name}
-                error={errorOf(`${name}_kopiyky`)}
-                disabled={replaced || busy}
-                busy={busy}
-                why={replaced ? documents.replaced : !values[name].trim() ? documents.emptyAmount : dirty ? documents.saveFirst : undefined}
-                onChange={(e) => setDraft({ base, values: { ...values, [name]: e.target.value } })}
-                onConfirm={() => {
-                  reset();
-                  confirm.mutate({ associationId, documentId, data: { card_revision: base.revision, amount: name } });
-                }}
-              />
-              {confirmed(name) && <p className="text-xs text-muted-foreground">{confirmed(name)}</p>}
-            </div>
-          ))}
-          <p role="status" className="text-[13px] text-muted-foreground">
-            {sumLine(values)}
-          </p>
+          {now != null && <p className="text-sm">{t.now(formatUah(now / 100))}</p>}
+          <Sums
+            key={base.revision}
+            id={id}
+            base={base}
+            values={values}
+            dirty={dirty}
+            replaced={replaced}
+            busy={busy}
+            errorOf={errorOf}
+            memberName={(memberId) => protocol.roster_in_force.find((m) => m.id === memberId)?.full_name}
+            onChange={(patch) => setDraft({ base, values: { ...values, ...patch } })}
+            onConfirm={() => {
+              reset();
+              confirm.mutate({ associationId, documentId, data: { card_revision: base.revision, amount: 'all' } });
+            }}
+          />
           {gone && <RequestFallback error={failed} onRetry={reset} />}
           {!gone && refusal && (
             <InlineAlert
@@ -164,11 +146,6 @@ export function SumDialog({
                 )
               }
             />
-          )}
-          {!dirty && base.amounts_state === 'needs_review' && (
-            <p role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">
-              {t.keepsOld}
-            </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={!!why || busy} aria-describedby={why ? `${id}-save-why` : undefined}>

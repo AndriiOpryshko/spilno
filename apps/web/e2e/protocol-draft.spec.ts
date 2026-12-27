@@ -21,17 +21,14 @@ import { newEmail, newFiling } from './support';
 const estimate = { name: 'roof-estimate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test estimate') };
 const estimate2 = { ...estimate, name: 'roof-estimate-2.pdf', buffer: Buffer.from('%PDF-1.4 test estimate, revised') };
 const title = 'Кошторис № 14';
-const amountNames = ['Без ПДВ', 'ПДВ', 'Разом'] as const;
-
-// Types the three sums into a card or the sum window, saves them and confirms each one.
-async function confirmSums(page: Page, sums: readonly [string, string, string]) {
-  for (const [i, name] of amountNames.entries()) await page.getByLabel(name, { exact: true }).fill(sums[i]!);
+// Types the sum with 20% ПДВ into a card or the sum window, saves it and confirms.
+async function confirmSums(page: Page, total: string) {
+  await page.getByLabel('Сума до сплати', { exact: true }).fill(total);
+  await page.getByLabel('У сумі є ПДВ 20%').check();
   await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
-  for (const name of amountNames) {
-    const confirm = page.getByRole('button', { name: `Підтвердити «${name}»` });
-    await confirm.click();
-    await expect(confirm).toHaveCount(0);
-  }
+  const confirm = page.getByRole('button', { name: 'Підтвердити', exact: true });
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
 }
 
 const openCardOfItem = (page: Page) => page.getByRole('article').first().getByRole('link', { name: `Відкрити ${title}` }).click();
@@ -73,13 +70,13 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await item.getByRole('link', { name: `Відкрити ${estimate.name}` }).click();
     await head.getByLabel('Тип').selectOption('estimate');
     await head.getByLabel('Номер').fill('14');
-    await confirmSums(head, ['40 500,00', '8 100,00', '48 600,00']);
+    await confirmSums(head, '48 600,00');
     await backToProtocol(head);
     await expect(head).toHaveURL(protocolUrl);
-    await expect(item.getByRole('list', { name: 'Документи пункту' })).toContainText(/Разом 48\s600,00/);
+    await expect(item.getByRole('list', { name: 'Документи пункту' })).toContainText(/Сума до сплати 48\s600,00/);
   });
 
-  await test.step('the number and «Разом» are inserted into the text', async () => {
+  await test.step('the number and «Сума до сплати» are inserted into the text', async () => {
     const insert = async (name: string) => {
       const select = item.getByLabel('Вставити значення');
       const option = select.locator('option', { hasText: `${title}: ${name} —` });
@@ -89,29 +86,28 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await field.fill('Затвердити кошторис № ');
     await insert('Номер');
     await field.pressSequentially(' на суму ');
-    await insert('Разом');
-    await expect(field).toHaveValue(`Затвердити кошторис № [${title}: Номер] на суму [${title}: Разом]`);
+    await insert('Сума до сплати');
+    await expect(field).toHaveValue(`Затвердити кошторис № [${title}: Номер] на суму [${title}: Сума до сплати]`);
     await expect(shown).toContainText(/Затвердити кошторис № 14 на суму 48\s600,00/);
     await save();
     await head.reload();
     await expect(shown).toContainText(/Затвердити кошторис № 14 на суму 48\s600,00/);
   });
 
-  await test.step('a new version keeps the old sum in the text, marked, until its card is confirmed', async () => {
+  await test.step('a new version has no sums until its card is filled; the text follows the card (AC-60, AC-61)', async () => {
     await openCardOfItem(head);
     await head.getByLabel('Файл нової версії (PDF, JPEG або PNG, до 20 МБ)').setInputFiles(estimate2);
     await head.getByRole('button', { name: 'Завантажити нову версію' }).click();
     await expect(head.getByText('Заповніть картку', { exact: true })).toBeVisible();
     await backToProtocol(head);
-    await expect(shown).toContainText(/48\s600,00/);
-    await expect(shown).toContainText('сума могла змінитися');
-    await expect(item.getByText(`«${title}» оновлено новою версією.`, { exact: false })).toBeVisible();
+    await expect(shown).toContainText('[немає значення]');
+    await expect(item.getByRole('note').filter({ hasText: /було 48\s600,00/ })).toBeVisible();
 
     await openCardOfItem(head);
-    await confirmSums(head, ['42 750,00', '8 550,00', '51 300,00']);
+    await confirmSums(head, '51 300,00');
     await backToProtocol(head);
     await expect(shown).toContainText(/51\s300,00/);
-    await expect(shown).not.toContainText('сума могла змінитися');
+    await expect(shown).not.toContainText('не підтверджено');
     const note = item.getByRole('note').filter({ hasText: /було 48\s600,00.*стало 51\s300,00/ });
     await expect(note).toBeVisible();
     await save();
@@ -119,11 +115,11 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
   });
 
   await test.step('the sum is changed from the text through the window (AC-62)', async () => {
-    await shown.getByRole('button', { name: `${title}: Разом: змінити суму` }).click();
+    await shown.getByRole('button', { name: `${title}: Сума до сплати: змінити суму` }).click();
     const window = head.getByRole('dialog', { name: `Суми документа «${title}»` });
     await expect(window.getByText('Перед збереженням перевірте суму в самому документі.', { exact: false })).toBeVisible();
-    await expect(window.getByText(/Було підтверджено: 51\s300,00 грн\. Ця сума стоїть у тексті\./)).toBeVisible();
-    await confirmSums(head, ['43 000,00', '8 600,00', '51 600,00']);
+    await expect(window.getByText(/Зараз у документі: 51\s300,00 грн/)).toBeVisible();
+    await confirmSums(head, '51 600,00');
     await window.getByRole('button', { name: 'Закрити' }).last().click();
     await expect(window).toHaveCount(0);
     await expect(shown).toContainText(/51\s600,00/);
@@ -156,10 +152,10 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     const picker = head.getByRole('dialog');
     await picker.getByRole('checkbox', { name: new RegExp(title) }).check();
     await picker.getByRole('button', { name: 'Додати (1)' }).click();
-    await expect(head.getByRole('list', { name: 'Документи пункту' })).toContainText(/Разом 51\s600,00/);
+    await expect(head.getByRole('list', { name: 'Документи пункту' })).toContainText(/Сума до сплати 51\s600,00/);
 
     await openSection(head, 'Документи');
-    const row = head.getByRole('list', { name: 'Документи' }).getByRole('listitem');
+    const row = head.getByRole('list', { name: 'Документи', exact: true }).getByRole('listitem');
     await expect(row).toHaveCount(1);
     await expect(row).toContainText(/У протоколах:/);
     await expect(row.getByRole('link', { name: '15.01.2027' })).toBeVisible();

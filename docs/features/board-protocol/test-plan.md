@@ -66,13 +66,20 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC-47 domain invariant | a new version starts its card without date, amounts and confirmations | unit + integration | the earlier card is unchanged and read-only; replacing or changing a replaced version is refused |
 | AC-47 | two concurrent new versions of one document | integration | one succeeds, the other is refused and its stored file is removed |
 | AC-48 happy path | a card is saved with its author and time, every broken field is named at once | unit + contract | empty fields are allowed |
-| AC-49 domain invariant | changing one amount drops only its own confirmation | unit (table) | the other two keep who and when; an empty amount cannot be confirmed |
+| AC-49 domain invariant | one sum with and without VAT | unit web (table: ticked, unticked, a half kopiyka, a sum not divisible by 6) + component | VAT = total / 6 half up, net = total − VAT, integers only; both shown; unticked stores the total only |
+| AC-49 | manual mode and one «Підтвердити» | unit web + component | a card that fits neither case opens with three fields, opening it saves nothing; the button is inactive with its reason while the sums do not add up |
+| AC-49 | `all` confirms every amount at once, a changed amount loses only its own confirmation | unit (table) + integration | the other amounts keep who and when; all or nothing; a card without amounts is refused |
 | AC-50 domain invariant | the state of the amounts | unit (table: equal, one kopiyka off, one missing, none, no card) | «Підтверджено» only with every present amount confirmed and no difference |
 | AC-51 error | a save and a confirmation from a stale revision | integration (concurrent) + component | one wins; what the second person typed stays on the screen |
 | AC-52 authorization | another association lists, opens, saves, confirms and uploads a version | integration | nothing is listed; the answer is the same as for a missing id |
 | AC-53 happy path | search, type and «Лише непідтверджені» across pages | integration + component | newest first, no document lost or repeated between pages; `%` and `_` are plain characters |
 | AC-54 happy path | the document is shown beside the card | component | PDF and image shown; a storage failure leaves the card usable with a download link |
-| AC-45, AC-48–AC-50 | upload, fill the card, confirm the sums, find it in the library | e2e-through-UI | the library shows «Підтверджено» and the total |
+| AC-45, AC-48–AC-50 | upload, fill the card with one sum, confirm, find it in the library | e2e-through-UI | the library shows «Підтверджено» and the sum |
+| AC-68 domain invariant | a document with two versions is deleted | integration + component | versions and cards are gone, files are moved to the trash (fake storage, its failure ignored); the dialog asks first, cancel deletes nothing |
+| AC-68 | deletion is refused while something rests on the document | integration (table: linked item, earlier value, assistant turn, справа of a protocol outside чернетка) + component | `governance.document_in_use`, nothing removed; the protocols are named |
+| AC-68 | another association deletes it | integration | the answer is the same as for a missing id |
+| AC-68 | a link and a deletion at the same moment | integration (concurrent) | exactly one succeeds; no link to a removed document |
+| AC-68 | upload, delete on the page, delete in the list | e2e-through-UI | after the confirmation the document is not listed |
 
 ### US-15 — the protocol page
 
@@ -83,15 +90,15 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC-57 happy path | an item is added and deleted | integration + component | numbered without gaps; its documents stay in the library |
 | AC-58 happy path | several documents on one item, one document on several items | integration + component | newest version shown; an earlier version of a linked document is not added again; the library names the protocols; a failed link after an upload is explained |
 | AC-59 happy path | a text with inserted values is saved and read back | unit (tokens to fragments and back, a damaged token) + integration + component | author and time kept; a value of another item or association is refused; typed text survives a conflict |
-| AC-60, AC-61 domain invariant | which card the text shows and what changed | unit (table: never confirmed, new version, amount changed, confirmed again, amount emptied, wording saved after the change) | the last confirmed sum with the mark, then the new one with «було / стало» |
-| AC-61 | a sum confirmed on the card reaches two drafts | integration | both show it, no protocol revision changes |
-| AC-62 domain invariant | a sum is corrected from the protocol | component + integration | the warning and the earlier sum are shown, other protocols are named, each amount is confirmed separately, closing changes nothing |
+| AC-60, AC-61 domain invariant | what the text shows and what changed | unit (table: never confirmed, amount changed, confirmed again, amount emptied, new version, wording saved after the change) + component | the current card's value at once, «не підтверджено» while unconfirmed and «Перед PDF» blocks; missing for a new version; «було / стало» until the next save |
+| AC-60, AC-61 | a sum changed on the card reaches two drafts | integration | both show it, no protocol revision changes |
+| AC-62 domain invariant | a sum is corrected from the protocol | component + integration | the warning and the earlier sum are shown, other protocols are named, the change is saved, then one «Підтвердити» confirms it, closing changes nothing |
 | AC-63 error | a document whose value is in the text is removed | integration | refused; removed after its values leave the text |
 | AC-64 domain invariant | «Перед PDF» names everything at once | unit (table, one row per kind) + component | the draft stays editable; «Підготувати PDF» is inactive with its reason |
 | AC-65 domain invariant | a sum typed by hand | unit (table: `15 000 грн`, `15000,50 грн.`, `№ 208`, a year) + component | only sums in гривні are found; advised, not blocking |
 | AC-66 domain invariant | a draft from a справа after the migrations | integration (migrate over existing rows) + e2e-through-UI | name, newest documents and earlier values are there; old addresses lead to «Документи» |
 | AC-67 authorization | another association opens, changes and links | integration | the answer is the same as for a missing id |
-| AC-55–AC-64 | new protocol, upload, confirm, text, new version, changed sum | e2e-through-UI | the text ends with the new sum and «Перед PDF» has no line left |
+| AC-55–AC-64 | new protocol, upload, confirm, text, new version, changed sum | e2e-through-UI | the text ends with the new sum, confirmed, and «Перед PDF» has no line left |
 
 ### US-02 — the draft
 

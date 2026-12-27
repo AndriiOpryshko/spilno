@@ -28,10 +28,7 @@ type pageDoc struct {
 			State       string `json:"state"`
 		} `json:"used_in"`
 	} `json:"document"`
-	TextDocumentID *string  `json:"text_document_id"`
-	TextCard       *libCard `json:"text_card"`
-	Outdated       bool     `json:"outdated"`
-	Changed        []struct {
+	Changed []struct {
 		Amount   string `json:"amount"`
 		Previous *int64 `json:"previous_kopiyky"`
 	} `json:"changed_amounts"`
@@ -457,7 +454,7 @@ func TestSaveAgendaItemWording(t *testing.T) {
 	if len(it.Slots) != 1 {
 		t.Errorf("slots = %d, want the слот kept", len(it.Slots))
 	}
-	if d := it.Documents[0]; d.TextCard == nil || *d.TextCard.Total.Kopiyky != 4860000 || d.TextDocumentID == nil || d.Outdated || len(d.Changed) != 0 {
+	if d := it.Documents[0]; *d.Document.Card.Total.Kopiyky != 4860000 || len(d.Changed) != 0 {
 		t.Errorf("document = %+v", d)
 	}
 	if e.rows(t, "agenda_item_versions") != before+1 {
@@ -477,22 +474,24 @@ func TestAConfirmedSumFollowsIntoEveryDraft(t *testing.T) {
 	}
 
 	v2 := e.libAdd(t, "v2.pdf", v1.ID)
-	d := e.readProtocol(t, drafts[0].ID).Items[0].Documents[0]
-	if d.Document.ID != v2.ID || d.TextDocumentID == nil || *d.TextDocumentID != v1.ID || *d.TextCard.Total.Kopiyky != 4860000 ||
-		!d.Outdated || len(d.Changed) != 0 {
-		t.Fatalf("after a new version: %+v", d)
+	p := e.readProtocol(t, drafts[0].ID)
+	d := p.Items[0].Documents[0]
+	if d.Document.ID != v2.ID || d.Document.Card.Total.Kopiyky != nil || len(d.Changed) != 1 || !slices.Contains(p.kinds(), "value_missing") {
+		t.Fatalf("after a new version: %+v, before_pdf %v", d, p.kinds())
 	}
 
 	libOK(t, e.libSave(t, v2.ID, 1, map[string]any{"number": "14", "total_kopiyky": 5130000}), 200)
-	d = e.readProtocol(t, drafts[0].ID).Items[0].Documents[0]
-	if *d.TextCard.Total.Kopiyky != 4860000 || !d.Outdated {
-		t.Errorf("unconfirmed sum: %+v, want the confirmed one", d)
+	p = e.readProtocol(t, drafts[0].ID)
+	d = p.Items[0].Documents[0]
+	if *d.Document.Card.Total.Kopiyky != 5130000 || len(d.Changed) != 1 || *d.Changed[0].Previous != 4860000 ||
+		!slices.Contains(p.kinds(), "amounts_unconfirmed") || slices.Contains(p.kinds(), "value_missing") {
+		t.Errorf("unconfirmed sum: %+v, before_pdf %v", d, p.kinds())
 	}
 	libOK(t, e.libConfirm(t, v2.ID, 2, "total"), 200)
 	for _, was := range drafts {
 		p := e.readProtocol(t, was.ID)
 		d := p.Items[0].Documents[0]
-		if p.Revision != was.Revision || *d.TextCard.Total.Kopiyky != 5130000 || *d.TextDocumentID != v2.ID || d.Outdated {
+		if p.Revision != was.Revision || *d.Document.Card.Total.Kopiyky != 5130000 || d.Document.ID != v2.ID {
 			t.Errorf("revision %d, document %+v", p.Revision, d)
 		}
 		if len(d.Changed) != 1 || d.Changed[0].Amount != "total" || d.Changed[0].Previous == nil || *d.Changed[0].Previous != 4860000 {
@@ -500,7 +499,7 @@ func TestAConfirmedSumFollowsIntoEveryDraft(t *testing.T) {
 		}
 	}
 
-	p := e.readProtocol(t, drafts[0].ID)
+	p = e.readProtocol(t, drafts[0].ID)
 	p = wantPage(t, e.word(t, p, 0, "Тема", value(p.Items[0].Documents[0].ID, "total")), 200)
 	if c := p.Items[0].Documents[0].Changed; len(c) != 0 {
 		t.Errorf("changed after a save = %+v", c)
@@ -509,7 +508,7 @@ func TestAConfirmedSumFollowsIntoEveryDraft(t *testing.T) {
 	libOK(t, e.libSave(t, v2.ID, 3, map[string]any{"number": "14"}), 200)
 	p = e.readProtocol(t, drafts[0].ID)
 	d = p.Items[0].Documents[0]
-	if d.TextCard.Total.Kopiyky != nil || len(d.Changed) != 1 || !slices.Contains(p.kinds(), "value_missing") {
+	if d.Document.Card.Total.Kopiyky != nil || len(d.Changed) != 1 || !slices.Contains(p.kinds(), "value_missing") {
 		t.Errorf("emptied amount: %+v, before_pdf %v", d, p.kinds())
 	}
 }

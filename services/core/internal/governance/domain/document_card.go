@@ -31,6 +31,7 @@ const (
 	AmountNet   AmountName = "net"
 	AmountVAT   AmountName = "vat"
 	AmountTotal AmountName = "total"
+	AmountAll   AmountName = "all" // every filled amount
 )
 
 // Amount is one amount of a card; ConfirmedBy and ConfirmedAt are set together or not at all.
@@ -111,28 +112,33 @@ func (c DocumentCard) Save(in DocumentCard) (DocumentCard, error) {
 	return in, nil
 }
 
-// Confirm is the next revision with the named amount confirmed. An amount already confirmed keeps who and when, and
-// changed is false. An empty amount is a *CodedFieldsError at /amount.
+// Confirm is the next revision with the named amount, or with AmountAll every filled one, confirmed. An amount
+// already confirmed keeps who and when; with nothing left to confirm changed is false. No filled amount to confirm
+// is a *CodedFieldsError at /amount.
 func (c DocumentCard) Confirm(name AmountName, by [16]byte, at time.Time) (next DocumentCard, changed bool, err error) {
-	var a *Amount
-	switch name {
-	case AmountNet:
-		a = &c.Net
-	case AmountVAT:
-		a = &c.VAT
-	case AmountTotal:
-		a = &c.Total
+	next = c
+	filled := false
+	for _, a := range []struct {
+		name   AmountName
+		amount *Amount
+	}{{AmountNet, &next.Net}, {AmountVAT, &next.VAT}, {AmountTotal, &next.Total}} {
+		if (name != a.name && name != AmountAll) || a.amount.Kopiyky == nil {
+			continue
+		}
+		filled = true
+		if a.amount.ConfirmedBy == nil {
+			a.amount.ConfirmedBy, a.amount.ConfirmedAt = &by, &at
+			changed = true
+		}
 	}
-	if a == nil || a.Kopiyky == nil {
+	if !filled {
 		return DocumentCard{}, false, &CodedFieldsError{Fields: []FieldIssue{{"/amount", "is empty, there is nothing to confirm"}}}
 	}
-	if a.ConfirmedBy != nil {
-		return c, false, nil
+	if changed {
+		next.Revision++
+		next.State = next.amountsState()
 	}
-	a.ConfirmedBy, a.ConfirmedAt = &by, &at
-	c.Revision++
-	c.State = c.amountsState()
-	return c, true, nil
+	return next, changed, nil
 }
 
 // NewVersion is the card a new version of the document starts with (AC-47): no amounts, date only if given.

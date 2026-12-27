@@ -12,6 +12,7 @@ import { formatDate, uk } from '@/i18n/uk';
 import { isDisabledProblem, useAssociationName } from '../association';
 import { InlineAlert } from '../inline-alert';
 import { CardForm } from './card-form';
+import { DeleteDocument } from './delete-document';
 import { DocumentPreview } from './document-preview';
 import { documentTitle, ProtocolLinks, StateBadge, versionOf } from './shared';
 
@@ -69,6 +70,18 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
                 <div className="flex flex-wrap items-center gap-3">
                   <h1 className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
                   <StateBadge state={detail.card.amounts_state} />
+                  <DeleteDocument
+                    key={detail.id}
+                    associationId={associationId}
+                    documentId={detail.id}
+                    title={documentTitle(detail)}
+                    usedIn={detail.used_in}
+                    onDeleted={() =>
+                      protocol
+                        ? navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId: protocol } })
+                        : navigate({ to: '/o/$associationId/documents', params: { associationId } })
+                    }
+                  />
                 </div>
                 <Versions associationId={associationId} detail={detail} protocol={protocol} />
                 {detail.used_in.length > 0 && (

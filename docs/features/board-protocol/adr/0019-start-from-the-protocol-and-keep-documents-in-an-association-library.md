@@ -15,6 +15,10 @@ ticket: ""
 - **Deciders:** Andrii Opryshko (product owner), with Claude
 - **Amends:** [ADR-0005](./0005-store-files-in-association-owned-google-drive-folder.md) (folder layout, preview)
 
+> **Amended 2026-12-27 (product owner):** the card screen asks for one sum «Сума до сплати» with a checkbox «У сумі є
+> ПДВ 20%» and one «Підтвердити» (AC-49); storage and per-amount confirmation below are unchanged. A library document
+> can also be deleted (AC-68).
+
 ## Context
 
 Today a person creates a справа, uploads files into it and only then starts a protocol. The product owner tried it on
@@ -49,7 +53,7 @@ Shape:
   (`governance.document_superseded`). The check is repeated under a row lock when the new version is recorded.
   Branches that a справа upload made earlier stay: each end of a branch is listed as its own document.
 - **Card.** `document_card_revisions` is append-only: every save and every confirmation is a new row with all fields.
-  «Без ПДВ», «ПДВ» and «Разом» each carry who confirmed them and when; changing an amount drops its confirmation.
+  «Без ПДВ», «ПДВ» and «Сума до сплати» each carry who confirmed them and when; changing an amount drops its confirmation.
   `UNIQUE (document_id, revision)` is the concurrency guard (`governance.document_card_conflict`).
 - **Arithmetic.** With all three amounts present, `net + vat = total` must hold to the kopiyka, otherwise the document
   is not confirmed. With one of them missing nothing is compared.

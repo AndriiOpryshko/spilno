@@ -128,7 +128,7 @@ function open(initial: string) {
 const input = (label: string) => screen.getByLabelText(label, { selector: 'input, textarea, select' }) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const confirmButton = (name: string) => screen.getByRole('button', { name: t.confirmAmount(name) });
+const confirmButton = () => screen.getByRole('button', { name: t.confirm });
 const whyOf = (element: HTMLElement) => window.document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent;
 const openCard = async (id = v2) => {
   const router = open(cardPath(id));
@@ -177,7 +177,7 @@ describe('the menu and the library (AC-45, AC-53)', () => {
     open(listPath);
     const row = await screen.findByRole('link', { name: /Кошторис № 14/ });
     expect(row.getAttribute('href')).toBe(cardPath(v2));
-    expect(row.textContent!.replace(/\s/g, ' ')).toMatch(/ТОВ «Приклад-Сервіс» · від 08\.01\.2027 · Разом 51 300,00 грн.*Перевірте суми/);
+    expect(row.textContent!.replace(/\s/g, ' ')).toMatch(/ТОВ «Приклад-Сервіс» · від 08\.01\.2027 · Сума до сплати 51 300,00 грн.*Перевірте суми/);
     expect(screen.getByRole('link', { name: /koshtorys-1\.pdf.*Заповніть картку/ })).toBeInTheDocument();
   });
 
@@ -335,7 +335,7 @@ describe('versions (AC-47)', () => {
     await openCard(v1);
     expect(screen.getByRole('link', { name: t.latest }).getAttribute('href')).toBe(cardPath(v2));
     for (const label of [t.type, t.fields.number, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
-    const buttons = [screen.getByRole('button', { name: t.save }), confirmButton(t.amount.net), screen.getByRole('button', { name: t.uploadVersion })];
+    const buttons = [screen.getByRole('button', { name: t.save }), confirmButton(), screen.getByRole('button', { name: t.uploadVersion })];
     for (const button of buttons) {
       expect(button).toBeDisabled();
       expect(whyOf(button)).toBe(t.replaced);
@@ -357,9 +357,9 @@ describe('versions (AC-47)', () => {
     attach(t.newVersionFile, pdf());
     click(t.uploadVersion);
     await waitFor(() => expect(input(t.fields.number)).toBeDisabled());
-    for (const label of [t.type, t.fields.document_date, t.fields.description, t.amount.net]) expect(input(label)).toBeDisabled();
+    for (const label of [t.type, t.fields.document_date, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
     expect(screen.getByRole('button', { name: t.save })).toBeDisabled();
-    expect(confirmButton(t.amount.net)).toBeDisabled();
+    expect(confirmButton()).toBeDisabled();
   });
 
   it('numbers two versions that replace the same one alike, as the справа does', async () => {
@@ -382,6 +382,7 @@ describe('versions (AC-47)', () => {
 describe('the card (AC-48, AC-49, AC-50)', () => {
   it('saves every field with the amounts as integers of kopiyky', async () => {
     await openCard();
+    click(t.manual);
     type(t.type, 'invoice');
     type(t.fields.number, '208');
     type(t.fields.counterparty, '');
@@ -409,6 +410,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
 
   it('explains an amount that does not parse at its field and sends nothing', async () => {
     await openCard();
+    click(t.manual);
     type(t.amount.vat, '-5');
     click(t.save);
     expect(input(t.amount.vat)).toHaveAccessibleDescription(t.badAmount);
@@ -419,6 +421,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     const fields = Object.keys(t.fieldErrors);
     writeAnswer = () => problem(422, undefined, fields.map((f) => ({ pointer: `/${f}`, detail: 'server text' })));
     await openCard();
+    click(t.manual);
     click(t.save);
     await waitFor(() => expect(input(t.fields.number)).toHaveAccessibleDescription(t.fieldErrors.number!));
     for (const [label, field] of [
@@ -462,6 +465,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
 
   it('says how the three amounts add up', async () => {
     await openCard();
+    click(t.manual);
     const line = () => screen.getByRole('status').textContent!.replace(/\s/g, ' ');
     expect(line()).toBe(t.matches);
     type(t.amount.total, '51 300,01');
@@ -470,58 +474,67 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     expect(line()).toBe(t.missing);
   });
 
-  it('says in sight that a saved card is not a confirmed one, until the person types', async () => {
+  it('says in sight that a saved card is not a confirmed one, also while the person types', async () => {
     await openCard();
-    const note = screen.getByRole('note');
-    expect(note).toHaveTextContent(`${t.savedNotConfirmed} ${t.notInProtocol}`);
-    expect(note).not.toHaveTextContent(t.differsBlocks);
+    expect(screen.getByText(t.confirmHint)).toBeInTheDocument();
     type(t.fields.number, '15');
-    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByText(t.confirmHint)).toBeInTheDocument();
+    // One sum: no add-up line.
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('names sums that do not add up as the reason, also when each one is confirmed', async () => {
-    const at = '2027-01-10T12:05:00Z';
+  it('splits ПДВ out of the one sum, half a kopiyka up, and sends nulls when unchecked', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
+    await openCard();
+    type(t.amount.total, '100');
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    expect(screen.getByText(/^Без ПДВ:/).textContent).toBe(t.split('83,33', '16,67'));
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ net_kopiyky: 8333, vat_kopiyky: 1667, total_kopiyky: 10000 }));
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    type(t.amount.total, '100');
+    click(t.save);
+    await waitFor(() => expect(bodies[1]).toMatchObject({ net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 10000 }));
+  });
+
+  it('opens a card that is not 20% in manual mode, unchanged, and says why it cannot be confirmed', async () => {
     documents = { [v2]: document(v2, { card: card({ total: amount(5130001) }) }) };
     await openCard();
-    expect(screen.getByRole('note').textContent).toBe(`${t.differsBlocks} ${t.savedNotConfirmed} ${t.notInProtocol}`);
-    cleanup();
-    documents = { [v2]: document(v2, { card: card({ net: amount(4275000, at), vat: amount(855000, at), total: amount(5130001, at) }) }) };
-    await openCard();
-    expect(screen.getByRole('note').textContent).toBe(`${t.differsBlocks} ${t.notInProtocol}`);
+    expect(input(t.amount.net).value.replace(/\s/g, '')).toBe('42750,00');
+    expect(screen.queryByLabelText(t.withVat)).toBeNull();
+    expect(screen.queryByText(t.confirmHint)).toBeNull();
+    expect(confirmButton()).toBeDisabled();
+    // The reason is the difference, not «save first»: opening changed nothing.
+    expect(whyOf(confirmButton())).toBe(screen.getByRole('status').textContent);
   });
 
-  it.each([
-    ['confirmed', false],
-    ['needs_review', true],
-  ] as const)('has no such note for a %s card, replaced: %s', async (amounts_state, superseded) => {
-    documents = { [v2]: document(v2, { card: card({ amounts_state }), superseded }) };
-    await openCard();
-    expect(screen.queryByRole('note')).toBeNull();
-  });
-
-  it('confirms one amount with the shown revision and then says when and who', async () => {
+  it('confirms all sums with the shown revision and then says when and who', async () => {
     const at = '2027-01-10T12:05:00Z';
-    writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, total: amount(5130000, at) }) }));
+    writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, net: amount(4275000, at), vat: amount(855000, at), total: amount(5130000, at), amounts_state: 'confirmed' }) }));
     await openCard();
-    click(t.confirmAmount(t.amount.total));
-    await waitFor(() => expect(bodies).toEqual([{ card_revision: 2, amount: 'total' }]));
+    click(t.confirm);
+    await waitFor(() => expect(bodies).toEqual([{ card_revision: 2, amount: 'all' }]));
     expect(calls).toContain(`POST ${getConfirmDocumentAmountUrl(association, v2)}`);
-    expect(await screen.findByText(new RegExp(`${t.confirmed(formatDateTime(at))} · Тестова Особа`))).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: t.confirmAmount(t.amount.total) })).toBeNull();
+    expect(await screen.findByText(`${t.confirmed(formatDateTime(at))} · Тестова Особа`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.confirm })).toBeNull();
+    expect(screen.queryByText(t.confirmHint)).toBeNull();
     // Editing the amount takes the mark off the screen; saving it is what drops the confirmation.
     type(t.amount.total, '1');
     expect(screen.queryByText(new RegExp(t.confirmed(formatDateTime(at))))).toBeNull();
   });
 
-  it('says why «Підтвердити» is off: an empty amount, unsaved edits', async () => {
-    documents = { [v2]: document(v2, { card: card({ vat: amount(null) }) }) };
+  it('says why «Підтвердити» is off: no sums, unsaved edits', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
     await openCard();
-    expect(confirmButton(t.amount.vat)).toBeDisabled();
-    expect(whyOf(confirmButton(t.amount.vat))).toBe(t.emptyAmount);
-    expect(confirmButton(t.amount.net)).toBeEnabled();
+    expect(confirmButton()).toBeDisabled();
+    expect(whyOf(confirmButton())).toBe(t.emptyAmount);
+    cleanup();
+    documents = { [v2]: document(v2) };
+    await openCard();
+    expect(confirmButton()).toBeEnabled();
     type(t.fields.number, '15');
-    expect(confirmButton(t.amount.net)).toBeDisabled();
-    expect(whyOf(confirmButton(t.amount.net))).toBe(t.saveFirst);
+    expect(confirmButton()).toBeDisabled();
+    expect(whyOf(confirmButton())).toBe(t.saveFirst);
     expect(screen.getByRole('button', { name: t.uploadVersion })).toBeDisabled();
   });
 
@@ -565,7 +578,7 @@ describe('two people with one card (AC-51)', () => {
       return problem(409, 'governance.document_card_conflict');
     };
     await openCard();
-    click(t.confirmAmount(t.amount.net));
+    click(t.confirm);
     expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_card_conflict']!);
     expect(input(t.fields.number).value).toBe('14');
     type(t.fields.subject, 'мій текст');
@@ -700,5 +713,45 @@ describe('the protocols that use a document (AC-58)', () => {
     for (const key of keys) queryClient.setQueryData(key, {});
     click(t.save);
     await waitFor(() => expect(keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([true, true]));
+  });
+});
+
+describe('deleting a document', () => {
+  const dialog = async () => {
+    click(uk.documents.delete);
+    return screen.findByRole('dialog', { name: t.deleteTitle('Кошторис № 14') });
+  };
+  const remove = async () => fireEvent.click(within(await dialog()).getByRole('button', { name: uk.confirmDelete.confirm }));
+  const deletions = () => calls.filter((c) => c.startsWith('DELETE'));
+
+  it('asks first, then goes to the library and does not read the deleted document again', async () => {
+    const router = await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      calls.push(`DELETE ${String(url)}`);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    await remove();
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(await screen.findByText(t.empty)).toBeInTheDocument();
+    expect(deletions()).toEqual([`DELETE ${getGetDocumentUrl(association, v2)}`]);
+    expect(calls.slice(calls.indexOf(deletions()[0]!)).filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toEqual([]);
+  });
+
+  it('says why the server refused', async () => {
+    await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.document_in_use')) : fakeApi(url, init)));
+    await remove();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+  });
+
+  it('is off with the dates on a document that protocols use, in the library too', async () => {
+    documents = { [v2]: document(v2, { used_in: [{ protocol_id: v1, meeting_date: '2027-03-03', state: 'draft' }] }) };
+    open(listPath);
+    const button = await screen.findByRole('button', { name: t.deleteLabel('Кошторис № 14') });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(whyOf(button)).toBe(t.deleteUsed('03.03.2027'));
   });
 });

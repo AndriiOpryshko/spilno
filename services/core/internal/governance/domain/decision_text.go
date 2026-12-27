@@ -124,37 +124,29 @@ type CardRevision struct {
 	At         time.Time
 }
 
-// TextCard is the revision whose values a decision text shows: the newest one that is confirmed or has no
-// amounts, saved not after at when at is set. revisions are those of all versions of a document, oldest first.
-func TextCard(revisions []CardRevision, at *time.Time) (CardRevision, bool) {
-	for _, r := range slices.Backward(revisions) {
-		if (r.Card.State == AmountsConfirmed || r.Card.State == AmountsNone) && (at == nil || !r.At.After(*at)) {
-			return r, true
-		}
-	}
-	return CardRevision{}, false
-}
-
 // ChangedAmount is a sum of a text that differs from what its author saw; nil Previous means there was none.
 type ChangedAmount struct {
 	Amount   AmountName
 	Previous *int64
 }
 
-// ChangedAmounts compares, for each sum the text shows, the text card now with the one at savedAt (AC-61).
-// There is nothing to compare when the document had no text card then.
-func ChangedAmounts(revisions []CardRevision, savedAt time.Time, shown []AmountName) []ChangedAmount {
-	before, ok := TextCard(revisions, &savedAt)
-	if !ok {
+// ChangedAmounts compares, for each sum the text shows, the current card with the one at savedAt (AC-61).
+// revisions are those of all versions of a document, oldest first; with none at savedAt there is nothing to compare.
+func ChangedAmounts(revisions []CardRevision, savedAt time.Time, current DocumentCard, shown []AmountName) []ChangedAmount {
+	i := len(revisions) - 1
+	for i >= 0 && revisions[i].At.After(savedAt) {
+		i--
+	}
+	if i < 0 {
 		return nil
 	}
-	now, _ := TextCard(revisions, nil) // exists, since before does
+	before := revisions[i].Card
 	var out []ChangedAmount
 	for _, name := range []AmountName{AmountNet, AmountVAT, AmountTotal} {
 		if !slices.Contains(shown, name) {
 			continue
 		}
-		was, is := before.Card.amount(name).Kopiyky, now.Card.amount(name).Kopiyky
+		was, is := before.amount(name).Kopiyky, current.amount(name).Kopiyky
 		if (was == nil) != (is == nil) || was != nil && *was != *is {
 			out = append(out, ChangedAmount{name, was})
 		}
@@ -248,11 +240,10 @@ type PDFItem struct {
 	Documents []PDFDocument
 }
 
-// PDFDocument is a document of an item; TextCard is nil when the document has none.
+// PDFDocument is a document of an item.
 type PDFDocument struct {
-	ID       [16]byte // of the link
-	Card     DocumentCard
-	TextCard *DocumentCard
+	ID   [16]byte // of the link
+	Card DocumentCard
 }
 
 // BeforePDF names everything a protocol still misses, at once; the list is empty, not nil, when nothing is.
@@ -302,10 +293,10 @@ func BeforePDF(in PDFInput) []PDFIssue {
 	return out
 }
 
-// lacksValue reports whether the text names a value of d that its text card does not have.
+// lacksValue reports whether the text names a value of d that its card does not have.
 func (d PDFDocument) lacksValue(fragments []Fragment) bool {
 	id := fmt.Sprintf("%x-%x-%x-%x-%x", d.ID[0:4], d.ID[4:6], d.ID[6:8], d.ID[8:10], d.ID[10:])
 	return slices.ContainsFunc(fragments, func(f Fragment) bool {
-		return strings.EqualFold(f.Document, id) && (d.TextCard == nil || CardValueMissing(*d.TextCard, f.Field))
+		return strings.EqualFold(f.Document, id) && CardValueMissing(d.Card, f.Field)
 	})
 }

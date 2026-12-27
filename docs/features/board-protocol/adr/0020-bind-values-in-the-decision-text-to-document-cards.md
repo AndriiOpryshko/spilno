@@ -15,6 +15,11 @@ ticket: ""
 - **Deciders:** Andrii Opryshko (product owner), with Claude
 - **Amends:** [ADR-0011](./0011-store-decision-text-as-fragments-with-slot-placeholders.md) (one more fragment kind), [ADR-0009](./0009-track-draft-lifecycle-with-states-and-revision-numbers.md) (a card change does not raise the protocol's revision)
 
+> **Amended 2026-12-27 (product owner, after trying the page):** the text shows the current card of the newest version,
+> confirmed or not; until then it showed the last confirmed card with «сума могла змінитися». The owner did not find
+> that rule understandable: the page showed the document's sum in one place and refused it in another. An unconfirmed
+> sum is marked «не підтверджено» and stopped by «Перед PDF».
+
 ## Context
 
 After [ADR-0019](./0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md) the confirmed sum lives
@@ -46,25 +51,30 @@ Shape:
   follow `previous_version_id` to the newest version, so a new version needs no write here. An upload
   through a справа may no longer replace a replaced version; of older branches the end uploaded last is the newest.
 - **Fragment.** `{document: <link id>, field: net | vat | total | number | date | counterparty}` beside the kinds of ADR-0011.
-- **Which value the text shows.** The newest card revision, across the versions of the document, whose state is
-  `confirmed` or `no_amounts`: the *text card*. All fields come from that one revision. When it is not the current card,
-  the document is *outdated* and its sums in the text carry «сума могла змінитися».
-- **What changed.** Card revisions are append-only, so the sum the author saw is the text card at the time the wording
-  was saved. The difference is computed on read and shown until the wording is saved again.
+- **Which value the text shows.** The current card of the newest version, confirmed or not; a value is offered for
+  insertion as soon as the card holds it. While the card is «Перевірте суми», its sums in the text carry
+  «не підтверджено» and «Перед PDF» blocks with a link to the card, so an unconfirmed sum never reaches a PDF. A value
+  the card does not hold, for example a sum of a new version, is shown as missing and «Перед PDF» names it; the old sum
+  is not carried over.
+- **What changed.** Card revisions are append-only, so the sum the author saw is the value on the card at the time the
+  wording was saved. The difference is computed on read and shown as «було X, стало Y» until the wording is saved again.
 - **Correcting from the protocol** writes the card through the operations of T45. The protocol stores no sum of its own.
 - **«Перед PDF»** is computed on read in `domain` and returned with the protocol. Task E uses the same list as its gate.
 - **Drafts only.** The live value is right while the protocol is a чернетка. Task E copies the shown values when it
   freezes the text for print, reading the cards under a lock, so a later card change cannot alter a printed protocol.
+  It prints only when «Перед PDF» has no blocking line, so an unconfirmed sum is never frozen.
 - **Слоти рішення** entered before stay in the database and are shown read-only. No new ones are added from the page.
 
 ## Consequences
 
 **Positive**
-- One confirmation per sum, and every draft agrees with the card at once.
+- One confirmation per sum, and every draft agrees with the card at once, confirmed or not.
 - The needs-review event of T21 and its subscriber in T23 are not built.
 
 **Negative**
-- Changing a card changes the text of every draft that uses the document. The window that corrects a sum names them.
+- Changing a card changes the text of every draft that uses the document, before anyone confirms it. The window that
+  corrects a sum names them.
+- A new version has no sums yet, so a draft shows the value as missing until the new card holds it.
 - `protocols.revision` no longer covers the sums in the text; task E has to pin card revisions as well.
 - Opening a protocol reads the version chain and cards of each linked document (a handful per protocol).
 - Two card or wording writes in the same instant may hide one «було / стало» line. The sum itself is still right.

@@ -353,9 +353,8 @@ paths:
       tags: [governance]
       summary: Upload a document, or a newer version of one, into a справа (US-04, AC-09, Flow 3, Flow 8)
       description: |
-        A version with `previous_version_id` changes no protocol: a decision text keeps the last confirmed
-        values, marked, until the card of the new version is confirmed (ADR-0020, AC-60). A version that was
-        already replaced takes no new one. The file is streamed to storage before the transaction (Flow 8).
+        A version with `previous_version_id` writes nothing to a protocol: its decision text reads the card of the
+        new version, which starts without sums (ADR-0020, AC-60). A version that was already replaced takes no new one. The file is streamed to storage before the transaction (Flow 8).
       requestBody:
         required: true
         content:
@@ -511,6 +510,28 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteDocument
+      tags: [governance]
+      summary: Delete a document with all its versions and cards (US-14, AC-68)
+      description: |
+        `document_id` may be any version. All versions and cards are removed in one transaction; then the files go to
+        the Google Drive trash, best effort, where they can be restored for 30 days. Refused while any version is
+        linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to
+        a справа that an item of a protocol outside чернетка was started from; `used_in` of the document names the
+        protocols. Row locks on the versions exclude a concurrent link, with the foreign keys as backstop.
+      responses:
+        "204":
+          description: The document is deleted.
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Something still rests on the document (`governance.document_in_use`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { document_in_use: { $ref: "#/components/examples/DocumentInUse" } }
   /governance/associations/{association_id}/documents/{document_id}/card:
     parameters:
       - $ref: "#/components/parameters/AssociationId"
@@ -545,8 +566,10 @@ paths:
     post:
       operationId: confirmDocumentAmount
       tags: [governance]
-      summary: Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
-      description: Confirms the value of the named card revision. An empty amount is a 422 at `/amount`.
+      summary: Confirm one or all amounts of the card (US-14, AC-49, AC-50, AC-51)
+      description: |
+        Confirms the values of the named card revision. `all` confirms every amount the card holds, all or nothing.
+        An empty amount, or `all` on a card without amounts, is a 422 at `/amount`.
       requestBody:
         required: true
         content:
@@ -1732,6 +1755,8 @@ components:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+    DocumentInUse:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ уже використано в протоколі, тому його не можна видалити. }
     DocumentInText:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
     DraftRevisionConflict:
@@ -2302,7 +2327,7 @@ components:
         card_revision: { type: integer, minimum: 1 }
         amount:
           type: string
-          enum: [net, vat, total]
+          enum: [net, vat, total, all]
     LibraryDocument:
       description: One version of a document; in a listing always the latest one.
       type: object
@@ -2470,36 +2495,24 @@ components:
           maxItems: 20
           items: { type: string, format: uuid }
     DocumentTextField:
-      description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Разом».
+      description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
       type: string
       enum: [net, vat, total, number, date, counterparty]
     AgendaItemDocument:
-      description: A document an item rests on, always in its newest version (ADR-0020).
+      description: |
+        A document an item rests on, always in its newest version. The text shows the values of `document.card`,
+        confirmed or not (ADR-0020, AC-59, AC-60).
       type: object
       additionalProperties: false
-      required: [id, document, text_document_id, text_card, outdated, changed_amounts]
+      required: [id, document, changed_amounts]
       properties:
         id:
           description: Id of the link; a text fragment names it.
           type: string
           format: uuid
         document: { $ref: "#/components/schemas/LibraryDocument" }
-        text_document_id:
-          description: The version `text_card` belongs to; null with it.
-          type: [string, "null"]
-          format: uuid
-        text_card:
-          description: |
-            The card whose values the text shows: the newest revision across the versions with `amounts_state`
-            `confirmed` or `no_amounts`. Null when there is none yet, then nothing can be inserted (AC-59).
-          oneOf:
-            - $ref: "#/components/schemas/DocumentCard"
-            - type: "null"
-        outdated:
-          description: The current card is not `text_card`, so the sums in the text may have changed (AC-60).
-          type: boolean
         changed_amounts:
-          description: Sums that differ from what the text showed when its wording was saved (AC-61).
+          description: Sums that differ from what the card held when the wording was saved (AC-61); the new value is in `document.card`.
           type: array
           items:
             type: object

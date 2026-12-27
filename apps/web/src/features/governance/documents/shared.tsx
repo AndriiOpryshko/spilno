@@ -79,11 +79,24 @@ export function StateBadge({ state }: { state: DocumentAmountsState }) {
   );
 }
 
-// After a change: the answer becomes the document's cache entry; the library, the other versions and the
-// protocols are read again (a чернетка shows the values of the card). Every protocol URL starts with the list's.
+// The library, the other versions and the protocols show the card too. Every protocol URL starts with the list's.
+function invalidateShown(queryClient: QueryClient, associationId: string, except?: string) {
+  const stale = underKeys(getListDocumentsQueryKey(associationId), getListProtocolsQueryKey(associationId));
+  return queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== except && stale(query) });
+}
+
+// After a change: the answer becomes the document's cache entry and the rest is read again.
 export function storeDocument(queryClient: QueryClient, associationId: string, response: { data: LibraryDocumentDetail }) {
   const detailKey = getGetDocumentQueryKey(associationId, response.data.id);
   queryClient.setQueryData(detailKey, response);
-  const stale = underKeys(getListDocumentsQueryKey(associationId), getListProtocolsQueryKey(associationId));
-  void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== detailKey[0] && stale(query) });
+  void invalidateShown(queryClient, associationId, detailKey[0]);
 }
+
+// Its own entry is dropped, not read again: that would be a 404.
+export function forgetDocument(queryClient: QueryClient, associationId: string, documentId: string) {
+  const detailKey = getGetDocumentQueryKey(associationId, documentId);
+  queryClient.removeQueries({ queryKey: detailKey });
+  return invalidateShown(queryClient, associationId, detailKey[0]);
+}
+
+export const refreshDocuments = (queryClient: QueryClient, associationId: string) => invalidateShown(queryClient, associationId);

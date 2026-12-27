@@ -7,7 +7,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AgendaItemDocumentChangedAmountsItem } from './agendaItemDocumentChangedAmountsItem';
-import type { DocumentCard } from './documentCard';
 import type { LibraryDocument } from './libraryDocument';
 
 /**
@@ -18,17 +17,8 @@ export interface AgendaItemDocument {
   id: string;
   document: LibraryDocument;
   /**
-     * The version `text_card` belongs to; null with it.
-     * @nullable
+     * Sums of the text that differ on the current card from the card at the time the wording was saved
+     * (AC-61).
      */
-  text_document_id: string | null;
-  /**
-     * The card whose values the text shows: the newest revision across the versions with `amounts_state`
-     * `confirmed` or `no_amounts`. Null when there is none yet, then nothing can be inserted (AC-59).
-     */
-  text_card: DocumentCard | null;
-  /** The current card is not `text_card`, so the sums in the text may have changed (AC-60). */
-  outdated: boolean;
-  /** Sums that differ from what the text showed when its wording was saved (AC-61). */
   changed_amounts: AgendaItemDocumentChangedAmountsItem[];
 }

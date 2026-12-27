@@ -203,11 +203,7 @@ func chairID(v *openapi_types.UUID) *[16]byte {
 func itemDocumentsToAPI(documents []app.ItemDocument) []gen.AgendaItemDocument {
 	out := make([]gen.AgendaItemDocument, len(documents))
 	for i, d := range documents {
-		out[i] = gen.AgendaItemDocument{Id: d.ID, Document: libraryDocumentToAPI(d.Document), Outdated: d.Outdated}
-		if d.TextCard != nil {
-			out[i].TextCard = ptr(cardToAPI(d.TextCard.Card))
-			out[i].TextDocumentId = ptr(uuid.UUID(d.TextCard.DocumentID))
-		}
+		out[i] = gen.AgendaItemDocument{Id: d.ID, Document: libraryDocumentToAPI(d.Document)}
 		// The generated element type is anonymous.
 		changed := make([]struct {
 			Amount          gen.AgendaItemDocumentChangedAmountsAmount `json:"amount"`

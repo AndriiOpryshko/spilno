@@ -25,7 +25,7 @@ describe('tokens', () => {
     const tokens: Tokens = new Map();
     const text = toText(fragments, tokens, item(linked('a', '14')));
     expect(text).toBe(
-      'Сума [Кошторис № 14: Разом], від [Засідання: Дата][Засідання: Головуючий] присутні [Засідання: Присутні] [Раніше внесене: Сума]',
+      'Сума [Кошторис № 14: Сума до сплати], від [Засідання: Дата][Засідання: Головуючий] присутні [Засідання: Присутні] [Раніше внесене: Сума]',
     );
     expect(JSON.stringify(toFragments(text, tokens))).toBe(JSON.stringify(fragments));
   });
@@ -37,7 +37,7 @@ describe('tokens', () => {
   it('takes a damaged or unknown token as plain text', () => {
     const tokens: Tokens = new Map();
     toText(fragments, tokens, item(linked('a', '14')));
-    for (const text of ['[Кошторис № 14: Разом', 'Кошторис № 14: Разом]', '[Кошторис № 14: Разо]', '[x]']) {
+    for (const text of ['[Кошторис № 14: Сума до сплати', 'Кошторис № 14: Сума до сплати]', '[Кошторис № 14: Сума до сплат]', '[x]']) {
       expect(toFragments(`до ${text} після`, tokens)).toEqual([{ text: `до ${text} після` }]);
     }
   });
@@ -49,7 +49,7 @@ describe('tokens', () => {
       { document: 'b', field: 'total' },
     ];
     const text = toText(two, tokens, item(linked('a', '14'), linked('b', '14')));
-    expect(text).toBe('[Кошторис № 14: Разом][Кошторис № 14: Разом (2)]');
+    expect(text).toBe('[Кошторис № 14: Сума до сплати][Кошторис № 14: Сума до сплати (2)]');
     expect(toFragments(text, tokens)).toEqual(two);
   });
 
@@ -66,7 +66,7 @@ describe('tokens', () => {
     const before = toText([{ document: 'a', field: 'total' }], tokens, item(linked('a', '14')));
     const after = item(linked('a', '15'), linked('b', '14'));
     expect(tokenFor(tokens, { document: 'a', field: 'total' }, after)).toBe(before);
-    expect(tokenFor(tokens, { document: 'b', field: 'total' }, after)).toBe('[Кошторис № 14: Разом (2)]');
+    expect(tokenFor(tokens, { document: 'b', field: 'total' }, after)).toBe('[Кошторис № 14: Сума до сплати (2)]');
     expect(toFragments(before, tokens)).toEqual([{ document: 'a', field: 'total' }]);
   });
 

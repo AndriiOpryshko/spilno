@@ -20,7 +20,7 @@ const withRouter: Decorator = (Story) => {
   return <RouterProvider router={router} />;
 };
 
-const amount = (kopiyky: number) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: null, confirmed_at: null });
+const amount = (kopiyky: number | null) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: null, confirmed_at: null });
 const card: DocumentCard = {
   revision: 2,
   kind: 'estimate',
@@ -54,9 +54,6 @@ const item: AgendaItem = {
     {
       id: linkId,
       document,
-      text_document_id: '00000000-0000-7000-8000-00000000d000',
-      text_card: { ...card, total: amount(4860000), amounts_state: 'confirmed' },
-      outdated: true,
       changed_amounts: [{ amount: 'total', previous_kopiyky: 4500000 }],
     },
   ],
@@ -176,7 +173,7 @@ export const TextWithValues: Story = {
   }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(t.mayHaveChanged)).toBeVisible();
+    await expect(await canvas.findByText(t.unconfirmed)).toBeVisible();
     await expect(canvas.getByText(t.typedSum('«15 000 грн»'))).toBeVisible();
     await userEvent.selectOptions(canvas.getByLabelText(t.insert), '[Засідання: Дата]');
     await userEvent.click(canvas.getByRole('button', { name: t.insertDo }));
@@ -188,7 +185,7 @@ export const SumWindow: Story = {
   beforeEach: stubApi(filled),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole('button', { name: /Кошторис № 14: Разом/ }));
+    await userEvent.click(await canvas.findByRole('button', { name: /Кошторис № 14: Сума до сплати/ }));
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
     await expect(await dialog.findByLabelText(uk.documents.amount.total)).toBeVisible();
     await expect(dialog.getByText(t.sumWindow.warning)).toBeVisible();
@@ -196,10 +193,10 @@ export const SumWindow: Story = {
 };
 
 export const UnconfirmedCard: Story = {
-  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, text_card: null, outdated: false, changed_amounts: [] }], fragments: [] }] }),
+  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, document: { ...document, card: { ...card, number: null, net: amount(null), vat: amount(null), total: amount(null), counterparty: null, document_date: null } }, changed_amounts: [] }], fragments: [] }] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('link', { name: t.checkCardOf('Кошторис № 14') })).toBeVisible();
+    await expect(await canvas.findByRole('link', { name: t.checkCardOf('Кошторис') })).toBeVisible();
     await expect(canvas.getByLabelText(t.text)).toHaveAttribute('placeholder', t.textExample);
   },
 };

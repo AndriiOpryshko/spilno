@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -200,6 +201,28 @@ func (s *DocumentService) record(ctx context.Context, association uuid.UUID, cas
 		return err
 	})
 	return out, err
+}
+
+// Delete removes the document with all its versions, whichever one id names, then moves their files to the
+// storage's trash. An unknown id is domain.ErrDocumentNotFound, a document something rests on
+// *domain.DomainError{Code: document_in_use}. The storage comes last and best effort, as with a справа.
+func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID) error {
+	var stored []string
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		_, err := currentMember(ctx, s.roster, association, s.now())
+		if err != nil {
+			return err
+		}
+		stored, err = s.repo.Delete(ctx, association, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if err := trashStored(ctx, s.files, association, nil, stored); err != nil {
+		slog.ErrorContext(ctx, "trash the files of a deleted document failed", "document_id", id, "storage_file_ids", stored, "error", err)
+	}
+	return nil
 }
 
 // SaveCard stores the next revision of the card of the latest version; revision is the one the person saw.

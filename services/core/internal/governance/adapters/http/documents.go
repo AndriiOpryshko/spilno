@@ -115,6 +115,23 @@ func (h *Handler) GetDocument(ctx context.Context, req gen.GetDocumentRequestObj
 	return gen.GetDocument200JSONResponse(documentToAPI(doc)), nil
 }
 
+func (h *Handler) DeleteDocument(ctx context.Context, req gen.DeleteDocumentRequestObject) (gen.DeleteDocumentResponseObject, error) {
+	err := h.documents.Delete(ctx, req.AssociationId, req.DocumentId)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.DeleteDocument404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeDocumentInUse {
+		return gen.DeleteDocument409ApplicationProblemPlusJSONResponse{
+			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code),
+			Detail: ptr("Документ уже використано в протоколі, тому його не можна видалити."),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteDocument204Response{}, nil
+}
+
 func (h *Handler) SaveDocumentCard(ctx context.Context, req gen.SaveDocumentCardRequestObject) (gen.SaveDocumentCardResponseObject, error) {
 	b := req.Body
 	in := domain.DocumentCard{

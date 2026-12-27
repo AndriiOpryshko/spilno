@@ -13,6 +13,7 @@ import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 import { isDisabledProblem, useAssociationName } from '../association';
 import { StatusGlyph } from '../status-glyph';
+import { DeleteDocument } from './delete-document';
 import { DocumentUpload } from './document-upload';
 import { documentTitle, ProtocolLinks, StateBadge, useDebounced, useDocumentPages } from './shared';
 
@@ -96,6 +97,9 @@ export function LibraryScreen() {
                   <span className="text-muted-foreground">{t.usedIn}: </span>
                   {d.used_in.length === 0 ? '—' : <ProtocolLinks associationId={associationId} uses={d.used_in} />}
                 </p>
+                <div className="px-4 pb-3 sm:py-3">
+                  <DeleteDocument associationId={associationId} documentId={d.id} title={documentTitle(d)} usedIn={d.used_in} label={t.deleteLabel(documentTitle(d))} />
+                </div>
               </li>
             ))}
           </ul>

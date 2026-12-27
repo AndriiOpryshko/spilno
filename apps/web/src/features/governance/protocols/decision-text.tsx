@@ -15,7 +15,8 @@ import { labelOf, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText
 
 const t = uk.protocolPage;
 
-// The words of one fragment with the values of today: a slot shows its confirmed value, else the newest.
+// The words of one fragment with the values of today: a slot shows its confirmed value, else the newest; a document
+// shows the current card of its newest version.
 export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: Protocol): string {
   if ('text' in fragment) return fragment.text;
   if ('slot' in fragment) {
@@ -32,7 +33,7 @@ export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol:
     return value.text_value ?? uk.decisionSlot.noValue;
   }
   if ('document' in fragment) {
-    const card = item.documents.find((d) => d.id === fragment.document)?.text_card;
+    const card = item.documents.find((d) => d.id === fragment.document)?.document.card;
     if (!card) return t.missingValue;
     const { field } = fragment;
     if (field === 'net' || field === 'vat' || field === 'total') {
@@ -54,13 +55,13 @@ export function RenderedText({ value, item, protocol }: { value: TextFragment[];
   return <p className="text-sm leading-6 break-words whitespace-pre-wrap">{value.map((f) => fragmentText(f, item, protocol)).join('')}</p>;
 }
 
-const isSum = (field: string) => field === 'net' || field === 'vat' || field === 'total';
+export const isSum = (field: string) => field === 'net' || field === 'vat' || field === 'total';
 
-// What «Вставити значення» offers: the values the text cards of the item's documents and the meeting have (AC-59).
+// What «Вставити значення» offers: the values the cards of the item's documents and the meeting have (AC-59).
 function offered(item: AgendaItem, protocol: Protocol): ValueFragment[] {
   const fields = ['total', 'net', 'vat', 'number', 'date', 'counterparty'] as const;
   const all: ValueFragment[] = [
-    ...item.documents.flatMap((d) => (d.text_card ? fields.map((field) => ({ document: d.id, field })) : [])),
+    ...item.documents.flatMap((d) => fields.map((field) => ({ document: d.id, field }))),
     { meeting: 'date' },
     { meeting: 'chair' },
   ];
@@ -94,13 +95,13 @@ function Shown({ value, item, protocol, onSum }: { value: TextFragment[]; item: 
             </span>
           );
         }
-        const outdated = item.documents.find((d) => d.id === f.document)?.outdated;
+        const unconfirmed = words !== t.missingValue && item.documents.find((d) => d.id === f.document)?.document.card.amounts_state === 'needs_review';
         return (
           <span key={i}>
             <button type="button" aria-label={t.changeSum(words, labelOf(f, item))} className={`${look} cursor-pointer underline`} onClick={() => onSum(f.document)}>
               {words}
             </button>
-            {outdated && <span className="ml-1 rounded bg-warning-subtle px-1 text-xs text-warning">{t.mayHaveChanged}</span>}
+            {unconfirmed && <span className="ml-1 rounded bg-warning-subtle px-1 text-xs text-warning">{t.unconfirmed}</span>}
           </span>
         );
       })}
@@ -159,7 +160,7 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
     write(text.slice(0, start) + picked.token + text.slice(end));
   };
 
-  const unconfirmed = item.documents.filter((d) => !d.text_card);
+  const empty = item.documents.filter((d) => !options.some((o) => 'document' in o.fragment && o.fragment.document === d.id));
   const typed = value.flatMap((f) => ('text' in f ? splitTypedAmounts(f.text).filter((p) => p.typed).map((p) => `«${p.text}»`) : []));
   const describedBy = error ? `${id}-error` : undefined;
 
@@ -209,9 +210,9 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
           {!picked && <InfoHint id={`${id}-choose`}>{t.chooseFirst}</InfoHint>}
         </div>
       </div>
-      {unconfirmed.map((d) => (
+      {empty.map((d) => (
         <p key={d.id} role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px] break-words">
-          {t.notConfirmed(documentTitle(d.document))}{' '}
+          {t.noValues(documentTitle(d.document))}{' '}
           <Link
             className="underline"
             aria-label={t.checkCardOf(documentTitle(d.document))}
@@ -237,7 +238,7 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
           {t.typedSum(typed.join(', '))}
         </p>
       )}
-      {sumOf && <SumDialog associationId={associationId} protocol={protocol} item={item} itemDocumentId={sumOf} text={value} onClose={() => setSumOf(undefined)} />}
+      {sumOf && <SumDialog associationId={associationId} protocol={protocol} item={item} itemDocumentId={sumOf} onClose={() => setSumOf(undefined)} />}
     </div>
   );
 }

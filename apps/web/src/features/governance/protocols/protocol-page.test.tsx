@@ -8,6 +8,8 @@ import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, Decis
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
+import { documentTitle } from '../documents/shared';
+
 // «Сторінка протоколу» (T46, US-15) through the real route tree over a fake API.
 const t = uk.protocolPage;
 configure({ asyncUtilTimeout: 5000 });
@@ -55,9 +57,6 @@ const libraryDocument = (id: string, number: string, over: Partial<LibraryDocume
 const linked = (over: Partial<AgendaItemDocument> = {}): AgendaItemDocument => ({
   id: linkId,
   document: libraryDocument(docId, '14'),
-  text_document_id: docId,
-  text_card: libraryDocument(docId, '14').card,
-  outdated: false,
   changed_amounts: [],
   ...over,
 });
@@ -153,18 +152,18 @@ function writeCard(path: string, init?: RequestInit) {
   if (cardRefused) return cardRefused.clone();
   if (body.card_revision !== stored.card.revision) return problem(409, 'governance.document_card_conflict');
   const was = stored.card;
-  const confirmation = body.amount as 'net' | 'vat' | 'total' | undefined;
+  const confirmation = body.amount === 'all';
+  const by = (a: (typeof was)['net']) => ({ ...a, confirmed_at: '2027-01-10T10:00:00Z', confirmed_by_member_id: chairId });
   const card = confirmation
-    ? { ...was, revision: was.revision + 1, [confirmation]: { ...was[confirmation], confirmed_at: '2027-01-10T10:00:00Z', confirmed_by_member_id: chairId } }
+    ? { ...was, revision: was.revision + 1, net: by(was.net), vat: by(was.vat), total: by(was.total), amounts_state: 'confirmed' as const }
     : { ...was, revision: was.revision + 1, net: amount(body.net_kopiyky as number), vat: amount(body.vat_kopiyky as number), total: amount(body.total_kopiyky as number), amounts_state: 'needs_review' as const };
-  if (confirmation && card.net.confirmed_at && card.vat.confirmed_at && card.total.confirmed_at) card.amounts_state = 'confirmed';
   stored = { ...stored, card };
   // The next read of the protocol shows the new card.
   protocol = {
     ...protocol,
     agenda_items: protocol.agenda_items.map((i) => ({
       ...i,
-      documents: i.documents.map((d) => (card.amounts_state === 'confirmed' ? { ...d, document: stored, text_card: card, outdated: false } : { ...d, document: stored, outdated: true })),
+      documents: i.documents.map((d) => ({ ...d, document: stored })),
     })),
   };
   return json(200, { ...stored, superseded: false, versions: [] });
@@ -604,26 +603,35 @@ describe('the documents of an item (AC-58, AC-63)', () => {
 });
 
 describe('a changed document (AC-60, AC-61)', () => {
-  it('names the document whose card is not confirmed and leads to it', async () => {
-    protocol = draft({ agenda_items: [item({ documents: [linked({ outdated: true, text_document_id: 'older' })] })] });
+  it('marks an unconfirmed sum in the text, leads to the card and follows the card at once', async () => {
+    protocol = draft({
+      agenda_items: [item({ fragments: [{ document: linkId, field: 'total' }], documents: [linked({ document: libraryDocument(docId, '14', { amounts_state: 'needs_review' }) })] })],
+    });
     open();
     await loaded();
+    expect(options()).toContain(t.option('Кошторис № 14: Сума до сплати', sum(5130000)));
+    expect(shown()).toHaveTextContent(t.unconfirmed);
     const note = screen.getByRole('note');
-    expect(note).toHaveTextContent(t.newVersion('Кошторис № 14'));
-    expect(within(note).getByRole('link', { name: t.checkCard })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+    expect(note).toHaveTextContent(t.sumUnconfirmed('Кошторис № 14'));
+    expect(within(note).getByRole('link', { name: t.checkCardOf('Кошторис № 14') })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+
+    patch(itemId, { documents: [linked({ document: libraryDocument(docId, '14', { total: amount(6000000) }), changed_amounts: [{ amount: 'total', previous_kopiyky: 5130000 }] })] });
+    await reread();
+    await waitFor(() => expect(shown()).toHaveTextContent(squeeze(sum(6000000))));
+    expect(shown()).not.toHaveTextContent(t.unconfirmed);
+    expect(screen.getByRole('note')).toHaveTextContent(squeeze(t.changed('Кошторис № 14', uk.documents.amount.total, sum(5130000), sum(6000000))));
   });
 
   it('says what each sum was and what it is now, a missing one as missing', async () => {
-    const text_card = { ...linked().text_card!, vat: amount(null) };
     protocol = draft({
       agenda_items: [
         item({
           documents: [
             linked({
-              text_card,
+              document: libraryDocument(docId, '14', { vat: amount(null) }),
               changed_amounts: [
                 { amount: 'total', previous_kopiyky: 4860000 },
-                { amount: 'vat', previous_kopiyky: null },
+                { amount: 'vat', previous_kopiyky: 700000 },
               ],
             }),
           ],
@@ -634,7 +642,7 @@ describe('a changed document (AC-60, AC-61)', () => {
     await loaded();
     const [total, vat] = screen.getAllByRole('note');
     expect(total).toHaveTextContent(t.changed('Кошторис № 14', uk.documents.amount.total, formatUah(48600), formatUah(51300)).replace(/\s/g, ' '));
-    expect(vat).toHaveTextContent(t.changed('Кошторис № 14', uk.documents.amount.vat, t.missingSum, t.missingSum));
+    expect(vat).toHaveTextContent(t.changed('Кошторис № 14', uk.documents.amount.vat, formatUah(7000)).replace(/\s/g, ' '));
   });
 });
 
@@ -783,7 +791,7 @@ const withText = (fragments: AgendaItem['fragments'], over: Partial<AgendaItemDo
   protocol = draft({ agenda_items: [item({ fragments, documents: [linked(over)] })] });
 };
 const values: AgendaItem['fragments'] = [{ text: 'Суму ' }, { document: linkId, field: 'total' }, { text: ' головує ' }, { meeting: 'chair' }];
-const valuesText = 'Суму [Кошторис № 14: Разом] головує [Засідання: Головуючий]';
+const valuesText = 'Суму [Кошторис № 14: Сума до сплати] головує [Засідання: Головуючий]';
 
 describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
   it('shows values as named tokens and the real ones under them; nothing typed leaves nothing to save', async () => {
@@ -803,8 +811,8 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
     field().focus();
     field().setSelectionRange(5, 5);
     fireEvent.select(field());
-    insert(/Кошторис № 14: Разом/);
-    const token = '[Кошторис № 14: Разом]';
+    insert(/Кошторис № 14: Сума до сплати/);
+    const token = '[Кошторис № 14: Сума до сплати]';
     expect(field()).toHaveValue(`Суму ${token} затвердити`);
     expect(field()).toHaveFocus();
     expect(field().selectionStart).toBe(5 + token.length);
@@ -821,39 +829,45 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
     expect(field()).toHaveValue('Дата [Засідання: Дата]');
   });
 
-  it('offers only what the cards and the meeting have, and says why a document is missing', async () => {
-    const card = libraryDocument(docId, '14', { vat: amount(null), net: amount(null), counterparty: null, document_date: null }).card;
+  it('offers only what the cards and the meeting have, and says which card has nothing', async () => {
+    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, document_date: null };
     protocol = draft({
       meeting: { ...draft().meeting, chair_board_member_id: null },
       agenda_items: [
-        item({ documents: [linked({ text_card: card }), linked({ id: 'link-2', document: libraryDocument('d2', '15'), text_card: null })] }),
+        item({
+          documents: [
+            linked({ document: libraryDocument(docId, '14', { vat: amount(null), net: amount(null), counterparty: null, document_date: null }) }),
+            linked({ id: 'link-2', document: libraryDocument('d2', '15', bare) }),
+          ],
+        }),
       ],
     });
     open();
     await loaded();
     expect(options()).toEqual(
       [
-        t.option('Кошторис № 14: Разом', sum(5130000)),
+        t.option('Кошторис № 14: Сума до сплати', sum(5130000)),
         t.option('Кошторис № 14: Номер', '14'),
         t.option('Засідання: Дата', formatDate('2027-01-12')),
       ],
     );
-    expect(within(article()).getByText(t.notConfirmed('Кошторис № 15'))).toBeInTheDocument();
+    expect(within(article()).getByText(t.noValues(documentTitle(protocol.agenda_items[0]!.documents[1]!.document)))).toBeInTheDocument();
   });
 
-  it('says in sight which document’s sums cannot be inserted and leads to each card, keeping unsaved text', async () => {
-    const without = (id: string, number: string, link: string) => linked({ id: link, document: libraryDocument(id, number, { amounts_state: 'needs_review' }), text_card: null });
+  it('says in sight which cards have no values and leads to each, keeping unsaved text', async () => {
+    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, document_date: null, amounts_state: 'no_card' as const };
+    const without = (id: string, number: string, link: string) => linked({ id: link, document: libraryDocument(id, number, bare) });
     protocol = draft({ agenda_items: [item({ documents: [without(docId, '14', linkId), without('d2', '15', 'link-2')] })] });
     const router = open();
     await loaded();
     const notes = screen.getAllByRole('note');
     expect(notes).toHaveLength(2);
-    expect(notes[0]).toHaveTextContent(t.notConfirmed('Кошторис № 14'));
-    expect(notes[1]).toHaveTextContent(t.notConfirmed('Кошторис № 15'));
-    const link = within(notes[0]!).getByRole('link', { name: t.checkCardOf('Кошторис № 14') });
+    expect(notes[0]).toHaveTextContent(t.noValues(documentTitle(protocol.agenda_items[0]!.documents[0]!.document)));
+    expect(notes[1]).toHaveTextContent(t.noValues(documentTitle(protocol.agenda_items[0]!.documents[1]!.document)));
+    const link = within(notes[0]!).getByRole('link', { name: t.checkCardOf(documentTitle(protocol.agenda_items[0]!.documents[0]!.document)) });
     expect(link).toHaveTextContent(t.checkCard);
     expect(link).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
-    expect(within(notes[1]!).getByRole('link', { name: t.checkCardOf('Кошторис № 15') })).toBeInTheDocument();
+    expect(within(notes[1]!).getByRole('link', { name: t.checkCardOf(documentTitle(protocol.agenda_items[0]!.documents[1]!.document)) })).toBeInTheDocument();
 
     type(t.text, 'Мій текст');
     fireEvent.click(link);
@@ -880,14 +894,14 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
     expect(within(article()).getByText(t.chooseFirst)).toBeInTheDocument();
   });
 
-  it('marks a sum that may have changed, a missing value and a sum typed by hand', async () => {
+  it('marks an unconfirmed sum, a missing value and a sum typed by hand', async () => {
     withText(
       [{ text: 'Аванс 15 000 грн і ' }, { document: linkId, field: 'total' }, { text: ' ' }, { document: linkId, field: 'counterparty' }],
-      { outdated: true, text_card: { ...linked().text_card!, counterparty: null } },
+      { document: libraryDocument(docId, '14', { amounts_state: 'needs_review', counterparty: null }) },
     );
     open();
     await loaded();
-    expect(shown()).toHaveTextContent(t.mayHaveChanged);
+    expect(shown()).toHaveTextContent(t.unconfirmed);
     expect(shown()).toHaveTextContent(t.missingValue);
     expect(shown().querySelector('mark')).toHaveTextContent('15 000 грн');
     expect(within(article()).getByText(t.typedSum('«15 000 грн»'))).toBeInTheDocument();
@@ -911,7 +925,7 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
 
 describe('changing a sum from the protocol (AC-62)', () => {
   const window_ = async () => {
-    fireEvent.click(within(shown()).getByRole('button', { name: /Кошторис № 14: Разом/ }));
+    fireEvent.click(within(shown()).getByRole('button', { name: /Кошторис № 14: Сума до сплати/ }));
     const dialog = await screen.findByRole('dialog', { name: t.sumWindow.title('Кошторис № 14') });
     await within(dialog).findByLabelText(uk.documents.amount.total);
     return dialog;
@@ -919,7 +933,7 @@ describe('changing a sum from the protocol (AC-62)', () => {
   const otherUse = { protocol_id: '00000000-0000-7000-8000-00000000a002', meeting_date: '2027-03-03', state: 'draft' as const };
   const setup = () => {
     stored = { ...libraryDocument(docId, '14', { subject: 'Насос', description: 'Опис' }), used_in: [{ protocol_id: protocolId, meeting_date: '2027-01-12', state: 'draft' }, otherUse] };
-    withText(values, { document: stored, text_card: stored.card });
+    withText(values, { document: stored });
   };
 
   it('warns, says what the text shows, names the other protocols, and closing sends nothing', async () => {
@@ -931,11 +945,7 @@ describe('changing a sum from the protocol (AC-62)', () => {
     const warning = within(d).getByRole('note');
     expect(warning).toHaveTextContent(t.sumWindow.warning);
     expect(d).toHaveAccessibleDescription(t.sumWindow.warning);
-    // Only «Разом» stands in the text: the others are not said to.
-    for (const [kopiyky, inText] of [[4000000, false], [800000, false], [5130000, true]] as const) {
-      const line = within(d).getByText(squeeze(t.sumWindow.confirmed(sum(kopiyky))), { exact: false });
-      expect(line.textContent!.includes(t.sumWindow.inText)).toBe(inText);
-    }
+    expect(within(d).getByText(squeeze(t.sumWindow.now(sum(5130000))), { exact: false })).toBeInTheDocument();
     expect(within(d).getByRole('link', { name: t.sumWindow.openCard })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
     expect(d).toHaveTextContent(t.sumWindow.drafts);
     expect(within(d).getByRole('link', { name: formatDate('2027-03-03') })).toBeInTheDocument();
@@ -948,25 +958,17 @@ describe('changing a sum from the protocol (AC-62)', () => {
     expect(field()).toHaveValue(`${valuesText}.`);
   });
 
-  it('says so when no sum of the document was ever confirmed', async () => {
-    setup();
-    withText([{ document: linkId, field: 'total' }], { document: stored, text_card: null });
-    open();
-    await loaded();
-    const d = await window_();
-    expect(within(d).getAllByText(t.sumWindow.neverConfirmed)).toHaveLength(3);
-    expect(d).not.toHaveTextContent(t.sumWindow.inText);
-  });
-
-  it('saves the whole card, confirms each amount on its own, and the text shows the new sum', async () => {
+  it('saves the whole card, confirms all sums at once, and the text shows the new sum', async () => {
     setup();
     open();
     await loaded();
     fireEvent.change(field(), { target: { value: `${valuesText}.` } });
     const d = await window_();
+    type(uk.documents.amount.net, '50 000', d);
+    type(uk.documents.amount.vat, '10 000', d);
     type(uk.documents.amount.total, '60 000', d);
     press(uk.documents.save, d);
-    await within(d).findByText(t.sumWindow.keepsOld);
+    await waitFor(() => expect(cardWrites).toHaveLength(1));
     expect(cardWrites[0]!.body).toEqual({
       card_revision: 2,
       kind: 'estimate',
@@ -976,22 +978,15 @@ describe('changing a sum from the protocol (AC-62)', () => {
       subject: 'Насос',
       due_text: null,
       description: 'Опис',
-      net_kopiyky: 4000000,
-      vat_kopiyky: 800000,
+      net_kopiyky: 5000000,
+      vat_kopiyky: 1000000,
       total_kopiyky: 6000000,
     });
-    expect(shown()).toHaveTextContent(squeeze(sum(5130000)));
-    for (const name of ['net', 'vat', 'total'] as const) {
-      const button = within(d).getByRole('button', { name: uk.documents.confirmAmount(uk.documents.amount[name]) });
-      await waitFor(() => expect(button).toBeEnabled());
-      fireEvent.click(button);
-      await waitFor(() => expect(within(d).queryByRole('button', { name: uk.documents.confirmAmount(uk.documents.amount[name]) })).toBeNull());
-    }
-    expect(cardWrites.slice(1).map((w) => w.body)).toEqual([
-      { card_revision: 3, amount: 'net' },
-      { card_revision: 4, amount: 'vat' },
-      { card_revision: 5, amount: 'total' },
-    ]);
+    const button = within(d).getByRole('button', { name: uk.documents.confirm });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(() => expect(within(d).queryByRole('button', { name: uk.documents.confirm })).toBeNull());
+    expect(cardWrites.slice(1).map((w) => w.body)).toEqual([{ card_revision: 3, amount: 'all' }]);
     await waitFor(() => expect(shown()).toHaveTextContent(squeeze(sum(6000000))));
     press(t.sumWindow.close, d);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

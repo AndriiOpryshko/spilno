@@ -2541,7 +2541,131 @@ export function useGetDocument<TData = Awaited<ReturnType<typeof getDocument>>, 
 
 
 
-export type saveDocumentCardResponse200 = {
+export type deleteDocumentResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteDocumentResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteDocumentResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteDocumentResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type deleteDocumentResponseSuccess = (deleteDocumentResponse204) & {
+  headers: Headers;
+};
+export type deleteDocumentResponseError = (deleteDocumentResponse401 | deleteDocumentResponse403 | deleteDocumentResponse404 | deleteDocumentResponse409) & {
+  headers: Headers;
+};
+
+export const getDeleteDocumentUrl = (associationId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents/${documentId}`
+}
+
+/**
+ * Whichever version the id names, deletes all versions of the document with their cards. The files go to
+ * the trash of the association's storage, where a person can restore them; when the storage cannot be
+ * reached they stay where they are.
+ * @summary Delete a document nothing rests on, with every version of it
+ */
+export const deleteDocument = async (associationId: string,
+    documentId: string, options?: RequestInit): Promise<deleteDocumentResponseSuccess> => {
+
+  const res = await fetch(getDeleteDocumentUrl(associationId,documentId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteDocumentResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteDocumentResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteDocumentResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteDocumentResponseSuccess
+}
+
+
+
+
+
+export const getDeleteDocumentMutationKey = () => ['deleteDocument'] as const;
+
+export const getDeleteDocumentMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDocumentMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDocument>>, DeleteDocumentMutationVariables> = (props) => {
+          const {associationId,documentId} = props ?? {};
+
+          return  deleteDocument(associationId,documentId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDocument>>>
+
+    export type DeleteDocumentMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type DeleteDocumentMutationVariables = {associationId: string;documentId: string}
+
+    /**
+ * @summary Delete a document nothing rests on, with every version of it
+ */
+export const useDeleteDocument = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDocument>>, TError,DeleteDocumentMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDocument>>,
+        TError,
+        DeleteDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDocumentMutationOptions(options), queryClient);
+    }
+    export type saveDocumentCardResponse200 = {
   data: LibraryDocumentDetail
   status: 200
 }
@@ -2730,8 +2854,9 @@ export const getConfirmDocumentAmountUrl = (associationId: string,
 }
 
 /**
- * Confirms the value of the named card revision. An empty amount is a 422 at `/amount`.
- * @summary Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
+ * Confirms the value of the named card revision; `all` confirms every filled amount in one revision. An empty
+ * amount, or `all` on a card without amounts, is a 422 at `/amount`.
+ * @summary Confirm one amount of the card, or all of them (US-14, AC-49, AC-50, AC-51)
  */
 export const confirmDocumentAmount = async (associationId: string,
     documentId: string,
@@ -2813,7 +2938,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ConfirmDocumentAmountMutationVariables = {associationId: string;documentId: string;data: DocumentAmountConfirmation}
 
     /**
- * @summary Confirm one amount of the card (US-14, AC-49, AC-50, AC-51)
+ * @summary Confirm one amount of the card, or all of them (US-14, AC-49, AC-50, AC-51)
  */
 export const useConfirmDocumentAmount = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | DocumentCardConflictResponse | ValidationFailedResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof confirmDocumentAmount>>, TError,ConfirmDocumentAmountMutationVariables, TContext>, fetch?: RequestInit}

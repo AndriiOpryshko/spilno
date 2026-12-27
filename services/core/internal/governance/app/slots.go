@@ -191,7 +191,12 @@ func (s *DraftService) protocolDocument(ctx context.Context, association uuid.UU
 			continue
 		}
 		ok, err := s.cases.HasDocument(ctx, association, *it.CaseID, id)
-		if err != nil || ok {
+		if err != nil {
+			return id, false, err
+		}
+		if ok {
+			// Held until the value is committed, so the document cannot be deleted in between.
+			ok, err = s.documents.Lock(ctx, association, id)
 			return id, ok, err
 		}
 	}

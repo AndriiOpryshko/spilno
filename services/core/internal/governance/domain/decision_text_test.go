@@ -85,42 +85,33 @@ func rev(day int, state AmountsState, total *int64) CardRevision {
 	return CardRevision{Card: c, At: time.Date(2027, 1, day, 0, 0, 0, 0, time.UTC)}
 }
 
-// AC-60, AC-61: which card the text shows and what changed since the wording was saved.
-func TestTextCardAndChangedAmounts(t *testing.T) {
+// AC-61: what changed since the wording was saved.
+func TestChangedAmounts(t *testing.T) {
 	saved := rev(5, "", nil).At
 	for _, tc := range []struct {
 		name      string
-		revisions []CardRevision
-		shownDay  int // day of the text card now, 0 for none
+		revisions []CardRevision // the last is the current card
 		changed   []ChangedAmount
 	}{
-		{"never confirmed", []CardRevision{rev(1, AmountsNoCard, nil), rev(2, AmountsNeedsReview, kop(100))}, 0, nil},
-		{"new version not confirmed", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsNoCard, nil)}, 1, nil},
-		{"amount changed, not confirmed", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsNeedsReview, kop(200))}, 1, nil},
-		{"confirmed again", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsNeedsReview, kop(200)), rev(7, AmountsConfirmed, kop(200))},
-			7, []ChangedAmount{{AmountTotal, kop(100)}}},
-		{"amount emptied", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsNone, nil)}, 6, []ChangedAmount{{AmountTotal, kop(100)}}},
-		{"amount appeared", []CardRevision{rev(1, AmountsNone, nil), rev(6, AmountsConfirmed, kop(100))}, 6, []ChangedAmount{{AmountTotal, nil}}},
-		{"wording saved after the change", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(5, AmountsConfirmed, kop(200))}, 5, nil},
-		{"same value again", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsConfirmed, kop(100))}, 6, nil},
-		{"no text card at save", []CardRevision{rev(6, AmountsConfirmed, kop(100))}, 6, nil},
+		{"changed, not confirmed", []CardRevision{rev(1, AmountsNeedsReview, kop(100)), rev(6, AmountsNeedsReview, kop(200))},
+			[]ChangedAmount{{AmountTotal, kop(100)}}},
+		{"new version without sums", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsNoCard, nil)}, []ChangedAmount{{AmountTotal, kop(100)}}},
+		{"amount appeared", []CardRevision{rev(1, AmountsNone, nil), rev(6, AmountsConfirmed, kop(100))}, []ChangedAmount{{AmountTotal, nil}}},
+		{"wording saved after the change", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(5, AmountsConfirmed, kop(200))}, nil},
+		{"same value again", []CardRevision{rev(1, AmountsConfirmed, kop(100)), rev(6, AmountsConfirmed, kop(100))}, nil},
+		{"no card at save", []CardRevision{rev(6, AmountsConfirmed, kop(100))}, nil},
 	} {
-		got, ok := TextCard(tc.revisions, nil)
-		if ok != (tc.shownDay != 0) || (ok && got.At.Day() != tc.shownDay) {
-			t.Errorf("%s: text card %v %v", tc.name, got.At, ok)
-		}
-		changed := ChangedAmounts(tc.revisions, saved, []AmountName{AmountTotal, AmountTotal})
-		if !reflect.DeepEqual(changed, tc.changed) {
-			t.Errorf("%s: changed %v", tc.name, changed)
+		got := ChangedAmounts(tc.revisions, saved, tc.revisions[len(tc.revisions)-1].Card, []AmountName{AmountTotal, AmountTotal})
+		if !reflect.DeepEqual(got, tc.changed) {
+			t.Errorf("%s: changed %v", tc.name, got)
 		}
 	}
 
 	all := func(day int, v int64) CardRevision {
 		c := amounts(kop(v), kop(v), kop(v))
-		c.State = AmountsConfirmed
 		return CardRevision{Card: c, At: rev(day, "", nil).At}
 	}
-	got := ChangedAmounts([]CardRevision{all(1, 1), all(6, 2)}, saved, []AmountName{AmountTotal, AmountNet, AmountTotal, AmountVAT})
+	got := ChangedAmounts([]CardRevision{all(1, 1)}, saved, all(6, 2).Card, []AmountName{AmountTotal, AmountNet, AmountTotal, AmountVAT})
 	want := []ChangedAmount{{AmountNet, kop(1)}, {AmountVAT, kop(1)}, {AmountTotal, kop(1)}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("order: %v", got)
@@ -170,9 +161,7 @@ func TestBeforePDF(t *testing.T) {
 		return c
 	}
 	good := card(AmountsConfirmed, kop(1))
-	doc := func(id [16]byte, c DocumentCard, textCard *DocumentCard) PDFDocument {
-		return PDFDocument{ID: id, Card: c, TextCard: textCard}
-	}
+	doc := func(id [16]byte, c DocumentCard) PDFDocument { return PDFDocument{ID: id, Card: c} }
 	one := func(subject *string, fragments []Fragment, docs ...PDFDocument) PDFInput {
 		return PDFInput{HasChair: true, Items: []PDFItem{{ID: item, Subject: subject, Fragments: fragments, Documents: docs}}}
 	}
@@ -186,25 +175,25 @@ func TestBeforePDF(t *testing.T) {
 		in   PDFInput
 		want []PDFIssue
 	}{
-		{"nothing missing", one(str("a"), ok, doc(linkAID, good, &good)), []PDFIssue{}},
+		{"nothing missing", one(str("a"), ok, doc(linkAID, good)), []PDFIssue{}},
 		{"meeting fact is text", one(str("a"), []Fragment{{Meeting: "date"}}), []PDFIssue{}},
 		{"chair_missing", PDFInput{Items: one(str("a"), []Fragment{txt("x")}).Items}, []PDFIssue{{Kind: IssueChairMissing, Blocking: true}}},
 		{"no_items", PDFInput{HasChair: true}, []PDFIssue{{Kind: IssueNoItems, Blocking: true}}},
 		{"subject_missing", one(str("  "), []Fragment{txt("x")}), []PDFIssue{line(IssueSubjectMissing, nil)}},
 		{"text_missing", one(str("a"), []Fragment{txt(" \n ")}), []PDFIssue{line(IssueTextMissing, nil)}},
-		{"card_missing", one(str("a"), []Fragment{txt("x")}, doc(linkAID, card(AmountsNoCard, nil), nil)), []PDFIssue{line(IssueCardMissing, &linkAID)}},
-		{"amounts_unconfirmed", one(str("a"), ok, doc(linkAID, card(AmountsNeedsReview, kop(2)), &good)), []PDFIssue{line(IssueAmountsUnconfirmed, &linkAID)}},
-		{"value_missing", one(str("a"), []Fragment{val(linkA, FieldTotal), val(linkA, FieldNumber)}, doc(linkAID, good, &good)), []PDFIssue{line(IssueValueMissing, &linkAID)}},
-		{"value without a text card", one(str("a"), ok, doc(linkAID, good, nil)), []PDFIssue{line(IssueValueMissing, &linkAID)}},
+		{"card_missing", one(str("a"), []Fragment{txt("x")}, doc(linkAID, card(AmountsNoCard, nil))), []PDFIssue{line(IssueCardMissing, &linkAID)}},
+		{"amounts_unconfirmed", one(str("a"), ok, doc(linkAID, card(AmountsNeedsReview, kop(2)))), []PDFIssue{line(IssueAmountsUnconfirmed, &linkAID)}},
+		{"value_missing", one(str("a"), []Fragment{val(linkA, FieldTotal), val(linkA, FieldNumber)}, doc(linkAID, good)), []PDFIssue{line(IssueValueMissing, &linkAID)}},
+		{"new version without sums", one(str("a"), ok, doc(linkAID, card(AmountsNone, nil))), []PDFIssue{line(IssueValueMissing, &linkAID)}},
 		{"typed_amount", one(str("a"), []Fragment{txt("15 "), txt("грн і 2 грн")}), []PDFIssue{line(IssueTypedAmount, nil)}},
 		{"value between a digit and грн", one(str("a"), []Fragment{txt("п. 1"), {Meeting: "date"}, txt(" грн")}), []PDFIssue{}},
 		{"all at once", PDFInput{Items: one(nil, []Fragment{txt("5 грн")},
-			doc(linkBID, card(AmountsNeedsReview, kop(2)), nil), doc(linkAID, card(AmountsNoCard, nil), nil)).Items},
+			doc(linkBID, card(AmountsNeedsReview, kop(2))), doc(linkAID, card(AmountsNoCard, nil))).Items},
 			[]PDFIssue{{Kind: IssueChairMissing, Blocking: true}, line(IssueSubjectMissing, nil),
 				line(IssueAmountsUnconfirmed, &linkBID), line(IssueCardMissing, &linkAID), line(IssueTypedAmount, nil)}},
-		{"unconfirmed and value missing", one(str("a"), []Fragment{val(linkA, FieldTotal), val(linkA, FieldNumber)}, doc(linkAID, card(AmountsNeedsReview, kop(2)), &good)),
+		{"unconfirmed and value missing", one(str("a"), []Fragment{val(linkA, FieldTotal), val(linkA, FieldNumber)}, doc(linkAID, card(AmountsNeedsReview, kop(2)))),
 			[]PDFIssue{line(IssueAmountsUnconfirmed, &linkAID), line(IssueValueMissing, &linkAID)}},
-		{"no card and value missing", one(str("a"), ok, doc(linkAID, card(AmountsNoCard, nil), nil)),
+		{"no card and value missing", one(str("a"), ok, doc(linkAID, card(AmountsNoCard, nil))),
 			[]PDFIssue{line(IssueCardMissing, &linkAID), line(IssueValueMissing, &linkAID)}},
 	} {
 		if got := BeforePDF(tc.in); !reflect.DeepEqual(got, tc.want) {

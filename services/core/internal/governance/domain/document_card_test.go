@@ -128,3 +128,53 @@ func TestDocumentCardNewVersion(t *testing.T) {
 		t.Errorf("new version = %+v, want %+v", got, want)
 	}
 }
+
+func TestDocumentCardConfirmAll(t *testing.T) {
+	other, later := [16]byte{2}, cardTime.Add(time.Hour)
+	for _, c := range []struct {
+		name            string
+		net, vat, total *int64
+		already         []AmountName
+		changed         bool
+		state           AmountsState
+	}{
+		{"all three", kop(100), kop(20), kop(120), nil, true, AmountsConfirmed},
+		{"the rest keeps who confirmed first", kop(100), kop(20), kop(120), []AmountName{AmountNet}, true, AmountsConfirmed},
+		{"one present", nil, nil, kop(120), nil, true, AmountsConfirmed},
+		{"a sum that does not add up", kop(100), kop(21), kop(120), nil, true, AmountsNeedsReview},
+		{"nothing left", nil, nil, kop(120), []AmountName{AmountTotal}, false, AmountsConfirmed},
+	} {
+		card, _ := DocumentCard{}.Save(amounts(c.net, c.vat, c.total))
+		for _, name := range c.already {
+			card, _, _ = card.Confirm(name, cardMember, cardTime)
+		}
+		next, changed, err := card.Confirm("all", other, later)
+		want := card.Revision
+		if c.changed {
+			want++
+		}
+		if err != nil || changed != c.changed || next.Revision != want || next.State != c.state {
+			t.Errorf("%s: changed = %v revision = %d state = %s err = %v", c.name, changed, next.Revision, next.State, err)
+		}
+		for i, a := range []Amount{next.Net, next.VAT, next.Total} {
+			before := []Amount{card.Net, card.VAT, card.Total}[i]
+			switch {
+			case a.Kopiyky == nil:
+				if a.ConfirmedBy != nil {
+					t.Errorf("%s: an empty amount is confirmed", c.name)
+				}
+			case before.ConfirmedBy != nil:
+				if *a.ConfirmedBy != cardMember || !a.ConfirmedAt.Equal(cardTime) {
+					t.Errorf("%s: an earlier confirmation changed", c.name)
+				}
+			case a.ConfirmedBy == nil || *a.ConfirmedBy != other || !a.ConfirmedAt.Equal(later):
+				t.Errorf("%s: amount %d = %+v, want confirmed now", c.name, i, a)
+			}
+		}
+	}
+	empty, _ := DocumentCard{}.Save(amounts(nil, nil, nil))
+	var fields *CodedFieldsError
+	if _, _, err := empty.Confirm("all", cardMember, cardTime); !errors.As(err, &fields) || !slices.Equal(fields.Pointers(), []string{"/amount"}) {
+		t.Errorf("no amounts = %v, want /amount", err)
+	}
+}

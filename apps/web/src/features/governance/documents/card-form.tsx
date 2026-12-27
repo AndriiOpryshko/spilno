@@ -2,7 +2,7 @@ import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { getUploadDocumentMutationKey, useConfirmDocumentAmount, useListBoardMembers, useSaveDocumentCard, type UploadDocumentMutationVariables } from '@/api/gen/endpoints/governance/governance';
-import { DocumentKind, type DocumentAmountConfirmationAmount, type DocumentCard, type LibraryDocumentDetail } from '@/api/gen/model';
+import { DocumentKind, type DocumentCard, type LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -14,7 +14,7 @@ import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
 import type { ProblemError } from '../upload-refusal';
-import { AmountRow, amounts, cardRefusal, type ControlProps, Field, fromCard, readAmount, sumLine, toInput, type Values } from './amounts';
+import { amounts, cardRefusal, type ControlProps, Field, fromCard, readAmount, Sums, toInput, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
 import { storeDocument } from './shared';
 
@@ -22,7 +22,7 @@ const t = uk.documents;
 // No maxLength here: it would cut pasted text silently; the server refuses and names the field (AC-48).
 const texts = ['number', 'counterparty', 'subject', 'due_text'] as const;
 
-// The card of one version (AC-47–AC-51): saved by hand, each amount confirmed on its own.
+// The card of one version (AC-47–AC-51): saved by hand, the amounts confirmed together.
 export function CardForm({
   associationId,
   detail,
@@ -58,19 +58,6 @@ export function CardForm({
   });
   const busy = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
-  // Why the saved card is still not confirmed (AC-50). Single sums can be confirmed while they do not add up.
-  const [net, vat, total] = amounts.map((name) => base[name].amount_kopiyky);
-  const unconfirmed =
-    !dirty && !replaced && base.amounts_state === 'needs_review'
-      ? [
-          net != null && vat != null && total != null && net + vat !== total && t.differsBlocks,
-          amounts.some((name) => base[name].amount_kopiyky !== null && !base[name].confirmed_at) && t.savedNotConfirmed,
-          t.notInProtocol,
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : undefined;
-
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
   const roster = useListBoardMembers(associationId, { limit: 100 }, { query: { retry: false, enabled: anyConfirmed } });
@@ -114,30 +101,6 @@ export function CardForm({
     </Field>
   );
 
-  const amountRow = (name: DocumentAmountConfirmationAmount) => {
-    const { confirmed_at, confirmed_by_member_id } = base[name];
-    return (
-      <AmountRow
-        key={name}
-        id={id}
-        name={name}
-        value={values[name]}
-        saved={saved[name]}
-        confirmedAt={confirmed_at}
-        confirmedBy={roster.data?.data.items.find((m) => m.id === confirmed_by_member_id)?.full_name}
-        error={errorOf(`${name}_kopiyky`)}
-        disabled={replaced || busy}
-        busy={busy}
-        why={replaced ? t.replaced : !values[name].trim() ? t.emptyAmount : dirty ? t.saveFirst : undefined}
-        onChange={set(name)}
-        onConfirm={() => {
-          reset();
-          confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: name } });
-        }}
-      />
-    );
-  };
-
   return (
     <div className="min-w-0 space-y-4">
       <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
@@ -168,11 +131,22 @@ export function CardForm({
             {t.sums}
             <InfoHint>{t.sumsHint}</InfoHint>
           </legend>
-          {amounts.map(amountRow)}
-          <div className={unconfirmed ? 'space-y-1 rounded-md bg-warning-subtle px-3 py-2 text-[13px]' : 'text-[13px] text-muted-foreground'}>
-            <p role="status">{sumLine(values)}</p>
-            {unconfirmed && <p role="note">{unconfirmed}</p>}
-          </div>
+          <Sums
+            key={base.revision}
+            id={id}
+            base={base}
+            values={values}
+            dirty={dirty}
+            replaced={replaced}
+            busy={busy}
+            errorOf={errorOf}
+            memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
+            onChange={(patch) => setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
+            onConfirm={() => {
+              reset();
+              confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
+            }}
+          />
         </fieldset>
         {field('description', t.fields.description, (p) => (
           <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />

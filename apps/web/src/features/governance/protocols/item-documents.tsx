@@ -11,6 +11,7 @@ import { formatUah, uk } from '@/i18n/uk';
 import { documentTitle, StateBadge } from '../documents/shared';
 import { DocumentUpload } from '../documents/document-upload';
 import { InlineAlert } from '../inline-alert';
+import { isSum } from './decision-text';
 import { DocumentPicker } from './document-picker';
 import { Refused, useProtocolWrites } from './writes';
 
@@ -99,7 +100,7 @@ export function ItemDocuments({
                   </Button>
                 )}
               </div>
-              {editable && <Notes associationId={associationId} protocolId={protocol.id} linked={linked} />}
+              {editable && <Notes associationId={associationId} protocolId={protocol.id} linked={linked} typed={typed} />}
             </li>
           ))}
         </ul>
@@ -148,22 +149,32 @@ export function ItemDocuments({
   );
 }
 
-// What changed under the text since it was written.
-function Notes({ associationId, protocolId, linked }: { associationId: string; protocolId: string; linked: AgendaItemDocument }) {
+// What is not confirmed in the text, and what changed under it since it was written.
+function Notes({ associationId, protocolId, linked, typed }: { associationId: string; protocolId: string; linked: AgendaItemDocument; typed: TextFragment[] }) {
   const title = documentTitle(linked.document);
+  const { card } = linked.document;
+  const unconfirmed =
+    card.amounts_state === 'needs_review' &&
+    typed.some((f) => 'document' in f && f.document === linked.id && isSum(f.field) && card[f.field as 'net' | 'vat' | 'total'].amount_kopiyky != null);
   return (
     <>
-      {linked.outdated && linked.text_card && (
+      {unconfirmed && (
         <p role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">
-          {linked.text_document_id === linked.document.id ? t.cardChanged(title) : t.newVersion(title)}{' '}
-          <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: linked.document.id }} search={{ protocol: protocolId }}>
+          {t.sumUnconfirmed(title)}{' '}
+          <Link
+            className="underline"
+            aria-label={t.checkCardOf(title)}
+            to="/o/$associationId/documents/$documentId"
+            params={{ associationId, documentId: linked.document.id }}
+            search={{ protocol: protocolId }}
+          >
             {t.checkCard}
           </Link>
         </p>
       )}
       {linked.changed_amounts.map(({ amount, previous_kopiyky }) => (
         <p key={amount} role="note" className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">
-          {t.changed(title, uk.documents.amount[amount], money(previous_kopiyky), money(linked.text_card?.[amount].amount_kopiyky))}
+          {t.changed(title, uk.documents.amount[amount], money(previous_kopiyky), card[amount].amount_kopiyky == null ? undefined : money(card[amount].amount_kopiyky))}
         </p>
       ))}
     </>

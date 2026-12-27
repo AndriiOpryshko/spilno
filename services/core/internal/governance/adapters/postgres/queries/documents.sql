@@ -135,3 +135,49 @@ SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date
 FROM document_card_revisions c
 WHERE c.association_id = sqlc.arg(association_id) AND c.document_id = ANY(sqlc.arg(document_ids)::uuid[])
 ORDER BY c.created_at, c.id;
+
+-- name: ListDocumentTree :many
+-- Every version connected to the one with the id, its branches included; UNION stops a cycle.
+WITH RECURSIVE tree AS (
+    SELECT a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = sqlc.arg(association_id) AND a.id = sqlc.arg(id)
+    UNION
+    SELECT b.id, b.previous_version_id FROM case_documents b
+    JOIN tree ON b.id = tree.previous_version_id OR b.previous_version_id = tree.id
+    WHERE b.association_id = sqlc.arg(association_id)
+)
+SELECT tree.id FROM tree ORDER BY tree.id;
+
+-- name: LockDocuments :exec
+SELECT id FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockProtocolsOfDocumentCases :many
+-- The protocols with an item started from a справа of the documents, held so that none leaves draft meanwhile.
+SELECT p.state FROM protocols p
+WHERE p.association_id = sqlc.arg(association_id)
+  AND EXISTS (SELECT 1 FROM agenda_items i
+              JOIN case_documents d ON d.case_id = i.case_id AND d.association_id = i.association_id
+              WHERE i.association_id = p.association_id AND i.protocol_id = p.id
+                AND d.id = ANY(sqlc.arg(ids)::uuid[]))
+ORDER BY p.id
+FOR SHARE;
+
+-- name: DocumentsReferenced :one
+SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
+                WHERE l.association_id = sqlc.arg(association_id) AND l.document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM slot_values v
+                WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM assistant_turn_documents t
+                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
+
+-- name: DeleteCardsOfDocuments :exec
+DELETE FROM document_card_revisions
+WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: DeleteDocumentVersions :many
+DELETE FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
+RETURNING file_id;

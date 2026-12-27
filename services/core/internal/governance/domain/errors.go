@@ -66,6 +66,8 @@ const (
 	CodeDocumentSuperseded = "governance.document_superseded"
 	// CodeDocumentCardConflict refuses a card change made from a stale revision (AC-51).
 	CodeDocumentCardConflict = "governance.document_card_conflict"
+	// CodeDocumentInUse refuses to delete a document something rests on.
+	CodeDocumentInUse = "governance.document_in_use"
 )
 
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
@@ -135,6 +137,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeCaseInUse, http.StatusConflict},
 	{CodeDocumentSuperseded, http.StatusConflict},
 	{CodeDocumentCardConflict, http.StatusConflict},
+	{CodeDocumentInUse, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
 }

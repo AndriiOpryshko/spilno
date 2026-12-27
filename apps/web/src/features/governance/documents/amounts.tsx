@@ -1,4 +1,6 @@
 // The sums of a card: the card form and the window of a protocol's text share them.
+import { useState } from 'react';
+
 import type { DocumentAmountConfirmationAmount, DocumentCard, DocumentCardInput, DocumentKind } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -10,7 +12,9 @@ import { formatDateTime, formatUah, uk } from '@/i18n/uk';
 import type { ProblemError } from '../upload-refusal';
 
 const t = uk.documents;
-export const amounts: DocumentAmountConfirmationAmount[] = ['net', 'vat', 'total'];
+// One amount of the card; the API also takes 'all'.
+export type AmountName = Exclude<DocumentAmountConfirmationAmount, 'all'>;
+export const amounts: AmountName[] = ['net', 'vat', 'total'];
 
 // Kopiyky as they are typed, without going through a float.
 const writeAmount = (kopiyky: number | null) =>
@@ -97,58 +101,118 @@ export function Field({ id, label, error, children }: { id: string; label: strin
   );
 }
 
-// One sum with its own confirmation (AC-49).
-export function AmountRow({
+const saysVat = (card: DocumentCard) => card.vat.amount_kopiyky !== null;
+// Three fields for a stored card that one «Сума до сплати» cannot show: neither total only nor exactly 20% ПДВ.
+const needsManual = ({ net, vat, total }: DocumentCard) => {
+  if (net.amount_kopiyky === null && vat.amount_kopiyky === null) return false;
+  if (total.amount_kopiyky === null) return true;
+  const tax = Math.floor((total.amount_kopiyky + 3) / 6);
+  return vat.amount_kopiyky !== tax || net.amount_kopiyky !== total.amount_kopiyky - tax;
+};
+
+// ПДВ 20% inside the total, half a kopiyka up.
+const split = (total: string, withVat: boolean) => {
+  const kopiyky = readAmount(total);
+  if (!withVat || kopiyky == null) return { net: '', vat: '' };
+  const vat = Math.floor((kopiyky + 3) / 6);
+  return { net: writeAmount(kopiyky - vat), vat: writeAmount(vat) };
+};
+
+// The sums of a card with one confirmation for all of them (AC-49). Key it by the card revision: the mode follows
+// the stored card until the person picks another.
+export function Sums({
   id,
-  name,
-  value,
-  saved,
-  confirmedAt,
-  confirmedBy,
-  error,
-  disabled,
+  base,
+  values,
+  dirty,
+  replaced,
   busy,
-  why,
+  errorOf,
+  memberName,
   onChange,
   onConfirm,
 }: {
   id: string;
-  name: DocumentAmountConfirmationAmount;
-  value: string;
-  saved: string;
-  confirmedAt: string | null;
-  confirmedBy?: string;
-  error?: string;
-  disabled: boolean;
+  base: DocumentCard;
+  values: Values;
+  dirty: boolean;
+  replaced: boolean;
   busy: boolean;
-  // Why it cannot be confirmed now.
-  why?: string;
-  onChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  errorOf: (field: string) => string | undefined;
+  memberName: (memberId: string | null) => string | undefined;
+  onChange: (patch: Partial<Values>) => void;
   onConfirm: () => void;
 }) {
-  const whyId = `${id}-${name}-why`;
+  const [manual, setManual] = useState(() => needsManual(base));
+  const [withVat, setWithVat] = useState(() => saysVat(base));
+  const saved = fromCard(base);
+  const present = amounts.map((name) => base[name]).filter((a) => a.amount_kopiyky !== null);
+  const confirmed = present.length > 0 && present.every((a) => a.confirmed_at);
+  const [net, vat, total] = amounts.map((name) => base[name].amount_kopiyky);
+  const mismatch = net != null && vat != null && total != null && net + vat !== total;
+  const why = replaced ? t.replaced : dirty ? t.saveFirst : present.length === 0 ? t.emptyAmount : mismatch ? sumLine(saved) : undefined;
+  const last = present.reduce((a, b) => ((b.confirmed_at ?? '') > (a.confirmed_at ?? '') ? b : a), base.total);
+  const who = memberName(last.confirmed_by_member_id);
+
+  const input = (name: AmountName) => (
+    <Field key={name} id={`${id}-${name}_kopiyky`} label={t.amount[name]} error={errorOf(`${name}_kopiyky`)}>
+      {(p) => (
+        <Input
+          {...p}
+          inputMode="decimal"
+          disabled={replaced || busy}
+          value={values[name]}
+          onChange={(e) => onChange({ [name]: e.target.value, ...(!manual && split(e.target.value, withVat)) })}
+        />
+      )}
+    </Field>
+  );
+
   return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-40 flex-1">
-          <Field id={`${id}-${name}_kopiyky`} label={t.amount[name]} error={error}>
-            {(p) => <Input {...p} inputMode="decimal" disabled={disabled} value={value} onChange={onChange} />}
-          </Field>
+    <div className="grid gap-3">
+      {manual ? (
+        amounts.map(input)
+      ) : (
+        <>
+          {input('total')}
+          <Label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="size-4 accent-primary"
+              disabled={replaced || busy}
+              checked={withVat}
+              onChange={(e) => {
+                setWithVat(e.target.checked);
+                onChange(split(values.total, e.target.checked));
+              }}
+            />
+            {t.withVat}
+          </Label>
+          {withVat && values.vat && <p className="text-[13px] text-muted-foreground">{t.split(values.net, values.vat)}</p>}
+          <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={replaced || busy} onClick={() => setManual(true)}>
+            {t.manual}
+          </Button>
+        </>
+      )}
+      {manual && (
+        <p role="status" className="text-[13px] text-muted-foreground">
+          {sumLine(values)}
+        </p>
+      )}
+      {!confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
+      {!confirmed && (
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="outline" aria-describedby={why ? `${id}-confirm-why` : undefined} disabled={!!why || busy} onClick={onConfirm}>
+            {t.confirm}
+          </Button>
+          {why && <InfoHint id={`${id}-confirm-why`}>{why}</InfoHint>}
         </div>
-        {/* A confirmation belongs to the saved value: an edited one shows none. */}
-        {(!confirmedAt || value !== saved) && (
-          <div className="flex items-center gap-1">
-            <Button type="button" variant="outline" aria-label={t.confirmAmount(t.amount[name])} aria-describedby={why ? whyId : undefined} disabled={!!why || busy} onClick={onConfirm}>
-              {t.confirm}
-            </Button>
-            {why && <InfoHint id={whyId}>{why}</InfoHint>}
-          </div>
-        )}
-      </div>
-      {confirmedAt && value === saved && (
+      )}
+      {/* A confirmation belongs to the saved value: an edited one shows none. */}
+      {confirmed && !dirty && last.confirmed_at && (
         <p className="text-xs text-success">
-          {t.confirmed(formatDateTime(confirmedAt))}
-          {confirmedBy && ` · ${confirmedBy}`}
+          {t.confirmed(formatDateTime(last.confirmed_at))}
+          {who && ` · ${who}`}
         </p>
       )}
     </div>

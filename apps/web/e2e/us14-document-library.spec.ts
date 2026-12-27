@@ -56,8 +56,6 @@ async function previewStaysInView(page: Page) {
   await expect(preview).toBeInViewport({ ratio: 1 });
 }
 
-const sums = { 'Без ПДВ': /^42\s750,00$/, ПДВ: /^8\s550,00$/, Разом: /^51\s300,00$/ };
-
 test('US-14: a document is uploaded, its card filled and confirmed, then replaced by a new version', async ({ browser }) => {
   const { head } = await connected(browser, newFiling());
   // About 100 characters: the heading takes several lines and must not push the preview down.
@@ -78,22 +76,19 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   await expect(image).not.toHaveJSProperty('naturalWidth', 0);
   await previewStaysInView(head);
 
-  // Saved, then each amount confirmed on its own (AC-48–AC-50).
+  // Saved, then the sums confirmed together (AC-48–AC-50). Exactly 20% ПДВ, typed as one sum.
   await head.getByLabel('Тип').selectOption('estimate');
   await head.getByLabel('Номер').fill('14');
   await head.getByLabel('Дата', { exact: true }).fill('2026-12-01');
   await head.getByLabel('Контрагент').fill('ТОВ «Тестова покрівля»');
-  await head.getByLabel('Без ПДВ', { exact: true }).fill('42 750,00');
-  await head.getByLabel('ПДВ', { exact: true }).fill('8 550,00');
-  await head.getByLabel('Разом', { exact: true }).fill('51 300,00');
+  await head.getByLabel('Сума до сплати', { exact: true }).fill('51 300,00');
+  await head.getByLabel('У сумі є ПДВ 20%').check();
+  await expect(head.getByText(/^Без ПДВ: 42\s750,00 · ПДВ: 8\s550,00$/)).toBeVisible();
   await head.getByRole('button', { name: 'Зберегти' }).click();
   await expect(head.getByText('Перевірте суми', { exact: true })).toBeVisible();
-  await expect(head.getByRole('status').filter({ hasText: 'Без ПДВ + ПДВ = Разом. Сходиться.' })).toBeVisible();
-  for (const name of Object.keys(sums)) {
-    const confirm = head.getByRole('button', { name: `Підтвердити «${name}»` });
-    await confirm.click();
-    await expect(confirm).toHaveCount(0);
-  }
+  const confirm = head.getByRole('button', { name: 'Підтвердити', exact: true });
+  await confirm.click();
+  await expect(confirm).toHaveCount(0);
   await expect(head.getByText('Підтверджено', { exact: true })).toBeVisible();
 
   // The library shows it, the filter hides it, the search finds it (AC-53).
@@ -101,7 +96,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   const rows = head.getByRole('list', { name: 'Документи' }).getByRole('listitem');
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText('Кошторис № 14');
-  await expect(rows).toContainText(/Разом 51\s300,00 грн/);
+  await expect(rows).toContainText(/Сума до сплати 51\s300,00 грн/);
   await expect(rows).toContainText('Підтверджено');
   await head.getByLabel('Лише непідтверджені').check();
   await expect(head.getByText('Таких документів немає')).toBeVisible();
@@ -121,7 +116,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   await expect(head.getByLabel('Номер')).toHaveValue('14');
   await expect(head.getByLabel('Контрагент')).toHaveValue('ТОВ «Тестова покрівля»');
   await expect(head.getByLabel('Дата', { exact: true })).toHaveValue('');
-  for (const name of Object.keys(sums)) await expect(head.getByLabel(name, { exact: true })).toHaveValue('');
+  await expect(head.getByLabel('Сума до сплати', { exact: true })).toHaveValue('');
 
   await head.locator('aside').getByRole('link', { name: 'Документи', exact: true }).click();
   await expect(rows).toHaveCount(1);
@@ -132,11 +127,14 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   await head.getByRole('navigation', { name: 'Версії' }).getByRole('link', { name: /^Версія 1 / }).click();
   await expect(head).toHaveURL(firstUrl);
   await expect(head.getByText('Цю версію замінено новішою, тому її картку не можна змінити.').first()).toBeVisible();
-  for (const [name, value] of Object.entries(sums)) {
-    await expect(head.getByLabel(name, { exact: true })).toHaveValue(value);
-    await expect(head.getByLabel(name, { exact: true })).toBeDisabled();
-  }
+  await expect(head.getByLabel('Сума до сплати', { exact: true })).toHaveValue(/^51\s300,00$/);
+  await expect(head.getByLabel('Сума до сплати', { exact: true })).toBeDisabled();
   await expect(head.getByRole('button', { name: 'Зберегти' })).toBeDisabled();
+
+  // Deleting takes every version with it.
+  await head.getByRole('button', { name: 'Видалити', exact: true }).click();
+  await head.getByRole('dialog').getByRole('button', { name: 'Видалити', exact: true }).click();
+  await expect(head.getByText('Документів ще немає')).toBeVisible();
 
   await head.context().close();
 });

@@ -1,8 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useId } from 'react';
 
+import { FundForm } from '@/features/finance/fund-form';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
+import { RequisitesForm } from '@/features/identity/association/requisites-form';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { StorageLine } from '@/features/identity/storage/storage-line';
 import { uk } from '@/i18n/uk';
@@ -32,6 +34,12 @@ function SettingsPage() {
       <h1 className="text-2xl font-semibold">{uk.nav.settings}</h1>
       <Section title={uk.associationData.title}>
         <AssociationDataForm key={associationId} associationId={associationId} />
+      </Section>
+      <Section title={uk.requisites.title}>
+        <RequisitesForm key={associationId} associationId={associationId} />
+      </Section>
+      <Section title={uk.fund.title}>
+        <FundForm key={associationId} associationId={associationId} />
       </Section>
       <Section title={uk.settings.title}>{protocol}</Section>
       <Section title={uk.storage.title}>

@@ -28,6 +28,10 @@ let refusal: Response | undefined;
 let calls: string[];
 let card: { name: string; edrpou: string | null; address: string | null };
 let bodies: Record<string, unknown>[];
+let requisites: Record<string, unknown>;
+let fund: Record<string, unknown>;
+const identityRecord = `/api/identity/associations/${association}/requisites`;
+const fundRecord = `/api/finance/associations/${association}/fund`;
 
 const amount = { amount_kopiyky: 100, confirmed_by_member_id: null, confirmed_at: null };
 const libraryDocument = {
@@ -68,6 +72,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
     const sent = JSON.parse(String(init?.body));
     bodies.push(sent);
     if (refusal) return refusal.clone();
+    if (path === identityRecord) return json(200, (requisites = { ...requisites, ...sent }));
+    if (path === fundRecord) return json(200, (fund = { ...fund, ...sent }));
     const open = path === '/api/identity/associations';
     if (open || path === `/api/identity/associations/${association}`) {
       card = { name: sent.association_name, edrpou: sent.edrpou, address: sent.association_address };
@@ -77,6 +83,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
     if (path === `${gov}/settings`) return json(200, { id: 's1', ...sent, next_number: 1, created_by_member_id: null, created_at: '2027-01-01T00:00:00Z' });
     return json(422, { status: 422, code: 'governance.roster_entry_invalid', errors: [{ pointer: '/position', detail: 'x' }] });
   }
+  if (path === identityRecord) return json(200, requisites);
+  if (path === fundRecord) return json(200, fund);
   if (path === '/api/identity/session') return json(200, { account_id: person, email: 'user-1@example.test', is_operator: admin, hosted });
   if (path === '/api/identity/memberships') {
     const items = position === undefined ? [] : [{ association_id: association, association_name: card.name, association_state: 'connected', board_member_id: position && person, position }];
@@ -116,6 +124,20 @@ beforeEach(() => {
   calls = [];
   card = { name: 'ОСББ «Липки»', edrpou: '12345678', address: 'вул. Тестова, 1' };
   bodies = [];
+  requisites = { phone: null, email: null, iban: null, bank_name: null };
+  fund = {
+    name: null,
+    iban: null,
+    bank_name: null,
+    contribution_kopiyky: null,
+    service_fee_kopiyky: null,
+    agreement_signed_on: null,
+    managing_company_name: null,
+    managing_company_edrpou: null,
+    contract_document_id: null,
+    agreement_document_id: null,
+    contract_id: null,
+  };
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => fakeApi(input, init)));
 });
 afterEach(() => {
@@ -184,7 +206,11 @@ const surfaces: [string, string, () => Promise<unknown>, (() => unknown)[]][] = 
     'the settings',
     '/settings',
     () => screen.findByLabelText(uk.settings.meetingForm),
-    [() => within(screen.getByRole('form', { name: uk.settings.title })).queryByRole('button', { name: uk.settings.save }), () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
+    [
+      () => within(screen.getByRole('form', { name: uk.settings.title })).queryByRole('button', { name: uk.settings.save }),
+      () => within(screen.getByRole('form', { name: uk.requisites.title })).queryByRole('button', { name: uk.settings.save }),
+      () => within(screen.getByRole('form', { name: uk.fund.title })).queryByRole('button', { name: uk.settings.save }),
+      () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
   ],
 ];
 
@@ -447,13 +473,13 @@ describe('the settings of a self-hosted installation', () => {
     return form;
   };
 
-  it('has one h1 and three sections, behind a tab of the same name', async () => {
+  it('has one h1 and five sections, behind a tab of the same name', async () => {
     open(at('/settings'));
     await dataForm();
     const tabs = within(screen.getByRole('navigation', { name: uk.shell.settingsTabs }));
     expect(tabs.getByRole('link', { name: uk.nav.settings })).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([data.title, uk.settings.title, uk.storage.title]);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.associationData.title, uk.requisites.title, uk.fund.title, uk.settings.title, uk.storage.title]);
     expect(await screen.findByText(uk.storage.lineNotConnected)).toBeInTheDocument();
   });
 
@@ -521,5 +547,112 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
     expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);
+  });
+});
+
+describe('the requisites and the fund in the settings', () => {
+  const r = uk.requisites;
+  const f = uk.fund;
+  const formOf = async (name: string) => within(await screen.findByRole('form', { name }));
+  const save = (form: ReturnType<typeof within>) => fireEvent.click(form.getByRole('button', { name: uk.settings.save }));
+  const groupOf = (form: ReturnType<typeof within>, name: string) => within(form.getByRole('group', { name }));
+  const stored = {
+    name: 'Фонд «Тест»',
+    iban: 'UA983000000000000000000000001',
+    bank_name: 'Тестовий банк',
+    contribution_kopiyky: 750,
+    service_fee_kopiyky: 123450000,
+    agreement_signed_on: '2027-01-12',
+    managing_company_name: 'ТОВ «Тестова компанія»',
+    managing_company_edrpou: '12345678',
+    contract_document_id: documentId,
+    agreement_document_id: null,
+  };
+
+  it('saves the requisites as typed, blank ones as null, and shows what the server made of them', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.phone, '0000000000');
+    typeIn(form, r.email, '');
+    save(form);
+    expect(await form.findByText(r.saved)).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ phone: '0000000000', email: null, iban: null, bank_name: null });
+  });
+
+  it('saves the fund with the money in kopiyky', async () => {
+    open(at('/settings'));
+    const form = await formOf(f.title);
+    typeIn(form, f.name, stored.name);
+    typeIn(form, f.iban, stored.iban);
+    typeIn(form, f.bank, stored.bank_name);
+    typeIn(form, f.contribution, '7,5');
+    typeIn(form, f.companyName, stored.managing_company_name);
+    typeIn(form, f.edrpou, stored.managing_company_edrpou);
+    typeIn(form, f.signedOn, stored.agreement_signed_on);
+    typeIn(form, f.serviceFee, '1 234 500');
+    fireEvent.click(groupOf(form, f.contractDocument).getByRole('button', { name: f.pick }));
+    fireEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Кошторис № 14/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await form.findByRole('link', { name: 'Кошторис № 14' })).toHaveAttribute('href', at(`/documents/${documentId}`));
+    save(form);
+    expect(await form.findByText(f.saved)).toBeInTheDocument();
+    expect(bodies).toEqual([stored]);
+    // The answer replaces the typed text.
+    expect(field(form, f.contribution)).toHaveValue('7,50');
+  });
+
+  it('sends null for what was cleared or removed', async () => {
+    fund = { ...stored, contract_id: 'c1' };
+    open(at('/settings'));
+    const form = await formOf(f.title);
+    fireEvent.click(groupOf(form, f.contractDocument).getByRole('button', { name: f.remove }));
+    for (const name of [f.name, f.contribution, f.signedOn, f.serviceFee]) typeIn(form, name, '');
+    save(form);
+    expect(await form.findByText(f.saved)).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ ...stored, name: null, contribution_kopiyky: null, agreement_signed_on: null, service_fee_kopiyky: null, contract_document_id: null });
+  });
+
+  it('sends nothing while a sum is not an amount or a date is partly typed', async () => {
+    open(at('/settings'));
+    const form = await formOf(f.title);
+    typeIn(form, f.contribution, '7,555');
+    typeIn(form, f.serviceFee, 'тисяча');
+    Object.defineProperty(field(form, f.signedOn), 'validity', { value: { badInput: true } });
+    save(form);
+    expect(await form.findByText(f.fieldErrors.contribution_kopiyky)).toBeInTheDocument();
+    expect(form.getByText(f.fieldErrors.service_fee_kopiyky)).toBeInTheDocument();
+    expect(form.getByText(f.partialDate)).toBeInTheDocument();
+    expect(bodies).toEqual([]);
+  });
+
+  it.each([
+    [r.title, r.iban, r.fieldErrors, 'identity.application_invalid'],
+    [f.title, f.iban, f.fieldErrors, undefined],
+  ] as const)('keeps the typed values of «%s» after a 422 and words every field', async (title, label, texts, code) => {
+    refusal = problem(422, code, Object.keys(texts).map((name) => `/${name}`));
+    open(at('/settings'));
+    const form = await formOf(title);
+    typeIn(form, label, 'UA00');
+    save(form);
+    for (const text of Object.values(texts)) expect((await form.findAllByText(text)).length).toBeGreaterThan(0);
+    expect(field(form, label)).toHaveValue('UA00');
+    expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  it('says so when a stored document cannot be read', async () => {
+    fund = { ...fund, agreement_document_id: '00000000-0000-7000-8000-00000000d999' };
+    open(at('/settings'));
+    const form = await formOf(f.title);
+    expect(await groupOf(form, f.agreementDocument).findByText(f.unreadableDocument)).toBeInTheDocument();
+  });
+
+  it('shows neither on a hosted installation and reads neither', async () => {
+    hosted = true;
+    open(at('/settings'));
+    await screen.findByLabelText(uk.settings.meetingForm);
+    expect(screen.queryByRole('form', { name: r.title })).toBeNull();
+    expect(screen.queryByRole('form', { name: f.title })).toBeNull();
+    expect(calls.filter((c) => /requisites|fund/.test(c))).toEqual([]);
   });
 });

@@ -88,6 +88,37 @@ async function addPerson(admin: Page, name: string, email: string, position: str
   await expect(admin.getByRole('listitem').filter({ hasText: name })).toContainText(position);
 }
 
+// The sections of «Налаштування»: what was saved is there after a reload.
+async function fillRequisitesAndFund(admin: Page, run: string) {
+  const iban = 'UA983000000000000000000000001';
+  await admin.goto('/');
+  await admin.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  const contacts = admin.getByRole('form', { name: 'Контакти і рахунок ОСББ' });
+  await contacts.getByLabel('Пошта').fill('board@example.test');
+  await contacts.getByLabel('IBAN').fill(iban);
+  await contacts.getByLabel('Банк').fill(`Банк ${run}`);
+  await contacts.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(contacts.getByText('Контакти й рахунок збережено')).toBeVisible();
+
+  const fund = admin.getByRole('form', { name: 'Фонд і управляюча компанія' });
+  await fund.getByLabel('Назва фонду').fill(`Фонд ${run}`);
+  await fund.getByLabel('IBAN окремого рахунку').fill(iban);
+  await fund.getByLabel('Внесок за м² на місяць, грн').fill('7,5');
+  await fund.getByLabel('Назва компанії').fill(`Компанія ${run}`);
+  await fund.getByLabel('ЄДРПОУ').fill('12345678');
+  await fund.getByLabel('Дата додаткової угоди').fill('2027-01-12');
+  await fund.getByLabel('Винагорода на місяць, грн').fill('1500,05');
+  await fund.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(fund.getByText('Дані фонду й компанії збережено')).toBeVisible();
+
+  await admin.reload();
+  await expect(contacts.getByLabel('IBAN')).toHaveValue(iban);
+  await expect(contacts.getByLabel('Банк')).toHaveValue(`Банк ${run}`);
+  await expect(fund.getByLabel('Назва фонду')).toHaveValue(`Фонд ${run}`);
+  await expect(fund.getByLabel('Внесок за м² на місяць, грн')).toHaveValue('7,50');
+  await expect(fund.getByLabel('Винагорода на місяць, грн')).toHaveValue(/^1\s500,05$/);
+}
+
 test('the admin adds the board and the ревізор, a member writes, the ревізор only reads, a stranger is refused', async ({ browser }) => {
   const member = newEmail('member');
   const auditor = newEmail('auditor');
@@ -105,6 +136,8 @@ test('the admin adds the board and the ревізор, a member writes, the ре
   await admin.goto('/applications');
   await expect(admin).toHaveURL(/\/no-access$/);
   await noHostedLinks(admin);
+
+  await fillRequisitesAndFund(admin, run);
 
   const board = await sessionOf(browser, member);
   await board.getByRole('link', { name: 'Налаштування', exact: true }).click();
@@ -152,7 +185,8 @@ test('the admin adds the board and the ревізор, a member writes, the ре
 
   await reader.getByRole('link', { name: 'Налаштування', exact: true }).click();
   await expect(reader.getByLabel('Форма засідання')).toBeDisabled();
-  await expect(reader.getByLabel('Назва')).toBeDisabled();
+  await expect(reader.getByRole('form', { name: 'Дані ОСББ' }).getByLabel('Назва')).toBeDisabled();
+  await expect(reader.getByRole('form', { name: 'Фонд і управляюча компанія' }).getByLabel('Назва фонду')).toBeDisabled();
   await absent('Зберегти');
   await noHostedLinks(reader);
 

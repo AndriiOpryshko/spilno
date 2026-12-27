@@ -238,10 +238,7 @@ func caseFolder(c ports.CaseRecord) []ports.Folder {
 // recordDocument writes the files row, the document row and the copied card in one transaction. A previous
 // version that was already replaced is accepted here: it starts a branch.
 func (s *CaseService) recordDocument(ctx context.Context, association, caseID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (doc ports.CaseDocumentRecord, err error) {
-	d, err := newDocument(&caseID, by, mediaType, stored, up)
-	if err != nil {
-		return doc, err
-	}
+	d := newDocument(&caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) (e error) {
 		if up.PreviousVersionID != nil {
 			// So that the copied card is the one the last concurrent save left. A row that is gone means a deleted

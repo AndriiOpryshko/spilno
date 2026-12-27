@@ -19,7 +19,7 @@ const meta = {
   title: 'Shell/Sidebar',
   component: Sidebar,
   decorators: [withRouter],
-  args: { associationId, associationName: 'ОСББ «Липки»', isOperator: false },
+  args: { associationId, associationName: 'ОСББ «Липки»' },
 } satisfies Meta<typeof Sidebar>;
 
 export default meta;
@@ -34,20 +34,13 @@ export const WithAssociationCard: Story = {
   },
 };
 
-// A person on one roster still reaches their заявки and the form (AC-01, AC-04d, AC-05).
-export const WithApplicationLinks: Story = {
+// Settings, заявки and the оператор's section sit behind the one «Налаштування» link.
+export const WithSettingsLink: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('link', { name: 'Мої заявки' })).toHaveAttribute('href', '/applications');
-    await expect(canvas.getByRole('link', { name: 'Подати заявку на підключення' })).toHaveAttribute('href', '/applications/new?kind=connection');
-  },
-};
-
-export const WithOperatorEntry: Story = {
-  args: { isOperator: true },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('link', { name: 'Оператор' })).toHaveAttribute('href', '/operator');
-    await expect(canvas.getByRole('link', { name: 'ОСББ' })).toBeInTheDocument();
+    await expect(await canvas.findByRole('link', { name: 'Налаштування' })).toHaveAttribute('href', `/o/${associationId}/settings`);
+    await expect(canvas.queryByRole('link', { name: 'Мої заявки' })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Оператор' })).toBeNull();
+    await expect(canvas.queryByText('Збори')).toBeNull();
   },
 };

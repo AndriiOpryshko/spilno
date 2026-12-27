@@ -263,7 +263,7 @@ describe('in-app links navigate through the router, not by a page load', () => {
     };
     const router = renderInRouter(<AssociationCard card={card} />);
     const link = await screen.findByRole('link', { name: 'Подати запит на передачу' });
-    expect(link.getAttribute('href')).toBe(`/applications/new?kind=transfer&association_id=${lypky}`);
+    expect(link.getAttribute('href')).toBe(`/applications/new?kind=transfer&association_id=${lypky}&from=${lypky}`);
     fireEvent.click(link);
     await waitFor(() => expect(router.state.location.pathname).toBe('/applications/new'));
     expect(router.state.location.search).toMatchObject({ kind: 'transfer', association_id: lypky });

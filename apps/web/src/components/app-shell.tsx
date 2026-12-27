@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
+import { Settings } from 'lucide-react';
 import { useState } from 'react';
 
 import { uk } from '@/i18n/uk';
@@ -12,17 +13,14 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
-const soon = [uk.nav.meetings];
-
 interface NavProps {
   associationId: string;
   associationName: string;
-  isOperator: boolean;
   // The sign-out button; the shell itself makes no requests.
   account?: React.ReactNode;
 }
 
-function NavLinks({ associationId, isOperator }: NavProps) {
+function NavLinks({ associationId }: NavProps) {
   return (
     <>
       <Link to="/o/$associationId/protocols" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
@@ -40,26 +38,17 @@ function NavLinks({ associationId, isOperator }: NavProps) {
       <Link to="/o/$associationId/registry" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
         {uk.nav.registry}
       </Link>
-      <Link to="/o/$associationId/settings" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
-        {uk.nav.settings}
-      </Link>
-      <Link to="/applications" className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }} activeOptions={{ exact: true }}>
-        {uk.applications.filing.linkOpen}
-      </Link>
-      <Link to="/applications/new" search={{ kind: 'connection' }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent">
-        {uk.applications.filing.linkConnection}
-      </Link>
-      {isOperator && (
-        <Link to="/operator" className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent">
-          {uk.operator.entry}
-        </Link>
-      )}
-      {soon.map((label) => (
-        <span key={label} title={uk.nav.soon} aria-disabled className="flex cursor-default items-center justify-between rounded-md px-3 py-2 opacity-40">
-          {label}
-        </span>
-      ))}
     </>
+  );
+}
+
+// Everything that is not daily work sits behind this one link (the settings area).
+function SettingsLink({ associationId }: NavProps) {
+  return (
+    <Link to="/o/$associationId/settings" params={{ associationId }} className="flex items-center gap-2 rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent">
+      <Settings aria-hidden className="size-4" />
+      {uk.nav.settings}
+    </Link>
   );
 }
 
@@ -81,7 +70,10 @@ export function Sidebar(props: NavProps) {
       <nav className="mt-3 flex flex-col gap-1 text-[13px]">
         <NavLinks {...props} />
       </nav>
-      {props.account && <div className="mt-auto pt-3">{props.account}</div>}
+      <div className="mt-auto flex flex-col pt-3 text-[13px]">
+        <SettingsLink {...props} />
+        {props.account}
+      </div>
     </aside>
   );
 }
@@ -106,6 +98,7 @@ function MobileMenu(props: NavProps) {
             {uk.shell.home}
           </Link>
           <NavLinks {...props} />
+          <SettingsLink {...props} />
         </nav>
       )}
       {/* Closing the menu hides the button only: a failed sign-out still shows its alert. */}

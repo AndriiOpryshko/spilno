@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { routeTree } from '@/routeTree.gen';
 
 import { SignOutButton } from './sign-out-button';
-import { hasSiteHeader, parentOf } from './site-header';
+import { hasSiteHeader } from './site-header';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -39,25 +39,37 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('SiteHeader', () => {
   it('leads home and to the заявки, and hides the operator entry from others', async () => {
-    open('/applications');
+    open('/no-access');
     const nav = await screen.findByRole('navigation', { name: 'Навігація сайту' });
     expect(within(nav).getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
     expect(within(nav).getByRole('link', { name: 'Мої заявки' })).toHaveAttribute('href', '/applications');
     expect(within(nav).queryByRole('link', { name: 'Оператор' })).toBeNull();
-    expect(within(nav).queryByRole('link', { name: 'Назад' })).toBeNull();
   });
 
-  it('gives the оператор the way back to the section', async () => {
-    open('/applications/new', { operator: true });
+  it('gives the оператор the way to the section', async () => {
+    open('/no-access', { operator: true });
     const nav = await screen.findByRole('navigation', { name: 'Навігація сайту' });
     expect(within(nav).getByRole('link', { name: 'Оператор' })).toHaveAttribute('href', '/operator');
-    expect(within(nav).getByRole('link', { name: 'Назад' })).toHaveAttribute('href', '/applications');
+  });
+
+  it('stays on an unknown address, so a signed-in person has a way out', async () => {
+    open('/nope');
+    const nav = await screen.findByRole('navigation', { name: 'Навігація сайту' });
+    expect(within(nav).getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
   });
 
   it('is absent on the sign-in page', async () => {
     open('/sign-in');
     await screen.findByRole('link', { name: 'Увійти' });
     expect(screen.queryByRole('banner')).toBeNull();
+  });
+
+  it('shows a signed-out person the form with no header and no tabs', async () => {
+    open('/applications/new', { signedIn: false });
+    expect(await screen.findByRole('heading', { name: 'Заявка на підключення' })).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('banner')).toBeNull();
+    expect(screen.queryByRole('navigation')).toBeNull();
   });
 
   it.each([204, 401])('signs out on a %i and loads the sign-in page anew, so no page or cache is left', async (signOut) => {
@@ -94,11 +106,12 @@ describe('SiteHeader', () => {
     expect(router.state.location.pathname).toBe('/applications');
   });
 
-  it('knows the parent of a record and the pages without a header', () => {
-    expect(parentOf('/applications')).toBeUndefined();
-    expect(parentOf('/applications/1')).toBe('/applications');
-    expect(parentOf('/operator/applications/1')).toBe('/operator/applications');
+  it('shows only where neither the sidebar nor the settings frame is', () => {
+    expect(hasSiteHeader('/')).toBe(true);
+    expect(hasSiteHeader('/no-access')).toBe(true);
+    expect(hasSiteHeader('/nope')).toBe(true);
+    expect(hasSiteHeader('/applications')).toBe(false);
+    expect(hasSiteHeader('/operator')).toBe(false);
     expect(hasSiteHeader('/o/1/cases')).toBe(false);
-    expect(hasSiteHeader('/operator')).toBe(true);
   });
 });

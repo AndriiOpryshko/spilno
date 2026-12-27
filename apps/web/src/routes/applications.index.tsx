@@ -11,7 +11,7 @@ function ApplicationsList() {
   if (!query.data) return <PageSkeleton />;
   const items = query.data.data.items;
   return (
-    <div className="mx-auto grid max-w-xl gap-4 px-4 py-8">
+    <div className="grid gap-4">
       <h1 className="text-2xl font-semibold">{uk.applications.title}</h1>
       <Link className="text-sm underline" to="/applications/new" search={{ kind: 'connection' }}>
         {uk.applications.filing.linkConnection}

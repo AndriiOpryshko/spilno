@@ -49,7 +49,7 @@ export function ApplicationDetail({ applicationId }: { applicationId: string }) 
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (
-    <div className="mx-auto grid max-w-xl gap-4 px-4 py-8">
+    <div className="grid gap-4">
       <h1 className="text-2xl font-semibold">{application.association_name}</h1>
       <StatusLine application={application} />
       {application.state === 'rejected' && (

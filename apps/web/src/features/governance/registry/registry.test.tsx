@@ -434,7 +434,7 @@ describe('the registry of a вимкнене ОСББ stays readable (AC-26)', (
 describe('the registry in the navigation (AC-09)', () => {
   it('links «Реєстр протоколів» in the sidebar to the registry of its own association', async () => {
     const router = createRouter({
-      routeTree: createRootRoute({ component: () => <Sidebar associationId={lypky} associationName="ОСББ «Липки»" isOperator={false} /> }),
+      routeTree: createRootRoute({ component: () => <Sidebar associationId={lypky} associationName="ОСББ «Липки»" /> }),
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
     render(<RouterProvider router={router} />);

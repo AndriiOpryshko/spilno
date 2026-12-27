@@ -65,8 +65,8 @@ that names it is covered inside that flow, not by a separate browser test.
 | AC-01 happy path | a signed-in person files a complete заявка with the signed extract | integration | recorded as очікує with the filing date; the stored file equals the uploaded one byte for byte; the same for a person who is a член правління of another association |
 | AC-01 | голова files a заявка through the form (Flow US-01) | e2e-through-UI | the form is opened by the link on the person's list of заявки, not by a typed address; «Заявку подано, очікує розгляду оператором» |
 | AC-01 | the list of заявки leads to the form | component | «Подати заявку на підключення» next to the empty message and above a list that has a заявка |
-| AC-01, AC-05, AC-06, AC-14 | a person on one roster reaches their заявки and the form from inside the association | component (association sidebar, picker) | «Мої заявки» and «Подати заявку на підключення» in the sidebar of the association layout, for a person on one roster and on several; «Мої заявки» in the picker too |
-| AC-01, AC-05 | a member of one association files a second заявка from inside it and follows it | e2e-through-UI (the AC-04d spec) | the second заявка is filed by the sidebar link (the person's first is approved, so `/` opens it) and followed by «Мої заявки» from the sidebar; no address typed |
+| AC-01, AC-05, AC-06, AC-14 | a person on one roster reaches their заявки and the form from inside the association | component (settings area, picker) | «Мої заявки» and «Заявка на підключення» as tabs behind «Налаштування» in the sidebar of the association layout, for a person on one roster and on several; «Мої заявки» in the picker too |
+| AC-01, AC-05 | a member of one association files a second заявка from inside it and follows it | e2e-through-UI (the AC-04d spec) | the second заявка is filed through «Налаштування» (the person's first is approved, so `/` opens it) and followed by the «Мої заявки» tab there; no address typed |
 | AC-01 | the position is shown as «голова правління» and cannot be chosen | component + visual-regression (filing form) | no position control; term end optional |
 | AC-02 error | every missing or wrong field of a заявка and of a запит is named at once | unit (table: code not of 8 digits, empty name, empty address, empty full name, another position, no term start, term start after the filing date, no file; the запит's own fields) | all broken fields listed together |
 | AC-02 | an incomplete filing records nothing | integration + contract | refused; no application, filing or extract stored; the answer names each broken field in the agreed shape |
@@ -80,6 +80,7 @@ that names it is covered inside that flow, not by a separate browser test.
 | AC-04d cross-context | a person on two rosters works in each association separately | unit (access matrix) + integration + contract | the list of own associations has both; records, roster and settings of each are returned only under that association and only to a person on its roster |
 | AC-04d | two windows hold two associations after sign-in | e2e-through-UI | the person's second заявка is filed from inside the first association (see AC-01 above); the windows are two pages of one browser, so one session: the person picks an association in each and opens its card from the sidebar; each window keeps its own after reloads; every page names its association |
 | AC-04d | a person reaches every association they are in, and the form for another one | component | every screen reads memberships through one hook, so the twenty-first association opens on its protocol page and from the storage callback as well as in the layout; a server that repeats a cursor ends in the shared fallback after a bounded number of requests; the picker carries «Подати заявку на підключення» under the associations |
+| AC-04d | the settings area keeps the association in the address | component | `identity/shell/settings-shell.test.tsx`: `from` kept across the tabs, into a record and back and through the `/operator` redirect; an absent, foreign or garbage `from` leads home and names no association |
 | AC-30 legal competence | a filing by a голова whose term already ended is refused | unit (table: end before the filing date refused; end on the filing date accepted; no end accepted; заявка and запит) | refused only when the end is earlier than the filing date |
 | AC-30 | the ended term is refused at filing and nothing is recorded | integration + contract + e2e-through-UI | «Строк повноважень голови вже завершився — подайте витяг після переобрання» |
 
@@ -245,7 +246,7 @@ that names it is covered inside that flow, not by a separate browser test.
 
 The browser specs by criterion (`apps/web/e2e/`); a typed address is used only where there is nothing to click.
 No spec types the address of a filing form: the заявка form is opened by its link from `/`, from the list of
-заявки or from the sidebar of the association (`openConnectionForm` in `support.ts`), the запит form by the link
+заявки or from «Налаштування» inside the association (`openConnectionForm` in `support.ts`), the запит form by the link
 on the refusal or on the card (`openTransferFormFromCard` in `transfer-support.ts`).
 
 | Spec | Criteria |
@@ -260,7 +261,7 @@ on the refusal or on the card (`openTransferFormFromCard` in `transfer-support.t
 | `us08-connect-storage.spec.ts` | AC-27, AC-28, AC-28b |
 | `us09-association-card.spec.ts` | AC-20, AC-29 |
 | `refusals.spec.ts` | AC-02, AC-03, AC-03b, AC-04, AC-04b, AC-04c, AC-11, AC-11b, AC-12, AC-13, AC-15, AC-30 |
-| `access.spec.ts` | AC-01 and AC-05 (the second заявка from the sidebar), AC-04d, AC-07, AC-16, AC-16b, AC-16c |
+| `access.spec.ts` | AC-01 and AC-05 (the second заявка through «Налаштування»), AC-04d, AC-07, AC-16, AC-16b, AC-16c |
 
 AC-19b, AC-19c, AC-24b and AC-27b have no browser flow of their own, as the rows above say: integration and component.
 
@@ -307,11 +308,11 @@ tree. The test of the second follow-up that was replaced is `TestGuardCodesMirro
 
 | AC | Go tests | Component tests and specs |
 |---|---|---|
-| AC-01, AC-05, AC-06, AC-14 | — | `identity/shell/association-shell.test.tsx` «links «Мої заявки» and «Подати заявку на підключення» in the sidebar for a person on %s (AC-01, AC-05, AC-06, AC-14)» (one roster, several rosters); `identity/shell/shell.test.tsx` «AssociationPicker: the lasting link to the list of заявки (AC-05, AC-14)»; `access.spec.ts` «AC-04d: two windows of one person hold two associations and keep them after reloads», which now files the second заявка from the sidebar and follows it from «Мої заявки» |
+| AC-01, AC-05, AC-06, AC-14 | — | `identity/shell/association-shell.test.tsx` «reaches «Мої заявки» and «Заявка на підключення» from the sidebar through «Налаштування» for a person on %s (AC-01, AC-05, AC-06, AC-14)» (one roster, several rosters); `identity/shell/shell.test.tsx` «AssociationPicker: the lasting link to the list of заявки (AC-05, AC-14)»; `access.spec.ts` «AC-04d: two windows of one person hold two associations and keep them after reloads», which now files the second заявка through «Налаштування» and follows it from «Мої заявки» |
 | AC-02 | `platform/contract_test.go` `TestFileOperationsAdvertisePayloadTooLarge`; `identity/applications_413_contract_test.go` `TestOversizeFilingAnswersTheAdvertised413` | `identity/applications/filing-form.test.tsx` «names a refused extract together with every other broken field after one submit (AC-02)», «names only the extract and records nothing when a refused extract sits next to valid fields (AC-02)»; the two refusal tests of the second follow-up were renamed «… sending no refused file (AC-02)» (see above) |
 | AC-04c, AC-21 | — | `identity/shell/page-states.test.tsx` the page «the оператор's queue» in the table of pages; `identity/operator/review-page.test.tsx` «keeps the list markup valid while a competing заявка loads: only <li> children, the skeleton inside one» |
 | AC-04d, AC-19 | — | `identity/shell/association-shell.test.tsx` «stays in the twenty-first association on the protocol page (T119, R06)», «ends in the shared fallback after a bounded number of requests when the server repeats a cursor (T119, S12)»; `identity/storage/storage-line.test.tsx` «StorageCallbackLost without an association id (T119, R06)»; `identity/reuse.test.tsx` «reads memberships only through useAllMemberships (T119, R06)» |
-| AC-05 | `identity/signin_test.go` `TestSignInCookiePathFollowsTheRedirectAddress`; `platform/contract_test.go` `TestSignInOperationsDescribeThePendingCookie`; `identity/state_bounded_test.go` `TestBogusSignInCallbacksLeaveServerMemoryBounded`, `TestBogusCallbackFloodKeepsEarlierSignInAndReplayRefusal` | the AC-04d spec above, for «Мої заявки» from the sidebar |
+| AC-05 | `identity/signin_test.go` `TestSignInCookiePathFollowsTheRedirectAddress`; `platform/contract_test.go` `TestSignInOperationsDescribeThePendingCookie`; `identity/state_bounded_test.go` `TestBogusSignInCallbacksLeaveServerMemoryBounded`, `TestBogusCallbackFloodKeepsEarlierSignInAndReplayRefusal` | the AC-04d spec above, for «Мої заявки» through «Налаштування» |
 | AC-16c | — | `access.spec.ts` «AC-16c: the оператор decides nothing they filed themselves», which no longer depends on the оператор's rosters and passes twice on one database |
 | AC-17 | — | `identity/association/association-card.test.tsx` «offers the запит link on the card of an association connected by a заявка (AC-17)», «shows the by-hand badge only on the hand-made association»; `us04-file-transfer.spec.ts` «US-04: a newly elected голова who is already on the roster files a запит from the card (AC-17)»; the baselines `association-card-chromium-linux-arm64.png` and `-linux-x64.png` |
 | AC-19, AC-20 | `platform/contract_test.go` `TestUpdateBoardMemberNamesTheTermEndRefusal`, `TestDecisionEffectIsAStringEnumByRef`, `TestGeneratedGovernanceCodeHasNoNilConstant`, `TestDeltaEqualsTheLiveContract` | — |

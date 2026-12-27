@@ -19,7 +19,7 @@ export function AssociationCard({ card }: { card: Card }) {
         <p>{card.head_full_name ?? t.noHead}</p>
         {card.connected_by_hand && <Badge variant="outline">{t.byHand}</Badge>}
         <div>
-          <Link className="underline" to="/applications/new" search={{ kind: 'transfer', association_id: card.id }}>
+          <Link className="underline" to="/applications/new" search={{ kind: 'transfer', association_id: card.id, from: card.id }}>
             {t.fileTransfer}
           </Link>
         </div>

@@ -39,6 +39,9 @@ REQUIRED_TEXT = {
     "task-lead": {
         "It is not permission to merge, mark the PR ready, force-push or touch `main`": "merging is the user's",
         "**report only**": "reviewers run in parallel on one tree, and simplify applies fixes by default",
+        "`tenant-isolation-reviewer` |": "a leak between associations is the worst defect here",
+        "`race-hunter` |": "sequential tests miss interleavings",
+        "`web-contract-reviewer` |": "a refusal without its own sentence is a dead end for the user",
         "`STATUS - NEEDS_INPUT`": "the main session reads this line to ask the user",
     },
     "tdd-implementer": {

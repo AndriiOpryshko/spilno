@@ -77,7 +77,20 @@ writing a report file. Each finding comes back as `file:line`, severity, the con
 | ponytail | Skill `ponytail:ponytail-audit`, limited to the packages and folders the diff touches. |
 | simplify | Skill `simplify` on the branch diff, as proposals only. |
 
-If a skill will not start, the reviewer says so. Report that review as not run; never replace it silently.
+In the same message start the project's own reviewers, each by its agent type and only when the diff matches:
+
+| Agent type | When the diff touches |
+| --- | --- |
+| `tenant-isolation-reviewer` | an `adapters/postgres` package, a sqlc query, an RLS policy, a migration that adds a table, or an `/associations/{association_id}/` handler |
+| `race-hunter` | protocol revisions or numbering, `FOR UPDATE`, or a use case that reads and then writes |
+| `web-contract-reviewer` | a component under `apps/web/src/features` that calls a generated hook; name every such component |
+
+They have no `cd`: give them absolute paths of the changed files in the worktree. For `tenant-isolation-reviewer`
+also give the exact command `git diff origin/main...<branch>`, which works from any checkout. They answer in their
+own format; keep it.
+
+If a skill or an agent type will not start, report that review as not run; never replace it silently.
+In the report also name the project reviewers you skipped because nothing matched.
 
 ## 5. Decide
 

@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { selectClass } from '@/components/ui/select-class';
 import { Textarea } from '@/components/ui/textarea';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -37,6 +38,7 @@ export function CardForm({
 }) {
   const id = useId();
   const queryClient = useQueryClient();
+  const { canEdit } = useRights(associationId);
   // What the person types, and the card they started from. Until the first keystroke the form follows the server;
   // from then on a refetch changes neither, so typed values stay and the old revision is sent (AC-51).
   const [draft, setDraft] = useState<{ base: DocumentCard; values: Values }>();
@@ -61,6 +63,8 @@ export function CardForm({
   });
   const busy = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
+  // A reader gets the same fields, all off; per control, not by a fieldset, so the hints still open.
+  const off = !canEdit || replaced || busy;
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
   const roster = useListBoardMembers(associationId, { limit: 100 }, { query: { retry: false, enabled: anyConfirmed } });
@@ -109,7 +113,7 @@ export function CardForm({
       <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
         <div className="grid gap-4 sm:grid-cols-2">
           {field('kind', t.type, (p) => (
-            <select {...p} className={selectClass} disabled={replaced || busy} value={values.kind} onChange={set('kind')}>
+            <select {...p} className={selectClass} disabled={off} value={values.kind} onChange={set('kind')}>
               <option value="">{t.noKind}</option>
               {Object.values(DocumentKind).map((k) => (
                 <option key={k} value={k}>
@@ -119,13 +123,13 @@ export function CardForm({
             </select>
           ))}
           {field('document_date', t.fields.document_date, (p) => (
-            <DateField {...p} disabled={replaced || busy} value={values.document_date} onChange={set('document_date')} />
+            <DateField {...p} disabled={off} value={values.document_date} onChange={set('document_date')} />
           ))}
         </div>
         {texts.map((name) => (
           <div key={name}>
             {field(name, t.fields[name], (p) => (
-              <Input {...p} disabled={replaced || busy} value={values[name]} onChange={set(name)} />
+              <Input {...p} disabled={off} value={values[name]} onChange={set(name)} />
             ))}
           </div>
         ))}
@@ -142,6 +146,7 @@ export function CardForm({
             dirty={dirty}
             replaced={replaced}
             busy={busy}
+            readOnly={!canEdit}
             errorOf={errorOf}
             memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
             onChange={(patch) => setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
@@ -152,7 +157,7 @@ export function CardForm({
           />
         </fieldset>
         {field('description', t.fields.description, (p) => (
-          <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />
+          <Textarea {...p} rows={3} disabled={off} value={values.description} onChange={set('description')} />
         ))}
         {gone && <RequestFallback error={failed} onRetry={reset} />}
         {!gone && refusal && (
@@ -167,20 +172,24 @@ export function CardForm({
             }
           />
         )}
-        <div className="flex items-center gap-1">
-          <Button type="submit" disabled={replaced || busy} aria-describedby={replaced ? `${id}-save-why` : undefined}>
-            {save.isPending ? t.saving : t.save}
-          </Button>
-          {replaced && <InfoHint id={`${id}-save-why`}>{t.replaced}</InfoHint>}
-        </div>
+        {canEdit && (
+          <div className="flex items-center gap-1">
+            <Button type="submit" disabled={replaced || busy} aria-describedby={replaced ? `${id}-save-why` : undefined}>
+              {save.isPending ? t.saving : t.save}
+            </Button>
+            {replaced && <InfoHint id={`${id}-save-why`}>{t.replaced}</InfoHint>}
+          </div>
+        )}
       </form>
-      <DocumentUpload
-        associationId={associationId}
-        previousVersionId={detail.id}
-        blocked={replaced ? t.replaced : dirty ? t.saveBeforeVersion : undefined}
-        onUploaded={onUploaded}
-        onSuperseded={() => void refetch()}
-      />
+      {canEdit && (
+        <DocumentUpload
+          associationId={associationId}
+          previousVersionId={detail.id}
+          blocked={replaced ? t.replaced : dirty ? t.saveBeforeVersion : undefined}
+          onUploaded={onUploaded}
+          onSuperseded={() => void refetch()}
+        />
+      )}
       <LeaveDialog blocker={blocker} />
     </div>
   );

@@ -8,6 +8,8 @@ deciders: ["Andrii Opryshko", "Claude (ao-architecture)"]
 
 # 0004 Let any verified person sign in and derive memberships from rosters
 
+> **Amended 2026-12-27** by [repo ADR 0007](../../../adr/0007-one-association-per-installation-by-default.md): «any verified address signs in» holds only with `SPILNO_HOSTED=true`; by default only the admin and the current roster do. Memberships still come from the rosters.
+
 ## Context and problem statement
 
 Board-protocol [ADR-0003](../../board-protocol/adr/0003-sign-in-with-oidc-and-postgres-sessions.md) refuses sign-in to an account whose address matches no roster person, and `accounts.association_id` is `NOT NULL`. An applicant has no association yet (PRD AC-01, AC-05), and a person may sit on several rosters (AC-04d).

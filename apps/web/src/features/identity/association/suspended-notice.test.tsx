@@ -1,15 +1,22 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { membershipsOf } from '@/test/memberships';
 
 import { AssociationProblemNotice, SuspendedNotice } from './suspended-notice';
 
 const associationId = '00000000-0000-7000-8000-000000000002';
 
+afterEach(() => vi.unstubAllGlobals());
+
 async function renderInRouter(ui: ReactNode) {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(membershipsOf(associationId)), { headers: { 'Content-Type': 'application/json' } })));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createRouter({
-    routeTree: createRootRoute({ component: () => <>{ui}</> }),
+    routeTree: createRootRoute({ component: () => <QueryClientProvider client={client}>{ui}</QueryClientProvider> }),
     history: createMemoryHistory({ initialEntries: ['/'] }),
   });
   render(<RouterProvider router={router} />);
@@ -35,7 +42,7 @@ describe('AssociationProblemNotice', () => {
     await renderInRouter(<AssociationProblemNotice error={error} associationId={associationId} />);
     expect(screen.getByText(/Спершу підключіть сховище документів ОСББ/)).toBeInTheDocument();
     expect(document.body.textContent).toMatch(/будь-який член правління/);
-    const link = screen.getByRole('link');
+    const link = await screen.findByRole('link');
     expect(link.getAttribute('href')).toContain(`/o/${associationId}/association`);
   });
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadConfirmationExtractUrl, getGetAssociationCardUrl } from '@/api/gen/endpoints/identity/identity';
 import { getCreateBoardMemberUrl, getListBoardMembersUrl, getUpdateBoardMemberUrl } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationCard, BoardMember } from '@/api/gen/model';
+import { membershipsOf } from '@/test/memberships';
 
 import { RosterScreen } from './roster-screen';
 
@@ -114,6 +115,7 @@ function fakeApi(url: string, init?: RequestInit): Response {
     return json(200, members.find((m) => m.id === id));
   }
   if (p === getGetAssociationCardUrl(associationId) && method === 'GET') return json(200, card);
+  if (p.endsWith('/identity/memberships')) return json(200, membershipsOf(associationId));
   return json(404, {});
 }
 
@@ -377,6 +379,16 @@ describe('RosterScreen: add a член правління (AC-09)', () => {
 });
 
 describe('RosterScreen: change a член правління (AC-09)', () => {
+  it('reads the memberships again after a save: a person may have changed their own entry', async () => {
+    await renderScreen();
+    fireEvent.click((await entryOf(plainMember.full_name)).getByRole('button', { name: /Змінити/ }));
+    const reads = () => calls.filter((c) => c.path.endsWith('/identity/memberships')).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    const before = reads();
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  });
+
   it('opens the entry in the form, saves a new revision with the term end through the generated operation', async () => {
     await renderScreen();
     const member = await entryOf(plainMember.full_name);

@@ -80,11 +80,16 @@ func safeInTransit(raw string) bool {
 	if err != nil || u.Hostname() == "" {
 		return false
 	}
+	return u.Scheme == "https" || onThisMachine(u)
+}
+
+// onThisMachine is an http or https address of the machine itself.
+func onThisMachine(u *url.URL) bool {
 	switch u.Hostname() {
 	case "localhost", "127.0.0.1", "::1":
 		return u.Scheme == "http" || u.Scheme == "https"
 	}
-	return u.Scheme == "https"
+	return false
 }
 
 func equal(a, b string) int {

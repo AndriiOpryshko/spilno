@@ -1,4 +1,5 @@
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from './inline-alert';
@@ -24,6 +25,8 @@ export function UploadRefusal({ refusal, associationId, newVersion }: { refusal:
   if (refusal === 'empty') return <InlineAlert title={uk.documents.fileEmpty} />;
   if (refusal === 'name') return <InlineAlert title={uk.documents.fileNameInvalid} />;
   if (refusal === 'invalid' || refusal.info?.code === 'governance.file_invalid') return <InlineAlert title={uk.documents.fileInvalid} />;
+  const boardOnly = boardOnlyText(refusal);
+  if (boardOnly) return <InlineAlert title={boardOnly} />;
   const { status, info } = refusal;
   const known =
     (status === 403 && info?.code === 'identity.association_disabled') || (status === 409 && info?.code === 'governance.drive_not_connected');

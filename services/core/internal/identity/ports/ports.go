@@ -96,3 +96,11 @@ type SessionRepository interface {
 	Account(ctx context.Context, tokenHash []byte) (Account, error)
 	Delete(ctx context.Context, tokenHash []byte) error
 }
+
+// OpenProvider is a SignInProvider that vouches for any person's address, so it must not be used without a gate.
+type OpenProvider interface{ SignsInAnyone() }
+
+// AddressPicker is a SignInProvider that signs in the address it is asked for: the development shim only.
+type AddressPicker interface {
+	ForAddress(email string) SignInProvider
+}

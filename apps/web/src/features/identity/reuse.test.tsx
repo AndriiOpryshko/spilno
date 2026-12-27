@@ -292,7 +292,7 @@ describe('the refusal of a personal storage account is an InlineAlert', () => {
     });
     render(<RouterProvider router={createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) })} />);
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Це особистий акаунт члена правління — підключіть акаунт ОСББ');
+    expect(alert).toHaveTextContent('Це особистий акаунт члена правління або ревізора — підключіть акаунт ОСББ');
     expect(alert.querySelector('svg'), 'InlineAlert draws the status glyph inside its alert').not.toBeNull();
   });
 });

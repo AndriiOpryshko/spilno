@@ -36,9 +36,9 @@ func (financeGuardedFakeProvider) Exchange(context.Context, string, string, stri
 
 type financeGuardedRoster struct{ gov *governance.Module }
 
-func (g financeGuardedRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error) {
-	_, ok, err := g.gov.CurrentMember(ctx, association, email, date)
-	return ok, err
+func (g financeGuardedRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (string, bool, error) {
+	m, ok, err := g.gov.CurrentMember(ctx, association, email, date)
+	return m.Position, ok, err
 }
 
 // newGuardedServer serves finance behind the identity guard, as cmd/api does. Every request
@@ -60,6 +60,7 @@ func newGuardedEnv(t *testing.T, cfg finance.Config) (*httptest.Server, *pgxpool
 func newGuardedEnvOn(t *testing.T, pool *pgxpool.Pool, cfg finance.Config, associations ...string) (*httptest.Server, *pgxpool.Pool, http.Handler) {
 	t.Helper()
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	idm.EnableSignIn(identity.SignInConfig{Provider: financeGuardedFakeProvider{}, OperatorEmail: financeGuardEmail})
 	gov := governance.New(pool, idm.HasStorageConnection, nil)
 	r := httpapi.NewRouter()

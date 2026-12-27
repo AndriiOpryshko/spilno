@@ -6,6 +6,7 @@ import (
 	"errors"
 	"mime"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/adapters/http/gen"
@@ -37,10 +38,12 @@ func (h *Handler) ListMemberships(ctx context.Context, _ gen.ListMembershipsRequ
 	}
 	page := gen.MembershipPage{Items: make([]gen.Membership, 0, len(ms))}
 	for _, m := range ms {
-		page.Items = append(page.Items, gen.Membership{
-			AssociationId: m.AssociationID, AssociationName: m.AssociationName, AssociationState: gen.AssociationState(m.State),
-			BoardMemberId: m.BoardMemberID, Position: gen.BoardPosition(m.Position),
-		})
+		item := gen.Membership{AssociationId: m.AssociationID, AssociationName: m.AssociationName, AssociationState: gen.AssociationState(m.State)}
+		if m.BoardMemberID != uuid.Nil {
+			position := gen.BoardPosition(m.Position)
+			item.BoardMemberId, item.Position = &m.BoardMemberID, &position
+		}
+		page.Items = append(page.Items, item)
 	}
 	return gen.ListMemberships200JSONResponse(page), nil
 }

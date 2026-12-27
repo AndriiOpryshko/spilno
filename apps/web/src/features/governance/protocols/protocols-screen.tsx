@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { isDisabledProblem, useAssociationName } from '../association';
@@ -26,6 +27,7 @@ export function ProtocolsScreen() {
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const { canEdit } = useRights(associationId);
   const query = useInfiniteQuery({
     queryKey: [...getListProtocolsQueryKey(associationId), 'pages'],
     queryFn: ({ pageParam, signal }) => listProtocols(associationId, { limit: 100, ...(pageParam && { cursor: pageParam }) }, { signal }),
@@ -45,7 +47,7 @@ export function ProtocolsScreen() {
             <h1 className="text-[26px] font-semibold lg:text-[28px]">{t.title}</h1>
             <InfoHint>{t.hint}</InfoHint>
           </div>
-          {query.data && !disabled && <Button onClick={() => setCreating(true)}>{t.new}</Button>}
+          {query.data && !disabled && canEdit && <Button onClick={() => setCreating(true)}>{t.new}</Button>}
         </div>
         {creating && (
           <NewProtocolDialog
@@ -68,11 +70,11 @@ export function ProtocolsScreen() {
           <div className="flex flex-col items-center gap-2 rounded-lg border bg-card px-6 py-8 text-center">
             <StatusGlyph state="neutral" />
             <p className="font-semibold">{t.empty}</p>
-            <p className="text-[13px] text-muted-foreground">{t.emptyHint}</p>
+            {canEdit && <p className="text-[13px] text-muted-foreground">{t.emptyHint}</p>}
           </div>
         )}
         {/* A failed «Показати ще» or refetch keeps the loaded rows under the error. */}
-        {!disabled && items.length > 0 && <ProtocolList associationId={associationId} items={items} />}
+        {!disabled && items.length > 0 && <ProtocolList associationId={associationId} items={items} canEdit={canEdit} />}
         {!disabled && query.hasNextPage && (
           <Button variant="outline" disabled={query.isFetchingNextPage} onClick={() => query.fetchNextPage()}>
             {query.isFetchingNextPage ? t.loadingMore : t.more}
@@ -83,7 +85,7 @@ export function ProtocolsScreen() {
   );
 }
 
-function ProtocolList({ associationId, items }: { associationId: string; items: ProtocolSummary[] }) {
+function ProtocolList({ associationId, items, canEdit }: { associationId: string; items: ProtocolSummary[]; canEdit: boolean }) {
   return (
     <ul aria-label={t.list} className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_3px_rgba(22,22,40,0.05)]">
       {items.map((p) => {
@@ -104,7 +106,7 @@ function ProtocolList({ associationId, items }: { associationId: string; items: 
               </span>
               <ProtocolStateBadge state={p.state} />
             </Link>
-            {isOpen(p) && (
+            {canEdit && isOpen(p) && (
               <span className="px-4 py-2">
                 <DeleteDraft associationId={associationId} protocol={p} label={uk.protocolPage.remove.of(name)} />
               </span>

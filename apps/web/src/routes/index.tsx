@@ -3,6 +3,7 @@ import { createFileRoute, Navigate, useRouterState } from '@tanstack/react-route
 import { useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { AssociationPicker } from '@/features/identity/shell/association-picker';
 import { resolveEntry } from '@/features/identity/shell/entry';
+import { NotOpenedPage } from '@/features/identity/shell/not-opened-page';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 
@@ -38,6 +39,11 @@ function EntryPage() {
       // An empty cached list may be older than an approval; leaving now would also cancel its refresh.
       if (memberships.isFetching) return <PageSkeleton />;
       return <Navigate to="/applications" replace />;
+    case 'no-access':
+      if (memberships.isFetching) return <PageSkeleton />;
+      return <Navigate to="/no-access" replace />;
+    case 'not-opened':
+      return <NotOpenedPage />;
     case 'association':
       return <Navigate to={to ? '/o/$associationId/documents' : '/o/$associationId/protocols'} params={{ associationId: entry.associationId }} replace />;
     case 'picker':

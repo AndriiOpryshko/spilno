@@ -21,7 +21,7 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
 }
 
 // «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
-export function ReadinessCard({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
+export function ReadinessCard({ associationId, protocol, canPrepare = true }: { associationId: string; protocol: Protocol; canPrepare?: boolean }) {
   const id = useId();
   const blocked = protocol.before_pdf.some((i) => i.blocking);
 
@@ -57,12 +57,14 @@ export function ReadinessCard({ associationId, protocol }: { associationId: stri
           })}
         </ul>
       )}
-      <div className="flex items-center gap-1">
-        <Button disabled aria-describedby={`${id}-why`}>
-          {t.prepare}
-        </Button>
-        <InfoHint id={`${id}-why`}>{t.notYet}</InfoHint>
-      </div>
+      {canPrepare && (
+        <div className="flex items-center gap-1">
+          <Button disabled aria-describedby={`${id}-why`}>
+            {t.prepare}
+          </Button>
+          <InfoHint id={`${id}-why`}>{t.notYet}</InfoHint>
+        </div>
+      )}
     </aside>
   );
 }

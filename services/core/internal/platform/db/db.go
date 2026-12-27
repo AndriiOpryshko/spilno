@@ -128,3 +128,13 @@ func InScope(ctx context.Context, fn func(ctx context.Context) error) error {
 	}
 	return InAssociation(ctx, spec.pool, spec.association, spec.email, fn)
 }
+
+// SQLState is the code of a Postgres error, empty for any other one. Logs and public output carry it instead of
+// the driver's text, which names the host, the user and the database.
+func SQLState(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code
+	}
+	return ""
+}

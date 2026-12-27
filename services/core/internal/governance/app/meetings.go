@@ -63,7 +63,7 @@ func checkChair(ctx context.Context, roster ports.RosterReader, association uuid
 	if err != nil {
 		return err
 	}
-	if !ok || !e.Entry.Term.CoversDate(kyivday.Today(heldAt)) {
+	if !ok || e.Entry.Position == domain.PositionAuditor || !e.Entry.Term.CoversDate(kyivday.Today(heldAt)) {
 		return domain.ErrChairNotOnBoard()
 	}
 	return nil

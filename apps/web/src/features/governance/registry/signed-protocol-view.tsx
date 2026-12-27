@@ -29,7 +29,7 @@ function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: Signed
 
 // The signed protocol, read only: the frozen text, the facts of the meeting, the files to download and the
 // poll history. A locked protocol has no way to change here; only a new decision refers to it (AC-17).
-export function SignedProtocolView({ associationId, protocol }: { associationId: string; protocol: SignedProtocol }) {
+export function SignedProtocolView({ associationId, protocol, canEdit = true }: { associationId: string; protocol: SignedProtocol; canEdit?: boolean }) {
   const facts = protocol.meeting_facts;
   return (
     <div className="max-w-3xl space-y-8">
@@ -39,11 +39,13 @@ export function SignedProtocolView({ associationId, protocol }: { associationId:
         <h1 className="text-[22px] leading-7 font-semibold lg:text-[28px] lg:leading-9">{t.title(protocol.number)}</h1>
         <p className="text-sm text-muted-foreground">{t.meetingDate(formatDate(protocol.meeting_date))}</p>
         <p className="text-sm text-muted-foreground">{uk.protocol.stateIntro.signed}</p>
-        <p className="text-sm">
-          <Link className="underline underline-offset-2" to="/o/$associationId/protocols" params={{ associationId }}>
-            {t.newDecision}
-          </Link>
-        </p>
+        {canEdit && (
+          <p className="text-sm">
+            <Link className="underline underline-offset-2" to="/o/$associationId/protocols" params={{ associationId }}>
+              {t.newDecision}
+            </Link>
+          </p>
+        )}
       </header>
 
       <section aria-labelledby="signed-agenda" className="space-y-4">

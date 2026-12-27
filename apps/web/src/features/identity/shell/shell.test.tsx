@@ -21,7 +21,7 @@ const membership = (association_id: string, association_name: string) => ({
   board_member_id: '00000000-0000-7000-8000-00000000b001',
   position: 'member' as const,
 });
-const person = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false };
+const person = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false, hosted: true };
 const operator = { ...person, is_operator: true };
 
 // Links need a router; the page under test is the root route's component.
@@ -167,9 +167,10 @@ describe('no access (AC-07, AC-16, AC-16b)', () => {
     expect(isNoAccessProblem({ status: 401, info: { code: 'identity.session_required' } })).toBe(false);
   });
 
-  it('renders «Немає доступу» and nothing of the requested record', () => {
-    const { container } = render(<NoAccessPage />);
+  it('renders «Немає доступу», a way to another account and nothing of the requested record', async () => {
+    await renderInRouter(<NoAccessPage />);
     expect(screen.getByRole('heading', { name: 'Немає доступу' })).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/Липки|протокол|справ/i);
+    expect(screen.getByRole('link', { name: 'Увійти іншим акаунтом' })).toHaveAttribute('href', '/sign-in');
+    expect(document.body.textContent).not.toMatch(/Липки|протокол|справ/i);
   });
 });

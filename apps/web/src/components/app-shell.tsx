@@ -102,7 +102,7 @@ function MobileMenu(props: NavProps) {
         </nav>
       )}
       {/* Closing the menu hides the button only: a failed sign-out still shows its alert. */}
-      {props.account && <div className={cn('px-3 text-[13px]', open ? 'pb-3' : '[&>button]:hidden')}>{props.account}</div>}
+      {props.account && <div className={cn('px-3 text-[13px]', open ? 'pb-3' : '[&>button]:hidden [&>[data-slot=view-only]]:hidden')}>{props.account}</div>}
     </div>
   );
 }

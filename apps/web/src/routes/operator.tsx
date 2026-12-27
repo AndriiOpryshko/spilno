@@ -19,7 +19,7 @@ const activeProps = { className: 'bg-accent font-medium' };
 function OperatorLayout() {
   const { from } = Route.useSearch();
   const session = useGetSession({ query: { retry: false } });
-  const isOperator = session.data?.data.is_operator === true;
+  const isOperator = session.data?.data.hosted !== false && session.data?.data.is_operator === true;
   // The same read as the queue page, so the page shares the answer.
   const queue = useListApplicationsForReview(undefined, { query: { enabled: isOperator, retry: false } });
 

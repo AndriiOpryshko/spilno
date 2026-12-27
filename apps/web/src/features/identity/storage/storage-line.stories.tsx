@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { expect, within } from 'storybook/test';
 
+import { membershipsOf } from '@/test/memberships';
 import { StorageCallback, StorageLine } from './storage-line';
 
 const id = '00000000-0000-7000-8000-000000000002';
@@ -14,7 +15,8 @@ type Story = StoryObj<typeof meta>;
 // Replaces the global fetch for one story; the returned cleanup restores it.
 const stubStorage = (body: { connected: boolean; google_account_email: string | null }) => () => {
   const original = globalThis.fetch;
-  globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+  globalThis.fetch = (input) =>
+    Promise.resolve(new Response(JSON.stringify(String(input).endsWith('/identity/memberships') ? membershipsOf(id) : body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
   return () => {
     globalThis.fetch = original;
   };

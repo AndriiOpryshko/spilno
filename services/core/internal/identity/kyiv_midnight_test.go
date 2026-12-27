@@ -28,6 +28,7 @@ func TestApprovalTransfer_AtKyivMidnightTheTermStartDayIsAlreadyToday(t *testing
 	pool, _, _ := testdb.NewTwoAssociations(t)
 	gov := governance.New(pool, nil, nil)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	idm.SetClock(func() time.Time { return pinned })
 	idm.EnableApprovals(identity.ApprovalConfig{
 		SeatHead: func(ctx context.Context, association uuid.UUID, fullName, signInEmail string, termStart, termEnd time.Time, decisionID uuid.UUID) (uuid.UUID, error) {

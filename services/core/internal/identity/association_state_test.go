@@ -33,6 +33,7 @@ func newAssocStateEnv(t *testing.T) *assocStateEnv {
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for p, email := range map[string]string{"member": "member@example.test", "nobody": "nobody@example.test", "operator": guardOperatorEmail} {
 		people[p] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + p, Email: email, EmailVerified: true}

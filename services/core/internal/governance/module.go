@@ -68,6 +68,9 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	return &Module{handler: handler, roster: roster, files: files, cases: cases, documents: documents}
 }
 
+// EnableHosted refuses a position in the board's roster input: positions come from approvals there.
+func (m *Module) EnableHosted() { m.roster.SetHosted() }
+
 // Files is the association-owned file storage the downloads read from.
 type Files = ports.Files
 

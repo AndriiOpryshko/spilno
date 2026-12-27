@@ -2,8 +2,9 @@
 
 Last updated: 2026-12-27.
 
-spilno is an app for the board of a housing association (ОСББ). This copy is run by its author for one allowed Google
-account; nobody else can sign in.
+spilno is an app for the board of a housing association (ОСББ). Whoever installs a copy runs it: one copy serves one
+association, and its admin is the Google account named at installation. The admin and the people on the current roster
+(the board and the ревізор) can sign in; nobody else can.
 
 ## What spilno gets from Google
 
@@ -29,5 +30,6 @@ Nobody except Google, whose services keep the files and sign you in.
 ## How to stop it
 
 Remove spilno's access at <https://myaccount.google.com/connections>: it can no longer reach your Drive. The files stay
-on your Drive, and you can delete them there. To delete the data in the database, or to ask a question, open an issue at
-<https://github.com/AndriiOpryshko/spilno/issues> without personal details.
+on your Drive, and you can delete them there. To delete the data in the database, ask the admin of your installation: the data
+is on their server. Questions about the program itself go to <https://github.com/AndriiOpryshko/spilno/issues>, without
+personal details.

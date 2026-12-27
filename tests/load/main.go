@@ -50,7 +50,7 @@ func envFloat(name string, def float64) float64 {
 }
 
 func main() {
-	base := flag.String("base-url", envOr("BASE_URL", "http://localhost:8080"), "core API address (the stack must run with SPILNO_DEV_SIGN_IN=true)")
+	base := flag.String("base-url", envOr("BASE_URL", "http://localhost:8080"), "core API address (the stack must run with SPILNO_DEV_SIGN_IN=true and SPILNO_HOSTED=true)")
 	operator := flag.String("operator-email", envOr("OPERATOR_EMAIL", "operator@example.test"), "the оператор's address (SPILNO_OPERATOR_EMAIL of the stack)")
 	duration := flag.Duration("duration", envDur("DURATION", 5*time.Minute), "length of the read and write scenarios")
 	readRate := flag.Float64("read-rps", envFloat("READ_RPS", 50), "read mix request rate; also the throughput that must be reached")

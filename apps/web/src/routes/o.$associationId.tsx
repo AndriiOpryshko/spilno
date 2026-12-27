@@ -10,6 +10,7 @@ import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request
 import { SettingsShell } from '@/features/identity/shell/settings-shell';
 import { SignOutButton } from '@/features/identity/shell/sign-out-button';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { ViewOnlyNote } from '@/features/identity/shell/view-only-note';
 
 export const Route = createFileRoute('/o/$associationId')({
   component: AssociationLayout,
@@ -62,7 +63,12 @@ function AssociationLayout() {
   }
 
   return (
-    <AssociationShell associationId={associationId} associationName={membership.association_name} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
+    <AssociationShell associationId={associationId} associationName={membership.association_name} notice={notice} account={
+      <>
+        <ViewOnlyNote associationId={associationId} className="px-3 py-1" />
+        <SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />
+      </>
+    }>
       <Outlet />
     </AssociationShell>
   );

@@ -3,10 +3,12 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
 import { completeStorageConnection, getGetStorageConnectionQueryKey, getStartStorageConnectionUrl, useGetStorageConnection } from '@/api/gen/endpoints/identity/identity';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
@@ -14,17 +16,26 @@ export const storageFlowKey = 'storage-flow-association-id';
 
 export function StorageLine({ associationId }: { associationId: string }) {
   const connection = useGetStorageConnection(associationId);
+  const { canManage } = useRights(associationId);
   if (connection.isError) return <RequestFallback error={connection.error} onRetry={() => void connection.refetch()} />;
   if (!connection.data) return <Skeleton className="h-5 w-48" />;
   const { connected, google_account_email: email } = connection.data.data;
-  if (connected) return <p>{uk.storage.line(email ?? '')}</p>;
   return (
-    <p className="space-x-2">
-      <span>{uk.storage.lineNotConnected}</span>
-      <a className="underline" href={getStartStorageConnectionUrl(associationId)} onClick={() => sessionStorage.setItem(storageFlowKey, associationId)}>
-        {uk.storage.connect}
-      </a>
-    </p>
+    <div className="flex flex-wrap items-center gap-x-2">
+      {connected ? (
+        <p>{uk.storage.line(email ?? '')}</p>
+      ) : (
+        <>
+          <p>{uk.storage.lineNotConnected}</p>
+          {canManage && (
+            <a className="underline" href={getStartStorageConnectionUrl(associationId)} onClick={() => sessionStorage.setItem(storageFlowKey, associationId)}>
+              {uk.storage.connect}
+            </a>
+          )}
+        </>
+      )}
+      <InfoHint>{uk.storage.hint}</InfoHint>
+    </div>
   );
 }
 
@@ -48,6 +59,8 @@ export function StorageCallback({ associationId, code, state }: { associationId:
 
   if (!complete.isError) return <Skeleton className="m-8 h-24 max-w-md" />;
   const { status, info } = complete.error as { status?: number; info?: { code?: string } };
+  const boardOnly = boardOnlyText(complete.error);
+  if (boardOnly) return <InlineAlert title={boardOnly} />;
   if (info?.code === 'identity.storage_has_files') return <StorageHasFiles associationId={associationId} />;
   if (info?.code !== 'identity.storage_account_personal') {
     // A refusal of the request itself (a bad or replayed state, a refused code, a вимкнене ОСББ): the code is

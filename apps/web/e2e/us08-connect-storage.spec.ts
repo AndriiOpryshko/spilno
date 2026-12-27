@@ -33,7 +33,7 @@ test('AC-28: a document is refused until the storage is connected, and any чл�
 test('AC-28b: the sign-in address of a член правління is refused as the storage account, nothing is connected', async ({ browser }) => {
   const c = await connected(browser, newFiling());
   await connectStorage(c.head, c.email);
-  await expect(c.head.getByText('Це особистий акаунт члена правління — підключіть акаунт ОСББ')).toBeVisible();
+  await expect(c.head.getByText('Це особистий акаунт члена правління або ревізора — підключіть акаунт ОСББ')).toBeVisible();
   await expect(c.head.getByText('сховище не підключене')).toBeVisible();
 
   // The refusal is shown on the callback page; the card, opened again, shows the same: nothing was connected.

@@ -37,6 +37,8 @@ services:
       DATABASE_URL: postgres://spilno_app_login:${APP_DB_PASSWORD}@postgres:5432/spilno?sslmode=disable
       SPILNO_WEB_ORIGIN: ${WEB_ORIGIN:?set it in the server env file}
       SPILNO_OPERATOR_EMAIL: ${OPERATOR_EMAIL:?set it in the server env file}
+      # Empty: one installation, one association (repo ADR 0007).
+      SPILNO_HOSTED: ${HOSTED:-}
       # Optional: empty means the feature is off.
       SPILNO_OPERATOR_PASSWORD: ${OPERATOR_PASSWORD:-}
       SPILNO_GOOGLE_SIGN_IN: ${GOOGLE_SIGN_IN:-}

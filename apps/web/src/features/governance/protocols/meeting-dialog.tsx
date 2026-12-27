@@ -36,7 +36,8 @@ export function MeetingDialog({ associationId, protocol, onClose }: { associatio
     },
   });
 
-  const members = board.data?.data.items ?? [];
+  // A ревізор presides over nothing.
+  const members = (board.data?.data.items ?? []).filter((m) => m.position !== 'auditor');
   const chosen = members.some((m) => m.id === chair) ? chair : '';
   const leftBoard = chair !== '' && chosen === '' && board.isSuccess;
   const named = pointersOf(update.error);

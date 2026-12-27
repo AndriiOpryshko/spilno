@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,10 +30,14 @@ func passwordServerOn(t *testing.T, pool *pgxpool.Pool, password string) *httpte
 	return providerServerOn(t, pool, p)
 }
 
-func providerServerOn(t *testing.T, pool *pgxpool.Pool, p identity.SignInProvider) *httptest.Server {
+func providerServerOn(t *testing.T, pool *pgxpool.Pool, p identity.SignInProvider, admit ...func(context.Context, string) (bool, error)) *httptest.Server {
 	t.Helper()
 	m := identity.New(pool)
-	m.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: "operator@example.test"})
+	cfg := identity.SignInConfig{Provider: p, OperatorEmail: "operator@example.test"}
+	if len(admit) > 0 {
+		cfg.Admit = admit[0]
+	}
+	m.EnableSignIn(cfg)
 	r := httpapi.NewRouter()
 	if err := m.Routes(r); err != nil {
 		t.Fatal(err)

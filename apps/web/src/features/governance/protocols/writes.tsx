@@ -4,6 +4,7 @@ import { getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQuery
 import type { Protocol } from '@/api/gen/model';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { underKeys } from '../documents/shared';
@@ -52,6 +53,6 @@ export function Refused({ error, onRetry }: { error: unknown; onRetry: () => voi
   const title =
     info?.code === 'identity.association_disabled'
       ? uk.association.disabled(info.detail ?? '')
-      : (t.refusal[info?.code ?? ''] ?? (status === 404 ? t.gone : t.refusal.failed!));
+      : (boardOnlyText(error) ?? t.refusal[info?.code ?? ''] ?? (status === 404 ? t.gone : t.refusal.failed!));
   return <InlineAlert title={title} />;
 }

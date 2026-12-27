@@ -50,7 +50,7 @@
 | [T33](./T33-nightly-backup-runbook.md) | Back up Postgres nightly off the VM and write the restore-drill runbook | infra | Andrii Opryshko | M | — | todo |
 | [T34](./T34-ui-sign-in-session.md) | Add the sign-in page, the session guard and 401/403 handling | ui | Andrii Opryshko | M | T07 | replaced (association-onboarding) |
 | [T35](./T35-ui-settings-roster.md) | Build the association settings and roster screens | ui | Andrii Opryshko | L | T07 | done |
-| [T36](./T36-ui-cases-documents.md) | Move the cases list and case screen to generated hooks with document upload | ui | Andrii Opryshko | M | T07 | done |
+| [T36](./T36-ui-cases-documents.md) | Move the cases list and case screen to generated hooks with document upload | ui | Andrii Opryshko | M | T07 | replaced by T45 |
 | [T37a](./T37a-ui-open-draft.md) | Create a protocol draft from the browser: settings, справа, meeting, draft page | ui | Andrii Opryshko | L | T10, T22, T23a, T36 | done |
 | [T37](./T37-ui-protocol-on-hooks.md) | Move the protocol screen to generated hooks: agenda, slots and revision conflicts | ui | Andrii Opryshko | L | T07 | todo |
 | [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | Andrii Opryshko | L | T37 | todo |
@@ -60,8 +60,9 @@
 | [T42](./T42-ui-signed-copy-form.md) | Build the signed-scan upload with the meeting facts form | ui | Andrii Opryshko | M | T41 | todo |
 | [T43](./T43-ui-registry.md) | Build the реєстр протоколів search and the signed protocol view | ui | Andrii Opryshko | M | T07 | done |
 | [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | Andrii Opryshko | L | T25, T28, T29, T30, T31, T32, T34, T35, T36, T42, T43 | todo |
+| [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | in_progress |
 
-**Total:** 44 tasks, ~31.25 person-days, 12 dependency phases.
+**Total:** 45 tasks, ~32.25 person-days, 12 dependency phases.
 
 ## Delivered by association-onboarding (2026-11-18)
 

@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_case_documents_association_created;

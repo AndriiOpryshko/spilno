@@ -1027,6 +1027,38 @@
         "services/core/internal/platform/config/",
         "mprocs.yaml"
       ]
+    },
+    {
+      "id": "T45",
+      "title": "Document library with versions and a card confirmed by hand",
+      "layer": "ports",
+      "deps": [
+        "T13",
+        "T21"
+      ],
+      "acs": [
+        "AC-45",
+        "AC-46",
+        "AC-47",
+        "AC-48",
+        "AC-49",
+        "AC-50",
+        "AC-51",
+        "AC-52",
+        "AC-53",
+        "AC-54"
+      ],
+      "dod": "AC-45..AC-54 each have a test; the migrations run over existing справи and the library shows their documents; a second association sees nothing; concurrent saves and versions have one winner; e2e covers upload, card, confirmation and the library.",
+      "files_hint": [
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/",
+        "apps/web/src/features/governance/documents/",
+        "apps/web/src/routes/",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/"
+      ]
     }
   ]
 }

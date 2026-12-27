@@ -263,9 +263,9 @@ WHERE d.association_id = $1
   AND NOT EXISTS (SELECT 1 FROM case_documents n
                   WHERE n.association_id = d.association_id AND n.previous_version_id = d.id)
   AND ($2::text IS NULL
-       OR strpos(lower(f.original_name), lower($2::text)) > 0
-       OR strpos(lower(c.number), lower($2::text)) > 0
-       OR strpos(lower(c.counterparty), lower($2::text)) > 0)
+       OR strpos(lower(normalize(f.original_name, NFC)), lower(normalize($2::text, NFC))) > 0
+       OR strpos(lower(normalize(c.number, NFC)), lower(normalize($2::text, NFC))) > 0
+       OR strpos(lower(normalize(c.counterparty, NFC)), lower(normalize($2::text, NFC))) > 0)
   AND ($3::text IS NULL OR c.kind = $3::text)
   AND (NOT $4::bool OR c.amounts_state IS NULL OR c.amounts_state IN ('no_card', 'needs_review'))
   AND ($5::timestamptz IS NULL
@@ -318,7 +318,8 @@ type ListLibraryDocumentsRow struct {
 }
 
 // The latest versions with their latest card, newest first by the (created_at, id) keyset. A NULL filter is off;
-// the search is a case-insensitive "contains" (strpos, so % and _ stay literal).
+// the search is a case-insensitive "contains" (strpos, so % and _ stay literal). Both sides are compared as NFC:
+// macOS file names come decomposed.
 func (q *Queries) ListLibraryDocuments(ctx context.Context, arg ListLibraryDocumentsParams) ([]ListLibraryDocumentsRow, error) {
 	rows, err := q.db.Query(ctx, listLibraryDocuments,
 		arg.AssociationID,

@@ -1,6 +1,7 @@
 -- name: ListLibraryDocuments :many
 -- The latest versions with their latest card, newest first by the (created_at, id) keyset. A NULL filter is off;
--- the search is a case-insensitive "contains" (strpos, so % and _ stay literal).
+-- the search is a case-insensitive "contains" (strpos, so % and _ stay literal). Both sides are compared as NFC:
+-- macOS file names come decomposed.
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
        f.uploaded_by_member_id, f.created_at AS file_created_at,
@@ -18,9 +19,9 @@ WHERE d.association_id = sqlc.arg(association_id)
   AND NOT EXISTS (SELECT 1 FROM case_documents n
                   WHERE n.association_id = d.association_id AND n.previous_version_id = d.id)
   AND (sqlc.narg(query)::text IS NULL
-       OR strpos(lower(f.original_name), lower(sqlc.narg(query)::text)) > 0
-       OR strpos(lower(c.number), lower(sqlc.narg(query)::text)) > 0
-       OR strpos(lower(c.counterparty), lower(sqlc.narg(query)::text)) > 0)
+       OR strpos(lower(normalize(f.original_name, NFC)), lower(normalize(sqlc.narg(query)::text, NFC))) > 0
+       OR strpos(lower(normalize(c.number, NFC)), lower(normalize(sqlc.narg(query)::text, NFC))) > 0
+       OR strpos(lower(normalize(c.counterparty, NFC)), lower(normalize(sqlc.narg(query)::text, NFC))) > 0)
   AND (sqlc.narg(kind)::text IS NULL OR c.kind = sqlc.narg(kind)::text)
   AND (NOT sqlc.arg(unconfirmed)::bool OR c.amounts_state IS NULL OR c.amounts_state IN ('no_card', 'needs_review'))
   AND (sqlc.narg(after_created_at)::timestamptz IS NULL

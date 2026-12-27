@@ -10,10 +10,12 @@ files_hint:
   - "apps/web/src/features/governance/protocol-screen.tsx"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "replaced"
 ---
 
 # T38 — Build the decision text editor with slot chips and highlighted typed facts
+
+> **Replaced 2026-12-27** by [T46](./T46-protocol-page.md) ([ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)): the editor inserts values of document cards instead of slot chips.
 
 ## Why
 

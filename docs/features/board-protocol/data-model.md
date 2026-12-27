@@ -58,6 +58,8 @@ erDiagram
     case_documents |o--o{ case_documents : "superseded by"
 
     agenda_items ||--|{ agenda_item_versions : "worded as"
+    agenda_items ||--o{ agenda_item_documents : "rests on"
+    case_documents ||--o{ agenda_item_documents : "used by"
     agenda_items ||--o{ decision_slots : "has"
     decision_slots ||--|{ slot_values : "valued as"
     decision_slots ||--o{ slot_confirmations : "confirmed by"
@@ -208,8 +210,16 @@ erDiagram
         uuid agenda_item_id FK
         int protocol_revision
         varchar subject
+        varchar description
         jsonb fragments
         uuid author_member_id FK
+        timestamptz created_at
+    }
+    agenda_item_documents {
+        uuid id PK
+        uuid agenda_item_id FK
+        uuid document_id FK
+        uuid created_by_member_id FK
         timestamptz created_at
     }
     decision_slots {
@@ -351,7 +361,7 @@ Member-authorship FKs (`created_by_member_id`, `author_member_id`, `confirmed_by
 | `meetings` (existing) | — (referenced by `protocols`) | governance |
 | `cases` | — (referenced by `case_documents` uploaded before the library) | governance |
 | document (the chain of `case_documents` by `previous_version_id`) | its `files`, `document_card_revisions` | governance |
-| `protocols` | `protocol_transitions`, `agenda_items` → `agenda_item_versions`, `decision_slots` → `slot_values`, `slot_confirmations`; `assistant_turns` → `assistant_turn_documents`; `poll_rounds` → `poll_votes`; `print_copies`; `meeting_facts` → `meeting_attendees`, `meeting_item_votes`; `protocol_snapshots` → `registry_entries` | governance |
+| `protocols` | `protocol_transitions`, `agenda_items` → `agenda_item_versions`, `agenda_item_documents`, `decision_slots` → `slot_values`, `slot_confirmations`; `assistant_turns` → `assistant_turn_documents`; `poll_rounds` → `poll_votes`; `print_copies`; `meeting_facts` → `meeting_attendees`, `meeting_item_votes`; `protocol_snapshots` → `registry_entries` | governance |
 | `integrity_runs` | `integrity_findings` | governance |
 
 ## Entities
@@ -487,7 +497,7 @@ Untouched: the existing `CHECK`s, `updated_at` + trigger and `DEFAULT gen_random
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `document_card_revisions`
-Append-only (ADR-0019): every save and every confirmation inserts a full row; the highest `revision` is the card. No row: the card is empty (AC-46).
+Append-only (ADR-0019): every save and every confirmation inserts a full row; the highest `revision` is the card. No row: the card is empty (AC-46). Rows go only with their whole document (AC-68) or справа (AC-43).
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
@@ -540,7 +550,7 @@ DELETE and TRUNCATE are rejected by trigger (ADR-0007, PRD §6 Retention).
 |---|---|---|---|
 | `id` | UUID | PK | |
 | `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, position)` |
-| `case_id` | UUID | NULL, FK → `cases(id)` | One item per справа (AC-03) |
+| `case_id` | UUID | NULL, FK → `cases(id)` | The справа an item was started from before the protocol page; NULL for every item added since (ADR-0020) |
 | `position` | SMALLINT | NOT NULL | Order on the print copy |
 | `created_by_member_id` | UUID | NULL, FK → `board_members(id)` | NULL when the помічник протоколу added it |
 
@@ -551,8 +561,24 @@ DELETE and TRUNCATE are rejected by trigger (ADR-0007, PRD §6 Retention).
 | `agenda_item_id` | UUID | NOT NULL, FK → `agenda_items(id)` | |
 | `protocol_revision` | INTEGER | NOT NULL | Revision this wording belongs to |
 | `subject` | VARCHAR(500) | NULL | AC-04: NULL is allowed in a draft, refused at готовий до підпису |
-| `fragments` | JSONB | NOT NULL | ADR-0011 `[{text} \| {slot} \| {meeting}]` — polymorphic ordered list, read whole |
+| `description` | VARCHAR(2000) | NULL | «Ваш опис» (AC-59); never printed |
+| `fragments` | JSONB | NOT NULL | ADR-0011 `[{text} \| {slot} \| {meeting} \| {document, field}]` — polymorphic ordered list, read whole. `document` is an `agenda_item_documents.id` of the same item (ADR-0020) |
 | `author_member_id` | UUID | NULL, FK → `board_members(id)` | NULL = помічник протоколу |
+
+#### `agenda_item_documents`
+Rows are added and removed, never updated (ADR-0020). What the text shows is not stored: it is the current card of the newest version; what it was at the last save is read from the earlier `document_card_revisions`.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | The id a `{document, field}` fragment names |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `agenda_item_id` | UUID | NOT NULL, FK → `agenda_items(id)` | UNIQUE `(agenda_item_id, document_id)` |
+| `document_id` | UUID | NOT NULL, FK → `case_documents(id)` | The version picked; reads follow the chain to the newest one. Another version of a linked document is refused as a duplicate in `app`, under the protocol's lock |
+| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+Deleted with the item or the draft. The FK stops deleting a справа whose document an item uses (AC-43) and, as the backstop behind row locks on the versions, a linked library document (AC-68).
+
+**Deleting a document** (AC-68) removes its `case_documents` versions, their `document_card_revisions` and `files` rows in one transaction, then moves the files to the Drive trash. No migration.
 
 #### `decision_slots` (слоти рішення)
 | Column | Type | Constraints | Notes |
@@ -716,6 +742,8 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `uq_agenda_items_protocol_position` | `agenda_items (protocol_id, position)` | Items of a protocol in order (AC-03, AC-04) |
 | `idx_agenda_items_case_id` | `agenda_items (case_id)` | "Is this справа already an item?" (AC-03c) |
 | `idx_agenda_item_versions_item_created` | `(agenda_item_id, created_at DESC, id DESC)` | Current wording of each item (Flow 1 load, AC-29) |
+| `uq_agenda_item_documents_item_document` | `agenda_item_documents (agenda_item_id, document_id)` | Documents of an item (AC-58); refuses the same version twice |
+| `idx_agenda_item_documents_document_id` | `agenda_item_documents (document_id)` | Protocols that use a document (AC-58, AC-62) |
 | `idx_decision_slots_agenda_item_id` | `decision_slots (agenda_item_id)` | Slots of a draft; AC-21 gate (Flow 4) |
 | `idx_slot_values_slot_created` | `(slot_id, created_at DESC, id DESC)` | Current and alternative values (AC-22, AC-28b) |
 | `idx_slot_values_source_document` | `slot_values (source_document_id)` | Slots citing a changed document → `needs_review` (AC-09, Flow 3) |
@@ -732,7 +760,7 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |
 
-**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
+**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
 
 **Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
@@ -770,6 +798,9 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 25 | `20261227120000_make_case_documents_case_optional` | ADR-0019: `case_id` DROP NOT NULL, no rows change |
 | 26 | `20261227120001_create_document_card_revisions` | + RLS policy; UPDATE revoked from `spilno_app` |
 | 27 | `20261227120002_create_idx_case_documents_association_created` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 28 | `20261227130000_create_agenda_item_documents` | + RLS policy; UPDATE revoked from `spilno_app` |
+| 29 | `20261227130001_backfill_agenda_item_documents` | Links the newest version of each справа document to the items of open protocols (AC-66); ids from `uuidv7()`. Down is a no-op, 28 drops the rows |
+| 30 | `20261227130002_add_agenda_item_versions_description` | Nullable column, no backfill |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

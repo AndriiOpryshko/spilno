@@ -14,4 +14,5 @@ export const DocumentAmountConfirmationAmount = {
   net: 'net',
   vat: 'vat',
   total: 'total',
+  all: 'all',
 } as const;

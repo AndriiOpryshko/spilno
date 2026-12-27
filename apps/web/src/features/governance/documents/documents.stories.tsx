@@ -48,6 +48,7 @@ const document = (id: string, state: DocumentAmountsState, superseded = false): 
     created_at: '2027-01-10T09:10:00Z',
   },
   card: card(state),
+  used_in: [],
   created_by_member_id: member,
   created_at: '2027-01-10T09:10:00Z',
   superseded,
@@ -131,8 +132,9 @@ export const Library = libraryStory(
 export const EmptyLibrary = libraryStory([], t.empty);
 
 export const Card = cardStory(document(second, 'needs_review'), async (canvas) => {
-  await expect(canvas.getByRole('status')).toHaveTextContent(t.matches);
-  await expect(canvas.getByRole('button', { name: t.confirmAmount(t.amount.net) })).toBeEnabled();
+  await expect(canvas.getByLabelText(t.withVat)).toBeChecked();
+  await expect(canvas.getByText(t.confirmHint)).toBeVisible();
+  await expect(canvas.getByRole('button', { name: t.confirm })).toBeEnabled();
 });
 export const ReplacedCard = cardStory(document(first, 'confirmed', true), async (canvas) => {
   await expect(canvas.getByRole('link', { name: t.latest })).toBeVisible();

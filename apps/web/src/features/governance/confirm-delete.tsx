@@ -38,7 +38,8 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, er
   const [asking, setAsking] = useState(false);
   const blockedId = useId();
 
-  if (blocked) {
+  // An open dialog keeps the server's reason on screen, whatever the refreshed data says.
+  if (blocked && !asking) {
     return (
       <span className="flex items-center gap-1">
         <Button variant="outline" aria-disabled aria-label={label} title={blocked} aria-describedby={blockedId} className="cursor-not-allowed opacity-50">

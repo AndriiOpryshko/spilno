@@ -17,5 +17,12 @@ export interface AgendaItemWordingInput {
      * @nullable
      */
   subject: string | null;
+  /**
+     * «Ваш опис»; never printed (AC-59).
+     * @maxLength 2000
+     * @nullable
+     */
+  description: string | null;
+  /** @maxItems 500 */
   fragments: TextFragment[];
 }

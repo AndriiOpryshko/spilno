@@ -30,7 +30,7 @@ test('US-05: the оператор approves, the new голова takes over and 
   await expect(incoming.getByText(newHead).first()).toBeVisible();
 
   // The previous голова's open page: the next action is refused, no new sign-in.
-  await previous.getByRole('link', { name: 'Справи' }).click();
+  await previous.locator('aside').getByRole('link', { name: 'Протоколи', exact: true }).click();
   await expect(previous.getByRole('heading', { name: 'Немає доступу' })).toBeVisible();
   // The address typed by hand answers the same: the page of no access has no navigation to click.
   await previous.goto(`/o/${associationId}/association`);

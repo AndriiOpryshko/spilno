@@ -1,7 +1,7 @@
 import { createFileRoute, Navigate, Outlet, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
-import { useListCases } from '@/api/gen/endpoints/governance/governance';
+import { useListProtocols } from '@/api/gen/endpoints/governance/governance';
 import { useGetAssociationCard, useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { AssociationShell } from '@/components/app-shell';
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
@@ -18,7 +18,8 @@ function AssociationLayout() {
   const { associationId } = Route.useParams();
   const session = useGetSession({ query: { retry: false } });
   const memberships = useAllMemberships({ enabled: session.isSuccess });
-  const cases = useListCases(associationId, undefined, { query: { enabled: session.isSuccess, retry: false } });
+  // Asked for access only: a refusal here sends the person away from every page of the association.
+  const protocols = useListProtocols(associationId, { limit: 1 }, { query: { enabled: session.isSuccess, retry: false } });
 
   // A вимкнене ОСББ refuses its scoped reads with the reason in the problem detail (ADR-0007);
   // the membership carries the state only, so the reason comes from the card read.
@@ -37,7 +38,7 @@ function AssociationLayout() {
     void refetchMemberships();
   }, [pathname, refetchMemberships]);
 
-  if (isNoAccessProblem(memberships.error) || isNoAccessProblem(cases.error)) return <Navigate to="/no-access" replace />;
+  if (isNoAccessProblem(memberships.error) || isNoAccessProblem(protocols.error)) return <Navigate to="/no-access" replace />;
   if (session.isError) return <RequestFallback error={session.error} onRetry={() => void session.refetch()} />;
   if (memberships.isError && !memberships.data) return <RequestFallback error={memberships.error} onRetry={() => void memberships.refetch()} />;
   if (!session.data || !memberships.data) return <PageSkeleton />;
@@ -46,12 +47,10 @@ function AssociationLayout() {
   // Not on this roster: the same page as for a missing association, nothing is read.
   if (!membership) return <Navigate to="/no-access" replace />;
 
-  // The справи count is the first page's length: shown only when that is the whole list.
-  const casesCount = cases.data && cases.data.data.next_cursor === null ? cases.data.data.items.length : undefined;
   const notice = disabled && !card.isPending && !card.isFetching ? <SuspendedNotice reason={reason} /> : undefined;
 
   return (
-    <AssociationShell associationId={associationId} associationName={membership.association_name} isOperator={session.data.data.is_operator} casesCount={casesCount} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
+    <AssociationShell associationId={associationId} associationName={membership.association_name} isOperator={session.data.data.is_operator} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
       <Outlet />
     </AssociationShell>
   );

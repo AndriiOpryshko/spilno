@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AgendaItem } from './agendaItem';
+import type { BeforePdfIssue } from './beforePdfIssue';
 import type { BoardMember } from './boardMember';
 import type { CaseDocument } from './caseDocument';
 import type { PollRound } from './pollRound';
@@ -20,6 +21,8 @@ import type { ProtocolTransition } from './protocolTransition';
  */
 export interface Protocol {
   id: string;
+  /** Everything missing for the PDF, in agenda order; no blocking line means ready. Empty outside чернетка. */
+  before_pdf: BeforePdfIssue[];
   meeting: ProtocolMeeting;
   state: ProtocolState;
   /** @minimum 1 */
@@ -36,7 +39,7 @@ export interface Protocol {
   /** Board members whose term covers the meeting date (AC-03). */
   roster_in_force: BoardMember[];
   agenda_items: AgendaItem[];
-  /** Document versions of the справи behind the agenda items (AC-03). */
+  /** Document versions of the справи behind older agenda items; it only names the sources of their слоти рішення. The documents of an item are `AgendaItem.documents`. */
   documents: CaseDocument[];
   /** Every round, newest first; closed rounds are history and not counted (AC-05d). */
   poll_rounds: PollRound[];

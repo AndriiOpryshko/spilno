@@ -140,11 +140,11 @@ describe('the operator entry navigates inside the app (AC-16)', () => {
 });
 
 describe('Sidebar', () => {
-  it('names the association it belongs to and keeps the id in the cases link', async () => {
+  it('names the association it belongs to and keeps the id in the protocols link', async () => {
     await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" isOperator={false} />);
     const nav = screen.getByRole('complementary');
     expect(within(nav).getByText('ОСББ «Липки»')).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: /Справи/ }).getAttribute('href')).toContain(`/o/${lypky}/cases`);
+    expect(within(nav).getByRole('link', { name: 'Протоколи' }).getAttribute('href')).toContain(`/o/${lypky}/protocols`);
     expect(within(nav).queryByRole('link', { name: 'Оператор' })).toBeNull();
   });
 

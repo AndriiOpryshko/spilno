@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,6 +71,17 @@ func (s *DocumentService) List(ctx context.Context, association uuid.UUID, filte
 		last := page.Items[limit-1]
 		page.NextCursor = encodeCursor(ports.MeetingKey{CreatedAt: last.CreatedAt, ID: last.ID})
 	}
+	ids := make([]uuid.UUID, len(page.Items))
+	for i, d := range page.Items {
+		ids[i] = d.ID
+	}
+	uses, err := s.repo.Uses(ctx, association, ids)
+	if err != nil {
+		return DocumentPage{}, err
+	}
+	for i := range page.Items {
+		page.Items[i].UsedIn = uses[page.Items[i].ID]
+	}
 	return page, nil
 }
 
@@ -89,6 +101,11 @@ func (s *DocumentService) Get(ctx context.Context, association, id uuid.UUID) (o
 		if out.Superseded, err = s.repo.Superseded(ctx, association, id); err != nil {
 			return err
 		}
+		uses, err := s.repo.Uses(ctx, association, []uuid.UUID{id})
+		if err != nil {
+			return err
+		}
+		out.UsedIn = uses[id]
 		out.Versions, err = s.repo.Versions(ctx, association, id)
 		return err
 	})
@@ -119,7 +136,7 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 			if !ok {
 				return domain.ErrPreviousVersionInvalid
 			}
-			if err := s.notSuperseded(ctx, association, previous.ID); err != nil {
+			if err := notSuperseded(ctx, s.repo, association, previous.ID); err != nil {
 				return err
 			}
 			if caseID = previous.CaseID; caseID != nil {
@@ -170,7 +187,7 @@ func (s *DocumentService) record(ctx context.Context, association uuid.UUID, cas
 			if !ok {
 				return domain.ErrPreviousVersionInvalid
 			}
-			if err := s.notSuperseded(ctx, association, *previous); err != nil {
+			if err := notSuperseded(ctx, s.repo, association, *previous); err != nil {
 				return err
 			}
 		}
@@ -184,6 +201,31 @@ func (s *DocumentService) record(ctx context.Context, association uuid.UUID, cas
 		return err
 	})
 	return out, err
+}
+
+// Delete removes the document with all its versions, whichever one id names, then moves their files to the
+// storage's trash. An unknown id is domain.ErrDocumentNotFound, a document something rests on
+// *domain.DomainError{Code: document_in_use}. The storage comes last and best effort, as with a справа.
+func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID) error {
+	var stored []string
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		_, err := currentMember(ctx, s.roster, association, s.now())
+		if err != nil {
+			return err
+		}
+		stored, err = s.repo.Delete(ctx, association, id)
+		return err
+	})
+	if err != nil {
+		if errors.Is(err, db.ErrCommitUnknown) {
+			slog.ErrorContext(ctx, "keep the files of a document: its deletion may be committed", "document_id", id, "storage_file_ids", stored)
+		}
+		return err
+	}
+	if err := trashStored(ctx, s.files, association, nil, stored); err != nil {
+		slog.ErrorContext(ctx, "trash the files of a deleted document failed", "document_id", id, "storage_file_ids", stored, "error", err)
+	}
+	return nil
 }
 
 // SaveCard stores the next revision of the card of the latest version; revision is the one the person saw.
@@ -217,7 +259,7 @@ func (s *DocumentService) changeCard(ctx context.Context, association, id uuid.U
 		if !ok {
 			return domain.ErrDocumentNotFound
 		}
-		if err := s.notSuperseded(ctx, association, id); err != nil {
+		if err := notSuperseded(ctx, s.repo, association, id); err != nil {
 			return err
 		}
 		doc, _, err := s.repo.Get(ctx, association, id)
@@ -242,8 +284,9 @@ func (s *DocumentService) changeCard(ctx context.Context, association, id uuid.U
 	return out, err
 }
 
-func (s *DocumentService) notSuperseded(ctx context.Context, association, id uuid.UUID) error {
-	superseded, err := s.repo.Superseded(ctx, association, id)
+// notSuperseded refuses a version a newer one already replaced: a document has one line of versions (AC-47).
+func notSuperseded(ctx context.Context, repo ports.DocumentRepository, association, id uuid.UUID) error {
+	superseded, err := repo.Superseded(ctx, association, id)
 	if err == nil && superseded {
 		err = &domain.DomainError{Code: domain.CodeDocumentSuperseded}
 	}

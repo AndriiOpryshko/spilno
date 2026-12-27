@@ -91,3 +91,93 @@ VALUES (
     sqlc.narg(net_confirmed_by_member_id), sqlc.narg(net_confirmed_at), sqlc.narg(vat_confirmed_by_member_id),
     sqlc.narg(vat_confirmed_at), sqlc.narg(total_confirmed_by_member_id), sqlc.narg(total_confirmed_at),
     sqlc.arg(amounts_state), sqlc.arg(created_by_member_id));
+
+-- name: ListDocumentUses :many
+-- For each requested document, the protocols (withdrawn ones left out) with an item linked to any ancestor or
+-- descendant version of it, newest meeting first. UNION stops a cycle.
+WITH RECURSIVE older AS (
+    SELECT a.id AS requested_id, a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = sqlc.arg(association_id) AND a.id = ANY(sqlc.arg(document_ids)::uuid[])
+    UNION
+    SELECT older.requested_id, b.id, b.previous_version_id FROM case_documents b
+    JOIN older ON b.id = older.previous_version_id
+    WHERE b.association_id = sqlc.arg(association_id)
+), newer AS (
+    SELECT n.id AS requested_id, n.id FROM case_documents n
+    WHERE n.association_id = sqlc.arg(association_id) AND n.id = ANY(sqlc.arg(document_ids)::uuid[])
+    UNION
+    SELECT newer.requested_id, m.id FROM case_documents m
+    JOIN newer ON m.previous_version_id = newer.id
+    WHERE m.association_id = sqlc.arg(association_id)
+), chain AS (
+    SELECT older.requested_id, older.id FROM older
+    UNION
+    SELECT newer.requested_id, newer.id FROM newer
+)
+SELECT u.document_id, u.protocol_id, u.held_at, u.state
+FROM (
+    SELECT DISTINCT chain.requested_id AS document_id, p.id AS protocol_id, m.held_at, p.state
+    FROM chain
+    JOIN agenda_item_documents l ON l.document_id = chain.id AND l.association_id = sqlc.arg(association_id)
+    JOIN agenda_items i ON i.id = l.agenda_item_id AND i.association_id = l.association_id
+    JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+    JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+    WHERE p.state <> 'withdrawn'
+) u
+ORDER BY u.document_id, u.held_at DESC, u.protocol_id DESC;
+
+-- name: ListCardRevisions :many
+-- Every card revision of the documents, oldest first.
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+       c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
+FROM document_card_revisions c
+WHERE c.association_id = sqlc.arg(association_id) AND c.document_id = ANY(sqlc.arg(document_ids)::uuid[])
+ORDER BY c.created_at, c.id;
+
+-- name: ListDocumentTree :many
+-- Every version connected to the one with the id, its branches included; UNION stops a cycle.
+WITH RECURSIVE tree AS (
+    SELECT a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = sqlc.arg(association_id) AND a.id = sqlc.arg(id)
+    UNION
+    SELECT b.id, b.previous_version_id FROM case_documents b
+    JOIN tree ON b.id = tree.previous_version_id OR b.previous_version_id = tree.id
+    WHERE b.association_id = sqlc.arg(association_id)
+)
+SELECT tree.id FROM tree ORDER BY tree.id;
+
+-- name: LockDocuments :exec
+SELECT id FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY id
+FOR UPDATE;
+
+-- name: LockProtocolsOfDocumentCases :many
+-- The protocols with an item started from a справа of the documents, held so that none leaves draft meanwhile.
+SELECT p.state FROM protocols p
+WHERE p.association_id = sqlc.arg(association_id)
+  AND EXISTS (SELECT 1 FROM agenda_items i
+              JOIN case_documents d ON d.case_id = i.case_id AND d.association_id = i.association_id
+              WHERE i.association_id = p.association_id AND i.protocol_id = p.id
+                AND d.id = ANY(sqlc.arg(ids)::uuid[]))
+ORDER BY p.id
+FOR SHARE;
+
+-- name: DocumentsReferenced :one
+SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
+                WHERE l.association_id = sqlc.arg(association_id) AND l.document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM slot_values v
+                WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM assistant_turn_documents t
+                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
+
+-- name: DeleteCardsOfDocuments :exec
+DELETE FROM document_card_revisions
+WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: DeleteDocumentVersions :many
+DELETE FROM case_documents
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
+RETURNING file_id;

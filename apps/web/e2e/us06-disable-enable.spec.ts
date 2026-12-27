@@ -21,7 +21,7 @@ test('US-06: the оператор disables with a reason, the member is stopped,
   // The section's navigation leads back to the queue as well.
   await operator.getByRole('link', { name: 'Заявки', exact: true }).click();
   await expect(operator.getByRole('heading', { name: 'Заявки та запити' })).toBeVisible();
-  await c.head.getByRole('link', { name: 'Справи' }).click();
+  await c.head.locator('aside').getByRole('link', { name: 'Протоколи', exact: true }).click();
   await expect(c.head.getByText(suspendedText)).toHaveCount(0);
   await openCard(c.head);
   await expect(c.head.getByRole('heading', { name: c.f.name })).toBeVisible();

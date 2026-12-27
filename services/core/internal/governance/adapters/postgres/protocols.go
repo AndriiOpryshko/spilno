@@ -77,7 +77,15 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 			if err := q.InsertAgendaItemVersion(ctx, sqlcgen.InsertAgendaItemVersionParams{
 				ID: uuidOf(v.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), ProtocolRevision: int32(v.ProtocolRevision),
 				Subject: textOf(v.Subject), Fragments: v.Fragments, AuthorMemberID: optUUIDOf(v.AuthorMemberID),
-				CreatedAt: atOf(v.At),
+				CreatedAt: atOf(v.At), Description: textOf(v.Description),
+			}); err != nil {
+				return err
+			}
+		}
+		for _, l := range it.Links {
+			if err := q.InsertAgendaItemDocument(ctx, sqlcgen.InsertAgendaItemDocumentParams{
+				ID: uuidOf(l.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), DocumentID: uuidOf(l.DocumentID),
+				CreatedByMemberID: uuidOf(l.CreatedByMemberID),
 			}); err != nil {
 				return err
 			}
@@ -131,8 +139,10 @@ func (Protocols) Get(ctx context.Context, association, id uuid.UUID) (ports.Prot
 	if err != nil {
 		return ports.ProtocolRecord{}, false, err
 	}
-	r, err := q.GetProtocol(ctx, sqlcgen.GetProtocolParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
-	return load(ctx, q, association, sqlcgen.GetOpenProtocolForMeetingRow(r), err)
+	return load(ctx, q, association, func() (sqlcgen.GetOpenProtocolForMeetingRow, error) {
+		r, err := q.GetProtocol(ctx, sqlcgen.GetProtocolParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+		return sqlcgen.GetOpenProtocolForMeetingRow(r), err
+	})
 }
 
 func (Protocols) OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ports.ProtocolRecord, bool, error) {
@@ -145,10 +155,21 @@ func (Protocols) OpenForMeeting(ctx context.Context, association, meeting uuid.U
 	}); err != nil {
 		return ports.ProtocolRecord{}, false, err
 	}
-	r, err := q.GetOpenProtocolForMeeting(ctx, sqlcgen.GetOpenProtocolForMeetingParams{
-		AssociationID: uuidOf(association), MeetingID: uuidOf(meeting),
+	return load(ctx, q, association, func() (sqlcgen.GetOpenProtocolForMeetingRow, error) {
+		return q.GetOpenProtocolForMeeting(ctx, sqlcgen.GetOpenProtocolForMeetingParams{
+			AssociationID: uuidOf(association), MeetingID: uuidOf(meeting),
+		})
 	})
-	return load(ctx, q, association, r, err)
+}
+
+func (Protocols) LockMeeting(ctx context.Context, association, meeting uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.LockMeetingForDraft(ctx, sqlcgen.LockMeetingForDraftParams{
+		AssociationID: uuidOf(association), ID: uuidOf(meeting),
+	})
 }
 
 func (Protocols) List(ctx context.Context, association uuid.UUID, state *string, after *ports.MeetingKey, limit int) ([]ports.ProtocolSummary, error) {
@@ -171,10 +192,32 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		out[i] = ports.ProtocolSummary{
 			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
 			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
-			CaseTitles: r.CaseTitles,
+			CaseTitles: r.CaseTitles, AgendaSubjects: r.AgendaSubjects,
 		}
 	}
 	return out, nil
+}
+
+func (Protocols) Unlink(ctx context.Context, association, item, link uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.DeleteAgendaItemDocument(ctx, sqlcgen.DeleteAgendaItemDocumentParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item), ID: uuidOf(link),
+	})
+	return err
+}
+
+func (Protocols) DeleteItem(ctx context.Context, association, protocol, item uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.DeleteAgendaItem(ctx, sqlcgen.DeleteAgendaItemParams{
+		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol), ID: uuidOf(item),
+	})
+	return referenced(err, domain.ErrAgendaItemVoted)
 }
 
 func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
@@ -196,14 +239,40 @@ func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, exp
 	}), &domain.DomainError{Code: domain.CodeProtocolNotDeletable})
 }
 
-// load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.
-func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow, rootErr error) (ports.ProtocolRecord, bool, error) {
-	if errors.Is(rootErr, pgx.ErrNoRows) {
-		return ports.ProtocolRecord{}, false, nil
+// readAttempts bounds how often load starts over while the protocol keeps changing under it.
+const readAttempts = 5
+
+// load reads the aggregate whose root row root reads. At READ COMMITTED every statement sees its own snapshot, so
+// it starts over when the revision, which every change raises, has moved while the rows were read.
+func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, root func() (sqlcgen.GetOpenProtocolForMeetingRow, error)) (ports.ProtocolRecord, bool, error) {
+	for range readAttempts {
+		r, err := root()
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ports.ProtocolRecord{}, false, nil
+		}
+		if err != nil {
+			return ports.ProtocolRecord{}, false, err
+		}
+		p, err := loadRows(ctx, q, association, r)
+		if err != nil {
+			return ports.ProtocolRecord{}, false, err
+		}
+		now, err := q.GetProtocol(ctx, sqlcgen.GetProtocolParams{AssociationID: uuidOf(association), ID: r.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return ports.ProtocolRecord{}, false, err
+		}
+		if now.Revision == r.Revision {
+			return p, true, nil
+		}
 	}
-	if rootErr != nil {
-		return ports.ProtocolRecord{}, false, rootErr
-	}
+	return ports.ProtocolRecord{}, false, errors.New("the protocol kept changing while it was read")
+}
+
+// loadRows reads the rows under the root row r. A row whose parent was not read is skipped: load reads again.
+func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow) (ports.ProtocolRecord, error) {
 	p := ports.ProtocolRecord{
 		ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
 		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID),
@@ -213,7 +282,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlc
 
 	transitions, err := q.ListProtocolTransitions(ctx, sqlcgen.ListProtocolTransitionsParams{AssociationID: a, ProtocolID: pid})
 	if err != nil {
-		return ports.ProtocolRecord{}, false, err
+		return ports.ProtocolRecord{}, err
 	}
 	for _, t := range transitions {
 		p.Transitions = append(p.Transitions, ports.TransitionRecord{
@@ -224,7 +293,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlc
 
 	items, err := q.ListAgendaItems(ctx, sqlcgen.ListAgendaItemsParams{AssociationID: a, ProtocolID: pid})
 	if err != nil {
-		return ports.ProtocolRecord{}, false, err
+		return ports.ProtocolRecord{}, err
 	}
 	itemAt := make(map[uuid.UUID]*ports.AgendaItemRecord, len(items))
 	p.Items = make([]ports.AgendaItemRecord, len(items))
@@ -238,20 +307,39 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlc
 
 	versions, err := q.ListAgendaItemVersions(ctx, sqlcgen.ListAgendaItemVersionsParams{AssociationID: a, ProtocolID: pid})
 	if err != nil {
-		return ports.ProtocolRecord{}, false, err
+		return ports.ProtocolRecord{}, err
 	}
 	for _, v := range versions {
 		it := itemAt[uuid.UUID(v.AgendaItemID.Bytes)]
+		if it == nil {
+			continue
+		}
 		it.Versions = append(it.Versions, ports.AgendaItemVersionRecord{
 			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
 			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
+			Description: textPtr(v.Description),
+		})
+	}
+
+	links, err := q.ListAgendaItemDocuments(ctx, sqlcgen.ListAgendaItemDocumentsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return ports.ProtocolRecord{}, err
+	}
+	for _, l := range links {
+		it := itemAt[uuid.UUID(l.AgendaItemID.Bytes)]
+		if it == nil {
+			continue
+		}
+		it.Links = append(it.Links, ports.ItemDocumentRecord{
+			ID: uuid.UUID(l.ID.Bytes), DocumentID: uuid.UUID(l.DocumentID.Bytes),
+			CreatedByMemberID: uuid.UUID(l.CreatedByMemberID.Bytes),
 		})
 	}
 
 	if err := loadSlots(ctx, q, a, pid, itemAt); err != nil {
-		return ports.ProtocolRecord{}, false, err
+		return ports.ProtocolRecord{}, err
 	}
-	return p, true, nil
+	return p, nil
 }
 
 func loadSlots(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, itemAt map[uuid.UUID]*ports.AgendaItemRecord) error {
@@ -267,11 +355,17 @@ func loadSlots(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, item
 	slotAt := make(map[uuid.UUID]at, len(slots))
 	for _, s := range slots {
 		it := itemAt[uuid.UUID(s.AgendaItemID.Bytes)]
+		if it == nil {
+			continue
+		}
 		it.Slots = append(it.Slots, ports.SlotRecord{ID: uuid.UUID(s.ID.Bytes), Kind: s.Kind, Status: s.Status})
 		slotAt[uuid.UUID(s.ID.Bytes)] = at{it, len(it.Slots) - 1}
 	}
 	slot := func(id pgtype.UUID) *ports.SlotRecord {
-		l := slotAt[uuid.UUID(id.Bytes)]
+		l, ok := slotAt[uuid.UUID(id.Bytes)]
+		if !ok {
+			return nil
+		}
 		return &l.item.Slots[l.i]
 	}
 
@@ -281,6 +375,9 @@ func loadSlots(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, item
 	}
 	for _, v := range values {
 		s := slot(v.SlotID)
+		if s == nil {
+			continue
+		}
 		s.Values = append(s.Values, ports.SlotValueRecord{
 			ID: uuid.UUID(v.ID.Bytes), Origin: v.Origin, AmountKopiyky: int8Ptr(v.AmountKopiyky),
 			Currency: textPtr(v.Currency), Text: textPtr(v.TextValue), Date: datePtr(v.DateValue), DateEnd: datePtr(v.DateEndValue),
@@ -296,6 +393,9 @@ func loadSlots(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, item
 	}
 	for _, c := range confirmations {
 		s := slot(c.SlotID)
+		if s == nil {
+			continue
+		}
 		s.Confirmations = append(s.Confirmations, ports.SlotConfirmationRecord{
 			ID: uuid.UUID(c.ID.Bytes), SlotValueID: uuid.UUID(c.SlotValueID.Bytes), ProtocolRevision: int(c.ProtocolRevision),
 			ConfirmedByMemberID: uuid.UUID(c.ConfirmedByMemberID.Bytes), At: c.CreatedAt.Time.UTC(),

@@ -1,53 +1,68 @@
-import { cn } from 'cn';
+import { Link } from '@tanstack/react-router';
+import { useId } from 'react';
 
+import type { BeforePdfIssue, Protocol } from '@/api/gen/model';
+import { Button } from '@/components/ui/button';
+import { InfoHint } from '@/components/ui/info-hint';
 import { uk } from '@/i18n/uk';
 
-import { getReadiness, isUnconfirmedAi } from './readiness';
-import { type GlyphState, StatusGlyph } from './status-glyph';
-import type { ProtocolDraft } from './types';
+import { documentTitle } from './documents/shared';
+import { StatusGlyph } from './status-glyph';
 
-// Print gate (ReadinessCard in Figma). One segment per slot. Only unconfirmed AI-proposed values block
-// (BR-11); tier-3 checks are listed as advisory attention. Printing itself lives in TransitionActions.
-export function ReadinessCard({ draft }: { draft: ProtocolDraft }) {
-  const readiness = getReadiness(draft);
-  const label = (slotId: string | null) => draft.slots.find((s) => s.id === slotId)?.label;
+const t = uk.protocolPage.beforePdf;
 
-  const items: { state: GlyphState; text: string }[] = readiness.blockingSlots.map((s) =>
-    s.status === 'not_found' ? { state: 'empty', text: uk.protocol.missing(s.label) } : { state: 'attention', text: uk.protocol.needsReview(s.label) },
-  );
-  if (readiness.ready && readiness.advisoryWarnings.length > 0) items.push({ state: 'done', text: uk.protocol.allConfirmed });
-  for (const w of readiness.advisoryWarnings) items.push({ state: 'attention', text: uk.protocol.needsMeeting(label(w.slotId) ?? w.title) });
+function words(issue: BeforePdfIssue, protocol: Protocol) {
+  const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
+  const index = items.findIndex((i) => i.id === issue.agenda_item_id);
+  const linked = items[index]?.documents.find((d) => d.id === issue.item_document_id);
+  const where = [index >= 0 && uk.protocolPage.item(index + 1), linked && documentTitle(linked.document)].filter(Boolean).join(', ');
+  const text = [where, t.kind[issue.kind]].filter(Boolean).join(': ');
+  return { text, documentId: linked?.document.id };
+}
 
-  // Grouped like a progress bar: confirmed, then waiting for a person, then the rest.
-  const rank = draft.slots.map((s) => (s.status === 'verified' ? 0 : isUnconfirmedAi(s) ? 1 : 2)).sort((a, b) => a - b);
-  const tones = ['bg-success', 'bg-warning', 'bg-border'];
+// «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
+export function ReadinessCard({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
+  const id = useId();
+  const blocked = protocol.before_pdf.some((i) => i.blocking);
 
   return (
-    <section aria-label={uk.protocol.readiness} className="space-y-3 rounded-lg border bg-card p-4 shadow-[0_1px_3px_rgba(22,22,40,0.06),0_8px_24px_-4px_rgba(22,22,40,0.05)]">
-      <div className="flex items-center justify-between text-sm font-semibold">
-        <h2>{uk.protocol.readiness}</h2>
-        <span className="text-muted-foreground">
-          {readiness.verified} / {readiness.total}
-        </span>
+    <aside aria-labelledby={id} className="space-y-3 rounded-lg border bg-card p-4 shadow-[0_1px_3px_rgba(22,22,40,0.06),0_8px_24px_-4px_rgba(22,22,40,0.05)]">
+      <h2 id={id} className="text-sm font-semibold">
+        {t.title}
+      </h2>
+      {!blocked && (
+        <p className="flex items-center gap-2 text-[13px]">
+          <StatusGlyph state="done" /> {t.nothing}
+        </p>
+      )}
+      {protocol.before_pdf.length > 0 && (
+        <ul aria-labelledby={id} className="space-y-2 text-[13px]">
+          {protocol.before_pdf.map((issue) => {
+            const { text, documentId } = words(issue, protocol);
+            return (
+              <li key={`${issue.kind}-${issue.agenda_item_id}-${issue.item_document_id}`} className="flex items-start gap-2">
+                <StatusGlyph state={issue.blocking ? 'attention' : 'neutral'} className="mt-0.5" />
+                <span className={issue.blocking ? 'min-w-0 break-words' : 'min-w-0 break-words text-muted-foreground'}>
+                  {documentId ? (
+                    <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId }} search={{ protocol: protocol.id }}>
+                      {text}
+                    </Link>
+                  ) : (
+                    text
+                  )}
+                  {!issue.blocking && ` ${t.advice}`}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="flex items-center gap-1">
+        <Button disabled aria-describedby={`${id}-why`}>
+          {t.prepare}
+        </Button>
+        <InfoHint id={`${id}-why`}>{t.notYet}</InfoHint>
       </div>
-      <div className="flex gap-1">
-        {rank.map((r, i) => (
-          <span key={i} className={cn('h-1 flex-1 rounded-full', tones[r])} />
-        ))}
-      </div>
-      <ul className="space-y-2 text-[13px]">
-        {items.length === 0 ? (
-          <li className="flex items-center gap-2">
-            <StatusGlyph state="done" /> {uk.protocol.allVerified}
-          </li>
-        ) : (
-          items.map((i) => (
-            <li key={i.text} className="flex items-center gap-2">
-              <StatusGlyph state={i.state} /> {i.text}
-            </li>
-          ))
-        )}
-      </ul>
-    </section>
+    </aside>
   );
 }

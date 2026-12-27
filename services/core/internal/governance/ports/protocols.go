@@ -41,6 +41,13 @@ type AgendaItemRecord struct {
 	CreatedByMemberID *uuid.UUID                // nil when the помічник протоколу added it
 	Versions          []AgendaItemVersionRecord // oldest first; the last one is current (AC-29)
 	Slots             []SlotRecord              // oldest first
+	Links             []ItemDocumentRecord      // in the order they were made
+}
+
+// ItemDocumentRecord rests an agenda item on a document (ADR-0020); DocumentID is the version that was picked.
+type ItemDocumentRecord struct {
+	ID, DocumentID    uuid.UUID
+	CreatedByMemberID uuid.UUID
 }
 
 // AgendaItemVersionRecord is one wording of an agenda item with its author and time (AC-29).
@@ -48,6 +55,7 @@ type AgendaItemVersionRecord struct {
 	ID               uuid.UUID
 	ProtocolRevision int
 	Subject          *string
+	Description      *string         // «Ваш опис», never printed
 	Fragments        json.RawMessage // the ADR-0011 fragment list, stored whole
 	AuthorMemberID   *uuid.UUID      // nil for the помічник протоколу
 	At               time.Time
@@ -94,6 +102,8 @@ type ProtocolSummary struct {
 	Number        *int
 	CreatedAt     time.Time
 	CaseTitles    []string // of the справи on the agenda, in agenda order; never nil
+	// AgendaSubjects are the current subjects of the items that have one, in agenda order; never nil.
+	AgendaSubjects []string
 }
 
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every
@@ -109,11 +119,18 @@ type ProtocolRepository interface {
 	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none. It first
 	// takes the meeting's row lock until the transaction ends, so two requests for one meeting open one draft.
 	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)
+	// LockMeeting takes the meeting's row lock of OpenForMeeting alone: a writer of both takes it first.
+	LockMeeting(ctx context.Context, association, meeting uuid.UUID) error
 	// Save writes p over the stored protocol last read at expectedRevision. When the stored revision
 	// differs it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).
 	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the
 	// current status of every slot.
 	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
+	// Unlink removes the link from the agenda item.
+	Unlink(ctx context.Context, association, item, link uuid.UUID) error
+	// DeleteItem removes the agenda item with every row it holds; domain.ErrAgendaItemVoted when a poll vote is on
+	// it, the transaction is then lost.
+	DeleteItem(ctx context.Context, association, protocol, item uuid.UUID) error
 	// DeleteDraft removes the protocol last read at expectedRevision with every row a draft holds. A changed one
 	// is a domain error governance.draft_revision_conflict, one with a poll round or another record that must
 	// stay governance.protocol_not_deletable; the transaction is then lost.

@@ -27,7 +27,7 @@
 | [T14](./T14-river-worker-jobs.md) | Wire the River client, the cmd/worker binary and the job status endpoints | wiring | Andrii Opryshko | L | T04, T07, T11 | todo |
 | [T15](./T15-protocol-lifecycle-domain.md) | Model the protocol lifecycle: states, revision, transitions and refusals | domain | Andrii Opryshko | L | — | done |
 | [T16](./T16-agenda-slots-domain.md) | Model agenda items and слоти рішення: confirm, correct, needs review and readiness | domain | Andrii Opryshko | M | T15 | done |
-| [T17](./T17-text-fragments-proposal-rules.md) | Add text fragments, the fact validator and the amount recommendation rule | domain | Andrii Opryshko | L | T16 | in_progress |
+| [T17](./T17-text-fragments-proposal-rules.md) | Add text fragments, the fact validator and the amount recommendation rule | domain | Andrii Opryshko | L | T16 | replaced by T46 |
 | [T17b](./T17b-amount-recommendation.md) | Recommend the amount slot value from the case documents | domain | Andrii Opryshko | S | T16 | done |
 | [T18](./T18-poll-domain.md) | Model poll rounds and the own-vote rule | domain | Andrii Opryshko | M | T15 | done |
 | [T19](./T19-meeting-facts-snapshot-domain.md) | Model meeting facts and the canonical fingerprinted snapshot | domain | Andrii Opryshko | M | T16, T18 | done |
@@ -36,7 +36,7 @@
 | [T20](./T20-protocol-repository.md) | Persist the protocol aggregate with a revision guard | infra | Andrii Opryshko | L | T03, T16 | done |
 | [T21](./T21-cases-endpoints.md) | Serve cases: create, list, open, add document versions and download files | ports | Andrii Opryshko | L | T03, T11, T13 | in_progress |
 | [T22](./T22-open-draft-endpoints.md) | Open a draft for a meeting from a case, get and list protocols | ports | Andrii Opryshko | L | T10, T20, T21 | done |
-| [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | in_progress |
+| [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | replaced by T46 |
 | [T23a](./T23a-decision-slots.md) | Confirm, correct and add слоти рішення of a draft: rules, endpoints, web components | ports | Andrii Opryshko | L | T20, T22 | done |
 | [T24](./T24-gemini-textmodel-adapter.md) | Implement the Gemini TextModel adapter as the only importer of the SDK | infra | Andrii Opryshko | M | T07, T17 | todo |
 | [T25](./T25-assistant-propose-draft.md) | Take conversation turns and propose a draft in the propose_draft job | app | Andrii Opryshko | L | T04, T14, T23, T24 | todo |
@@ -52,17 +52,18 @@
 | [T35](./T35-ui-settings-roster.md) | Build the association settings and roster screens | ui | Andrii Opryshko | L | T07 | done |
 | [T36](./T36-ui-cases-documents.md) | Move the cases list and case screen to generated hooks with document upload | ui | Andrii Opryshko | M | T07 | replaced by T45 |
 | [T37a](./T37a-ui-open-draft.md) | Create a protocol draft from the browser: settings, справа, meeting, draft page | ui | Andrii Opryshko | L | T10, T22, T23a, T36 | done |
-| [T37](./T37-ui-protocol-on-hooks.md) | Move the protocol screen to generated hooks: agenda, slots and revision conflicts | ui | Andrii Opryshko | L | T07 | todo |
-| [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | Andrii Opryshko | L | T37 | todo |
+| [T37](./T37-ui-protocol-on-hooks.md) | Move the protocol screen to generated hooks: agenda, slots and revision conflicts | ui | Andrii Opryshko | L | T07 | replaced by T46 |
+| [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | Andrii Opryshko | L | T37 | replaced by T46 |
 | [T39](./T39-ui-assistant-panel.md) | Add the помічник протоколу conversation panel with job polling | ui | Andrii Opryshko | M | T38 | todo |
 | [T40](./T40-ui-live-poll.md) | Make the попереднє голосування live: start, own vote, tally, informal label, return to draft | ui | Andrii Opryshko | M | T39 | todo |
 | [T41](./T41-ui-print-withdraw.md) | Wire printing and withdrawal: ready for signing, job polling, void warning, withdraw and copy | ui | Andrii Opryshko | L | T40 | todo |
 | [T42](./T42-ui-signed-copy-form.md) | Build the signed-scan upload with the meeting facts form | ui | Andrii Opryshko | M | T41 | todo |
 | [T43](./T43-ui-registry.md) | Build the реєстр протоколів search and the signed protocol view | ui | Andrii Opryshko | M | T07 | done |
 | [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | Andrii Opryshko | L | T25, T28, T29, T30, T31, T32, T34, T35, T36, T42, T43 | todo |
-| [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | in_progress |
+| [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | done |
+| [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | in_progress |
 
-**Total:** 45 tasks, ~32.25 person-days, 12 dependency phases.
+**Total:** 46 tasks, ~33.25 person-days, 12 dependency phases.
 
 ## Delivered by association-onboarding (2026-11-18)
 
@@ -74,7 +75,7 @@ The status of each task file below says the same in detail.
 | Here | Delivered there | Left here |
 |---|---|---|
 | [T13](./T13-drive-files-adapter.md), [T13b](./T13b-drive-files-adapter.md) the Drive `Files` adapter | [T94](../../association-onboarding/tasks/T94-upload-outside-transaction.md) (`d38dbc5`): `Files.Remove` on the port, the fake, the shared contract and the adapter. [T97](../../association-onboarding/tasks/T97-wire-drive-storage-per-association.md) (`f6fde66`): `cmd/api` builds the adapter of each association from its Google connection, proven on a fake Google. [T112](../../association-onboarding/tasks/T112-wire-consent-drive-address-and-test-api-wiring.md) (`ecc440d`): `cmd/api` gives the storage consent its Drive address and refuses to wire one without it (SEC-13, so a real consent can now finish), and the resolver is `governance.NewDriveResolver`, called by `cmd/api` and by the module test; `cmd/api/drive_consent_test.go` runs a consent and a document through both on a fake Google. [T113](../../association-onboarding/tasks/T113-drive-resolver-one-read-cached-token-deadline.md) (`724405f`): the resolver reads the connection once (`GoogleStorage` returns the token source and the folder), reuses the token source until the connection row changes, bounds the Drive client and the token endpoint in time, and answers 503 `governance.storage_unavailable` when the connection cannot be resolved | the contract run against real Google with a test account (the last item of T13's Definition of Done; no real consent has run either) |
-| [T21](./T21-cases-endpoints.md) cases and files | [T92](../../association-onboarding/tasks/T92-files-per-association.md) (`159505b`): the storage resolved per association. T94: the upload before the write transaction, the stored file removed when the write fails | the needs-review event of a newer document version, the upload-duration metric |
+| [T21](./T21-cases-endpoints.md) cases and files | [T92](../../association-onboarding/tasks/T92-files-per-association.md) (`159505b`): the storage resolved per association. T94: the upload before the write transaction, the stored file removed when the write fails | the upload-duration metric |
 | [T14](./T14-river-worker-jobs.md), [T32](./T32-nightly-integrity-check.md) the worker and its jobs | nothing: T94 removes an orphaned file in the request, best effort, and logs a removal that fails | the `remove_orphan_file` job |
 
 The statuses above are unchanged: T13, T13b and T21 stay `in_progress` for what is left. T12c's consent

@@ -64,6 +64,7 @@ type protocolSummaryPage struct {
 		State       string   `json:"state"`
 		Revision    int      `json:"revision"`
 		CaseTitles  []string `json:"case_titles"`
+		Subjects    []string `json:"agenda_subjects"`
 	} `json:"items"`
 	NextCursor *string `json:"next_cursor"`
 }
@@ -304,6 +305,21 @@ func TestAddAgendaItemFromCaseAddsToTheMeetingsDraft(t *testing.T) {
 		// A new item takes the title of its справа as the subject.
 		t.Errorf("case_titles = %q, want both справи in agenda order", got)
 	}
+
+	// agenda_subjects shows the current wording of each item and leaves blank ones out; no operation rewords yet.
+	reword := func(item, subject string) {
+		e.exec(t, `INSERT INTO agenda_item_versions (id, association_id, agenda_item_id, protocol_revision, subject, fragments, created_at)
+			VALUES ($1, $2, $3, 2, $4, '[]', now() + interval '1 minute')`, uuid.Must(uuid.NewV7()), e.a, item, subject)
+	}
+	subjects := func() []string { return e.listProtocols(t, "head", e.a, "").Items[0].Subjects }
+	reword(second.AgendaItems[0].ID, "Покрівля")
+	if got, want := subjects(), []string{"Покрівля", "Заміна ліфта"}; !slices.Equal(got, want) {
+		t.Errorf("agenda_subjects = %q, want %q", got, want)
+	}
+	reword(second.AgendaItems[1].ID, "  ")
+	if got := subjects(); !slices.Equal(got, []string{"Покрівля"}) {
+		t.Errorf("agenda_subjects = %q, want the blank one left out", got)
+	}
 }
 
 // A meeting or a справа the association does not have is not found; nothing is opened.
@@ -503,6 +519,8 @@ func TestDeleteProtocolDraft(t *testing.T) {
 		turn := uuid.Must(uuid.NewV7())
 		e.exec(t, `INSERT INTO assistant_turns (id, association_id, protocol_id, role, message, protocol_revision) VALUES ($1, $2, $3, 'member', 'Дах', 1)`, turn, e.a, p.ID)
 		e.exec(t, `INSERT INTO assistant_turn_documents (assistant_turn_id, case_document_id, association_id) VALUES ($1, $2, $3)`, turn, doc, e.a)
+		e.exec(t, `INSERT INTO agenda_item_documents (id, association_id, agenda_item_id, document_id, created_by_member_id)
+			VALUES ($1, $2, $3, $4, $5)`, uuid.Must(uuid.NewV7()), e.a, p.AgendaItems[0].ID, doc, e.headID)
 		current := e.listProtocols(t, "head", e.a, "").Items[0].Revision
 
 		if status, raw := e.call(t, "head", "DELETE", fmt.Sprintf("%s?protocol_revision=%d", path, current), nil); status != http.StatusNoContent {
@@ -511,6 +529,7 @@ func TestDeleteProtocolDraft(t *testing.T) {
 		if status, _ := e.call(t, "head", "GET", path, nil); status != http.StatusNotFound {
 			t.Errorf("the deleted draft: status = %d, want 404", status)
 		}
+		e.exec(t, `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM case_documents WHERE id = '`+doc+`') THEN RAISE EXCEPTION 'the document went'; END IF; END $$`)
 		if status, raw := e.addItem(t, e.meeting, e.lift); status != http.StatusCreated {
 			t.Errorf("a new draft for the same meeting: %d %s", status, raw)
 		}

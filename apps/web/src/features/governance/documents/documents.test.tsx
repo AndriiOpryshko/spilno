@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   getConfirmDocumentAmountUrl,
   getDownloadFileUrl,
+  getGetProtocolQueryKey,
+  getListProtocolsQueryKey,
   getGetDocumentQueryKey,
   getGetDocumentUrl,
   getListDocumentsUrl,
@@ -47,6 +49,7 @@ const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
 });
 const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): LibraryDocumentDetail => ({
   id,
+  used_in: [],
   file: {
     id: id.replace('000d0', '000700'),
     original_name: `koshtorys-${id.slice(-1)}.pdf`,
@@ -111,9 +114,9 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   return Promise.resolve(found ? json(200, found) : problem(404, 'governance.not_found'));
 }
 
-function open(initial: string) {
+function open(initial: string, history = createMemoryHistory({ initialEntries: [initial] })) {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [initial] }) });
+  const router = createRouter({ routeTree, context: { queryClient }, history });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -125,7 +128,7 @@ function open(initial: string) {
 const input = (label: string) => screen.getByLabelText(label, { selector: 'input, textarea, select' }) as HTMLInputElement;
 const type = (label: string, value: string) => fireEvent.change(input(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
-const confirmButton = (name: string) => screen.getByRole('button', { name: t.confirmAmount(name) });
+const confirmButton = () => screen.getByRole('button', { name: t.confirm });
 const whyOf = (element: HTMLElement) => window.document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent;
 const openCard = async (id = v2) => {
   const router = open(cardPath(id));
@@ -174,7 +177,7 @@ describe('the menu and the library (AC-45, AC-53)', () => {
     open(listPath);
     const row = await screen.findByRole('link', { name: /Кошторис № 14/ });
     expect(row.getAttribute('href')).toBe(cardPath(v2));
-    expect(row.textContent!.replace(/\s/g, ' ')).toMatch(/ТОВ «Приклад-Сервіс» · від 08\.01\.2027 · Разом 51 300,00 грн.*Перевірте суми/);
+    expect(row.textContent!.replace(/\s/g, ' ')).toMatch(/ТОВ «Приклад-Сервіс» · від 08\.01\.2027 · Сума до сплати 51 300,00 грн.*Перевірте суми/);
     expect(screen.getByRole('link', { name: /koshtorys-1\.pdf.*Заповніть картку/ })).toBeInTheDocument();
   });
 
@@ -258,7 +261,7 @@ describe('upload (AC-45)', () => {
   it('opens the card of the uploaded document', async () => {
     const router = open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
     expect(bodies).toEqual([{ file: 'new.pdf', previous: null }]);
@@ -267,28 +270,39 @@ describe('upload (AC-45)', () => {
   });
 
   it.each([
-    ['another kind', new File(['x'], 'a.txt', { type: 'text/plain' }), uk.cases.fileInvalid],
-    ['an empty file', new File([], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileEmpty],
-    ['over 20 MB', new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileInvalid],
-    ['a long name', new File(['x'], `${'a'.repeat(256)}.pdf`, { type: 'application/pdf' }), uk.cases.fileNameInvalid],
+    ['another kind', new File(['x'], 'a.txt', { type: 'text/plain' }), t.fileInvalid],
+    ['an empty file', new File([], 'a.pdf', { type: 'application/pdf' }), t.fileEmpty],
+    ['over 20 MB', new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'a.pdf', { type: 'application/pdf' }), t.fileInvalid],
+    ['no name', new File(['x'], '', { type: 'application/pdf' }), t.fileNameInvalid],
+    ['a long name', new File(['x'], `${'a'.repeat(256)}.pdf`, { type: 'application/pdf' }), t.fileNameInvalid],
   ])('refuses %s without a request', async (_, file, text) => {
     open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, file);
+    attach(t.fileLabel, file);
     click(t.upload);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(bodies).toEqual([]);
   });
 
+  it('counts the name in characters like the server: 255 astral symbols go through', async () => {
+    open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(t.fileLabel, new File(['x'], `${'😀'.repeat(251)}.pdf`, { type: 'application/pdf' }));
+    click(t.upload);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
   it.each([
-    [413, undefined, uk.cases.fileInvalid],
+    [413, undefined, t.fileInvalid],
+    [422, 'governance.file_invalid', t.fileInvalid],
+    [403, 'identity.association_disabled', uk.association.disabled('server text')],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
     [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
   ])('explains a %i refusal of the server', async (status, code, text) => {
     uploadAnswer = () => problem(status, code);
     open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
   });
@@ -299,7 +313,7 @@ describe('upload (AC-45)', () => {
     uploadAnswer = () => new Promise<Response>((resolve) => (release = () => resolve(answer()))) as unknown as Response;
     const router = open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     await screen.findByRole('button', { name: t.uploading });
     await act(() => router.navigate({ to: cardPath(v2) }));
@@ -321,7 +335,7 @@ describe('versions (AC-47)', () => {
     await openCard(v1);
     expect(screen.getByRole('link', { name: t.latest }).getAttribute('href')).toBe(cardPath(v2));
     for (const label of [t.type, t.fields.number, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
-    const buttons = [screen.getByRole('button', { name: t.save }), confirmButton(t.amount.net), screen.getByRole('button', { name: t.uploadVersion })];
+    const buttons = [screen.getByRole('button', { name: t.save }), confirmButton(), screen.getByRole('button', { name: t.uploadVersion })];
     for (const button of buttons) {
       expect(button).toBeDisabled();
       expect(whyOf(button)).toBe(t.replaced);
@@ -343,9 +357,9 @@ describe('versions (AC-47)', () => {
     attach(t.newVersionFile, pdf());
     click(t.uploadVersion);
     await waitFor(() => expect(input(t.fields.number)).toBeDisabled());
-    for (const label of [t.type, t.fields.document_date, t.fields.description, t.amount.net]) expect(input(label)).toBeDisabled();
+    for (const label of [t.type, t.fields.document_date, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
     expect(screen.getByRole('button', { name: t.save })).toBeDisabled();
-    expect(confirmButton(t.amount.net)).toBeDisabled();
+    expect(confirmButton()).toBeDisabled();
   });
 
   it('numbers two versions that replace the same one alike, as the справа does', async () => {
@@ -368,6 +382,7 @@ describe('versions (AC-47)', () => {
 describe('the card (AC-48, AC-49, AC-50)', () => {
   it('saves every field with the amounts as integers of kopiyky', async () => {
     await openCard();
+    click(t.manual);
     type(t.type, 'invoice');
     type(t.fields.number, '208');
     type(t.fields.counterparty, '');
@@ -395,6 +410,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
 
   it('explains an amount that does not parse at its field and sends nothing', async () => {
     await openCard();
+    click(t.manual);
     type(t.amount.vat, '-5');
     click(t.save);
     expect(input(t.amount.vat)).toHaveAccessibleDescription(t.badAmount);
@@ -405,6 +421,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     const fields = Object.keys(t.fieldErrors);
     writeAnswer = () => problem(422, undefined, fields.map((f) => ({ pointer: `/${f}`, detail: 'server text' })));
     await openCard();
+    click(t.manual);
     click(t.save);
     await waitFor(() => expect(input(t.fields.number)).toHaveAccessibleDescription(t.fieldErrors.number!));
     for (const [label, field] of [
@@ -448,6 +465,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
 
   it('says how the three amounts add up', async () => {
     await openCard();
+    click(t.manual);
     const line = () => screen.getByRole('status').textContent!.replace(/\s/g, ' ');
     expect(line()).toBe(t.matches);
     type(t.amount.total, '51 300,01');
@@ -456,29 +474,75 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     expect(line()).toBe(t.missing);
   });
 
-  it('confirms one amount with the shown revision and then says when and who', async () => {
-    const at = '2027-01-10T12:05:00Z';
-    writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, total: amount(5130000, at) }) }));
+  it('says in sight that a saved card is not a confirmed one, also while the person types', async () => {
     await openCard();
-    click(t.confirmAmount(t.amount.total));
-    await waitFor(() => expect(bodies).toEqual([{ card_revision: 2, amount: 'total' }]));
+    expect(screen.getByText(t.confirmHint)).toBeInTheDocument();
+    type(t.fields.number, '15');
+    expect(screen.getByText(t.confirmHint)).toBeInTheDocument();
+    // One sum: no add-up line.
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('splits ПДВ out of the one sum, half a kopiyka up, and sends nulls when unchecked', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
+    await openCard();
+    type(t.amount.total, '100');
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    expect(screen.getByText(/^Без ПДВ:/).textContent).toBe(t.split('83,33', '16,67'));
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ net_kopiyky: 8333, vat_kopiyky: 1667, total_kopiyky: 10000 }));
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    type(t.amount.total, '100');
+    click(t.save);
+    await waitFor(() => expect(bodies[1]).toMatchObject({ net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 10000 }));
+  });
+
+  it('splits 0,03 грн into ПДВ 0,01 and 0,02 without it', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
+    await openCard();
+    type(t.amount.total, '0,03');
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    expect(screen.getByText(/^Без ПДВ:/).textContent).toBe(t.split('0,02', '0,01'));
+  });
+
+  it('opens a card that is not 20% in manual mode, unchanged, and says why it cannot be confirmed', async () => {
+    documents = { [v2]: document(v2, { card: card({ total: amount(5130001) }) }) };
+    await openCard();
+    expect(input(t.amount.net).value.replace(/\s/g, '')).toBe('42750,00');
+    expect(screen.queryByLabelText(t.withVat)).toBeNull();
+    expect(screen.queryByText(t.confirmHint)).toBeNull();
+    expect(confirmButton()).toBeDisabled();
+    // The reason is the difference, not «save first»: opening changed nothing.
+    expect(whyOf(confirmButton())).toBe(screen.getByRole('status').textContent);
+  });
+
+  it('confirms all sums with the shown revision and then says when and who', async () => {
+    const at = '2027-01-10T12:05:00Z';
+    writeAnswer = () => json(200, document(v2, { card: card({ revision: 3, net: amount(4275000, at), vat: amount(855000, at), total: amount(5130000, at), amounts_state: 'confirmed' }) }));
+    await openCard();
+    click(t.confirm);
+    await waitFor(() => expect(bodies).toEqual([{ card_revision: 2, amount: 'all' }]));
     expect(calls).toContain(`POST ${getConfirmDocumentAmountUrl(association, v2)}`);
-    expect(await screen.findByText(new RegExp(`${t.confirmed(formatDateTime(at))} · Тестова Особа`))).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: t.confirmAmount(t.amount.total) })).toBeNull();
+    expect(await screen.findByText(`${t.confirmed(formatDateTime(at))} · Тестова Особа`)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.confirm })).toBeNull();
+    expect(screen.queryByText(t.confirmHint)).toBeNull();
     // Editing the amount takes the mark off the screen; saving it is what drops the confirmation.
     type(t.amount.total, '1');
     expect(screen.queryByText(new RegExp(t.confirmed(formatDateTime(at))))).toBeNull();
   });
 
-  it('says why «Підтвердити» is off: an empty amount, unsaved edits', async () => {
-    documents = { [v2]: document(v2, { card: card({ vat: amount(null) }) }) };
+  it('says why «Підтвердити» is off: no sums, unsaved edits', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
     await openCard();
-    expect(confirmButton(t.amount.vat)).toBeDisabled();
-    expect(whyOf(confirmButton(t.amount.vat))).toBe(t.emptyAmount);
-    expect(confirmButton(t.amount.net)).toBeEnabled();
+    expect(confirmButton()).toBeDisabled();
+    expect(whyOf(confirmButton())).toBe(t.emptyAmount);
+    cleanup();
+    documents = { [v2]: document(v2) };
+    await openCard();
+    expect(confirmButton()).toBeEnabled();
     type(t.fields.number, '15');
-    expect(confirmButton(t.amount.net)).toBeDisabled();
-    expect(whyOf(confirmButton(t.amount.net))).toBe(t.saveFirst);
+    expect(confirmButton()).toBeDisabled();
+    expect(whyOf(confirmButton())).toBe(t.saveFirst);
     expect(screen.getByRole('button', { name: t.uploadVersion })).toBeDisabled();
   });
 
@@ -522,7 +586,7 @@ describe('two people with one card (AC-51)', () => {
       return problem(409, 'governance.document_card_conflict');
     };
     await openCard();
-    click(t.confirmAmount(t.amount.net));
+    click(t.confirm);
     expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_card_conflict']!);
     expect(input(t.fields.number).value).toBe('14');
     type(t.fields.subject, 'мій текст');
@@ -531,6 +595,83 @@ describe('two people with one card (AC-51)', () => {
     expect(input(t.fields.number).value).toBe('14');
     click(t.loadCurrent);
     await waitFor(() => expect(input(t.fields.number).value).toBe('99'));
+  });
+});
+
+describe('leaving a card with unsaved fields', () => {
+  const versions = [
+    { id: v1, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },
+    { id: v2, previous_version_id: v1, created_at: '2027-01-10T09:10:00Z' },
+  ];
+  const leave = uk.protocolPage.leave;
+
+  it('asks on tab close only while something is typed', async () => {
+    // Only a browser history listens to the window.
+    window.history.replaceState(null, '', cardPath(v2));
+    const history = createBrowserHistory();
+    open(cardPath(v2), history);
+    await screen.findByRole('button', { name: t.save });
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    type(t.fields.number, '15');
+    expect(unload()).toBe(true);
+    cleanup();
+    history.destroy();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('asks first on a link; leaving drops what was typed', async () => {
+    documents = { [v1]: document(v1, { versions, superseded: true }), [v2]: document(v2, { versions }) };
+    const router = await openCard(v1);
+    fireEvent.click(screen.getByRole('link', { name: t.latest }));
+    await waitFor(() => expect(input(t.fields.number)).toBeEnabled());
+    type(t.fields.number, '15');
+    fireEvent.click(screen.getByRole('link', { name: t.version(1, '08.01.2027') }));
+    let dialog = await screen.findByRole('dialog', { name: leave.title });
+    fireEvent.click(within(dialog).getByRole('button', { name: leave.stay }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.state.location.pathname).toBe(cardPath(v2));
+    expect(input(t.fields.number).value).toBe('15');
+    fireEvent.click(screen.getByRole('link', { name: t.version(1, '08.01.2027') }));
+    dialog = await screen.findByRole('dialog', { name: leave.title });
+    fireEvent.click(within(dialog).getByRole('button', { name: leave.go }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(v1)));
+    expect(input(t.fields.number).value).toBe('14');
+  });
+
+  it('holds nobody who has lost the access', async () => {
+    const router = await openCard();
+    type(t.fields.number, '15');
+    await act(() => router.navigate({ to: '/sign-in' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).not.toBe(cardPath(v2));
+  });
+
+  it('does not ask after the document is deleted', async () => {
+    const router = await openCard();
+    type(t.fields.number, '15');
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    click(t.delete);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(screen.queryByRole('dialog', { name: leave.title })).toBeNull();
+  });
+
+  it('replaces a cached card with «Такого документа немає» when the document is gone', async () => {
+    await openCard();
+    documents = {};
+    await refetchCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.notFound);
+    expect(screen.queryByRole('button', { name: t.save })).toBeNull();
+    expect(screen.queryByText('Кошторис № 14')).toBeNull();
   });
 });
 
@@ -589,5 +730,149 @@ describe('the document beside the card (AC-54)', () => {
     click(t.previewRetry);
     expect(await screen.findByTitle('koshtorys-2.pdf')).toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByText(t.previewFailed)).toBeNull();
+  });
+});
+
+describe('the protocols that use a document (AC-58)', () => {
+  const p1 = '00000000-0000-7000-8000-00000000a001';
+  const p2 = '00000000-0000-7000-8000-00000000a002';
+  const protocols = `/o/${association}/protocols`;
+  const used = [
+    { protocol_id: p2, meeting_date: '2027-01-12', state: 'draft' as const },
+    { protocol_id: p1, meeting_date: '2026-12-15', state: 'signed' as const },
+  ];
+  const hrefsOf = (links: HTMLElement[]) => links.map((a) => a.getAttribute('href'));
+
+  it('shows them in the library, a link per meeting date, and a dash when there is none', async () => {
+    documents = { [v2]: document(v2, { used_in: used }), [v1]: document(v1) };
+    open(listPath);
+    const [first, second] = within(await screen.findByRole('list', { name: t.title })).getAllByRole('listitem');
+    expect(first).toHaveTextContent(`${t.usedIn}: 12.01.2027, 15.12.2026`);
+    expect(hrefsOf(within(first!).getAllByRole('link'))).toEqual([cardPath(v2), `${protocols}/${p2}`, `${protocols}/${p1}`]);
+    expect(second).toHaveTextContent(`${t.usedIn}: —`);
+  });
+
+  it('names them on the card, and nothing when there is none', async () => {
+    documents = { [v2]: document(v2, { used_in: used }) };
+    await openCard();
+    expect(screen.getByRole('link', { name: '12.01.2027' }).getAttribute('href')).toBe(`${protocols}/${p2}`);
+    expect(screen.getByRole('main')).toHaveTextContent(`${t.usedInCard} 12.01.2027, 15.12.2026`);
+    cleanup();
+    documents = { [v2]: document(v2) };
+    await openCard();
+    expect(screen.getByRole('main')).not.toHaveTextContent(t.usedInCard);
+  });
+
+  it('leads back to the protocol it was opened from, across versions and a new version', async () => {
+    const versions = [
+      { id: v1, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },
+      { id: v2, previous_version_id: v1, created_at: '2027-01-10T09:10:00Z' },
+    ];
+    documents = { [v1]: document(v1, { superseded: true, versions }), [v2]: document(v2, { versions }) };
+    const router = open(`${cardPath(v1)}?protocol=${p1}`);
+    await screen.findByRole('button', { name: t.save });
+    const back = () => screen.getByRole('link', { name: t.backToProtocol });
+    expect(back().getAttribute('href')).toBe(`${protocols}/${p1}`);
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).queryByRole('link', { name: uk.nav.documents })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: t.latest }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(v2)));
+    expect(router.state.location.search).toEqual({ protocol: p1 });
+    await screen.findByRole('button', { name: t.save });
+    attach(t.newVersionFile, pdf());
+    click(t.uploadVersion);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
+    expect(router.state.location.search).toEqual({ protocol: p1 });
+    expect(back().getAttribute('href')).toBe(`${protocols}/${p1}`);
+  });
+
+  it('ignores a protocol in the address that is not an id', async () => {
+    open(`${cardPath(v2)}?protocol=../../settings`);
+    await screen.findByRole('button', { name: t.save });
+    expect(screen.queryByRole('link', { name: t.backToProtocol })).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).getByRole('link', { name: uk.nav.documents })).toBeInTheDocument();
+  });
+
+  it('reads the protocols again after a card is saved: a чернетка shows its values', async () => {
+    await openCard();
+    const keys = [getGetProtocolQueryKey(association, p1), getListProtocolsQueryKey(association)];
+    for (const key of keys) queryClient.setQueryData(key, {});
+    click(t.save);
+    await waitFor(() => expect(keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([true, true]));
+  });
+});
+
+describe('deleting a document', () => {
+  const dialog = async () => {
+    click(uk.documents.delete);
+    return screen.findByRole('dialog', { name: t.deleteTitle('Кошторис № 14') });
+  };
+  const remove = async () => fireEvent.click(within(await dialog()).getByRole('button', { name: uk.confirmDelete.confirm }));
+  const deletions = () => calls.filter((c) => c.startsWith('DELETE'));
+
+  it('asks first, then goes to the library and does not read the deleted document again', async () => {
+    const router = await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      calls.push(`DELETE ${String(url)}`);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    await remove();
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(await screen.findByText(t.empty)).toBeInTheDocument();
+    expect(deletions()).toEqual([`DELETE ${getGetDocumentUrl(association, v2)}`]);
+    expect(calls.slice(calls.indexOf(deletions()[0]!)).filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toEqual([]);
+  });
+
+  it('says why the server refused', async () => {
+    await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.document_in_use')) : fakeApi(url, init)));
+    await remove();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+  });
+
+  it('keeps the dialog with the reason open when the refreshed card turns out to be in use', async () => {
+    await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      documents = { [v2]: document(v2, { used_in: [{ protocol_id: v1, meeting_date: '2027-03-03', state: 'draft' }] }) };
+      return Promise.resolve(problem(409, 'governance.document_in_use'));
+    }));
+    await remove();
+    await screen.findByText(new RegExp(`${t.usedInCard}`));
+    const open_ = screen.getByRole('dialog');
+    expect(within(open_).getByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+    fireEvent.click(within(open_).getByRole('button', { name: uk.confirmDelete.cancel }));
+    await waitFor(() => expect(screen.getByRole('button', { name: uk.documents.delete })).toHaveAttribute('aria-disabled', 'true'));
+  });
+
+  it('sends nothing when the dialog is cancelled', async () => {
+    await openCard();
+    fireEvent.click(within(await dialog()).getByRole('button', { name: uk.confirmDelete.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deletions()).toEqual([]);
+  });
+
+  it('deletes from the library list, which is read again without it', async () => {
+    open(listPath);
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      calls.push(`DELETE ${String(url)}`);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    fireEvent.click(await screen.findByRole('button', { name: t.deleteLabel('Кошторис № 14') }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    expect(await screen.findByText(t.empty)).toBeInTheDocument();
+    expect(deletions()).toEqual([`DELETE ${getGetDocumentUrl(association, v2)}`]);
+  });
+
+  it('is off with the dates on a document that protocols use, in the library too', async () => {
+    documents = { [v2]: document(v2, { used_in: [{ protocol_id: v1, meeting_date: '2027-03-03', state: 'draft' }] }) };
+    open(listPath);
+    const button = await screen.findByRole('button', { name: t.deleteLabel('Кошторис № 14') });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(whyOf(button)).toBe(t.deleteUsed('03.03.2027'));
   });
 });

@@ -17,26 +17,24 @@ import { Route as StatusRouteImport } from './routes/status'
 import { Route as ApplicationsIndexRouteImport } from './routes/applications.index'
 import { Route as ApplicationsApplicationIdRouteImport } from './routes/applications.$applicationId'
 import { Route as ApplicationsNewRouteImport } from './routes/applications.new'
-import { Route as CasesIndexRouteImport } from './routes/cases.index'
+import { Route as CasesSplatRouteImport } from './routes/cases.$'
 import { Route as OAssociationIdRouteImport } from './routes/o.$associationId'
 import { Route as OperatorIndexRouteImport } from './routes/operator.index'
 import { Route as OperatorAssociationsRouteImport } from './routes/operator.associations'
 import { Route as SignInPasswordRouteImport } from './routes/sign-in_.password'
 import { Route as StorageCallbackRouteImport } from './routes/storage.callback'
-import { Route as CasesCaseIdProtocolRouteImport } from './routes/cases.$caseId.protocol'
 import { Route as OAssociationIdAssociationRouteImport } from './routes/o.$associationId.association'
 import { Route as OAssociationIdRosterRouteImport } from './routes/o.$associationId.roster'
 import { Route as OAssociationIdSettingsRouteImport } from './routes/o.$associationId.settings'
 import { Route as OperatorApplicationsIndexRouteImport } from './routes/operator.applications.index'
 import { Route as OperatorApplicationsApplicationIdRouteImport } from './routes/operator.applications.$applicationId'
-import { Route as OAssociationIdCasesIndexRouteImport } from './routes/o.$associationId.cases.index'
+import { Route as OAssociationIdCasesSplatRouteImport } from './routes/o.$associationId.cases.$'
 import { Route as OAssociationIdDocumentsIndexRouteImport } from './routes/o.$associationId.documents.index'
 import { Route as OAssociationIdDocumentsDocumentIdRouteImport } from './routes/o.$associationId.documents.$documentId'
+import { Route as OAssociationIdProtocolsIndexRouteImport } from './routes/o.$associationId.protocols.index'
 import { Route as OAssociationIdProtocolsProtocolIdRouteImport } from './routes/o.$associationId.protocols.$protocolId'
 import { Route as OAssociationIdRegistryIndexRouteImport } from './routes/o.$associationId.registry.index'
 import { Route as OAssociationIdRegistryProtocolIdRouteImport } from './routes/o.$associationId.registry.$protocolId'
-import { Route as OAssociationIdCasesCaseIdIndexRouteImport } from './routes/o.$associationId.cases.$caseId.index'
-import { Route as OAssociationIdCasesCaseIdProtocolRouteImport } from './routes/o.$associationId.cases.$caseId.protocol'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -79,9 +77,9 @@ const ApplicationsNewRoute = ApplicationsNewRouteImport.update({
   path: '/applications/new',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CasesIndexRoute = CasesIndexRouteImport.update({
-  id: '/cases/',
-  path: '/cases/',
+const CasesSplatRoute = CasesSplatRouteImport.update({
+  id: '/cases/$',
+  path: '/cases/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OAssociationIdRoute = OAssociationIdRouteImport.update({
@@ -107,11 +105,6 @@ const SignInPasswordRoute = SignInPasswordRouteImport.update({
 const StorageCallbackRoute = StorageCallbackRouteImport.update({
   id: '/storage/callback',
   path: '/storage/callback',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CasesCaseIdProtocolRoute = CasesCaseIdProtocolRouteImport.update({
-  id: '/cases/$caseId/protocol',
-  path: '/cases/$caseId/protocol',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OAssociationIdAssociationRoute =
@@ -142,10 +135,10 @@ const OperatorApplicationsApplicationIdRoute =
     path: '/applications/$applicationId',
     getParentRoute: () => OperatorRoute,
   } as any)
-const OAssociationIdCasesIndexRoute =
-  OAssociationIdCasesIndexRouteImport.update({
-    id: '/cases/',
-    path: '/cases/',
+const OAssociationIdCasesSplatRoute =
+  OAssociationIdCasesSplatRouteImport.update({
+    id: '/cases/$',
+    path: '/cases/$',
     getParentRoute: () => OAssociationIdRoute,
   } as any)
 const OAssociationIdDocumentsIndexRoute =
@@ -158,6 +151,12 @@ const OAssociationIdDocumentsDocumentIdRoute =
   OAssociationIdDocumentsDocumentIdRouteImport.update({
     id: '/documents/$documentId',
     path: '/documents/$documentId',
+    getParentRoute: () => OAssociationIdRoute,
+  } as any)
+const OAssociationIdProtocolsIndexRoute =
+  OAssociationIdProtocolsIndexRouteImport.update({
+    id: '/protocols/',
+    path: '/protocols/',
     getParentRoute: () => OAssociationIdRoute,
   } as any)
 const OAssociationIdProtocolsProtocolIdRoute =
@@ -178,18 +177,6 @@ const OAssociationIdRegistryProtocolIdRoute =
     path: '/registry/$protocolId',
     getParentRoute: () => OAssociationIdRoute,
   } as any)
-const OAssociationIdCasesCaseIdIndexRoute =
-  OAssociationIdCasesCaseIdIndexRouteImport.update({
-    id: '/cases/$caseId/',
-    path: '/cases/$caseId/',
-    getParentRoute: () => OAssociationIdRoute,
-  } as any)
-const OAssociationIdCasesCaseIdProtocolRoute =
-  OAssociationIdCasesCaseIdProtocolRouteImport.update({
-    id: '/cases/$caseId/protocol',
-    path: '/cases/$caseId/protocol',
-    getParentRoute: () => OAssociationIdRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -199,27 +186,25 @@ export interface FileRoutesByFullPath {
   '/status': typeof StatusRoute
   '/applications/$applicationId': typeof ApplicationsApplicationIdRoute
   '/applications/new': typeof ApplicationsNewRoute
+  '/cases/$': typeof CasesSplatRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
   '/sign-in/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications/': typeof ApplicationsIndexRoute
-  '/cases/': typeof CasesIndexRoute
   '/operator/': typeof OperatorIndexRoute
-  '/cases/$caseId/protocol': typeof CasesCaseIdProtocolRoute
   '/o/$associationId/association': typeof OAssociationIdAssociationRoute
   '/o/$associationId/roster': typeof OAssociationIdRosterRoute
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
-  '/o/$associationId/cases/': typeof OAssociationIdCasesIndexRoute
   '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
+  '/o/$associationId/protocols/': typeof OAssociationIdProtocolsIndexRoute
   '/o/$associationId/registry/': typeof OAssociationIdRegistryIndexRoute
-  '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
-  '/o/$associationId/cases/$caseId/': typeof OAssociationIdCasesCaseIdIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -228,27 +213,25 @@ export interface FileRoutesByTo {
   '/status': typeof StatusRoute
   '/applications/$applicationId': typeof ApplicationsApplicationIdRoute
   '/applications/new': typeof ApplicationsNewRoute
+  '/cases/$': typeof CasesSplatRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
   '/sign-in/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications': typeof ApplicationsIndexRoute
-  '/cases': typeof CasesIndexRoute
   '/operator': typeof OperatorIndexRoute
-  '/cases/$caseId/protocol': typeof CasesCaseIdProtocolRoute
   '/o/$associationId/association': typeof OAssociationIdAssociationRoute
   '/o/$associationId/roster': typeof OAssociationIdRosterRoute
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
-  '/o/$associationId/cases': typeof OAssociationIdCasesIndexRoute
   '/o/$associationId/documents': typeof OAssociationIdDocumentsIndexRoute
+  '/o/$associationId/protocols': typeof OAssociationIdProtocolsIndexRoute
   '/o/$associationId/registry': typeof OAssociationIdRegistryIndexRoute
-  '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
-  '/o/$associationId/cases/$caseId': typeof OAssociationIdCasesCaseIdIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -259,27 +242,25 @@ export interface FileRoutesById {
   '/status': typeof StatusRoute
   '/applications/$applicationId': typeof ApplicationsApplicationIdRoute
   '/applications/new': typeof ApplicationsNewRoute
+  '/cases/$': typeof CasesSplatRoute
   '/o/$associationId': typeof OAssociationIdRouteWithChildren
   '/operator/associations': typeof OperatorAssociationsRoute
   '/sign-in_/password': typeof SignInPasswordRoute
   '/storage/callback': typeof StorageCallbackRoute
   '/applications/': typeof ApplicationsIndexRoute
-  '/cases/': typeof CasesIndexRoute
   '/operator/': typeof OperatorIndexRoute
-  '/cases/$caseId/protocol': typeof CasesCaseIdProtocolRoute
   '/o/$associationId/association': typeof OAssociationIdAssociationRoute
   '/o/$associationId/roster': typeof OAssociationIdRosterRoute
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
-  '/o/$associationId/cases/': typeof OAssociationIdCasesIndexRoute
   '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
+  '/o/$associationId/protocols/': typeof OAssociationIdProtocolsIndexRoute
   '/o/$associationId/registry/': typeof OAssociationIdRegistryIndexRoute
-  '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
-  '/o/$associationId/cases/$caseId/': typeof OAssociationIdCasesCaseIdIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -291,27 +272,25 @@ export interface FileRouteTypes {
     | '/status'
     | '/applications/$applicationId'
     | '/applications/new'
+    | '/cases/$'
     | '/o/$associationId'
     | '/operator/associations'
     | '/sign-in/password'
     | '/storage/callback'
     | '/applications/'
-    | '/cases/'
     | '/operator/'
-    | '/cases/$caseId/protocol'
     | '/o/$associationId/association'
     | '/o/$associationId/roster'
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications/'
+    | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
-    | '/o/$associationId/cases/'
     | '/o/$associationId/documents/'
+    | '/o/$associationId/protocols/'
     | '/o/$associationId/registry/'
-    | '/o/$associationId/cases/$caseId/protocol'
-    | '/o/$associationId/cases/$caseId/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -320,27 +299,25 @@ export interface FileRouteTypes {
     | '/status'
     | '/applications/$applicationId'
     | '/applications/new'
+    | '/cases/$'
     | '/o/$associationId'
     | '/operator/associations'
     | '/sign-in/password'
     | '/storage/callback'
     | '/applications'
-    | '/cases'
     | '/operator'
-    | '/cases/$caseId/protocol'
     | '/o/$associationId/association'
     | '/o/$associationId/roster'
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications'
+    | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
-    | '/o/$associationId/cases'
     | '/o/$associationId/documents'
+    | '/o/$associationId/protocols'
     | '/o/$associationId/registry'
-    | '/o/$associationId/cases/$caseId/protocol'
-    | '/o/$associationId/cases/$caseId'
   id:
     | '__root__'
     | '/'
@@ -350,27 +327,25 @@ export interface FileRouteTypes {
     | '/status'
     | '/applications/$applicationId'
     | '/applications/new'
+    | '/cases/$'
     | '/o/$associationId'
     | '/operator/associations'
     | '/sign-in_/password'
     | '/storage/callback'
     | '/applications/'
-    | '/cases/'
     | '/operator/'
-    | '/cases/$caseId/protocol'
     | '/o/$associationId/association'
     | '/o/$associationId/roster'
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications/'
+    | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
-    | '/o/$associationId/cases/'
     | '/o/$associationId/documents/'
+    | '/o/$associationId/protocols/'
     | '/o/$associationId/registry/'
-    | '/o/$associationId/cases/$caseId/protocol'
-    | '/o/$associationId/cases/$caseId/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -381,12 +356,11 @@ export interface RootRouteChildren {
   StatusRoute: typeof StatusRoute
   ApplicationsApplicationIdRoute: typeof ApplicationsApplicationIdRoute
   ApplicationsNewRoute: typeof ApplicationsNewRoute
+  CasesSplatRoute: typeof CasesSplatRoute
   OAssociationIdRoute: typeof OAssociationIdRouteWithChildren
   SignInPasswordRoute: typeof SignInPasswordRoute
   StorageCallbackRoute: typeof StorageCallbackRoute
   ApplicationsIndexRoute: typeof ApplicationsIndexRoute
-  CasesIndexRoute: typeof CasesIndexRoute
-  CasesCaseIdProtocolRoute: typeof CasesCaseIdProtocolRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -447,11 +421,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApplicationsNewRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cases/': {
-      id: '/cases/'
-      path: '/cases'
-      fullPath: '/cases/'
-      preLoaderRoute: typeof CasesIndexRouteImport
+    '/cases/$': {
+      id: '/cases/$'
+      path: '/cases/$'
+      fullPath: '/cases/$'
+      preLoaderRoute: typeof CasesSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/o/$associationId': {
@@ -489,13 +463,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof StorageCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/cases/$caseId/protocol': {
-      id: '/cases/$caseId/protocol'
-      path: '/cases/$caseId/protocol'
-      fullPath: '/cases/$caseId/protocol'
-      preLoaderRoute: typeof CasesCaseIdProtocolRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/o/$associationId/association': {
       id: '/o/$associationId/association'
       path: '/association'
@@ -531,11 +498,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OperatorApplicationsApplicationIdRouteImport
       parentRoute: typeof OperatorRoute
     }
-    '/o/$associationId/cases/': {
-      id: '/o/$associationId/cases/'
-      path: '/cases'
-      fullPath: '/o/$associationId/cases/'
-      preLoaderRoute: typeof OAssociationIdCasesIndexRouteImport
+    '/o/$associationId/cases/$': {
+      id: '/o/$associationId/cases/$'
+      path: '/cases/$'
+      fullPath: '/o/$associationId/cases/$'
+      preLoaderRoute: typeof OAssociationIdCasesSplatRouteImport
       parentRoute: typeof OAssociationIdRoute
     }
     '/o/$associationId/documents/': {
@@ -550,6 +517,13 @@ declare module '@tanstack/react-router' {
       path: '/documents/$documentId'
       fullPath: '/o/$associationId/documents/$documentId'
       preLoaderRoute: typeof OAssociationIdDocumentsDocumentIdRouteImport
+      parentRoute: typeof OAssociationIdRoute
+    }
+    '/o/$associationId/protocols/': {
+      id: '/o/$associationId/protocols/'
+      path: '/protocols'
+      fullPath: '/o/$associationId/protocols/'
+      preLoaderRoute: typeof OAssociationIdProtocolsIndexRouteImport
       parentRoute: typeof OAssociationIdRoute
     }
     '/o/$associationId/protocols/$protocolId': {
@@ -571,20 +545,6 @@ declare module '@tanstack/react-router' {
       path: '/registry/$protocolId'
       fullPath: '/o/$associationId/registry/$protocolId'
       preLoaderRoute: typeof OAssociationIdRegistryProtocolIdRouteImport
-      parentRoute: typeof OAssociationIdRoute
-    }
-    '/o/$associationId/cases/$caseId/': {
-      id: '/o/$associationId/cases/$caseId/'
-      path: '/cases/$caseId'
-      fullPath: '/o/$associationId/cases/$caseId/'
-      preLoaderRoute: typeof OAssociationIdCasesCaseIdIndexRouteImport
-      parentRoute: typeof OAssociationIdRoute
-    }
-    '/o/$associationId/cases/$caseId/protocol': {
-      id: '/o/$associationId/cases/$caseId/protocol'
-      path: '/cases/$caseId/protocol'
-      fullPath: '/o/$associationId/cases/$caseId/protocol'
-      preLoaderRoute: typeof OAssociationIdCasesCaseIdProtocolRouteImport
       parentRoute: typeof OAssociationIdRoute
     }
   }
@@ -613,31 +573,28 @@ interface OAssociationIdRouteChildren {
   OAssociationIdAssociationRoute: typeof OAssociationIdAssociationRoute
   OAssociationIdRosterRoute: typeof OAssociationIdRosterRoute
   OAssociationIdSettingsRoute: typeof OAssociationIdSettingsRoute
+  OAssociationIdCasesSplatRoute: typeof OAssociationIdCasesSplatRoute
   OAssociationIdDocumentsDocumentIdRoute: typeof OAssociationIdDocumentsDocumentIdRoute
   OAssociationIdProtocolsProtocolIdRoute: typeof OAssociationIdProtocolsProtocolIdRoute
   OAssociationIdRegistryProtocolIdRoute: typeof OAssociationIdRegistryProtocolIdRoute
-  OAssociationIdCasesIndexRoute: typeof OAssociationIdCasesIndexRoute
   OAssociationIdDocumentsIndexRoute: typeof OAssociationIdDocumentsIndexRoute
+  OAssociationIdProtocolsIndexRoute: typeof OAssociationIdProtocolsIndexRoute
   OAssociationIdRegistryIndexRoute: typeof OAssociationIdRegistryIndexRoute
-  OAssociationIdCasesCaseIdProtocolRoute: typeof OAssociationIdCasesCaseIdProtocolRoute
-  OAssociationIdCasesCaseIdIndexRoute: typeof OAssociationIdCasesCaseIdIndexRoute
 }
 
 const OAssociationIdRouteChildren: OAssociationIdRouteChildren = {
   OAssociationIdAssociationRoute: OAssociationIdAssociationRoute,
   OAssociationIdRosterRoute: OAssociationIdRosterRoute,
   OAssociationIdSettingsRoute: OAssociationIdSettingsRoute,
+  OAssociationIdCasesSplatRoute: OAssociationIdCasesSplatRoute,
   OAssociationIdDocumentsDocumentIdRoute:
     OAssociationIdDocumentsDocumentIdRoute,
   OAssociationIdProtocolsProtocolIdRoute:
     OAssociationIdProtocolsProtocolIdRoute,
   OAssociationIdRegistryProtocolIdRoute: OAssociationIdRegistryProtocolIdRoute,
-  OAssociationIdCasesIndexRoute: OAssociationIdCasesIndexRoute,
   OAssociationIdDocumentsIndexRoute: OAssociationIdDocumentsIndexRoute,
+  OAssociationIdProtocolsIndexRoute: OAssociationIdProtocolsIndexRoute,
   OAssociationIdRegistryIndexRoute: OAssociationIdRegistryIndexRoute,
-  OAssociationIdCasesCaseIdProtocolRoute:
-    OAssociationIdCasesCaseIdProtocolRoute,
-  OAssociationIdCasesCaseIdIndexRoute: OAssociationIdCasesCaseIdIndexRoute,
 }
 
 const OAssociationIdRouteWithChildren = OAssociationIdRoute._addFileChildren(
@@ -652,12 +609,11 @@ const rootRouteChildren: RootRouteChildren = {
   StatusRoute: StatusRoute,
   ApplicationsApplicationIdRoute: ApplicationsApplicationIdRoute,
   ApplicationsNewRoute: ApplicationsNewRoute,
+  CasesSplatRoute: CasesSplatRoute,
   OAssociationIdRoute: OAssociationIdRouteWithChildren,
   SignInPasswordRoute: SignInPasswordRoute,
   StorageCallbackRoute: StorageCallbackRoute,
   ApplicationsIndexRoute: ApplicationsIndexRoute,
-  CasesIndexRoute: CasesIndexRoute,
-  CasesCaseIdProtocolRoute: CasesCaseIdProtocolRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

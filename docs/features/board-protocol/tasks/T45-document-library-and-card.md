@@ -22,7 +22,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T45 — Document library with versions and a card confirmed by hand
@@ -57,7 +57,7 @@ the association, and sums reach a decision only from a card a person confirmed.
 - Linking a document to an agenda item, the column «У протоколах» and «сума могла змінитися»: task B.
 - «Справи» leaving the menu: task B.
 - Reading the document by a model, «Заповнила модель»: task C.
-- Deleting a library document; uploading several files at once; currencies other than UAH.
+- Deleting a library document (added later, AC-68, with [T46](./T46-protocol-page.md)); uploading several files at once; currencies other than UAH.
 
 ## Definition of Done
 

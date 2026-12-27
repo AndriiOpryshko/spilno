@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -127,7 +128,7 @@ type Upload struct {
 
 // AddDocument stores the upload as a new version in the справа, after the storage took the bytes.
 // An unknown справа is domain.ErrCaseNotFound, a previous version outside the справа
-// domain.ErrPreviousVersionInvalid, a file over the limit or not PDF/JPEG/PNG by content
+// domain.ErrPreviousVersionInvalid, a replaced one *domain.DomainError{Code: document_superseded}, a file over the limit or not PDF/JPEG/PNG by content
 // *domain.CodedFieldsError{Code: file_invalid}, an unwired or unreachable storage
 // *domain.DomainError{Code: storage_unavailable}. Everything is checked before the upload, so a refusal
 // leaves nothing in the storage.
@@ -158,6 +159,9 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 			}
 			if !ok {
 				return domain.ErrPreviousVersionInvalid
+			}
+			if err := notSuperseded(ctx, s.documents, association, *up.PreviousVersionID); err != nil {
+				return err
 			}
 		}
 		if mediaType, err = checkUpload(up); err != nil {
@@ -205,26 +209,34 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, db.ErrCommitUnknown) {
+			slog.ErrorContext(ctx, "keep the files of a case: its deletion may be committed", "case_id", id, "storage_file_ids", stored)
+		}
 		return err
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
-	defer cancel()
-	var store ports.Files
-	err = db.InScope(ctx, func(ctx context.Context) (err error) {
-		store, err = resolveFiles(ctx, s.files, association)
-		return err
-	})
-	if err != nil && len(stored) == 0 {
-		return nil // no storage and no files: nothing to clean
-	}
-	if err == nil {
-		// With no files too: an upload that failed leaves its folder.
-		err = store.TrashFolder(ctx, folder, stored)
-	}
-	if err != nil {
+	if err := trashStored(ctx, s.files, association, folder, stored); err != nil {
 		slog.ErrorContext(ctx, "trash the files of a deleted case failed", "case_id", id, "storage_file_ids", stored, "error", err)
 	}
 	return nil
+}
+
+// trashStored moves the folder and the files of committed deletions to the storage's trash.
+func trashStored(ctx context.Context, files ports.FilesResolver, association uuid.UUID, folder []ports.Folder, stored []string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
+	defer cancel()
+	var store ports.Files
+	err := db.InScope(ctx, func(ctx context.Context) (err error) {
+		store, err = resolveFiles(ctx, files, association)
+		return err
+	})
+	if err != nil {
+		if len(stored) == 0 {
+			return nil // no storage and no files: nothing to clean
+		}
+		return err
+	}
+	// With no files too: an upload that failed leaves its folder.
+	return store.TrashFolder(ctx, folder, stored)
 }
 
 // caseFolder is where the documents of the справа live, named for a person who looks at the storage itself.
@@ -235,15 +247,24 @@ func caseFolder(c ports.CaseRecord) []ports.Folder {
 	}
 }
 
-// recordDocument writes the files row, the document row and the copied card in one transaction. A previous
-// version that was already replaced is accepted here: it starts a branch.
+// recordDocument writes the files row, the document row and the copied card in one transaction.
 func (s *CaseService) recordDocument(ctx context.Context, association, caseID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (doc ports.CaseDocumentRecord, err error) {
 	d := newDocument(&caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) (e error) {
 		if up.PreviousVersionID != nil {
-			// So that the copied card is the one the last concurrent save left. A row that is gone means a deleted
-			// справа, which the insert below refuses.
-			if _, e = s.documents.Lock(ctx, association, *up.PreviousVersionID); e != nil {
+			// The lock comes first: a concurrent upload or card save has committed when the check below reads.
+			ok, e := s.documents.Lock(ctx, association, *up.PreviousVersionID)
+			if e != nil {
+				return e
+			}
+			if !ok {
+				// Deleted during the upload: the document alone, or the whole справа.
+				if _, found, e := s.repo.Get(ctx, association, caseID); e != nil || !found {
+					return cmp.Or(e, domain.ErrCaseNotFound)
+				}
+				return domain.ErrPreviousVersionInvalid
+			}
+			if e = notSuperseded(ctx, s.documents, association, *up.PreviousVersionID); e != nil {
 				return e
 			}
 		}

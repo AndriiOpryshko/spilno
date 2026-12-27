@@ -24,6 +24,7 @@ export function DocumentUpload({
   blocked,
   onUploaded,
   onSuperseded,
+  onCancel,
 }: {
   associationId: string;
   previousVersionId?: string;
@@ -31,6 +32,9 @@ export function DocumentUpload({
   blocked?: string;
   onUploaded: (document: LibraryDocumentDetail) => void;
   onSuperseded?: () => void;
+  // For a form opened on demand inside a page with an action of its own: it takes the cursor, can be closed, and
+  // its button is not the page's main one.
+  onCancel?: () => void;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
@@ -64,9 +68,10 @@ export function DocumentUpload({
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-card p-4">
       <div className="space-y-2">
-        <Label htmlFor={`${id}-file`}>{previousVersionId ? t.newVersionFile : uk.cases.fileLabel}</Label>
+        <Label htmlFor={`${id}-file`}>{previousVersionId ? t.newVersionFile : t.fileLabel}</Label>
         <FileField
           id={`${id}-file`}
+          autoFocus={!!onCancel}
           accept={allowedTypes.join(',')}
           disabled={!!blocked}
           onChange={(e) => {
@@ -84,10 +89,16 @@ export function DocumentUpload({
         refusal && <UploadRefusal refusal={refusal} associationId={associationId} newVersion={!!previousVersionId} />
       )}
       <div className="flex items-center gap-1">
-        <Button type="submit" disabled={!!blocked || upload.isPending} aria-describedby={blocked ? `${id}-why` : undefined}>
+        <Button type="submit" variant={onCancel ? 'outline' : 'default'} disabled={!!blocked || upload.isPending} aria-describedby={blocked ? `${id}-why` : undefined}>
           {upload.isPending ? t.uploading : previousVersionId ? t.uploadVersion : t.upload}
         </Button>
         {blocked && <InfoHint id={`${id}-why`}>{blocked}</InfoHint>}
+        {/* Not while the file is on its way: closing would drop what follows the upload. */}
+        {onCancel && (
+          <Button type="button" variant="ghost" disabled={upload.isPending} onClick={onCancel}>
+            {uk.protocolPage.cancel}
+          </Button>
+        )}
       </div>
     </form>
   );

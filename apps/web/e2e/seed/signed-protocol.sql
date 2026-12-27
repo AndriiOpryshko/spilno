@@ -3,7 +3,7 @@
 --
 -- Run by seedSignedProtocol (association-support.ts) through psql with the variables
 --   association, member, case_id, scan_file, print_file, number, meeting_date, subject.
--- The two files are rows the member already uploaded as documents of the справа, so their bytes sit in
+-- The two files are rows the member already uploaded to «Документи», so their bytes sit in
 -- the API's in-memory storage (SPILNO_DEV_STORAGE) and the download serves them.
 --
 -- The snapshot has the shape of governancetest.SeedSigned (schema_version 1), without the working rows

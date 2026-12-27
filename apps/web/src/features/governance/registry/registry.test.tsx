@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadFileUrl } from '@/api/gen/endpoints/governance/governance';
 import { Sidebar } from '@/components/app-shell';
-import { formatDate, formatUah, uk } from '@/i18n/uk';
+import { formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
 // The реєстр протоколів through the real route tree (AC-26, AC-09; board-protocol T43 scope): search with
@@ -75,7 +75,7 @@ const signed = {
     {
       id: agendaItemId,
       position: 1,
-      case_id: null,
+      case_id: null, description: null, documents: [],
       subject: 'Про затвердження договору на гідроізоляцію покрівлі',
       fragments: [{ text: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],
       wording_author_member_id: memberId,
@@ -133,8 +133,6 @@ const signed = {
 let disabled: boolean;
 let registry: (params: URLSearchParams) => Response;
 let calls: string[];
-let deleted: string[];
-let openProtocols: (state: string | null) => Response;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -145,7 +143,7 @@ const json = (status: number, body: unknown) =>
 const filterKeys = ['counterparty', 'subject', 'amount_kopiyky', 'amount_from_kopiyky', 'amount_to_kopiyky', 'date_from', 'date_to'];
 const hasFilter = (params: URLSearchParams) => filterKeys.some((k) => params.has(k));
 
-function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
+function fakeApi(input: RequestInfo | URL) {
   const url = new URL(String(input), 'http://localhost');
   const path = url.pathname;
   calls.push(`${path}${url.search}`);
@@ -159,11 +157,6 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     );
   }
   if (path.includes('/governance/associations/')) {
-    if (init?.method === 'DELETE') {
-      deleted.push(`${path}${url.search}`);
-      return Promise.resolve(new Response(null, { status: 204 }));
-    }
-    if (path.endsWith(`/associations/${lypky}/protocols`)) return Promise.resolve(openProtocols(url.searchParams.get('state')));
     if (path.endsWith('/registry/decisions')) return Promise.resolve(registry(url.searchParams));
     if (path.endsWith(`/registry/protocols/${protocolId}`)) return Promise.resolve(json(200, signed));
     return Promise.resolve(json(404, { type: 'about:blank', title: 'Not found', status: 404, code: 'governance.not_found' }));
@@ -200,70 +193,12 @@ const fill = (label: RegExp, value: string) => fireEvent.change(screen.getByLabe
 beforeEach(() => {
   disabled = false;
   calls = [];
-  deleted = [];
-  openProtocols = () => json(200, { items: [], next_cursor: null });
   registry = (params) => json(200, params.get('cursor') === 'cursor-2' ? pageTwo : pageOne);
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-});
-
-describe('protocols that are not signed yet, on the registry page', () => {
-  const summary = (n: number, state: string, titles: string[]) => ({
-    id: `00000000-0000-7000-8000-00000000090${n}`, meeting_id: '00000000-0000-7000-8000-000000000f01', meeting_date: '2027-01-15',
-    state, revision: 1, number: null, created_at: `2026-12-2${n}T10:00:00Z`, case_titles: titles,
-  });
-  const section = () => screen.findByRole('region', { name: uk.registry.drafts.title });
-
-  it('lists them newest first with their справи, meeting and state, each opening its чернетка', async () => {
-    const byState: Record<string, unknown[]> = {
-      draft: [summary(3, 'draft', ['Ліфт', 'Покрівля']), summary(1, 'draft', [])],
-      ready_for_signing: [summary(2, 'ready_for_signing', ['Під’їзд'])],
-    };
-    openProtocols = (state) => json(200, { items: byState[state ?? ''] ?? [], next_cursor: null });
-    open(listPath);
-    const links = await within(await section()).findAllByRole('link');
-    expect(links.map((a) => a.getAttribute('href'))).toEqual([3, 2, 1].map((n) => `/o/${lypky}/protocols/00000000-0000-7000-8000-00000000090${n}`));
-    expect(links[0]).toHaveTextContent('Ліфт · Покрівля');
-    expect(links[0]).toHaveTextContent(formatDate('2027-01-15'));
-    expect(links[0]).toHaveTextContent(uk.protocol.state.draft);
-    expect(links[1]).toHaveTextContent(uk.protocol.state.ready_for_signing);
-    expect(links[2]).toHaveTextContent(uk.registry.drafts.untitled);
-  });
-
-  it('deletes a чернетка from its row and takes it off the list', async () => {
-    openProtocols = (state) => json(200, { items: state === 'draft' && deleted.length === 0 ? [summary(1, 'draft', ['Ліфт'])] : [], next_cursor: null });
-    open(listPath);
-    fireEvent.click(await screen.findByRole('button', { name: uk.draft.remove.of('Ліфт') }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
-    expect(await screen.findByText(uk.registry.drafts.empty)).toBeInTheDocument();
-    expect(deleted).toEqual([`/api/governance/associations/${lypky}/protocols/${summary(1, 'draft', []).id}?protocol_revision=1`]);
-  });
-
-  it('says how to start one when there is none', async () => {
-    open(listPath);
-    expect(await within(await section()).findByText(uk.registry.drafts.empty)).toBeInTheDocument();
-  });
-
-  it('keeps the signed registry when they fail to load, and loads them again on request', async () => {
-    openProtocols = () => json(500, {});
-    open(listPath);
-    expect(await within(await section()).findByRole('alert')).toHaveTextContent(uk.registry.drafts.failed);
-    expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
-    openProtocols = () => json(200, { items: [], next_cursor: null });
-    fireEvent.click(within(await section()).getByRole('button', { name: uk.registry.retry }));
-    expect(await within(await section()).findByText(uk.registry.drafts.empty)).toBeInTheDocument();
-  });
-
-  it('is not shown for a вимкнене ОСББ, whose signed registry stays open', async () => {
-    disabled = true;
-    openProtocols = () => json(403, { status: 403, code: 'identity.association_disabled', detail: reason });
-    open(listPath);
-    expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('region', { name: uk.registry.drafts.title })).toBeNull());
-  });
 });
 
 describe('searching the реєстр протоколів (AC-18, AC-26)', () => {
@@ -425,11 +360,11 @@ describe('the signed protocol (AC-18, AC-26, AC-15, AC-17, AC-41)', () => {
     expect(screen.getByText(/лише новим/i)).toBeInTheDocument();
   });
 
-  it('links «нове рішення, що посилається на цей протокол» to the справи of the association, where a draft starts (AC-17, T43, F4.1)', async () => {
+  it('links «нове рішення, що посилається на цей протокол» to the protocols of the association, where a draft starts (AC-17, T43, F4.1)', async () => {
     open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });
     const link = within(screen.getByRole('main')).getByRole('link', { name: /нове рішення/i });
-    expect(link.getAttribute('href')).toBe(`/o/${lypky}/cases`);
+    expect(link.getAttribute('href')).toBe(`/o/${lypky}/protocols`);
   });
 
   it('names the association in the top bar of the signed protocol (AC-04d, F4.2)', async () => {

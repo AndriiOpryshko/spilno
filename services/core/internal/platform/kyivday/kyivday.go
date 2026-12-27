@@ -13,6 +13,9 @@ var zone = func() *time.Location {
 	return time.UTC
 }()
 
+// Zone is Europe/Kyiv, the zone wall-clock times of meetings are kept in.
+func Zone() *time.Location { return zone }
+
 // Today returns midnight UTC of the Europe/Kyiv calendar date of now, the shape roster dates are compared in.
 func Today(now time.Time) time.Time {
 	y, m, d := now.In(zone).Date()

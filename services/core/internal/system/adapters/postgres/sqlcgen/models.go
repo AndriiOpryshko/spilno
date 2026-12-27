@@ -77,6 +77,15 @@ type AgendaItem struct {
 	CreatedAt         pgtype.Timestamptz
 }
 
+type AgendaItemDocument struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	AgendaItemID      pgtype.UUID
+	DocumentID        pgtype.UUID
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+}
+
 type AgendaItemVersion struct {
 	ID               pgtype.UUID
 	AssociationID    pgtype.UUID
@@ -86,6 +95,7 @@ type AgendaItemVersion struct {
 	Fragments        []byte
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	Description      pgtype.Text
 }
 
 type Application struct {

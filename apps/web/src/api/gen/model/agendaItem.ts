@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { AgendaItemDocument } from './agendaItemDocument';
 import type { DecisionSlot } from './decisionSlot';
 import type { TextFragment } from './textFragment';
 
@@ -23,6 +24,13 @@ export interface AgendaItem {
      * @nullable
      */
   subject: string | null;
+  /**
+     * @maxLength 2000
+     * @nullable
+     */
+  description: string | null;
+  /** In the order they were linked. */
+  documents: AgendaItemDocument[];
   fragments: TextFragment[];
   /**
      * Author of the current wording version; null = помічник протоколу (AC-29).

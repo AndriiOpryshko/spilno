@@ -79,6 +79,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Answer {
   if (path === '/identity/operator/associations') {
     return json(200, { items: [{ id: lypky, name: 'ОСББ «Липки»', edrpou: '12345678', state: 'connected' }], next_cursor: null });
   }
+  if (path === `/governance/associations/${lypky}/protocols`) return json(200, { items: [], next_cursor: null });
   if (path === '/identity/memberships') return json(200, { items: rosters, next_cursor: null });
   if (path === '/identity/applications') return json(200, { items: applications, next_cursor: null });
   if (path === `/identity/applications/${appId}`) {
@@ -135,10 +136,10 @@ interface Page {
 }
 
 const pages: Page[] = [
-  { name: 'the entry page: the session', url: '/', path: '/identity/session', settled: () => screen.findByRole('heading', { name: 'Справи' }) },
-  { name: 'the entry page: the memberships', url: '/', path: '/identity/memberships', settled: () => screen.findByRole('heading', { name: 'Справи' }) },
-  { name: 'the association layout: the session', url: `/o/${lypky}/cases`, path: '/identity/session', settled: () => screen.findByRole('heading', { name: 'Справи' }) },
-  { name: 'the association layout: the memberships', url: `/o/${lypky}/cases`, path: '/identity/memberships', settled: () => screen.findByRole('heading', { name: 'Справи' }) },
+  { name: 'the entry page: the session', url: '/', path: '/identity/session', settled: () => screen.findByRole('heading', { name: 'Протоколи' }) },
+  { name: 'the entry page: the memberships', url: '/', path: '/identity/memberships', settled: () => screen.findByRole('heading', { name: 'Протоколи' }) },
+  { name: 'the association layout: the session', url: `/o/${lypky}/protocols`, path: '/identity/session', settled: () => screen.findByRole('heading', { name: 'Протоколи' }) },
+  { name: 'the association layout: the memberships', url: `/o/${lypky}/protocols`, path: '/identity/memberships', settled: () => screen.findByRole('heading', { name: 'Протоколи' }) },
   { name: 'the association card', url: `/o/${lypky}/association`, path: `/identity/associations/${lypky}`, settled: () => screen.findByRole('heading', { level: 1, name: 'ОСББ «Липки»' }) },
   { name: 'my applications', url: '/applications/', path: '/identity/applications', settled: () => screen.findByText('ОСББ «Тест»') },
   { name: 'an application', url: `/applications/${appId}`, path: `/identity/applications/${appId}`, settled: () => screen.findByRole('heading', { name: 'ОСББ «Тест»' }) },

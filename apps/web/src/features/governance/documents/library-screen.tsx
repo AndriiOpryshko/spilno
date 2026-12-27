@@ -1,8 +1,6 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { getListDocumentsQueryKey, listDocuments } from '@/api/gen/endpoints/governance/governance';
 import { DocumentKind, type LibraryDocument, type ListDocumentsParams } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
@@ -13,13 +11,13 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
-import { isDisabledProblem, useAssociationName } from '../cases-screen';
+import { isDisabledProblem, useAssociationName } from '../association';
 import { StatusGlyph } from '../status-glyph';
+import { DeleteDocument } from './delete-document';
 import { DocumentUpload } from './document-upload';
-import { documentTitle, StateBadge } from './shared';
+import { documentTitle, ProtocolLinks, StateBadge, useDebounced, useDocumentPages } from './shared';
 
 const t = uk.documents;
-const searchDelayMs = 300;
 
 // The association's documents, the latest version of each (AC-45, AC-46, AC-53).
 export function LibraryScreen() {
@@ -27,24 +25,12 @@ export function LibraryScreen() {
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
   const [text, setText] = useState('');
-  const [q, setQ] = useState('');
   const [kind, setKind] = useState<DocumentKind | ''>('');
   const [unconfirmed, setUnconfirmed] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(text.trim()), searchDelayMs);
-    return () => clearTimeout(timer);
-  }, [text]);
+  const q = useDebounced(text.trim());
 
   const params: ListDocumentsParams = { ...(q && { q }), ...(kind && { kind }), ...(unconfirmed && { unconfirmed }) };
-  const query = useInfiniteQuery({
-    queryKey: [...getListDocumentsQueryKey(associationId, params), 'pages'],
-    queryFn: ({ pageParam, signal }) => listDocuments(associationId, { ...params, ...(pageParam && { cursor: pageParam }) }, { signal }),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => last.data.next_cursor ?? undefined,
-    // The shown rows stay until the answer to a new search arrives.
-    placeholderData: keepPreviousData,
-    retry: false,
-  });
+  const query = useDocumentPages(associationId, params);
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.data.items), [query.data]);
   const filtered = Object.keys(params).length > 0;
   const disabled = isDisabledProblem(query.error);
@@ -105,8 +91,15 @@ export function LibraryScreen() {
         {!disabled && items.length > 0 && (
           <ul aria-label={t.title} aria-busy={query.isPlaceholderData} className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_3px_rgba(22,22,40,0.05)]">
             {items.map((d) => (
-              <li key={d.id} className="border-b last:border-b-0">
+              <li key={d.id} className="flex flex-col border-b last:border-b-0 sm:flex-row sm:items-center">
                 <DocumentRow document={d} associationId={associationId} />
+                <p className="px-4 pb-3 text-xs sm:w-52 sm:py-3">
+                  <span className="text-muted-foreground">{t.usedIn}: </span>
+                  {d.used_in.length === 0 ? '—' : <ProtocolLinks associationId={associationId} uses={d.used_in} />}
+                </p>
+                <div className="px-4 pb-3 sm:py-3">
+                  <DeleteDocument associationId={associationId} documentId={d.id} title={documentTitle(d)} usedIn={d.used_in} label={t.deleteLabel(documentTitle(d))} />
+                </div>
               </li>
             ))}
           </ul>
@@ -129,7 +122,7 @@ function DocumentRow({ document, associationId }: { document: LibraryDocument; a
     <Link
       to="/o/$associationId/documents/$documentId"
       params={{ associationId, documentId: document.id }}
-      className="flex flex-col gap-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+      className="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:gap-3"
     >
       <span className="min-w-0 space-y-1">
         <span className="block text-sm font-medium break-words">{documentTitle(document)}</span>

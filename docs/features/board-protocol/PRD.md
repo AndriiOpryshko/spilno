@@ -30,7 +30,7 @@ Traceability and deliberate decisions:
 - Decision override (Stage 2 since 2026-10-25): deterministic блокуючі перевірки stop a draft from being marked готовий до підпису, while idea-brief §5/§14 rejected blocking — rationale: the rejection targets blocking on automated legal judgments; checks here are arithmetic against правила статуту, and an обхід блокування with a recorded reason keeps the emergency path open (AC-05b, AC-05c, AC-06, AC-12).
 - Deliberate simplification (clarify-prd, 2026-10-24): the draft lifecycle and the signed scan get a naive first cut — an uploaded signed scan means the protocol was adopted (AC-14); reading the scan is Stage 2 (AC-14d); stricter rules can follow once the first protocols run through the system.
 - Stage 1 rescoped by product owner, 2026-10-25: «суть — AI помічник, який складе чернетку, ну і саме ведення документу. Не обов'язково перевірки всякі робити на цьому етапі. Головне чернетка: я перевірив, може підправив; внутрішнє голосування чисто щоб глянути що заходить; можна вернутися назад у чернетку та перезапустити голосування. Потім я друкую, підписуємо і закидую скан.» Consequences: conversational drafting and pre-fill (US-12, US-09) move into Stage 1; blocking checks, overrides, dated rules, scan reading and the export move to Stage 2 (§3); any current член правління edits a draft (AC-03b dropped); withdrawal is in scope (US-13); a handwritten correction on the signed paper is recorded as a note and does not stop the lock (AC-15); the protocol number is reserved at the first print copy and never reused (AC-14c, AC-14b, AC-37).
-- Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). Until the protocol page ships, the справа criteria below (AC-03, AC-03c, AC-26, AC-43) describe the current screens; the task that replaces each one rewrites it.
+- Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D.
 
 ## 2. Goals
 
@@ -68,6 +68,8 @@ Traceability and deliberate decisions:
 **As a** член правління
 **I want** a protocol draft for a board meeting built from one or more справи, with its agenda items, that any current член правління can edit
 **So that** the protocol is built from the documents that justify it
+
+> Since 2026-12-27 a protocol starts from its date, not from a справа: see US-15.
 
 ### US-03: Run an informal preliminary poll  _(Stage 1)_
 **As a** член правління
@@ -126,8 +128,13 @@ Traceability and deliberate decisions:
 
 ### US-14: Keep documents in one library with a confirmed card  _(Stage 1)_
 **As a** член правління
-**I want** to upload an estimate, invoice, contract or act once, fill in its card beside the document, and confirm each sum
+**I want** to upload an estimate, invoice, contract or act once, fill in its card beside the document, confirm its sum, and delete a document uploaded by mistake
 **So that** any protocol can rest on it, and only sums a person checked reach a decision
+
+### US-15: Make a protocol on one page  _(Stage 1)_
+**As a** член правління
+**I want** to start a protocol with a date, add its items and documents, and write each decision with the sums taken from confirmed cards, all on one page
+**So that** I never prepare a справа first, and a sum in the text always agrees with its document
 
 ## 5. Acceptance criteria
 
@@ -147,16 +154,20 @@ Traceability and deliberate decisions:
 **Then** the system creates a protocol draft for that meeting with that agenda item and its слоти рішення filled with recommended values, each marked unconfirmed with its source fragment and a link to the document, and keeps the request, the conversation and every attached document with the draft
 
 ### AC-03 (US-02) — traceability
-**Given** a draft the system proposed for a recorded board meeting (AC-26)
+**Given** a protocol draft
 **When** a член правління opens it
-**Then** the draft shows the meeting date, the board roster in force on that date, the case documents and an agenda item for each справа
+**Then** the draft shows the meeting date, the головуючий, the board roster in force on that date, and its items with the documents each rests on (AC-58)
 
 ### AC-03c (US-02) — happy path
+
+> **Replaced on screen 2026-12-27** by AC-55 and AC-57: items are added on the protocol page. One meeting still has at most one open protocol.
 **Given** a board meeting that already has a protocol draft
 **When** a член правління opens a draft for the same meeting from another справа, or asks for one in the conversation
 **Then** the system adds the справа as a new agenda item to the existing draft instead of opening a second one, and no lifecycle rule blocks adding items while it is a draft
 
 ### AC-43 (US-02) — domain invariant
+
+> **Off the screen since 2026-12-27** (US-15): a справа can no longer be deleted in the interface. The rule stays in the API, and a справа with a document that any protocol item uses is not deleted either.
 **Given** a справа a член правління created by mistake or no longer needs
 **When** they delete it and confirm
 **Then** the справа and its documents disappear from spilno and its files go to the trash of the association's Google Drive; a справа that a protocol of any state was started from is not deleted, and the system says why
@@ -164,7 +175,7 @@ Traceability and deliberate decisions:
 ### AC-44 (US-02) — domain invariant
 **Given** a чернетка a член правління opened by mistake or for a trial
 **When** they delete it and confirm
-**Then** the чернетка is gone for good with its text, values and conversation, while its meeting and справи stay; a protocol that left чернетка, took a number or had a poll round is not deleted, and the system says why (such a draft is closed as знятий з розгляду, US-13)
+**Then** the чернетка is gone for good with its text, values and conversation, while its meeting, справи and documents stay; a protocol that left чернетка, took a number or had a poll round is not deleted, and the system says why (such a draft is closed as знятий з розгляду, US-13)
 
 ### AC-29 (US-02) — happy path
 **Given** a draft for a meeting whose головуючий is another member
@@ -207,6 +218,8 @@ Traceability and deliberate decisions:
 **Then** the system refuses and says the poll is open only while the draft is готовий до голосування
 
 ### AC-09 (US-04) — domain invariant
+
+> **For sums taken from a card** AC-60 and AC-61 replace this since 2026-12-27: the text reads the card itself, confirmed or not, not a copy of the sum. The return to чернетка applies once a protocol can leave it (task E).
 **Given** an amount slot the system proposed from a document of the справа and a person confirmed
 **When** that document is changed, or a member adds a newer version of it to the справа (a revised estimate, an amendment to the contract)
 **Then** the system marks the proposed text and the slots that cited it as needing review, shows the confirmed value next to the value in the current document, and no longer counts the slot as confirmed (AC-21); like any change, this returns a draft готовий до голосування or готовий до підпису to draft (AC-05d, AC-14b)
@@ -334,14 +347,16 @@ Traceability and deliberate decisions:
 **Then** the values are kept with the author and time of every change; any field may stay empty, and a value that is too long or a negative amount is refused, naming every broken field at once
 
 ### AC-49 (US-14) — domain invariant
-**Given** a card with «Без ПДВ», «ПДВ» and «Разом»
-**When** a член правління confirms one of them
-**Then** only that amount is confirmed, with who and when; changing it later drops its confirmation and leaves the other two; an empty amount cannot be confirmed and needs no confirmation
+
+> **Amended 2026-12-27** (product owner): one sum is typed and confirmed, not three fields one by one.
+**Given** the card of a document
+**When** a член правління types «Сума до сплати», ticks or leaves «У сумі є ПДВ 20%», and presses «Підтвердити»
+**Then** with the box ticked «ПДВ» is a sixth of the sum, rounded to the kopiyka with a half going up, «Без ПДВ» is the sum less «ПДВ», and both are shown before saving; without it only «Сума до сплати» is stored; «Ввести вручну» opens the three amounts for another rate or rounding, and a stored card that fits neither of the two cases opens that way, so opening a card rewrites nothing; one «Підтвердити» confirms everything shown, with who and when, all or nothing, and is inactive with the reason on (i) while the sums do not add up; changing an amount later drops its confirmation and leaves the others; an empty amount needs no confirmation
 
 ### AC-50 (US-14) — domain invariant
 **Given** a card
 **When** its amounts are saved or confirmed
-**Then** the document is «Підтверджено» only when every amount present is confirmed and, with all three present, «Без ПДВ» + «ПДВ» = «Разом» to the kopiyka; a difference is shown as a sum and keeps the document at «Перевірте суми»; with an amount missing nothing is compared and the screen says so; a saved card without amounts is «Без сум», a document without a card is «Заповніть картку»
+**Then** the document is «Підтверджено» only when every amount present is confirmed and, with all three present, «Без ПДВ» + «ПДВ» = «Сума до сплати» to the kopiyka; a difference is shown as a sum and keeps the document at «Перевірте суми»; with an amount missing nothing is compared and, in «Ввести вручну», the screen says so; a saved card without amounts is «Без сум», a document without a card is «Заповніть картку»
 
 ### AC-51 (US-14) — error
 **Given** two члени правління with the same card open
@@ -362,6 +377,78 @@ Traceability and deliberate decisions:
 **Given** the card of a PDF, JPEG or PNG
 **When** a член правління opens it on a wide screen
 **Then** the document is shown beside the fields; when it cannot be shown or the storage does not answer, the screen says so, and the card stays usable with a download link
+
+### AC-55 (US-15) — happy path
+**Given** a current член правління of an association with filled settings (AC-42)
+**When** they press «Новий протокол», give the meeting date and, if known, the головуючий
+**Then** a чернетка with one empty item opens at once; the date is required, the головуючий may be added later and must sit on the board on that date; when another open protocol has the same date the window says so with a link and does not stop them
+
+### AC-56 (US-15) — domain invariant
+**Given** a чернетка
+**When** a член правління changes its meeting date or головуючий
+**Then** the page, the roster in force and every date or name taken from the meeting in the text show the new ones; a головуючий who is not on the board on the new date is refused at that field; outside чернетка neither can be changed
+
+### AC-57 (US-15) — happy path
+**Given** a чернетка
+**When** a член правління adds an item, names it, or deletes one and confirms
+**Then** the items are numbered in order without gaps; a deleted item goes with its text and description, while its documents stay in «Документи»
+
+### AC-58 (US-15) — happy path
+**Given** an item of a чернетка
+**When** a член правління uploads a document into it or picks several from «Документи»
+**Then** the item lists each with its type, number, counterparty, «Сума до сплати» and state, always in the newest version; one document may serve several items and protocols, and picking it twice for one item changes nothing; the library and the card show the protocols that use it; when the upload succeeds but the link does not, the document stays in the library and the page says so
+
+### AC-59 (US-15) — happy path
+**Given** an item with a document
+**When** a член правління writes «Ваш опис» and the decision text and inserts a sum, number, date or counterparty from the card, or the meeting date or головуючий
+**Then** the text shows the inserted value as a marked value that cannot be typed over, and keeps its author and time; a value is offered as soon as the current card of the newest version has it, confirmed or not; a save made after someone else's change is refused and what was typed stays on the screen
+
+### AC-60 (US-15) — domain invariant
+
+> **Amended 2026-12-27** (product owner): the text no longer keeps the last confirmed sum.
+**Given** a text with a value from a document
+**When** its card is changed, or the document gets a new version
+**Then** the text shows at once the value of the current card of the newest version; while that card is «Перевірте суми» its sums in the text are marked «не підтверджено» and «Перед PDF» blocks with a link to the card, so an unconfirmed sum never reaches a PDF; a value the card does not have is shown as missing and «Перед PDF» names it; a new version starts without sums, and the old sum is not carried over
+
+### AC-61 (US-15) — domain invariant
+**Given** a sum in a saved text of a чернетка
+**When** the sum on the current card differs from the one the card had when the wording was saved, or is missing
+**Then** every чернетка that uses the document says on the item «було X, стало Y», or «було X» while the value is missing, until the item's text is saved again
+
+### AC-62 (US-15) — domain invariant
+**Given** a sum in the text of a чернетка
+**When** a член правління changes it from the protocol
+**Then** a window shows the sum of the document as its card does (AC-49: «Сума до сплати», «У сумі є ПДВ 20%», «Ввести вручну»), warns to check the sum in the document and says what it was, links to the document, and names the other protocols that use it; «Зберегти» writes the change to the document's card and one «Підтвердити» confirms it, and the text follows as in AC-60 and AC-61; closing the window changes nothing
+
+### AC-63 (US-15) — error
+**Given** a document whose value is in the item's text
+**When** a член правління removes it from the item
+**Then** the system refuses and asks to remove its values from the text first; a document that is not in the text is removed from the item only and stays in «Документи»
+
+### AC-64 (US-15) — domain invariant
+**Given** a чернетка
+**When** a член правління opens it
+**Then** «Перед PDF» names everything that is missing at once: no головуючий, no items, an item without a name or text, a document without a card or with unconfirmed sums, a value that is missing; the list stops only the PDF, never editing or saving; until printing exists (task E) «Підготувати PDF» is inactive and its (i) says why
+
+### AC-65 (US-15) — domain invariant
+**Given** a decision text
+**When** a sum in гривні is typed by hand instead of inserted from a card (a number directly before «грн», «гривень», «гривні» or «₴»; other wordings are not recognised)
+**Then** it is highlighted and «Перед PDF» advises to insert it from a card, but it does not block the PDF
+
+### AC-66 (US-15) — domain invariant
+**Given** protocols and справи made before this page
+**When** a член правління opens «Протоколи» and «Документи»
+**Then** every protocol is listed and opens on the new page; an item of an open protocol that came from a справа keeps its name and has the newest version of each document of that справа; values entered earlier are shown read-only; «Справи» are gone from the menu, their old addresses lead to «Документи», and no справа, document or file is deleted
+
+### AC-67 (US-15) — authorization
+**Given** a person who is not a current член правління, or a protocol, item or document of another association
+**When** they create, open or change a protocol or link a document
+**Then** the system refuses as in AC-19, or answers that there is no such record, without saying that it exists elsewhere
+
+### AC-68 (US-14) — domain invariant
+**Given** a document of the library
+**When** a член правління deletes it, on its page or in the «Документи» list, and confirms
+**Then** the document is gone with all its versions and cards, all or nothing, and then its files go to the trash of the association's Google Drive, where they can be restored for 30 days; a failure to move a file there does not bring the document back. It is refused, and the screen names the protocols whose items hold the document (for a source of an earlier value or of an assistant turn, a справа behind a protocol outside чернетка, or a withdrawn protocol it says in general that the document is used), while any version is linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to a справа that an item of a protocol outside чернетка was started from; a link made at the same moment never ends on a deleted document; a document of another association is answered as if it did not exist, and a person who is not a current член правління is refused as in AC-19
 
 ### Deferred to Stage 2
 

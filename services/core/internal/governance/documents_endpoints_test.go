@@ -234,7 +234,20 @@ func TestLibraryShowsDocumentsOfCases(t *testing.T) {
 		t.Errorf("v1 = %+v, want superseded with its descendants", old)
 	}
 
-	v3 := add(v1) // the справа upload still branches
+	// A branch made before one line of versions was kept: the справа upload refuses it now.
+	v3 := uuid.Must(uuid.NewV7()).String()
+	e.seed(t, uuid.MustParse(e.a), func(ctx context.Context, tx db.DBTX) {
+		file := uuid.Must(uuid.NewV7())
+		if _, err := tx.Exec(ctx, `INSERT INTO files (id, association_id, drive_file_id, drive_revision_id, sha256, size_bytes,
+			media_type, original_name) VALUES ($1, $2, $3, 'r1', '\x00', 1, 'application/pdf', 'k.pdf')`,
+			file, e.a, "drive-"+file.String()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO case_documents (id, association_id, case_id, file_id, previous_version_id, created_by_member_id)
+			VALUES ($1, $2, $3, $4, $5, $6)`, v3, e.a, c.ID, file, v1, e.headA); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if ids := libIDs(e.libList(t, "")); !slices.Equal(ids, []string{v3, v2}) {
 		t.Errorf("list = %v, want both ends of the branch", ids)
 	}
@@ -312,6 +325,36 @@ func TestNewVersionOfACaseDocument(t *testing.T) {
 	card := e.libGet(t, v3.ID).Card
 	if card.Revision != 1 || card.State != "no_card" || card.Number == nil || *card.Number != "14" || card.Date == nil || *card.Date != "2026-06-06" || card.Total.Kopiyky != nil {
 		t.Errorf("card of a version through the справа = %+v", card)
+	}
+}
+
+// AC-47: one line of versions holds through a справа too, before the upload and after the lock.
+func TestAddCaseDocumentRefusesAVersionOfAReplacedOne(t *testing.T) {
+	e := newLibEnv(t)
+	c := e.mustCreate(t, "head", e.a, caseTitle1)
+	add := func(previous string) caseResp {
+		return e.upload(t, "head", e.a, c.ID, "k.pdf", "application/pdf", casePDF, map[string]string{"previous_version_id": previous})
+	}
+	v1 := decodeCase[caseDoc](t, e.upload(t, "head", e.a, c.ID, "k.pdf", "application/pdf", casePDF, nil)).ID
+
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	// Both passed the check before the upload; only the one in the recording transaction can stop the second.
+	e.files.onUpload = func() { arrived.Done(); arrived.Wait() }
+	got := both(func() caseResp { return add(v1) })
+	if got[0].status > got[1].status {
+		got[0], got[1] = got[1], got[0]
+	}
+	if got[0].status != 201 {
+		t.Fatalf("first = %d %s", got[0].status, got[0].body)
+	}
+	wantProblem(t, "the second at once", got[1], 409, "governance.document_superseded")
+	e.files.onUpload = nil
+
+	stored := e.files.stored()
+	wantProblem(t, "a later one", add(v1), 409, "governance.document_superseded")
+	if e.files.stored() != stored || len(e.files.removed) != 1 || e.count(t, e.a, "case_documents") != 2 {
+		t.Errorf("stored %d removed %v, want no file or row of a refused version", e.files.stored(), e.files.removed)
 	}
 }
 

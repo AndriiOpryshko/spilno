@@ -11,6 +11,52 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteCardsOfDocuments = `-- name: DeleteCardsOfDocuments :exec
+DELETE FROM document_card_revisions
+WHERE association_id = $1 AND document_id = ANY($2::uuid[])
+`
+
+type DeleteCardsOfDocumentsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) DeleteCardsOfDocuments(ctx context.Context, arg DeleteCardsOfDocumentsParams) error {
+	_, err := q.db.Exec(ctx, deleteCardsOfDocuments, arg.AssociationID, arg.Ids)
+	return err
+}
+
+const deleteDocumentVersions = `-- name: DeleteDocumentVersions :many
+DELETE FROM case_documents
+WHERE association_id = $1 AND id = ANY($2::uuid[])
+RETURNING file_id
+`
+
+type DeleteDocumentVersionsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) DeleteDocumentVersions(ctx context.Context, arg DeleteDocumentVersionsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteDocumentVersions, arg.AssociationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var file_id pgtype.UUID
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const documentSuperseded = `-- name: DocumentSuperseded :one
 SELECT EXISTS (
     SELECT 1 FROM case_documents
@@ -25,6 +71,27 @@ type DocumentSupersededParams struct {
 
 func (q *Queries) DocumentSuperseded(ctx context.Context, arg DocumentSupersededParams) (bool, error) {
 	row := q.db.QueryRow(ctx, documentSuperseded, arg.AssociationID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const documentsReferenced = `-- name: DocumentsReferenced :one
+SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
+                WHERE l.association_id = $1 AND l.document_id = ANY($2::uuid[]))
+     OR EXISTS (SELECT 1 FROM slot_values v
+                WHERE v.association_id = $1 AND v.source_document_id = ANY($2::uuid[]))
+     OR EXISTS (SELECT 1 FROM assistant_turn_documents t
+                WHERE t.association_id = $1 AND t.case_document_id = ANY($2::uuid[])))::bool
+`
+
+type DocumentsReferencedParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) DocumentsReferenced(ctx context.Context, arg DocumentsReferencedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, documentsReferenced, arg.AssociationID, arg.Ids)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -189,6 +256,198 @@ func (q *Queries) InsertDocumentCard(ctx context.Context, arg InsertDocumentCard
 		arg.CreatedByMemberID,
 	)
 	return err
+}
+
+const listCardRevisions = `-- name: ListCardRevisions :many
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+       c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
+FROM document_card_revisions c
+WHERE c.association_id = $1 AND c.document_id = ANY($2::uuid[])
+ORDER BY c.created_at, c.id
+`
+
+type ListCardRevisionsParams struct {
+	AssociationID pgtype.UUID
+	DocumentIds   []pgtype.UUID
+}
+
+type ListCardRevisionsRow struct {
+	DocumentID               pgtype.UUID
+	Revision                 int32
+	Kind                     pgtype.Text
+	Number                   pgtype.Text
+	CardDate                 pgtype.Date
+	Counterparty             pgtype.Text
+	Subject                  pgtype.Text
+	DueText                  pgtype.Text
+	Description              pgtype.Text
+	NetKopiyky               pgtype.Int8
+	VatKopiyky               pgtype.Int8
+	TotalKopiyky             pgtype.Int8
+	NetConfirmedByMemberID   pgtype.UUID
+	NetConfirmedAt           pgtype.Timestamptz
+	VatConfirmedByMemberID   pgtype.UUID
+	VatConfirmedAt           pgtype.Timestamptz
+	TotalConfirmedByMemberID pgtype.UUID
+	TotalConfirmedAt         pgtype.Timestamptz
+	AmountsState             string
+	CreatedAt                pgtype.Timestamptz
+	ID                       pgtype.UUID
+}
+
+// Every card revision of the documents, oldest first.
+func (q *Queries) ListCardRevisions(ctx context.Context, arg ListCardRevisionsParams) ([]ListCardRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listCardRevisions, arg.AssociationID, arg.DocumentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCardRevisionsRow
+	for rows.Next() {
+		var i ListCardRevisionsRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.Revision,
+			&i.Kind,
+			&i.Number,
+			&i.CardDate,
+			&i.Counterparty,
+			&i.Subject,
+			&i.DueText,
+			&i.Description,
+			&i.NetKopiyky,
+			&i.VatKopiyky,
+			&i.TotalKopiyky,
+			&i.NetConfirmedByMemberID,
+			&i.NetConfirmedAt,
+			&i.VatConfirmedByMemberID,
+			&i.VatConfirmedAt,
+			&i.TotalConfirmedByMemberID,
+			&i.TotalConfirmedAt,
+			&i.AmountsState,
+			&i.CreatedAt,
+			&i.ID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentTree = `-- name: ListDocumentTree :many
+WITH RECURSIVE tree AS (
+    SELECT a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = $1 AND a.id = $2
+    UNION
+    SELECT b.id, b.previous_version_id FROM case_documents b
+    JOIN tree ON b.id = tree.previous_version_id OR b.previous_version_id = tree.id
+    WHERE b.association_id = $1
+)
+SELECT tree.id FROM tree ORDER BY tree.id
+`
+
+type ListDocumentTreeParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Every version connected to the one with the id, its branches included; UNION stops a cycle.
+func (q *Queries) ListDocumentTree(ctx context.Context, arg ListDocumentTreeParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listDocumentTree, arg.AssociationID, arg.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentUses = `-- name: ListDocumentUses :many
+WITH RECURSIVE older AS (
+    SELECT a.id AS requested_id, a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = $1 AND a.id = ANY($2::uuid[])
+    UNION
+    SELECT older.requested_id, b.id, b.previous_version_id FROM case_documents b
+    JOIN older ON b.id = older.previous_version_id
+    WHERE b.association_id = $1
+), newer AS (
+    SELECT n.id AS requested_id, n.id FROM case_documents n
+    WHERE n.association_id = $1 AND n.id = ANY($2::uuid[])
+    UNION
+    SELECT newer.requested_id, m.id FROM case_documents m
+    JOIN newer ON m.previous_version_id = newer.id
+    WHERE m.association_id = $1
+), chain AS (
+    SELECT older.requested_id, older.id FROM older
+    UNION
+    SELECT newer.requested_id, newer.id FROM newer
+)
+SELECT u.document_id, u.protocol_id, u.held_at, u.state
+FROM (
+    SELECT DISTINCT chain.requested_id AS document_id, p.id AS protocol_id, m.held_at, p.state
+    FROM chain
+    JOIN agenda_item_documents l ON l.document_id = chain.id AND l.association_id = $1
+    JOIN agenda_items i ON i.id = l.agenda_item_id AND i.association_id = l.association_id
+    JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+    JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+    WHERE p.state <> 'withdrawn'
+) u
+ORDER BY u.document_id, u.held_at DESC, u.protocol_id DESC
+`
+
+type ListDocumentUsesParams struct {
+	AssociationID pgtype.UUID
+	DocumentIds   []pgtype.UUID
+}
+
+type ListDocumentUsesRow struct {
+	DocumentID pgtype.UUID
+	ProtocolID pgtype.UUID
+	HeldAt     pgtype.Timestamptz
+	State      string
+}
+
+// For each requested document, the protocols (withdrawn ones left out) with an item linked to any ancestor or
+// descendant version of it, newest meeting first. UNION stops a cycle.
+func (q *Queries) ListDocumentUses(ctx context.Context, arg ListDocumentUsesParams) ([]ListDocumentUsesRow, error) {
+	rows, err := q.db.Query(ctx, listDocumentUses, arg.AssociationID, arg.DocumentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDocumentUsesRow
+	for rows.Next() {
+		var i ListDocumentUsesRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.ProtocolID,
+			&i.HeldAt,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDocumentVersions = `-- name: ListDocumentVersions :many
@@ -395,4 +654,58 @@ func (q *Queries) LockDocument(ctx context.Context, arg LockDocumentParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockDocuments = `-- name: LockDocuments :exec
+SELECT id FROM case_documents
+WHERE association_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id
+FOR UPDATE
+`
+
+type LockDocumentsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) LockDocuments(ctx context.Context, arg LockDocumentsParams) error {
+	_, err := q.db.Exec(ctx, lockDocuments, arg.AssociationID, arg.Ids)
+	return err
+}
+
+const lockProtocolsOfDocumentCases = `-- name: LockProtocolsOfDocumentCases :many
+SELECT p.state FROM protocols p
+WHERE p.association_id = $1
+  AND EXISTS (SELECT 1 FROM agenda_items i
+              JOIN case_documents d ON d.case_id = i.case_id AND d.association_id = i.association_id
+              WHERE i.association_id = p.association_id AND i.protocol_id = p.id
+                AND d.id = ANY($2::uuid[]))
+ORDER BY p.id
+FOR SHARE
+`
+
+type LockProtocolsOfDocumentCasesParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+// The protocols with an item started from a справа of the documents, held so that none leaves draft meanwhile.
+func (q *Queries) LockProtocolsOfDocumentCases(ctx context.Context, arg LockProtocolsOfDocumentCasesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockProtocolsOfDocumentCases, arg.AssociationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var state string
+		if err := rows.Scan(&state); err != nil {
+			return nil, err
+		}
+		items = append(items, state)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

@@ -15,3 +15,9 @@ WHERE association_id = sqlc.arg(association_id)
    OR (created_at, id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
 ORDER BY created_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: UpdateMeeting :execrows
+-- updated_at is set by the table's trigger.
+UPDATE meetings
+SET held_at = sqlc.arg(held_at), ends_at = sqlc.arg(ends_at), chair_board_member_id = sqlc.narg(chair_board_member_id)
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);

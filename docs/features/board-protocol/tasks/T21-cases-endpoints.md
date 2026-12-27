@@ -66,8 +66,10 @@ storage outside the transaction and a failed read answers 503) and
 [T98](../../association-onboarding/tasks/T98-oversize-body-413-everywhere.md) (`11bc7f7`: a body over the 21 MB limit sent without its
 length answers 413).
 
-Left here: the domain event of a newer document version (the needs-review hook of [T23](./T23-wording-slot-endpoints.md)),
-the upload-duration metric, the run against real Google ([T13](./T13-drive-files-adapter.md)), and the
+The domain event of a newer document version is not built: the text of a protocol reads the card itself
+([T46](./T46-protocol-page.md), [ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)).
+
+Left here: the upload-duration metric, the run against real Google ([T13](./T13-drive-files-adapter.md)), and the
 `remove_orphan_file` job for a file whose removal in the request failed ([T14](./T14-river-worker-jobs.md),
 [T32](./T32-nightly-integrity-check.md)). The upload is still read whole into memory before it goes to the
 storage (20 MB at most), not streamed.

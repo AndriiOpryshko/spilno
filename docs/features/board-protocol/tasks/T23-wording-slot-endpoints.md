@@ -10,10 +10,12 @@ files_hint:
   - "services/core/internal/governance/adapters/http/slots.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "replaced"
 ---
 
 # T23 — Edit wording and слоти рішення: save wording, add, confirm and correct slots
+
+> **Replaced 2026-12-27** by [T46](./T46-protocol-page.md) ([ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)): saving the wording moves there. No document event is built: the text reads the card. The slot operations are delivered in [T23a](./T23a-decision-slots.md).
 
 ## Why
 

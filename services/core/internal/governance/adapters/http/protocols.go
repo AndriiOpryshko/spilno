@@ -120,7 +120,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
 			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: int32Ptr(p.Number),
-			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles,
+			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
 		}
 	}
 	if page.NextCursor != "" {
@@ -150,9 +150,10 @@ func datePtr(v *time.Time) *openapi_types.Date {
 // draftConflicts are the 409 refusals of a change to the meeting's draft, with their text.
 var draftConflicts = map[string]string{
 	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
-	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
+	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб змінити.",
 	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
 	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
+	domain.CodeDocumentInText:       "Спершу приберіть значення цього документа з тексту рішення.",
 }
 
 func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {
@@ -172,6 +173,7 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		RosterInForce: make([]gen.BoardMember, len(v.Roster)),
 		AgendaItems:   make([]gen.AgendaItem, len(r.Items)),
 		Documents:     make([]gen.CaseDocument, len(v.Documents)),
+		BeforePdf:     beforePDFToAPI(v.BeforePDF),
 		// Poll rounds and print copies arrive with board-protocol T26 and T28.
 		PollRounds:  []gen.PollRound{},
 		PrintCopies: []gen.PrintCopy{},
@@ -197,7 +199,7 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		}
 	}
 	for i, it := range r.Items {
-		item, err := agendaItemToAPI(it)
+		item, err := agendaItemToAPI(it, v.ItemDocuments[it.ID])
 		if err != nil {
 			return gen.Protocol{}, err
 		}
@@ -207,13 +209,14 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 }
 
 // agendaItemToAPI shows the item's current (latest) wording.
-func agendaItemToAPI(it ports.AgendaItemRecord) (gen.AgendaItem, error) {
+func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (gen.AgendaItem, error) {
 	if len(it.Versions) == 0 {
 		return gen.AgendaItem{}, fmt.Errorf("agenda item %s has no wording", it.ID)
 	}
 	cur := it.Versions[len(it.Versions)-1]
 	out := gen.AgendaItem{
-		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject,
+		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description,
+		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),
 	}

@@ -31,10 +31,6 @@ func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssista
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) SaveAgendaItemWording(_ context.Context, _ gen.SaveAgendaItemWordingRequestObject) (gen.SaveAgendaItemWordingResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) ListAssistantTurns(_ context.Context, _ gen.ListAssistantTurnsRequestObject) (gen.ListAssistantTurnsResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -126,6 +127,109 @@ func (Documents) AddCard(ctx context.Context, association, document uuid.UUID, c
 		return &domain.DomainError{Code: domain.CodeDocumentCardConflict}
 	}
 	return err
+}
+
+func (Documents) Cards(ctx context.Context, association uuid.UUID, documents []uuid.UUID) ([]domain.CardRevision, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListCardRevisions(ctx, sqlcgen.ListCardRevisionsParams{AssociationID: uuidOf(association), DocumentIds: uuidsOf(documents)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.CardRevision, len(rows))
+	for i, r := range rows {
+		card := libraryDocumentOf(sqlcgen.ListLibraryDocumentsRow{
+			Revision: pgtype.Int4{Int32: r.Revision, Valid: true}, Kind: r.Kind, Number: r.Number, CardDate: r.CardDate,
+			Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText, Description: r.Description,
+			NetKopiyky: r.NetKopiyky, VatKopiyky: r.VatKopiyky, TotalKopiyky: r.TotalKopiyky,
+			NetConfirmedByMemberID: r.NetConfirmedByMemberID, NetConfirmedAt: r.NetConfirmedAt,
+			VatConfirmedByMemberID: r.VatConfirmedByMemberID, VatConfirmedAt: r.VatConfirmedAt,
+			TotalConfirmedByMemberID: r.TotalConfirmedByMemberID, TotalConfirmedAt: r.TotalConfirmedAt,
+			AmountsState: pgtype.Text{String: r.AmountsState, Valid: true},
+		}).Card
+		out[i] = domain.CardRevision{DocumentID: r.DocumentID.Bytes, Card: card, At: r.CreatedAt.Time}
+	}
+	return out, nil
+}
+
+func (Documents) Uses(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (map[uuid.UUID][]ports.DocumentUse, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListDocumentUses(ctx, sqlcgen.ListDocumentUsesParams{AssociationID: uuidOf(association), DocumentIds: uuidsOf(documents)})
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]ports.DocumentUse{}
+	for _, r := range rows {
+		id := uuid.UUID(r.DocumentID.Bytes)
+		out[id] = append(out[id], ports.DocumentUse{ProtocolID: uuid.UUID(r.ProtocolID.Bytes), HeldAt: r.HeldAt.Time, State: r.State})
+	}
+	return out, nil
+}
+
+// Delete locks every version before it looks for references: a link, value or new version being written holds the
+// row it refers to, so it has either committed by then or waits and finds the row gone.
+func (Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a := uuidOf(association)
+	var ids []pgtype.UUID
+	// Until nothing new shows up: a version uploaded while the lock waited is locked in the next round.
+	for {
+		tree, err := q.ListDocumentTree(ctx, sqlcgen.ListDocumentTreeParams{AssociationID: a, ID: uuidOf(id)})
+		if err != nil {
+			return nil, err
+		}
+		if len(tree) == 0 {
+			return nil, domain.ErrDocumentNotFound
+		}
+		if slices.Equal(tree, ids) {
+			break
+		}
+		ids = tree
+		if err := q.LockDocuments(ctx, sqlcgen.LockDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
+			return nil, err
+		}
+	}
+
+	inUse := &domain.DomainError{Code: domain.CodeDocumentInUse}
+	states, err := q.LockProtocolsOfDocumentCases(ctx, sqlcgen.LockProtocolsOfDocumentCasesParams{AssociationID: a, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(states, func(s string) bool { return s != string(domain.ProtocolDraft) }) {
+		return nil, inUse
+	}
+	referencedByRow, err := q.DocumentsReferenced(ctx, sqlcgen.DocumentsReferencedParams{AssociationID: a, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	if referencedByRow {
+		return nil, inUse
+	}
+	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
+		return nil, err
+	}
+	files, err := q.DeleteDocumentVersions(ctx, sqlcgen.DeleteDocumentVersionsParams{AssociationID: a, Ids: ids})
+	if err != nil {
+		return nil, referenced(err, inUse)
+	}
+	stored, err := q.DeleteFiles(ctx, sqlcgen.DeleteFilesParams{AssociationID: a, Ids: files})
+	return stored, referenced(err, inUse)
+}
+
+func uuidsOf(ids []uuid.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = uuidOf(id)
+	}
+	return out
 }
 
 func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument {

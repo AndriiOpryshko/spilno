@@ -47,16 +47,26 @@ func (s *MeetingService) Create(ctx context.Context, associationID uuid.UUID, fi
 	if err := fields.Validate(); err != nil {
 		return domain.Meeting{}, err
 	}
-	if fields.ChairBoardMemberID != nil {
-		e, ok, err := s.roster.Entry(ctx, associationID, uuid.UUID(*fields.ChairBoardMemberID))
-		if err != nil {
-			return domain.Meeting{}, err
-		}
-		if !ok || !e.Entry.Term.CoversDate(kyivday.Today(fields.HeldAt)) {
-			return domain.Meeting{}, domain.ErrChairNotOnBoard()
-		}
+	if err := checkChair(ctx, s.roster, associationID, fields.ChairBoardMemberID, fields.HeldAt); err != nil {
+		return domain.Meeting{}, err
 	}
 	return s.repo.Create(ctx, associationID, fields)
+}
+
+// checkChair refuses with domain.ErrChairNotOnBoard a головуючий who does not sit on the board on the date of
+// heldAt; a nil chair passes.
+func checkChair(ctx context.Context, roster ports.RosterReader, association uuid.UUID, chair *[16]byte, heldAt time.Time) error {
+	if chair == nil {
+		return nil
+	}
+	e, ok, err := roster.Entry(ctx, association, uuid.UUID(*chair))
+	if err != nil {
+		return err
+	}
+	if !ok || !e.Entry.Term.CoversDate(kyivday.Today(heldAt)) {
+		return domain.ErrChairNotOnBoard()
+	}
+	return nil
 }
 
 // Get returns domain.ErrMeetingNotFound when no meeting has the id.

@@ -1059,6 +1059,46 @@
         "apps/web/src/i18n/uk.ts",
         "apps/web/e2e/"
       ]
+    },
+    {
+      "id": "T46",
+      "title": "Protocol page: date, items, documents, text with sums from cards, «Перед PDF»",
+      "layer": "ports",
+      "deps": [
+        "T45",
+        "T20",
+        "T22"
+      ],
+      "acs": [
+        "AC-55",
+        "AC-56",
+        "AC-57",
+        "AC-58",
+        "AC-59",
+        "AC-60",
+        "AC-61",
+        "AC-62",
+        "AC-63",
+        "AC-64",
+        "AC-65",
+        "AC-66",
+        "AC-67",
+        "AC-03",
+        "AC-04",
+        "AC-29"
+      ],
+      "dod": "AC-55..AC-67 each have a test; the migrations keep a draft started from a справа with its documents and values; a second association sees and links nothing; concurrent changes have one winner; a sum confirmed on the card reaches every draft that uses it; e2e covers new protocol, upload, confirmation, text, new version, changed sum and «Перед PDF».",
+      "files_hint": [
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/",
+        "apps/web/src/features/governance/protocols/",
+        "apps/web/src/features/governance/documents/",
+        "apps/web/src/routes/",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/"
+      ]
     }
   ]
 }

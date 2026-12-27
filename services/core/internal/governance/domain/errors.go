@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -65,10 +66,18 @@ const (
 	CodeDocumentSuperseded = "governance.document_superseded"
 	// CodeDocumentCardConflict refuses a card change made from a stale revision (AC-51).
 	CodeDocumentCardConflict = "governance.document_card_conflict"
+	// CodeDocumentInUse refuses to delete a document something rests on.
+	CodeDocumentInUse = "governance.document_in_use"
 )
 
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
+
+// CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
+const CodeDocumentInText = "governance.document_in_text"
+
+// ErrAgendaItemVoted refuses to delete an agenda item a poll vote is on; the votes are kept.
+var ErrAgendaItemVoted = errors.New("agenda item has poll votes")
 
 // DomainError is a rule violation identified only by its problem code.
 type DomainError struct {
@@ -128,5 +137,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeCaseInUse, http.StatusConflict},
 	{CodeDocumentSuperseded, http.StatusConflict},
 	{CodeDocumentCardConflict, http.StatusConflict},
+	{CodeDocumentInUse, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
+	{CodeDocumentInText, http.StatusConflict},
 }

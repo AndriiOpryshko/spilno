@@ -20,12 +20,12 @@ This order wins over the task map below.
 | Task | What | Takes over |
 |---|---|---|
 | **A** · [T45](./T45-document-library-and-card.md) | Library, versions, card by hand, amounts confirmed separately | the document screen of T36 |
-| **B** | Protocol page: «Новий протокол», items, several documents per item, text by hand, «сума могла змінитися», «Перед PDF»; «Справа» leaves the menu | T17, T23, T37, T38, the needs-review event of T21 |
+| **B** · [T46](./T46-protocol-page.md) | Protocol page: «Новий протокол», items, several documents per item, text by hand with sums from cards, «Перед PDF»; «Справа» leaves the menu | T17, T23, T37, T38, the needs-review event of T21 |
 | **C** | Gemini reads a document and fills the card | T24, the part of T14 it needs |
-| **D** | Gemini proposes the decision text with sums from confirmed cards only | T25, T39 |
-| **E** | Number and PDF; first decide how edits in the Google Doc agree with confirmed sums | T27, T28, the printing part of T41 |
+| **D** | Gemini proposes the decision text with sums from confirmed cards only | T25, T39, the fact validator of T17 |
+| **E** | Number and PDF; first decide how edits in the Google Doc agree with confirmed sums | T27, T28, the printing part of T41. Freezes the sums the text shows (ADR-0020) |
 
-The files of B–E are written when each one starts; it then marks the tasks it takes over as replaced.
+The files of C–E are written when each one starts; it then marks the tasks it takes over as replaced.
 Postponed: T26 and T40 (poll), T30 (withdrawal), T32 (nightly check), T33 (backup).
 
 ## Task map

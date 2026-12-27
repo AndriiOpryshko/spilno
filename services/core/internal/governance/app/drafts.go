@@ -23,6 +23,7 @@ type DraftService struct {
 	protocols ports.ProtocolRepository
 	meetings  ports.MeetingRepository
 	cases     ports.CaseRepository
+	documents ports.DocumentRepository
 	settings  *SettingsService
 	roster    ports.RosterReader
 	actor     ports.RosterWriter
@@ -30,10 +31,10 @@ type DraftService struct {
 }
 
 func NewDraftService(protocols ports.ProtocolRepository, meetings ports.MeetingRepository, cases ports.CaseRepository,
-	settings *SettingsService, roster ports.RosterReader, actor ports.RosterWriter,
+	documents ports.DocumentRepository, settings *SettingsService, roster ports.RosterReader, actor ports.RosterWriter,
 ) *DraftService {
 	return &DraftService{
-		protocols: protocols, meetings: meetings, cases: cases, settings: settings, roster: roster, actor: actor,
+		protocols: protocols, meetings: meetings, cases: cases, documents: documents, settings: settings, roster: roster, actor: actor,
 		now: time.Now,
 	}
 }
@@ -46,6 +47,9 @@ type ProtocolView struct {
 	MeetingDate time.Time // midnight UTC of the Europe/Kyiv calendar date of the meeting
 	Roster      []ports.RosterEntry
 	Documents   []ports.CaseDocumentRecord
+	// ItemDocuments are the documents each agenda item rests on, by the item's id (ADR-0020).
+	ItemDocuments map[uuid.UUID][]ItemDocument
+	BeforePDF     []domain.PDFIssue // empty outside draft
 }
 
 // AddFromCase opens the meeting's draft with the справа as its first agenda item or, when the meeting has
@@ -81,7 +85,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		return ProtocolView{}, err
 	}
 	if !found {
-		rec, err = newDraft(meetingID, c, by, at)
+		rec, err = newDraft(meetingID, &c.ID, &c.Title, by, at)
 		if err != nil {
 			return ProtocolView{}, err
 		}
@@ -110,11 +114,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 			ID: newID(), From: &from, To: string(tr.To), Revision: tr.Revision, ActorMemberID: &by, At: tr.At,
 		})
 	}
-	position := 0
-	for _, it := range rec.Items {
-		position = max(position, it.Position)
-	}
-	item, err := newItem(c, position+1, rec.Revision, by, at)
+	item, err := newItem(&c.ID, &c.Title, nextPosition(rec), rec.Revision, by)
 	if err != nil {
 		return ProtocolView{}, err
 	}
@@ -208,6 +208,9 @@ func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec port
 		}
 		v.Documents = append(v.Documents, docs...)
 	}
+	if err := s.pageOf(ctx, association, &v); err != nil {
+		return ProtocolView{}, err
+	}
 	return v, nil
 }
 
@@ -261,10 +264,10 @@ func (s *DraftService) member(ctx context.Context, association uuid.UUID) (uuid.
 	return id, nil
 }
 
-// newDraft is a draft at revision 1 holding the справа as its only item, with its creation transition.
-func newDraft(meetingID uuid.UUID, c ports.CaseRecord, by uuid.UUID, at time.Time) (ports.ProtocolRecord, error) {
+// newDraft is a draft at revision 1 with one item, and its creation transition.
+func newDraft(meetingID uuid.UUID, caseID *uuid.UUID, subject *string, by uuid.UUID, at time.Time) (ports.ProtocolRecord, error) {
 	p := domain.NewProtocol(by.String(), at)
-	item, err := newItem(c, 1, p.Revision(), by, at)
+	item, err := newItem(caseID, subject, 1, p.Revision(), by)
 	if err != nil {
 		return ports.ProtocolRecord{}, err
 	}
@@ -278,20 +281,29 @@ func newDraft(meetingID uuid.UUID, c ports.CaseRecord, by uuid.UUID, at time.Tim
 	}, nil
 }
 
-// newItem is an agenda item for the справа whose first wording takes the справа's title as its subject and
-// has no text yet.
-func newItem(c ports.CaseRecord, position, revision int, by uuid.UUID, at time.Time) (ports.AgendaItemRecord, error) {
+// newItem is an agenda item whose first wording has the subject, nil for an empty item, and no text; caseID is the
+// справа it came from, if any.
+func newItem(caseID *uuid.UUID, subject *string, position, revision int, by uuid.UUID) (ports.AgendaItemRecord, error) {
 	fragments, err := json.Marshal([]any{})
 	if err != nil {
 		return ports.AgendaItemRecord{}, err
 	}
-	caseID, subject := c.ID, c.Title
 	return ports.AgendaItemRecord{
-		ID: newID(), CaseID: &caseID, Position: position, CreatedByMemberID: &by,
+		ID: newID(), CaseID: caseID, Position: position, CreatedByMemberID: &by,
 		Versions: []ports.AgendaItemVersionRecord{{
-			ID: newID(), ProtocolRevision: revision, Subject: &subject, Fragments: fragments, AuthorMemberID: &by, At: at,
+			// A zero At is Postgres now(): wordings are ordered and compared with card revisions on that clock.
+			ID: newID(), ProtocolRevision: revision, Subject: subject, Fragments: fragments, AuthorMemberID: &by,
 		}},
 	}, nil
+}
+
+// nextPosition is the position after the last agenda item.
+func nextPosition(rec ports.ProtocolRecord) int {
+	position := 0
+	for _, it := range rec.Items {
+		position = max(position, it.Position)
+	}
+	return position + 1
 }
 
 func newID() uuid.UUID { return uuid.Must(uuid.NewV7()) }

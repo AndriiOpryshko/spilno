@@ -1,0 +1,202 @@
+import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { expect, userEvent, within } from 'storybook/test';
+
+import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Protocol } from '@/api/gen/model';
+import { uk } from '@/i18n/uk';
+
+import { ProtocolPage } from './protocol-page';
+
+const t = uk.protocolPage;
+const associationId = '00000000-0000-7000-8000-000000000002';
+const protocolId = '00000000-0000-7000-8000-00000000a001';
+const memberId = '00000000-0000-7000-8000-00000000b001';
+const documentId = '00000000-0000-7000-8000-00000000d001';
+const linkId = '00000000-0000-7000-8000-00000000e001';
+
+// Links need a router; the story itself is the root route's component.
+const withRouter: Decorator = (Story) => {
+  const router = createRouter({ routeTree: createRootRoute({ component: () => <Story /> }), history: createMemoryHistory({ initialEntries: ['/'] }) });
+  return <RouterProvider router={router} />;
+};
+
+const amount = (kopiyky: number | null) => ({ amount_kopiyky: kopiyky, confirmed_by_member_id: null, confirmed_at: null });
+const card: DocumentCard = {
+  revision: 2,
+  kind: 'estimate',
+  number: '14',
+  document_date: '2027-01-08',
+  counterparty: 'ТОВ «Приклад-Сервіс»',
+  subject: null,
+  due_text: null,
+  description: null,
+  currency: 'UAH',
+  net: amount(4275000),
+  vat: amount(855000),
+  total: amount(5130000),
+  amounts_state: 'needs_review',
+};
+const document: LibraryDocument = {
+  id: documentId,
+  file: { id: '00000000-0000-7000-8000-000000000702', original_name: 'koshtorys-14.pdf', media_type: 'application/pdf', size_bytes: 10, sha256: 'x', uploaded_by_member_id: memberId, created_at: '2027-01-08T10:00:00Z' },
+  card,
+  used_in: [],
+  created_by_member_id: memberId,
+  created_at: '2027-01-08T10:00:00Z',
+};
+const item: AgendaItem = {
+  id: '00000000-0000-7000-8000-00000000a101',
+  position: 1,
+  case_id: null,
+  subject: 'Заміна циркуляційного насоса',
+  description: 'Старий насос у котельні вийшов з ладу.',
+  documents: [
+    {
+      id: linkId,
+      document,
+      changed_amounts: [{ amount: 'total', previous_kopiyky: 4500000 }],
+    },
+  ],
+  fragments: [{ text: 'Затвердити кошторис на суму ' }, { document: linkId, field: 'total' }, { text: '.' }],
+  wording_author_member_id: memberId,
+  wording_revised_at: '2027-01-09T10:00:00Z',
+  slots: [],
+};
+
+const empty: Protocol = {
+  id: protocolId,
+  meeting: { id: '00000000-0000-7000-8000-000000000f01', held_at: '2027-01-12T10:00:00Z', meeting_date: '2027-01-12', chair_board_member_id: null },
+  state: 'draft',
+  revision: 1,
+  number: null,
+  copied_from_protocol_id: null,
+  created_by_member_id: memberId,
+  created_at: '2027-01-09T10:00:00Z',
+  roster_in_force: [],
+  agenda_items: [{ ...item, subject: null, description: null, documents: [], fragments: [] }],
+  documents: [],
+  before_pdf: [{ kind: 'chair_missing', blocking: true, agenda_item_id: null, item_document_id: null }],
+  poll_rounds: [],
+  print_copies: [],
+  transitions: [],
+};
+
+const filled: Protocol = {
+  ...empty,
+  meeting: { ...empty.meeting, chair_board_member_id: memberId },
+  roster_in_force: [{ id: memberId, full_name: 'Тестова Особа 1' } as BoardMember],
+  agenda_items: [item, { ...item, id: '00000000-0000-7000-8000-00000000a102', position: 2, subject: null, description: null, documents: [], fragments: [{ text: 'Виплатити аванс 15 000 грн.' }] }],
+  before_pdf: [
+    { kind: 'amounts_unconfirmed', blocking: true, agenda_item_id: item.id, item_document_id: linkId },
+    { kind: 'typed_amount', blocking: false, agenda_item_id: '00000000-0000-7000-8000-00000000a102', item_document_id: null },
+  ],
+};
+
+// Replaces the global fetch for one story: the reads answer like the contract, or the protocol read fails.
+const stubApi = (protocol: Protocol | 'fail') => () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = (input: RequestInfo | URL) => {
+    const path = new URL(String(input), 'http://localhost').pathname;
+    const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    if (path.endsWith('/identity/memberships')) return ok({ items: [], next_cursor: null });
+    if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
+    if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
+    return protocol === 'fail' ? Promise.resolve(new Response('boom', { status: 500 })) : ok(protocol);
+  };
+  return () => {
+    globalThis.fetch = original;
+  };
+};
+
+const meta = {
+  title: 'Governance/ProtocolPage',
+  component: ProtocolPage,
+  decorators: [withRouter],
+  args: { associationId, protocolId },
+} satisfies Meta<typeof ProtocolPage>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const EmptyDraft: Story = {
+  beforeEach: stubApi(empty),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(t.noDocuments)).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: uk.documents.upload }));
+    await expect(canvas.getByLabelText(uk.documents.fileLabel)).toHaveFocus();
+    await expect(canvas.getByText(t.beforePdf.kind.chair_missing)).toBeVisible();
+  },
+};
+
+export const FilledDraft: Story = {
+  beforeEach: stubApi(filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('complementary', { name: t.beforePdf.title })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: t.beforePdf.prepare })).toBeDisabled();
+  },
+};
+
+export const Signed: Story = {
+  beforeEach: stubApi({ ...filled, state: 'signed', number: 4, before_pdf: [] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: t.inRegistry })).toBeVisible();
+    await expect(canvas.queryByRole('textbox')).not.toBeInTheDocument();
+  },
+};
+
+export const Picker: Story = {
+  beforeEach: stubApi(filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click((await canvas.findAllByRole('button', { name: t.pick }))[0]!);
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
+    await expect(await dialog.findByRole('checkbox', { name: /№ 15/ })).toBeVisible();
+  },
+};
+
+export const LoadError: Story = {
+  beforeEach: stubApi('fail'),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole('alert')).toHaveTextContent(uk.association.requestFailed);
+  },
+};
+
+export const TextWithValues: Story = {
+  beforeEach: stubApi({
+    ...filled,
+    agenda_items: [
+      { ...item, fragments: [{ text: 'Аванс 15 000 грн з суми ' }, { document: linkId, field: 'total' }, { text: ', контрагент ' }, { document: linkId, field: 'counterparty' }] },
+    ],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(t.unconfirmed)).toBeVisible();
+    await expect(canvas.getByText(t.typedSum('«15 000 грн»'))).toBeVisible();
+    await userEvent.selectOptions(canvas.getByLabelText(t.insert), '[Засідання: Дата]');
+    await userEvent.click(canvas.getByRole('button', { name: t.insertDo }));
+    await expect(canvas.getByLabelText<HTMLTextAreaElement>(t.text).value).toContain('[Засідання: Дата]');
+  },
+};
+
+export const SumWindow: Story = {
+  beforeEach: stubApi(filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: /Кошторис № 14: Сума до сплати/ }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog'));
+    await expect(await dialog.findByLabelText(uk.documents.amount.total)).toBeVisible();
+    await expect(dialog.getByText(t.sumWindow.warning)).toBeVisible();
+  },
+};
+
+export const UnconfirmedCard: Story = {
+  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, document: { ...document, card: { ...card, number: null, net: amount(null), vat: amount(null), total: amount(null), counterparty: null, document_date: null } }, changed_amounts: [] }], fragments: [] }] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('link', { name: t.checkCardOf('Кошторис') })).toBeVisible();
+    await expect(canvas.getByLabelText(t.text)).toHaveAttribute('placeholder', t.textExample);
+  },
+};

@@ -7,6 +7,8 @@ import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 
 export const Route = createFileRoute('/')({
+  // Set by the retired /cases addresses, which name no association: land on «Документи», not «Протоколи».
+  validateSearch: (search: Record<string, unknown>): { to?: 'documents' } => ({ to: search.to === 'documents' ? 'documents' : undefined }),
   component: EntryRoute,
 });
 
@@ -18,6 +20,7 @@ function EntryRoute() {
 }
 
 function EntryPage() {
+  const { to } = Route.useSearch();
   const session = useGetSession({ query: { retry: false } });
   const memberships = useAllMemberships({ enabled: session.isSuccess });
 
@@ -36,8 +39,8 @@ function EntryPage() {
       if (memberships.isFetching) return <PageSkeleton />;
       return <Navigate to="/applications" replace />;
     case 'association':
-      return <Navigate to="/o/$associationId/cases" params={{ associationId: entry.associationId }} replace />;
+      return <Navigate to={to ? '/o/$associationId/documents' : '/o/$associationId/protocols'} params={{ associationId: entry.associationId }} replace />;
     case 'picker':
-      return <AssociationPicker memberships={items} isOperator={principal.is_operator} />;
+      return <AssociationPicker to={to} memberships={items} isOperator={principal.is_operator} />;
   }
 }

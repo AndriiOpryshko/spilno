@@ -155,7 +155,7 @@ function Notes({ associationId, protocolId, linked, typed }: { associationId: st
   const { card } = linked.document;
   const unconfirmed =
     card.amounts_state === 'needs_review' &&
-    typed.some((f) => 'document' in f && f.document === linked.id && isSum(f.field) && card[f.field as 'net' | 'vat' | 'total'].amount_kopiyky != null);
+    typed.some((f) => 'document' in f && f.document === linked.id && isSum(f.field) && card[f.field].amount_kopiyky != null);
   return (
     <>
       {unconfirmed && (

@@ -68,6 +68,10 @@ func (s *DraftService) UpdateMeeting(ctx context.Context, association, protocolI
 	if err != nil {
 		return ProtocolView{}, err
 	}
+	// The meeting is locked before the protocol is written, as AddFromCase does.
+	if err := s.protocols.LockMeeting(ctx, association, rec.MeetingID); err != nil {
+		return ProtocolView{}, err
+	}
 	meeting, err := s.meetings.Get(ctx, association, rec.MeetingID)
 	if err != nil {
 		return ProtocolView{}, err
@@ -325,7 +329,8 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 		}
 	}
 
-	in := domain.PDFInput{HasChair: v.Meeting.ChairBoardMemberID != nil}
+	chair := v.Meeting.ChairBoardMemberID
+	in := domain.PDFInput{HasChair: chair != nil && slices.ContainsFunc(v.Roster, func(e ports.RosterEntry) bool { return e.ID == uuid.UUID(*chair) })}
 	v.ItemDocuments = map[uuid.UUID][]ItemDocument{}
 	for _, it := range v.Protocol.Items {
 		cur, fragments, err := currentWording(it)

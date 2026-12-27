@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AgendaItem, AgendaItemDocument, TextFragment } from '@/api/gen/model';
 
-import { outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens } from './tokens';
+import { editText, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens } from './tokens';
 
 const linked = (id: string, number: string) =>
   ({ id, document: { card: { kind: 'estimate', number }, file: { original_name: 'f.pdf' } } }) as AgendaItemDocument;
@@ -77,6 +77,40 @@ describe('tokens', () => {
     expect(outsideToken(text, 5, tokens)).toBe(end);
     expect(outsideToken(text, 2, tokens)).toBe(2);
     expect(outsideToken(text, end, tokens)).toBe(end);
+  });
+});
+
+// `|` is the cursor after the edit; `T` and `U` stand for two tokens.
+describe('an edit that cuts into a token takes the whole token (AC-59)', () => {
+  const T = '[Кошторис № 14: Сума до сплати]';
+  const U = '[Засідання: Дата]';
+  const tokens: Tokens = new Map([
+    [T, { document: 'a', field: 'total' }],
+    [U, { meeting: 'date' }],
+  ]);
+  const fill = (s: string) => s.replace(/T/g, T).replace(/U/g, U);
+  const cut = T.slice(0, -1);
+
+  it.each([
+    ['backspace at the end', 'a T', `a ${cut}|`, 'a |'],
+    ['delete at the start', 'T b', `|${T.slice(1)} b`, '| b'],
+    ['typing inside', 'a T b', `a ${T.slice(0, 3)}x|${T.slice(3)} b`, 'a x| b'],
+    ['a selection over part of a token', 'ab T c', `a|${T.slice(4)} c`, 'a| c'],
+    ['typing over a selection that ends in a token', 'ab T c', `ax|${T.slice(4)} c`, 'ax| c'],
+    ['pasting text into a token', 'T', `${T.slice(0, 5)}два слова|${T.slice(5)}`, 'два слова|'],
+    ['pasting a token over another one', 'U T', 'T| T', 'T| T'],
+    ['typing before a token', 'a T', 'a x|T', 'a x|T'],
+    ['typing a bracket before a token', 'T', '[|T', '[|T'],
+    ['typing after a token', 'T', 'T]|', 'T]|'],
+    ['backspace right after a token', 'T.', 'T|', 'T|'],
+    ['a selection over a whole token', 'a T b', 'a | b', 'a | b'],
+    ['backspace in the first of two equal tokens', 'TT', `${cut}|T`, '|T'],
+    ['backspace in the second of two equal tokens', 'TT', `T${cut}|`, 'T|'],
+    ['delete at the start of the second of two equal tokens', 'T T', `T |${T.slice(1)}`, 'T |'],
+  ])('%s', (_, before, after, expected) => {
+    const typed = fill(after);
+    const edit = editText(fill(before), typed.replace('|', ''), typed.indexOf('|'), tokens);
+    expect(`${edit.text.slice(0, edit.cursor)}|${edit.text.slice(edit.cursor)}`).toBe(fill(expected));
   });
 });
 

@@ -13,6 +13,7 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
+import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
 import { amounts, cardRefusal, type ControlProps, Field, fromCard, readAmount, Sums, toInput, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
@@ -44,6 +45,8 @@ export function CardForm({
   const saved = fromCard(base);
   const values = draft?.values ?? saved;
   const dirty = (Object.keys(saved) as (keyof Values)[]).some((name) => values[name] !== saved[name]);
+
+  const blocker = useLeaveBlocker(() => dirty);
 
   const onSuccess = (response: { data: LibraryDocumentDetail }) => {
     storeDocument(queryClient, associationId, response);
@@ -178,6 +181,7 @@ export function CardForm({
         onUploaded={onUploaded}
         onSuperseded={() => void refetch()}
       />
+      <LeaveDialog blocker={blocker} />
     </div>
   );
 }

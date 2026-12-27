@@ -209,6 +209,9 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, db.ErrCommitUnknown) {
+			slog.ErrorContext(ctx, "keep the files of a case: its deletion may be committed", "case_id", id, "storage_file_ids", stored)
+		}
 		return err
 	}
 	if err := trashStored(ctx, s.files, association, folder, stored); err != nil {

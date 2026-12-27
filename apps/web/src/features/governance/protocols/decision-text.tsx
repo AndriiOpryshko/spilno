@@ -11,9 +11,11 @@ import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 import { documentTitle } from '../documents/shared';
 import { SumDialog } from './sum-dialog';
-import { labelOf, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
+import { editText, labelOf, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
 
 const t = uk.protocolPage;
+
+export const isSum = (field: string): field is 'net' | 'vat' | 'total' => field === 'net' || field === 'vat' || field === 'total';
 
 // The words of one fragment with the values of today: a slot shows its confirmed value, else the newest; a document
 // shows the current card of its newest version.
@@ -36,7 +38,7 @@ export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol:
     const card = item.documents.find((d) => d.id === fragment.document)?.document.card;
     if (!card) return t.missingValue;
     const { field } = fragment;
-    if (field === 'net' || field === 'vat' || field === 'total') {
+    if (isSum(field)) {
       const kopiyky = card[field].amount_kopiyky;
       return kopiyky === null ? t.missingValue : formatUah(kopiyky / 100);
     }
@@ -54,8 +56,6 @@ export function RenderedText({ value, item, protocol }: { value: TextFragment[];
   if (value.length === 0) return <p className="text-sm text-muted-foreground">{t.noText}</p>;
   return <p className="text-sm leading-6 break-words whitespace-pre-wrap">{value.map((f) => fragmentText(f, item, protocol)).join('')}</p>;
 }
-
-export const isSum = (field: string) => field === 'net' || field === 'vat' || field === 'total';
 
 // What «Вставити значення» offers: the values the cards of the item's documents and the meeting have (AC-59).
 function offered(item: AgendaItem, protocol: Protocol): ValueFragment[] {
@@ -183,7 +183,11 @@ export function DecisionText({ associationId, protocol, item, value, onChange, f
         onFocus={() => {
           focused.current = true;
         }}
-        onChange={(e) => write(e.target.value)}
+        onChange={(e) => {
+          const edit = editText(text, e.target.value, e.target.selectionEnd, tokens);
+          if (edit.text !== e.target.value) cursor.current = edit.cursor;
+          write(edit.text);
+        }}
       />
       {error && (
         <p id={`${id}-error`} className="text-[13px] text-destructive">

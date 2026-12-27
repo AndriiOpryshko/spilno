@@ -8,7 +8,7 @@
  */
 
 /**
- * What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Разом».
+ * What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
  */
 export type DocumentTextField = typeof DocumentTextField[keyof typeof DocumentTextField];
 

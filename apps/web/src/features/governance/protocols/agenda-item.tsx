@@ -74,7 +74,12 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   };
 
   const named = pointersOf(save.error);
-  const errorOf = (field: string) => (named.some((p) => p === field || p.startsWith(`${field}/`)) ? t.fieldErrors[field] : undefined);
+  // The server names a fragment both for a long text and for a value of a document that left the item.
+  const goneValue = values.fragments.some((f) => 'document' in f && !item.documents.some((d) => d.id === f.document));
+  const errorOf = (field: string) => {
+    if (!named.some((p) => p === field || p.startsWith(`${field}/`))) return undefined;
+    return field === 'fragments' && goneValue && named.some((p) => p.startsWith('fragments/')) ? t.goneValue : t.fieldErrors[field];
+  };
   const unexplained = !!save.error && !(named.length > 0 && named.every((p) => t.fieldErrors[p.split('/')[0]!]));
   const author = item.wording_author_member_id
     ? protocol.roster_in_force.find((m) => m.id === item.wording_author_member_id)?.full_name

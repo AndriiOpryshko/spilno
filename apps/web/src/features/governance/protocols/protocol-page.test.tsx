@@ -484,7 +484,7 @@ describe('the wording of an item (AC-59, AC-29)', () => {
 });
 
 describe('the documents of an item (AC-58, AC-63)', () => {
-  it('lists each with its number, counterparty, «Разом», state and a way to the card', async () => {
+  it('lists each with its number, counterparty, «Сума до сплати», state and a way to the card', async () => {
     protocol = draft({ agenda_items: [item({ documents: [linked()] })] });
     open();
     await loaded();
@@ -685,6 +685,9 @@ describe('«Перед PDF» (AC-04, AC-64, AC-65)', () => {
       `${t.item(1)}: ${k.typed_amount} ${t.beforePdf.advice}`,
     ]);
     expect(within(panel()).queryByText(t.beforePdf.nothing)).toBeNull();
+    const links = within(panel()).getAllByRole('link');
+    expect(links.map((a) => a.textContent)).toEqual([inDocument + k.card_missing, inDocument + k.amounts_unconfirmed, inDocument + k.value_missing]);
+    for (const link of links) expect(link).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
     // It stops only the PDF.
     type(t.text, 'Текст');
     press(t.saveItem(1));
@@ -905,6 +908,34 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
     expect(shown()).toHaveTextContent(t.missingValue);
     expect(shown().querySelector('mark')).toHaveTextContent('15 000 грн');
     expect(within(article()).getByText(t.typedSum('«15 000 грн»'))).toBeInTheDocument();
+  });
+
+  it('removes the whole value when an edit cuts into its token, and leaves the cursor in its place', async () => {
+    withText(values);
+    open();
+    await loaded();
+    const end = valuesText.indexOf(']');
+    field().focus();
+    fireEvent.change(field(), { target: { value: valuesText.slice(0, end) + valuesText.slice(end + 1), selectionStart: end, selectionEnd: end } });
+    expect(field()).toHaveValue('Суму  головує [Засідання: Головуючий]');
+    expect(field().selectionStart).toBe(5);
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body!.fragments).toEqual([{ text: 'Суму  головує ' }, { meeting: 'chair' }]);
+  });
+
+  it('says that the text holds a value of a document that is no longer in the item', async () => {
+    withText(values);
+    refusals = { '/wording': problem(422, undefined, ['/fragments/1']) };
+    open();
+    await loaded();
+    fireEvent.change(field(), { target: { value: `${valuesText} моє` } });
+    patch(itemId, { documents: [] });
+    await reread();
+    await waitFor(() => expect(screen.queryByText('Кошторис № 14')).toBeNull());
+    save();
+    expect(await screen.findByText(t.goneValue)).toBeInTheDocument();
+    expect(screen.queryByText(t.fieldErrors.fragments!)).toBeNull();
   });
 
   it('keeps the meaning of a token when the document is renamed while somebody types', async () => {

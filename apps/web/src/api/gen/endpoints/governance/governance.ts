@@ -1843,9 +1843,8 @@ export const getAddCaseDocumentUrl = (associationId: string,
 }
 
 /**
- * A version with `previous_version_id` changes no protocol: a decision text keeps the last confirmed
- * values, marked, until the card of the new version is confirmed (ADR-0020, AC-60). A version that was
- * already replaced takes no new one. The file is streamed to storage before the transaction (Flow 8).
+ * A version with `previous_version_id` writes nothing to a protocol: its decision text reads the card of the
+ * new version, which starts without sums (ADR-0020, AC-60). A version that was already replaced takes no new one. The file is streamed to storage before the transaction (Flow 8).
  * @summary Upload a document, or a newer version of one, into a справа (US-04, AC-09, Flow 3, Flow 8)
  */
 export const addCaseDocument = async (associationId: string,

@@ -1,11 +1,10 @@
-import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useId, useRef, useState } from 'react';
 
 import { useAddAgendaItem, useGetProtocol } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, Protocol } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
@@ -14,6 +13,7 @@ import { formatDate, uk } from '@/i18n/uk';
 
 import { DeleteDraft } from '../drafts/delete-draft';
 import { InlineAlert } from '../inline-alert';
+import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { ReadinessCard } from '../readiness-card';
 import { Item } from './agenda-item';
@@ -94,12 +94,7 @@ function useLeaveGuard() {
       return next;
     });
   }, []);
-  const blocker = useBlocker({
-    // Nobody is held on the page once the access is gone.
-    shouldBlockFn: ({ next }) => unsaved.current.size > 0 && !['/sign-in', '/no-access'].includes(next.pathname),
-    enableBeforeUnload: () => unsaved.current.size > 0,
-    withResolver: true,
-  });
+  const blocker = useLeaveBlocker(() => unsaved.current.size > 0);
   return { held, setUnsaved, forget: () => unsaved.current.clear(), blocker };
 }
 
@@ -203,23 +198,10 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             </>
           )}
         </div>
-        {editable && <ReadinessCard protocol={protocol} />}
+        {editable && <ReadinessCard associationId={associationId} protocol={protocol} />}
       </div>
 
-      <Dialog open={blocker.status === 'blocked'} onOpenChange={(open) => !open && blocker.reset?.()}>
-        <DialogContent>
-          <DialogTitle>{t.leave.title}</DialogTitle>
-          <DialogDescription>{t.leave.text}</DialogDescription>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => blocker.reset?.()}>
-              {t.leave.stay}
-            </Button>
-            <Button variant="destructive" onClick={() => blocker.proceed?.()}>
-              {t.leave.go}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <LeaveDialog blocker={blocker} />
     </>
   );
 }

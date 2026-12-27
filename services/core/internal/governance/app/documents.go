@@ -217,6 +217,9 @@ func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID)
 		return err
 	})
 	if err != nil {
+		if errors.Is(err, db.ErrCommitUnknown) {
+			slog.ErrorContext(ctx, "keep the files of a document: its deletion may be committed", "document_id", id, "storage_file_ids", stored)
+		}
 		return err
 	}
 	if err := trashStored(ctx, s.files, association, nil, stored); err != nil {

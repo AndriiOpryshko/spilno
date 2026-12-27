@@ -1,4 +1,4 @@
-// A value in the decision text stands in the text field as a named token, `[Кошторис № 14: Разом]`. The state is
+// A value in the decision text stands in the text field as a named token, `[Кошторис № 14: Сума до сплати]`. The state is
 // always the fragments; these functions write them as that text and read it back.
 import type { AgendaItem, TextFragment } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
@@ -49,6 +49,38 @@ export function toFragments(text: string, tokens: Tokens): TextFragment[] {
     else if (piece) out.push({ text: piece });
   }
   return out;
+}
+
+// What an edit of the field leaves. A token it cuts into goes whole and what was typed stays. `cursor` is where the
+// field has it after the edit: among repeated characters it tells which ones changed.
+export function editText(before: string, after: string, cursor: number, tokens: Tokens) {
+  let suffix = 0;
+  while (suffix < Math.min(before.length, after.length - cursor) && before.at(-1 - suffix) === after.at(-1 - suffix)) suffix++;
+  let start = 0;
+  while (start < Math.min(before.length, after.length) - suffix && before[start] === after[start]) start++;
+  let end = before.length - suffix;
+
+  const spans: [number, number][] = [];
+  let at = 0;
+  for (const piece of before.split(bracketed)) {
+    if (tokens.has(piece)) spans.push([at, at + piece.length]);
+    at += piece.length;
+  }
+  // A pasted token may begin or end like the one it replaces: what they share was typed too.
+  const known = [...tokens.keys()];
+  for (const [a, b] of spans) {
+    if (a < start && start < b && known.some((k) => after.startsWith(k, a))) start = a;
+    const tail = after.slice(0, after.length - (before.length - b));
+    if (a < end && end < b && known.some((k) => tail.endsWith(k))) end = b;
+  }
+  const typed = after.slice(start, after.length - (before.length - end));
+  for (const [a, b] of spans) {
+    if (a < end && b > start) {
+      start = Math.min(a, start);
+      end = Math.max(b, end);
+    }
+  }
+  return { text: before.slice(0, start) + typed + before.slice(end), cursor: start + typed.length };
 }
 
 // Nothing is inserted into the middle of a token.

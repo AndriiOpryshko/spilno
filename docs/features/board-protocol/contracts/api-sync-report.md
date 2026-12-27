@@ -171,7 +171,7 @@ unlike the older ones of this delta. The verdict above covers run 4 only.
 Added by hand, not by a `--reconcile` run: `createProtocol`, `updateProtocolMeeting`, `addAgendaItem`, `deleteAgendaItem`,
 `linkAgendaItemDocuments`, `unlinkAgendaItemDocument`; `saveAgendaItemWording` takes `description` and card values. Fields
 and bounds follow `agenda_item_documents` and `agenda_item_versions` in data-model.md; `changed_amounts`, `before_pdf` and `used_in` are derived on read. The new code `governance.document_in_text` (409) is named
-in the descriptions only: its example lands with its `ErrorRegistry` entry in T46. `spectral lint`: 0 errors.
+in the descriptions; its example `DocumentInText` is already in the delta. `spectral lint`: 0 errors.
 
 ## Addendum 2026-12-27 — amendments after trying the page (T46)
 

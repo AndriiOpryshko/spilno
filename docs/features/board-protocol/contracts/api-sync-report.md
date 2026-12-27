@@ -195,3 +195,5 @@ revision was created after the reading finished, and always false for a replaced
 
 Added by hand, not by a `--reconcile` run: `splitDocument`; `parts` and `page_count` on `DocumentReading`. Fields follow
 `document_reading_parts` in data-model.md. New code `governance.document_not_splittable` (409).
+Corrected while implementing: `DocumentSplitInput.card_revision` (required), 409 also `governance.document_card_conflict` and
+`governance.drive_not_connected`; `page_count` is set only when several documents were found in a PDF that can be counted.

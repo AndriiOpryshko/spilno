@@ -204,8 +204,8 @@ func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
 			}
 		}
 	}
-	// null leaves a string empty, which is what PrintedDocument means by absent.
-	var printed struct {
+	// null leaves a string empty and a page 0, which mean absent.
+	type printed struct {
 		Kind         string `json:"kind"`
 		Number       string `json:"number"`
 		DocumentDate string `json:"document_date"`
@@ -218,9 +218,20 @@ func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
 		Currency     string `json:"currency"`
 		AmountsIssue string `json:"amounts_issue"`
 	}
-	if err := json.Unmarshal([]byte(text.String()), &printed); err != nil {
+	var answered struct {
+		Documents []struct {
+			printed
+			FirstPage int `json:"first_page"`
+			LastPage  int `json:"last_page"`
+		} `json:"documents"`
+	}
+	if err := json.Unmarshal([]byte(text.String()), &answered); err != nil {
 		return failed(ports.ReadMalformed)
 	}
-	out.Document = domain.PrintedDocument(printed)
+	for _, d := range answered.Documents {
+		out.Documents = append(out.Documents, domain.FoundDocument{
+			FirstPage: d.FirstPage, LastPage: d.LastPage, Printed: domain.PrintedDocument(d.printed),
+		})
+	}
 	return out, nil
 }

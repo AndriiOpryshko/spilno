@@ -216,6 +216,9 @@ func (Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]strin
 	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
+	if err := q.DeleteReadingPartsOfDocuments(ctx, sqlcgen.DeleteReadingPartsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
+		return nil, err
+	}
 	if err := q.DeleteReadingsOfDocuments(ctx, sqlcgen.DeleteReadingsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
@@ -243,8 +246,29 @@ func (Documents) Reading(ctx context.Context, association, document uuid.UUID, i
 	if err != nil {
 		return ports.DocumentReading{}, false, err
 	}
+	rows, err := q.ListReadingParts(ctx, sqlcgen.ListReadingPartsParams{AssociationID: uuidOf(association), ReadingID: r.ID})
+	if err != nil {
+		return ports.DocumentReading{}, false, err
+	}
+	var parts []domain.ReadingPart
+	for _, p := range rows {
+		parts = append(parts, domain.ReadingPart{
+			FirstPage: int(p.FirstPage), LastPage: int(p.LastPage),
+			ReadingProposal: domain.ReadingProposal{
+				Kind: textPtr(p.Kind), Number: textPtr(p.Number), DocumentDate: datePtr(p.DocumentDate),
+				Counterparty: textPtr(p.Counterparty), Subject: textPtr(p.Subject), DueText: textPtr(p.DueText),
+				NetKopiyky: int8Ptr(p.NetKopiyky), VATKopiyky: int8Ptr(p.VatKopiyky), TotalKopiyky: int8Ptr(p.TotalKopiyky),
+				AmountsIssue: textPtr(p.AmountsIssue),
+			},
+		})
+	}
+	var pageCount *int
+	if r.PageCount.Valid {
+		n := int(r.PageCount.Int32)
+		pageCount = &n
+	}
 	return ports.DocumentReading{
-		ID: uuid.UUID(r.ID.Bytes), Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.Time,
+		ID: uuid.UUID(r.ID.Bytes), Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.Time, Parts: parts, PageCount: pageCount,
 		ReadingProposal: domain.ReadingProposal{
 			Kind: textPtr(r.Kind), Number: textPtr(r.Number), DocumentDate: datePtr(r.DocumentDate),
 			Counterparty: textPtr(r.Counterparty), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
@@ -304,8 +328,30 @@ func (Documents) FinishReading(ctx context.Context, association, id uuid.UUID, o
 		InputTokens:  pgtype.Int4{Int32: o.InputTokens, Valid: true},
 		OutputTokens: pgtype.Int4{Int32: o.OutputTokens, Valid: true},
 		DurationMs:   pgtype.Int4{Int32: int32(o.Duration.Milliseconds()), Valid: true}, // under a minute
+		PageCount:    pgtype.Int4{Int32: int32(o.PageCount), Valid: o.PageCount > 0},    //nolint:gosec // bounded by the cutter's object limit
 	})
-	return n == 1, err
+	if err != nil || n != 1 {
+		return false, err
+	}
+	for i, part := range o.Parts {
+		partID, err := uuid.NewV7()
+		if err != nil {
+			return false, err
+		}
+		err = q.InsertReadingPart(ctx, sqlcgen.InsertReadingPartParams{
+			ID: uuidOf(partID), AssociationID: uuidOf(association), ReadingID: uuidOf(id),
+			// At most domain.MaxDocumentsInFile parts, and domain.PlaceParts keeps the pages within int32.
+			Position: int32(i + 1), FirstPage: int32(part.FirstPage), LastPage: int32(part.LastPage), //nolint:gosec
+			Kind: textOf(part.Kind), Number: textOf(part.Number), DocumentDate: optDateOf(part.DocumentDate),
+			Counterparty: textOf(part.Counterparty), Subject: textOf(part.Subject), DueText: textOf(part.DueText),
+			NetKopiyky: int8Of(part.NetKopiyky), VatKopiyky: int8Of(part.VATKopiyky), TotalKopiyky: int8Of(part.TotalKopiyky),
+			AmountsIssue: textOf(part.AmountsIssue),
+		})
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 func uuidsOf(ids []uuid.UUID) []pgtype.UUID {

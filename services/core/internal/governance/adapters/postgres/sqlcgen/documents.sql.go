@@ -70,6 +70,24 @@ func (q *Queries) DeleteDocumentVersions(ctx context.Context, arg DeleteDocument
 	return items, nil
 }
 
+const deleteReadingPartsOfDocuments = `-- name: DeleteReadingPartsOfDocuments :exec
+DELETE FROM document_reading_parts p
+USING document_readings r
+WHERE p.association_id = $1 AND p.reading_id = r.id
+  AND r.association_id = p.association_id AND r.document_id = ANY($2::uuid[])
+`
+
+type DeleteReadingPartsOfDocumentsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+// Before DeleteReadingsOfDocuments: a part refers to its reading.
+func (q *Queries) DeleteReadingPartsOfDocuments(ctx context.Context, arg DeleteReadingPartsOfDocumentsParams) error {
+	_, err := q.db.Exec(ctx, deleteReadingPartsOfDocuments, arg.AssociationID, arg.Ids)
+	return err
+}
+
 const deleteReadingsOfDocuments = `-- name: DeleteReadingsOfDocuments :exec
 DELETE FROM document_readings
 WHERE association_id = $1 AND document_id = ANY($2::uuid[])
@@ -133,8 +151,8 @@ UPDATE document_readings SET
     net_kopiyky = $9, vat_kopiyky = $10,
     total_kopiyky = $11, amounts_issue = $12,
     input_tokens = $13, output_tokens = $14,
-    duration_ms = $15, finished_at = now()
-WHERE association_id = $16 AND id = $17 AND state = 'started'
+    duration_ms = $15, page_count = $16, finished_at = now()
+WHERE association_id = $17 AND id = $18 AND state = 'started'
 `
 
 type FinishReadingParams struct {
@@ -153,6 +171,7 @@ type FinishReadingParams struct {
 	InputTokens   pgtype.Int4
 	OutputTokens  pgtype.Int4
 	DurationMs    pgtype.Int4
+	PageCount     pgtype.Int4
 	AssociationID pgtype.UUID
 	ID            pgtype.UUID
 }
@@ -174,6 +193,7 @@ func (q *Queries) FinishReading(ctx context.Context, arg FinishReadingParams) (i
 		arg.InputTokens,
 		arg.OutputTokens,
 		arg.DurationMs,
+		arg.PageCount,
 		arg.AssociationID,
 		arg.ID,
 	)
@@ -280,7 +300,7 @@ func (q *Queries) GetLibraryDocument(ctx context.Context, arg GetLibraryDocument
 
 const getSucceededReading = `-- name: GetSucceededReading :one
 SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
-       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at,
+       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at, r.page_count,
        (NOT EXISTS (SELECT 1 FROM document_card_revisions c
                     WHERE c.association_id = r.association_id AND c.document_id = r.document_id
                       AND c.created_at > r.finished_at))::bool AS unsaved
@@ -310,6 +330,7 @@ type GetSucceededReadingRow struct {
 	TotalKopiyky pgtype.Int8
 	AmountsIssue pgtype.Text
 	FinishedAt   pgtype.Timestamptz
+	PageCount    pgtype.Int4
 	Unsaved      bool
 }
 
@@ -330,6 +351,7 @@ func (q *Queries) GetSucceededReading(ctx context.Context, arg GetSucceededReadi
 		&i.TotalKopiyky,
 		&i.AmountsIssue,
 		&i.FinishedAt,
+		&i.PageCount,
 		&i.Unsaved,
 	)
 	return i, err
@@ -426,6 +448,58 @@ func (q *Queries) InsertReading(ctx context.Context, arg InsertReadingParams) er
 		arg.DocumentID,
 		arg.Model,
 		arg.CreatedByMemberID,
+	)
+	return err
+}
+
+const insertReadingPart = `-- name: InsertReadingPart :exec
+INSERT INTO document_reading_parts (
+    id, association_id, reading_id, position, first_page, last_page, kind, number, document_date, counterparty,
+    subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
+VALUES (
+    $1, $2, $3, $4, $5,
+    $6, $7, $8, $9, $10,
+    $11, $12, $13, $14,
+    $15, $16)
+`
+
+type InsertReadingPartParams struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+	ReadingID     pgtype.UUID
+	Position      int32
+	FirstPage     int32
+	LastPage      int32
+	Kind          pgtype.Text
+	Number        pgtype.Text
+	DocumentDate  pgtype.Date
+	Counterparty  pgtype.Text
+	Subject       pgtype.Text
+	DueText       pgtype.Text
+	NetKopiyky    pgtype.Int8
+	VatKopiyky    pgtype.Int8
+	TotalKopiyky  pgtype.Int8
+	AmountsIssue  pgtype.Text
+}
+
+func (q *Queries) InsertReadingPart(ctx context.Context, arg InsertReadingPartParams) error {
+	_, err := q.db.Exec(ctx, insertReadingPart,
+		arg.ID,
+		arg.AssociationID,
+		arg.ReadingID,
+		arg.Position,
+		arg.FirstPage,
+		arg.LastPage,
+		arg.Kind,
+		arg.Number,
+		arg.DocumentDate,
+		arg.Counterparty,
+		arg.Subject,
+		arg.DueText,
+		arg.NetKopiyky,
+		arg.VatKopiyky,
+		arg.TotalKopiyky,
+		arg.AmountsIssue,
 	)
 	return err
 }
@@ -801,6 +875,67 @@ func (q *Queries) ListLibraryDocuments(ctx context.Context, arg ListLibraryDocum
 			&i.TotalConfirmedAt,
 			&i.AmountsState,
 			&i.ReadingID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReadingParts = `-- name: ListReadingParts :many
+SELECT first_page, last_page, kind, number, document_date, counterparty, subject, due_text,
+       net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue
+FROM document_reading_parts
+WHERE association_id = $1 AND reading_id = $2
+ORDER BY position
+`
+
+type ListReadingPartsParams struct {
+	AssociationID pgtype.UUID
+	ReadingID     pgtype.UUID
+}
+
+type ListReadingPartsRow struct {
+	FirstPage    int32
+	LastPage     int32
+	Kind         pgtype.Text
+	Number       pgtype.Text
+	DocumentDate pgtype.Date
+	Counterparty pgtype.Text
+	Subject      pgtype.Text
+	DueText      pgtype.Text
+	NetKopiyky   pgtype.Int8
+	VatKopiyky   pgtype.Int8
+	TotalKopiyky pgtype.Int8
+	AmountsIssue pgtype.Text
+}
+
+func (q *Queries) ListReadingParts(ctx context.Context, arg ListReadingPartsParams) ([]ListReadingPartsRow, error) {
+	rows, err := q.db.Query(ctx, listReadingParts, arg.AssociationID, arg.ReadingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadingPartsRow
+	for rows.Next() {
+		var i ListReadingPartsRow
+		if err := rows.Scan(
+			&i.FirstPage,
+			&i.LastPage,
+			&i.Kind,
+			&i.Number,
+			&i.DocumentDate,
+			&i.Counterparty,
+			&i.Subject,
+			&i.DueText,
+			&i.NetKopiyky,
+			&i.VatKopiyky,
+			&i.TotalKopiyky,
+			&i.AmountsIssue,
 		); err != nil {
 			return nil, err
 		}

@@ -538,7 +538,7 @@ One attempt of a model to read one version ([ADR-0021](./adr/0021-read-a-documen
 | `amounts_issue` | VARCHAR(32) | NULL | `several_totals` · `other_currency` · `unreadable`; then the three amounts are NULL (AC-73) |
 | `error_class` | VARCHAR(32) | NULL | Of a failed one: a fixed word, never the provider's text |
 | `input_tokens`, `output_tokens`, `duration_ms` | INTEGER | NULL | For the price and the time |
-| `page_count` | INTEGER | NULL | Pages of a PDF, for the borders of a split |
+| `page_count` | INTEGER | NULL | Pages of the PDF when several documents were found and it can be counted, for the borders of a split; otherwise NULL |
 | `finished_at` | TIMESTAMPTZ | NULL | |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who sent the file |
 
@@ -551,7 +551,7 @@ The documents a model found in one file when there are two or more ([ADR-0022](.
 | `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
 | `reading_id` | UUID | NOT NULL, FK → `document_readings(id)` | UNIQUE with `position`, which also serves reading the parts in order |
 | `position` | INTEGER | NOT NULL | From 1 |
-| `first_page`, `last_page` | INTEGER | NOT NULL | From 1, inclusive, inside `page_count` |
+| `first_page`, `last_page` | INTEGER | NOT NULL | From 1, inclusive; inside `page_count` when it is known |
 | `kind` … `amounts_issue` | as in `document_readings` | NULL | |
 
 ### governance — protocol aggregate

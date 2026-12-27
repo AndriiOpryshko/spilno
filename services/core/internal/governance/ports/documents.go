@@ -45,6 +45,10 @@ type DocumentFilter struct {
 type DocumentReading struct {
 	ID uuid.UUID
 	domain.ReadingProposal
+	// Parts are two or more documents found in the file, in page order; the proposal above is then empty.
+	Parts []domain.ReadingPart
+	// PageCount is set only with Parts, and only for a PDF whose pages could be counted.
+	PageCount  *int
 	Unsaved    bool // no card revision was created since it finished
 	FinishedAt time.Time
 }
@@ -55,9 +59,12 @@ type NewReading struct {
 	Model                      string
 }
 
-// ReadingOutcome ends a reading: with an empty ErrorClass it succeeded and Proposal is what it read.
+// ReadingOutcome ends a reading: with an empty ErrorClass it succeeded, and Proposal is what it read of the one
+// document or Parts of several.
 type ReadingOutcome struct {
 	Proposal                  domain.ReadingProposal
+	Parts                     []domain.ReadingPart
+	PageCount                 int // 0 when not known
 	ErrorClass                ReadErrorClass
 	InputTokens, OutputTokens int32
 	Duration                  time.Duration

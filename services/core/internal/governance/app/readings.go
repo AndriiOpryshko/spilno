@@ -137,12 +137,32 @@ func (s *DocumentService) ask(ctx context.Context, job readingJob) ports.Reading
 		return ports.ReadingOutcome{ErrorClass: failed.Class, InputTokens: tokens(failed.InputTokens), OutputTokens: tokens(failed.OutputTokens)}
 	}
 	out := ports.ReadingOutcome{InputTokens: tokens(answer.InputTokens), OutputTokens: tokens(answer.OutputTokens)}
-	if proposal := answer.Document.Proposal(); proposal.Empty() {
+	switch parts := domain.PartsOf(answer.Documents); {
+	case len(parts) == 0:
 		out.ErrorClass = ports.ReadUnreadable
-	} else {
-		out.Proposal = proposal
+	case len(parts) == 1:
+		out.Proposal = parts[0].ReadingProposal
+	case len(parts) > domain.MaxDocumentsInFile:
+		out.ErrorClass = ports.ReadMalformed
+	default:
+		out.PageCount = s.countPages(ctx, job, data)
+		domain.PlaceParts(parts, out.PageCount)
+		out.Parts = parts
 	}
 	return out
+}
+
+// countPages is the number of pages of a PDF, 0 for a photo or a file that cannot be counted.
+func (s *DocumentService) countPages(ctx context.Context, job readingJob, data []byte) int {
+	if job.file.MediaType != "application/pdf" {
+		return 0
+	}
+	n, err := s.pages.Count(ctx, data)
+	if err != nil {
+		slog.WarnContext(ctx, "count the pages of a document failed", "reading_id", job.id, "document_id", job.document)
+		return 0
+	}
+	return n
 }
 
 // tokens fits a count into its column.

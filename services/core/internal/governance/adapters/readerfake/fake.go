@@ -14,6 +14,8 @@
 //	refused         the provider does not accept the key
 //	limit           the provider's limit is reached
 //	slow            answers after 5 seconds, or gives up with the context
+//	two_documents   an invoice on page 1 and an estimate on page 2
+//	two_on_one_page the same two, both on page 1
 package readerfake
 
 import (
@@ -104,7 +106,24 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 			return ports.Reading{}, &ports.ReadError{Class: ports.ReadTimeout}
 		}
 	}
-	answer := ports.Reading{Document: d, InputTokens: 1000, OutputTokens: 100}
+	found := []domain.FoundDocument{{FirstPage: 1, LastPage: 1, Printed: d}}
+	if scenario == "two_documents" || scenario == "two_on_one_page" {
+		second := 2
+		if scenario == "two_on_one_page" {
+			second = 1
+		}
+		found = []domain.FoundDocument{
+			{FirstPage: 1, LastPage: 1, Printed: domain.PrintedDocument{
+				Kind: "invoice", Number: "7/26", DocumentDate: "2026-12-01", Counterparty: "ФОП Тестовий Тест",
+				Subject: "Постачання насоса", Net: "10 000,00", VAT: "2 000,00", Total: "12 000,00", Currency: "UAH",
+			}},
+			{FirstPage: second, LastPage: second, Printed: domain.PrintedDocument{
+				Kind: "estimate", Number: "15", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
+				Subject: "Монтаж насоса", DueText: "10 днів", Net: "5 000,00", VAT: "1 000,00", Total: "6 000,00", Currency: "UAH",
+			}},
+		}
+	}
+	answer := ports.Reading{Documents: found, InputTokens: 1000, OutputTokens: 100}
 	if hook != nil {
 		return hook(ctx, answer)
 	}

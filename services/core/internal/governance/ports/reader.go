@@ -14,7 +14,8 @@ type DocumentReader interface {
 
 // Reading is one answer of a model and what it cost.
 type Reading struct {
-	Document                  domain.PrintedDocument
+	// Documents are the separate documents the model found in the file, usually one; none when it found nothing.
+	Documents                 []domain.FoundDocument
 	InputTokens, OutputTokens int
 }
 

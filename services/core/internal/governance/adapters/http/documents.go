@@ -303,7 +303,22 @@ func readingToAPI(r *ports.DocumentReading) *gen.DocumentReading {
 	out := &gen.DocumentReading{
 		Id: r.ID, Number: r.Number, Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText,
 		DocumentDate: datePtr(r.DocumentDate), NetKopiyky: r.NetKopiyky, VatKopiyky: r.VATKopiyky, TotalKopiyky: r.TotalKopiyky,
-		Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.UTC(),
+		Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.UTC(), PageCount: r.PageCount,
+		Parts: make([]gen.DocumentReadingPart, len(r.Parts)),
+	}
+	for i, p := range r.Parts {
+		part := gen.DocumentReadingPart{
+			FirstPage: p.FirstPage, LastPage: p.LastPage, Number: p.Number, Counterparty: p.Counterparty, Subject: p.Subject,
+			DueText: p.DueText, DocumentDate: datePtr(p.DocumentDate),
+			NetKopiyky: p.NetKopiyky, VatKopiyky: p.VATKopiyky, TotalKopiyky: p.TotalKopiyky,
+		}
+		if p.Kind != nil {
+			part.Kind = ptr(gen.DocumentKind(*p.Kind))
+		}
+		if p.AmountsIssue != nil {
+			part.AmountsIssue = ptr(gen.DocumentAmountsIssue(*p.AmountsIssue))
+		}
+		out.Parts[i] = part
 	}
 	if r.Kind != nil {
 		out.Kind = ptr(gen.DocumentKind(*r.Kind))

@@ -22,6 +22,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gemini"
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
@@ -59,7 +60,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles())
+	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
 		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())

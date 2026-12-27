@@ -898,6 +898,8 @@ const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
   vat_kopiyky: 200000,
   total_kopiyky: 1200000,
   amounts_issue: null,
+  page_count: null,
+  parts: [],
   unsaved: true,
   finished_at: '2027-02-02T10:00:00Z',
   ...over,

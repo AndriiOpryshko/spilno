@@ -1,7 +1,7 @@
 {
   "candidates": [
     {
-      "content": {"role": "model", "parts": [{"text": "{\"kind\":null,\"number\":null,\"document_date\":null,\"counterparty\":null,\"subject\":null,\"due_text\":null,\"net\":null,\"vat\":null,\"total\":null,\"currency\":null,\"amounts_issue\":null}"}]},
+      "content": {"role": "model", "parts": [{"text": "{\"documents\":[{\"first_page\":1,\"last_page\":1,\"kind\":null,\"number\":null,\"document_date\":null,\"counterparty\":null,\"subject\":null,\"due_text\":null,\"net\":null,\"vat\":null,\"total\":null,\"currency\":null,\"amounts_issue\":null}]}"}]},
       "finishReason": "STOP"
     }
   ],

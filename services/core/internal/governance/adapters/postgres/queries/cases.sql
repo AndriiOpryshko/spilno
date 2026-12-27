@@ -61,6 +61,13 @@ USING case_documents d
 WHERE r.association_id = sqlc.arg(association_id) AND r.document_id = d.id
   AND d.association_id = r.association_id AND d.case_id = sqlc.arg(case_id);
 
+-- name: DeleteCaseDocumentReadingParts :exec
+DELETE FROM document_reading_parts p
+USING document_readings r, case_documents d
+WHERE p.association_id = sqlc.arg(association_id) AND p.reading_id = r.id
+  AND r.association_id = p.association_id AND r.document_id = d.id
+  AND d.association_id = p.association_id AND d.case_id = sqlc.arg(case_id);
+
 -- name: DeleteCaseDocumentReadings :exec
 DELETE FROM document_readings r
 USING case_documents d

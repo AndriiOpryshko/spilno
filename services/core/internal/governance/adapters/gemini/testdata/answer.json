@@ -4,7 +4,7 @@
       "content": {
         "role": "model",
         "parts": [
-          {"text": "{\"kind\":\"estimate\",\"number\":\"14\",\"document_date\":\"2026-12-01\",\"counterparty\":\"ТОВ «Приклад-Сервіс»\",\"subject\":\"Заміна насоса\",\"due_text\":\"10 днів\",\"net\":null,\"vat\":\"8 550,00\",\"total\":\"51 300,00\",\"currency\":\"UAH\",\"amounts_issue\":null}"}
+          {"text": "{\"documents\":[{\"first_page\":1,\"last_page\":1,\"kind\":\"estimate\",\"number\":\"14\",\"document_date\":\"2026-12-01\",\"counterparty\":\"ТОВ «Приклад-Сервіс»\",\"subject\":\"Заміна насоса\",\"due_text\":\"10 днів\",\"net\":null,\"vat\":\"8 550,00\",\"total\":\"51 300,00\",\"currency\":\"UAH\",\"amounts_issue\":null}]}"}
         ]
       },
       "finishReason": "STOP"

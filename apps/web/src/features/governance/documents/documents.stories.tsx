@@ -158,6 +158,8 @@ const reading: DocumentReading = {
   vat_kopiyky: 200000,
   total_kopiyky: 1200000,
   amounts_issue: null,
+  page_count: null,
+  parts: [],
   unsaved: true,
   finished_at: '2027-01-10T12:00:00Z',
 };

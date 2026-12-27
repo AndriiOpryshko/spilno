@@ -8,6 +8,7 @@
  */
 import type { DocumentAmountsIssue } from './documentAmountsIssue';
 import type { DocumentKind } from './documentKind';
+import type { DocumentReadingPart } from './documentReadingPart';
 
 /**
  * What the model read in this version (AC-69). A proposal: the card holds it only after a save. A null field is
@@ -58,6 +59,14 @@ export interface DocumentReading {
   total_kopiyky: number | null;
   /** Why the amounts are null although the document has some (AC-73). */
   amounts_issue: DocumentAmountsIssue | null;
+  /**
+     * Pages of the PDF when several documents were found and it can be cut; otherwise null.
+     * @minimum 1
+     * @nullable
+     */
+  page_count: number | null;
+  /** Two or more documents found in the file, in page order; the values above are then null. Empty for one document (AC-78). */
+  parts: DocumentReadingPart[];
   /**
      * The card has not changed since this reading, so the form offers it (AC-76). False once a card revision was
      * created after the reading finished, and always false for a replaced version.

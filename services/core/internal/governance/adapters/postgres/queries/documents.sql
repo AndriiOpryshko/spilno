@@ -177,6 +177,13 @@ SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
 DELETE FROM document_card_revisions
 WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
 
+-- name: DeleteReadingPartsOfDocuments :exec
+-- Before DeleteReadingsOfDocuments: a part refers to its reading.
+DELETE FROM document_reading_parts p
+USING document_readings r
+WHERE p.association_id = sqlc.arg(association_id) AND p.reading_id = r.id
+  AND r.association_id = p.association_id AND r.document_id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: DeleteReadingsOfDocuments :exec
 DELETE FROM document_readings
 WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
@@ -189,7 +196,7 @@ RETURNING file_id;
 -- name: GetSucceededReading :one
 -- The successful reading with the id, or the latest one when the id is NULL.
 SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
-       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at,
+       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at, r.page_count,
        (NOT EXISTS (SELECT 1 FROM document_card_revisions c
                     WHERE c.association_id = r.association_id AND c.document_id = r.document_id
                       AND c.created_at > r.finished_at))::bool AS unsaved
@@ -227,5 +234,22 @@ UPDATE document_readings SET
     net_kopiyky = sqlc.narg(net_kopiyky), vat_kopiyky = sqlc.narg(vat_kopiyky),
     total_kopiyky = sqlc.narg(total_kopiyky), amounts_issue = sqlc.narg(amounts_issue),
     input_tokens = sqlc.arg(input_tokens), output_tokens = sqlc.arg(output_tokens),
-    duration_ms = sqlc.arg(duration_ms), finished_at = now()
+    duration_ms = sqlc.arg(duration_ms), page_count = sqlc.narg(page_count), finished_at = now()
 WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) AND state = 'started';
+
+-- name: InsertReadingPart :exec
+INSERT INTO document_reading_parts (
+    id, association_id, reading_id, position, first_page, last_page, kind, number, document_date, counterparty,
+    subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue)
+VALUES (
+    sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(reading_id), sqlc.arg(position), sqlc.arg(first_page),
+    sqlc.arg(last_page), sqlc.narg(kind), sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty),
+    sqlc.narg(subject), sqlc.narg(due_text), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky),
+    sqlc.narg(total_kopiyky), sqlc.narg(amounts_issue));
+
+-- name: ListReadingParts :many
+SELECT first_page, last_page, kind, number, document_date, counterparty, subject, due_text,
+       net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue
+FROM document_reading_parts
+WHERE association_id = sqlc.arg(association_id) AND reading_id = sqlc.arg(reading_id)
+ORDER BY position;

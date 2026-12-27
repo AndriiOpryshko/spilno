@@ -321,6 +321,27 @@ type DocumentReading struct {
 	FinishedAt        pgtype.Timestamptz
 	CreatedByMemberID pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
+	PageCount         pgtype.Int4
+}
+
+type DocumentReadingPart struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+	ReadingID     pgtype.UUID
+	Position      int32
+	FirstPage     int32
+	LastPage      int32
+	Kind          pgtype.Text
+	Number        pgtype.Text
+	DocumentDate  pgtype.Date
+	Counterparty  pgtype.Text
+	Subject       pgtype.Text
+	DueText       pgtype.Text
+	NetKopiyky    pgtype.Int8
+	VatKopiyky    pgtype.Int8
+	TotalKopiyky  pgtype.Int8
+	AmountsIssue  pgtype.Text
+	CreatedAt     pgtype.Timestamptz
 }
 
 type File struct {

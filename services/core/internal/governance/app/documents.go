@@ -23,13 +23,14 @@ type DocumentService struct {
 	files   ports.FilesResolver // nil until the storage is wired
 	catalog ports.FileCatalog
 	reader  ports.DocumentReader // nil while reading is off
+	pages   ports.PageCutter
 	now     func() time.Time
 }
 
 func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter,
-	catalog ports.FileCatalog,
+	catalog ports.FileCatalog, pages ports.PageCutter,
 ) *DocumentService {
-	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, now: time.Now}
+	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, pages: pages, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.
@@ -263,8 +264,9 @@ func (s *DocumentService) SaveCard(ctx context.Context, association, id uuid.UUI
 			return next, true, err
 		}
 		named := uuid.UUID(*in.ReadingID)
-		_, ok, lookup := s.repo.Reading(ctx, association, id, &named)
-		if lookup != nil || ok {
+		r, ok, lookup := s.repo.Reading(ctx, association, id, &named)
+		// A reading of several documents proposes nothing to one card.
+		if lookup != nil || ok && len(r.Parts) == 0 {
 			return next, true, cmp.Or(lookup, err)
 		}
 		// Named together with whatever else is broken.

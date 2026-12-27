@@ -2,6 +2,7 @@ package gemini
 
 // The comparison of T47: the same adapter and the same checks over documents kept outside the repository. Its output
 // holds counts, tokens and times, never a value or a file name; those go to a file beside the documents.
+// A file with several documents has one row per document, in page order; the optional column pages is «1-2».
 
 import (
 	"bytes"
@@ -43,6 +44,7 @@ type expected struct {
 	data             []byte
 	fields           [fieldCount]string // in the form of values()
 	printedForDetail [fieldCount]string
+	pages            string // «1-2», "" when not expected
 }
 
 // values is a proposal in the comparable form: "" is not proposed, sums are in kopiyky.
@@ -86,7 +88,7 @@ func loadExpected(dir string) ([]expected, error) {
 		table.Comma = ';'
 	}
 	head, err := table.Read()
-	if err != nil || !slices.Equal(head, header) {
+	if err != nil || !slices.Equal(head, header) && !slices.Equal(head, append(slices.Clone(header), "pages")) {
 		return nil, fmt.Errorf("line 1: the header must be %s", strings.Join(header, ","))
 	}
 	var rows []expected
@@ -104,7 +106,7 @@ func loadExpected(dir string) ([]expected, error) {
 		}
 		line, _ := table.FieldPos(0)
 		row, ok := parseRow(dir, record)
-		if !ok {
+		if !ok || len(record) != len(head) {
 			broken = append(broken, strconv.Itoa(line))
 			continue
 		}
@@ -122,7 +124,7 @@ func loadExpected(dir string) ([]expected, error) {
 
 func parseRow(dir string, record []string) (expected, bool) {
 	var row expected
-	if len(record) != len(header) {
+	if len(record) != len(header) && len(record) != len(header)+1 {
 		return row, false
 	}
 	for i := range record {
@@ -130,6 +132,12 @@ func parseRow(dir string, record []string) (expected, bool) {
 	}
 	row.file, row.group = record[0], strings.ToLower(record[1])
 	copy(row.printedForDetail[:], record[2:])
+	if len(record) > len(header) {
+		row.pages = record[len(header)]
+		if row.pages != "" && !pageRange.MatchString(row.pages) {
+			return row, false
+		}
+	}
 	row.fields = row.printedForDetail
 	if !slices.Contains(groups, row.group) || !filepath.IsLocal(row.file) {
 		return row, false
@@ -164,10 +172,29 @@ func parseRow(dir string, record []string) (expected, bool) {
 	return row, slices.Contains([]string{"application/pdf", "image/png", "image/jpeg"}, row.mediaType)
 }
 
+var pageRange = regexp.MustCompile(`^[1-9]\d*-[1-9]\d*$`)
+
+// byFile groups the rows of one file, in the order the files first appear.
+func byFile(rows []expected) [][]expected {
+	at := map[string]int{}
+	var files [][]expected
+	for _, row := range rows {
+		i, ok := at[row.file]
+		if !ok {
+			i, files = len(files), append(files, nil)
+			at[row.file] = i
+		}
+		files[i] = append(files[i], row)
+	}
+	return files
+}
+
 type counts struct{ right, empty, wrong, extra int }
 
 type score struct {
 	documents                       int
+	files, wrongNumber              int
+	pagesRight, pagesWrong          int
 	fields                          [fieldCount]counts
 	sumsRight, sumsEmpty, sumsWrong int
 	sumsFailed                      int
@@ -219,6 +246,7 @@ func (s *score) report(out *strings.Builder, name string) {
 	for i, c := range s.fields {
 		fmt.Fprintf(out, "%-15s %6d %6d %6d %6d\n", header[i+2], c.right, c.empty, c.wrong, c.extra)
 	}
+	fmt.Fprintf(out, "files with the wrong number of documents: %d\npages: right %d, wrong %d\n", s.wrongNumber, s.pagesRight, s.pagesWrong)
 	fmt.Fprintf(out, "sums per document: right %d, left empty %d, CONFIDENTLY WRONG %d, failed %d\n", s.sumsRight, s.sumsEmpty, s.sumsWrong, s.sumsFailed)
 	classes := make([]ports.ReadErrorClass, 0, len(s.failures))
 	for class := range s.failures {
@@ -233,8 +261,8 @@ func (s *score) report(out *strings.Builder, name string) {
 		fmt.Fprintf(out, " %s=%d", class, s.failures[class])
 	}
 	var average time.Duration
-	if s.documents > 0 {
-		average = s.spent / time.Duration(s.documents)
+	if s.files > 0 {
+		average = s.spent / time.Duration(s.files)
 	}
 	fmt.Fprintf(out, "\ntokens: input %d, output %d\ntime: average %s, slowest %s\n",
 		s.inputTokens, s.outputTokens, average.Round(time.Millisecond), s.slowest.Round(time.Millisecond))
@@ -267,7 +295,8 @@ func compare(ctx context.Context, reader ports.DocumentReader, dir string) (stri
 	total := &score{failures: map[ports.ReadErrorClass]int{}}
 	byGroup := map[string]*score{}
 	details := [][]string{{"line", "file", "group", "failure", "field", "verdict", "expected", "got"}}
-	for _, row := range rows {
+	for _, documents := range byFile(rows) {
+		row := documents[0]
 		readCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		began := time.Now()
 		reading, err := reader.Read(readCtx, row.mediaType, row.data)
@@ -275,34 +304,67 @@ func compare(ctx context.Context, reader ports.DocumentReader, dir string) (stri
 		cancel()
 
 		var class ports.ReadErrorClass
-		var proposal domain.ReadingProposal
+		var parts []domain.ReadingPart
 		if err != nil {
 			class = ports.ReadProvider
 			if failed, ok := errors.AsType[*ports.ReadError](err); ok {
 				class = failed.Class
 				reading.InputTokens, reading.OutputTokens = failed.InputTokens, failed.OutputTokens
 			}
-		} else if proposal = reading.Document.Proposal(); proposal.Empty() {
+		} else if parts = domain.PartsOf(reading.Documents); len(parts) == 0 {
 			class = ports.ReadUnreadable // as the app records it
+		} else if len(parts) > domain.MaxDocumentsInFile {
+			class, parts = ports.ReadMalformed, nil
 		}
+		domain.PlaceParts(parts, 0) // page order
 
-		got := values(proposal)
 		group := cmp.Or(byGroup[row.group], &score{failures: map[ports.ReadErrorClass]int{}})
 		byGroup[row.group] = group
-		var verdicts [fieldCount]string
+		wrongNumber := class == "" && len(parts) != len(documents)
 		for _, s := range []*score{group, total} {
-			verdicts = s.add(row.fields, got, class != "")
+			s.files++
 			if class != "" {
 				s.failures[class]++
+			}
+			if wrongNumber {
+				s.wrongNumber++
 			}
 			s.inputTokens += reading.InputTokens
 			s.outputTokens += reading.OutputTokens
 			s.spent += spent
 			s.slowest = max(s.slowest, spent)
 		}
-		for i, verdict := range verdicts {
-			if verdict != "" || class != "" && i == 0 {
-				details = append(details, []string{strconv.Itoa(row.line), row.file, row.group, string(class), header[i+2], verdict, row.printedForDetail[i], got[i]})
+		if wrongNumber {
+			details = append(details, []string{strconv.Itoa(row.line), row.file, row.group, "", "documents", "wrong",
+				strconv.Itoa(len(documents)), strconv.Itoa(len(parts))})
+			continue
+		}
+		for n, want := range documents {
+			var part domain.ReadingPart
+			if n < len(parts) {
+				part = parts[n]
+			}
+			got := values(part.ReadingProposal)
+			var verdicts [fieldCount]string
+			for _, s := range []*score{group, total} {
+				verdicts = s.add(want.fields, got, class != "")
+			}
+			if want.pages != "" && class == "" {
+				pages, verdict := fmt.Sprintf("%d-%d", part.FirstPage, part.LastPage), "right"
+				for _, s := range []*score{group, total} {
+					if pages == want.pages {
+						s.pagesRight++
+					} else {
+						s.pagesWrong++
+						verdict = "wrong"
+					}
+				}
+				details = append(details, []string{strconv.Itoa(want.line), want.file, want.group, "", "pages", verdict, want.pages, pages})
+			}
+			for i, verdict := range verdicts {
+				if verdict != "" || class != "" && i == 0 {
+					details = append(details, []string{strconv.Itoa(want.line), want.file, want.group, string(class), header[i+2], verdict, want.printedForDetail[i], got[i]})
+				}
 			}
 		}
 	}
@@ -395,7 +457,7 @@ func TestCompare(t *testing.T) {
 		"secret-failed.pdf;photo;;C-9;;;;;;;5,00;\n"+
 		"secret-failednosum.pdf;photo;;;;;;;;;;\n")
 	printed := func(d domain.PrintedDocument) ports.Reading {
-		return ports.Reading{Document: d, InputTokens: 10, OutputTokens: 1}
+		return ports.Reading{Documents: []domain.FoundDocument{{Printed: d}}, InputTokens: 10, OutputTokens: 1}
 	}
 	reader := stubReader{
 		"right":    {reading: printed(domain.PrintedDocument{Kind: "invoice", Number: "a-77", DocumentDate: "2026-12-01", Counterparty: `тов "ЗРАЗОК"`, Subject: "Ремонт даху", DueText: "Invented term", Total: "51300.00"})},
@@ -446,6 +508,40 @@ func TestCompare(t *testing.T) {
 	}
 }
 
+// A file with several documents is compared document by document, or counted apart when their number is wrong.
+func TestCompareSeveralDocuments(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"two", "merged"} {
+		write(t, dir, "secret-"+name+".pdf", "%PDF-1.7\n"+name)
+	}
+	write(t, dir, expectedFile, strings.Join(header, ",")+",pages\n"+
+		"secret-two.pdf,text,invoice,A-1,,,,,,,,,1-1\n"+
+		"secret-two.pdf,text,estimate,B-2,,,,,,,,,2-3\n"+
+		"secret-merged.pdf,scan,invoice,C-3,,,,,,,,,1-1\n"+
+		"secret-merged.pdf,scan,estimate,D-4,,,,,,,,,2-2\n")
+	reader := stubReader{
+		// Out of page order, and the estimate's pages are not the expected ones.
+		"two": {reading: ports.Reading{Documents: []domain.FoundDocument{
+			{FirstPage: 2, LastPage: 2, Printed: domain.PrintedDocument{Kind: "estimate", Number: "B-2"}},
+			{FirstPage: 1, LastPage: 1, Printed: domain.PrintedDocument{Kind: "invoice", Number: "A-1"}},
+		}}},
+		"merged": {reading: ports.Reading{Documents: []domain.FoundDocument{{FirstPage: 1, LastPage: 2, Printed: domain.PrintedDocument{Number: "C-3"}}}}},
+	}
+	report, err := compare(context.Background(), reader, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for prefix, want := range map[string]string{
+		"number": "number 2 0 0 0",
+		"files":  "files with the wrong number of documents: 1",
+		"pages":  "pages: right 1, wrong 1",
+	} {
+		if got := line(report, "total", prefix); got != want {
+			t.Errorf("%s = %q, want %q\n%s", prefix, got, want, report)
+		}
+	}
+}
+
 func TestCompareRefusesBrokenRowsByLineNumber(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "secret-a.pdf", "%PDF-1.7\n")
@@ -477,8 +573,9 @@ func TestExampleExpectedCSV(t *testing.T) {
 	write(t, dir, "estimate-1.pdf", "%PDF-1.7\n")
 	write(t, dir, "invoice-2.png", "\x89PNG\r\n\x1a\n")
 	write(t, dir, "contract-3.jpg", "\xff\xd8\xff")
+	write(t, dir, "two-documents-4.pdf", "%PDF-1.7\n")
 	rows, err := loadExpected(dir)
-	if err != nil || len(rows) != 3 {
+	if err != nil || len(rows) != 5 || len(byFile(rows)) != 4 {
 		t.Errorf("%d rows, %v", len(rows), err)
 	}
 }

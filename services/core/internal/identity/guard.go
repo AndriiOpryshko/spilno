@@ -150,6 +150,7 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/documents":                             true, // uploadDocument
 	"DELETE /governance/associations/{association_id}/documents/{document_id}":             true, // deleteDocument
 	"POST /governance/associations/{association_id}/documents/{document_id}/readings":      true, // readDocument
+	"POST /governance/associations/{association_id}/documents/{document_id}/split":         true, // splitDocument
 	"GET /governance/associations/{association_id}/files/{file_id}":                        true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                      true, // completeStorageConnection
 	"POST /governance/associations/{association_id}/meetings/{meeting_id}/assistant-turns": true, // createAssistantTurn

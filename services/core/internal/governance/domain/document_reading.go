@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"cmp"
+	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +17,50 @@ type PrintedDocument struct {
 	Net, VAT, Total                                                             string // digits as printed
 	Currency                                                                    string // ISO code, "" when none is printed
 	AmountsIssue                                                                string // the model's own doubt: "", several_totals, other_currency, unreadable
+}
+
+// MaxDocumentsInFile is the most documents one file is split into (ADR-0022).
+const MaxDocumentsInFile = 20
+
+// FoundDocument is one document a model found in a file, with the pages it takes from 1; 0 when it gave none.
+type FoundDocument struct {
+	FirstPage, LastPage int
+	Printed             PrintedDocument
+}
+
+// ReadingPart is one of the documents of a file that holds several.
+type ReadingPart struct {
+	FirstPage, LastPage int
+	ReadingProposal
+}
+
+// PartsOf checks each found document as a hand-typed card would and drops those nothing was read of.
+func PartsOf(found []FoundDocument) []ReadingPart {
+	var parts []ReadingPart
+	for _, f := range found {
+		if proposal := f.Printed.Proposal(); !proposal.Empty() {
+			parts = append(parts, ReadingPart{FirstPage: f.FirstPage, LastPage: f.LastPage, ReadingProposal: proposal})
+		}
+	}
+	return parts
+}
+
+// PlaceParts makes the pages of each part possible and puts the parts in page order; pageCount is 0 when it is not
+// known. An impossible range becomes the whole file, for a person to correct. Overlaps and gaps stay.
+func PlaceParts(parts []ReadingPart, pageCount int) {
+	for i := range parts {
+		p := &parts[i]
+		switch {
+		case pageCount == 0:
+			p.FirstPage = min(max(p.FirstPage, 1), math.MaxInt32)
+			p.LastPage = min(max(p.LastPage, p.FirstPage), math.MaxInt32)
+		case p.FirstPage < 1 || p.LastPage > pageCount || p.FirstPage > p.LastPage:
+			p.FirstPage, p.LastPage = 1, pageCount
+		}
+	}
+	slices.SortStableFunc(parts, func(a, b ReadingPart) int {
+		return cmp.Or(cmp.Compare(a.FirstPage, b.FirstPage), cmp.Compare(a.LastPage, b.LastPage))
+	})
 }
 
 // Why the amounts of a document that has some are not proposed (AC-73).

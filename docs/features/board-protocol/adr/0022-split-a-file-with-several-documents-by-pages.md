@@ -58,10 +58,12 @@ Shape:
 - **Not split:** a photo (there is nothing to cut) and a document with earlier versions (its history belongs to one document).
 - **Library.** `github.com/pdfcpu/pdfcpu` v0.16.4 (2026-10-27, Apache-2.0, pure Go), behind a port, imported by one
   adapter (depguard). Tried on the owner's file: 2 pages, 19.5 MB, 13 ms a page, pages unchanged. It parses an untrusted
-  file, so it runs with a deadline and without its configuration folder, one file at a time, and a panic is an
-  unreadable file. The library copies everything a kept page refers to, so before cutting, links, bookmarks, form
-  definitions, metadata and unused shared resources are dropped and the other pages are emptied: a new file keeps what
-  draws its pages, nothing of the others.
+  file, and a small one can take gigabytes, which ends a Go process whatever its deadline. So each file is parsed in a
+  child process, the same binary run again: 768 MB (on Linux), 10 seconds, no environment and so no keys, one at a time.
+  However the child ends, unless well, the file is unreadable and the API goes on.
+- **What a new file keeps.** The library copies everything a kept page refers to, so before cutting, links, bookmarks,
+  form definitions, metadata, attached files and unused shared resources are dropped and the other pages are emptied:
+  a new file keeps what draws its pages, nothing of the others. A layer hidden in the original stays hidden.
 
 ## Consequences
 
@@ -69,7 +71,7 @@ Shape:
 - Each document has its own file, card and confirmed sum; the same sum is not counted twice.
 
 **Negative**
-- A new dependency that parses uploaded files.
+- A new dependency that parses uploaded files; the server needs up to 768 MB free for a moment.
 - The card of the original, if a person had saved one, is deleted with it; the window says so.
 - A wrong border is found only by a person who looks at the pages. The original can be restored from the trash for 30 days.
 

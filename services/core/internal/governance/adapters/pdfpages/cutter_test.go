@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"regexp"
+	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -208,34 +210,292 @@ func TestHostileFiles(t *testing.T) {
 	}
 }
 
-// A parser that ignores its deadline or panics must neither hang the caller nor let copies of itself pile up.
-func TestRunBoundsTheParser(t *testing.T) {
-	c := Cutter{timeout: 100 * time.Millisecond}
-	release, started := make(chan struct{}), make(chan struct{})
-	err := c.run(context.Background(), func(context.Context) error {
-		close(started)
-		<-release
-		return nil
-	})
-	<-started
-	if !errors.Is(err, ports.ErrUnreadablePDF) {
-		t.Errorf("a parser that hangs = %v", err)
+// The test binary is the child of the cutter under test. Besides the real subcommand it misbehaves on request.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 2 && os.Args[1] == Command {
+		switch os.Args[2] {
+		case "hang":
+			time.Sleep(time.Hour)
+		case "crash":
+			panic("SECRET")
+		case "flood":
+			for chunk := make([]byte, 1<<20); ; {
+				if _, err := os.Stdout.Write(chunk); err != nil {
+					os.Exit(1)
+				}
+			}
+		case "surroundings":
+			fmt.Printf("%d environment variables", len(os.Environ()))
+			os.Exit(0)
+		}
+		os.Exit(RunChild(os.Args[2:]))
 	}
-	ran := false
-	if err := c.run(context.Background(), func(context.Context) error { ran = true; return nil }); !errors.Is(err, context.DeadlineExceeded) || ran {
-		t.Errorf("while the parser hangs = %v, ran %t", err, ran)
+	os.Exit(m.Run())
+}
+
+// A child that hangs, dies or talks without end is an unreadable file, and the next one is served. It gets no
+// environment, where the keys are.
+func TestRunBoundsTheChild(t *testing.T) {
+	t.Setenv("GEMINI_API_KEY", "test-key")
+	c := New()
+	if out, err := c.run(context.Background(), nil, "surroundings"); err != nil || string(out) != "0 environment variables" {
+		t.Errorf("the child saw %q (%v)", out, err)
 	}
-	close(release)
-	c.timeout = time.Second
-	if err := c.run(context.Background(), func(context.Context) error { panic("SECRET") }); !errors.Is(err, ports.ErrUnreadablePDF) {
-		t.Errorf("a panic = %v", err)
+	for _, how := range []string{"hang", "crash", "flood"} {
+		began := time.Now()
+		bounded := Cutter{timeout: time.Second}
+		if _, err := bounded.run(context.Background(), nil, how); err != ports.ErrUnreadablePDF { //nolint:errorlint // nothing wrapped
+			t.Errorf("%s = %v", how, err)
+		}
+		if spent := time.Since(began); spent > 3*time.Second {
+			t.Errorf("%s took %s", how, spent)
+		}
+		if n, err := c.Count(context.Background(), plain(2)); err != nil || n != 2 {
+			t.Errorf("after %s: Count = %d, %v", how, n, err)
+		}
 	}
-	if err := c.run(context.Background(), func(context.Context) error { return errors.New("SECRET") }); err != ports.ErrUnreadablePDF { //nolint:errorlint // nothing wrapped
-		t.Errorf("an error = %v", err)
+	// Waiting for the turn ends with the context's error: the file was not looked at.
+	slot <- struct{}{}
+	defer func() { <-slot }()
+	if _, err := (Cutter{timeout: 100 * time.Millisecond}).Count(context.Background(), plain(1)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("while another file is parsed = %v", err)
 	}
-	if err := c.run(context.Background(), func(context.Context) error { return nil }); err != nil {
-		t.Errorf("after them = %v", err)
+}
+
+func deflated(content []byte) string {
+	var packed bytes.Buffer
+	z := zlib.NewWriter(&packed)
+	_, _ = z.Write(content)
+	_ = z.Close()
+	return packed.String()
+}
+
+// onePage is a page drawing content.
+func onePage(content string) []byte {
+	return build("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Contents 4 0 R >>", stream("/Filter /FlateDecode", content))
+}
+
+// manyNames inflates to tens of millions of name tokens.
+func manyNames() []byte { return onePage(deflated(bytes.Repeat([]byte("/a"), 30<<20))) }
+
+// objectStreams is a file of n pages, each in an object stream of its own with size bytes of padding: small as a file,
+// and the library holds them all inflated at once.
+func objectStreams(n, size int) []byte {
+	var out bytes.Buffer
+	out.WriteString("%PDF-1.7\n")
+	var offsets []int
+	object := func(body string) {
+		offsets = append(offsets, out.Len())
+		fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\n", len(offsets), body)
 	}
+	// The objects: the catalog, the page tree, the n streams 3.., the table 3+n, the n pages inside the streams.
+	var kids strings.Builder
+	for i := range n {
+		fmt.Fprintf(&kids, "%d 0 R ", 4+n+i)
+	}
+	object("<< /Type /Catalog /Pages 2 0 R >>")
+	object(fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d /MediaBox [0 0 9 9] >>", kids.String(), n))
+	padding := strings.Repeat("a", size)
+	for i := range n {
+		head := fmt.Sprintf("%d 0 ", 4+n+i)
+		packed := deflated([]byte(head + "<< /Type /Page /Parent 2 0 R /X (" + padding + ") >>"))
+		object(stream(fmt.Sprintf("/Type /ObjStm /N 1 /First %d /Filter /FlateDecode", len(head)), packed))
+	}
+	xref := out.Len()
+	total := 4 + 2*n
+	var table bytes.Buffer
+	entry := func(kind byte, second, third int) {
+		table.Write([]byte{kind, byte(second >> 24), byte(second >> 16), byte(second >> 8), byte(second), byte(third >> 8), byte(third)})
+	}
+	entry(0, 0, 65535)
+	for _, at := range offsets {
+		entry(1, at, 0)
+	}
+	entry(1, xref, 0) // the table itself, object 3+n
+	for i := range n {
+		entry(2, 3+i, 0)
+	}
+	packed := deflated(table.Bytes())
+	fmt.Fprintf(&out, "%d 0 obj\n%s\nendobj\nstartxref\n%d\n%%%%EOF\n", 3+n,
+		stream(fmt.Sprintf("/Type /XRef /Size %d /Root 1 0 R /W [1 4 2] /Filter /FlateDecode", total), packed), xref)
+	return out.Bytes()
+}
+
+// The same shape, small, is a good file: the large one fails for its size and nothing else.
+func TestObjectStreamsFixtureIsAPDF(t *testing.T) {
+	if n, err := New().Count(context.Background(), objectStreams(3, 10)); err != nil || n != 3 {
+		t.Fatalf("Count = %d, %v", n, err)
+	}
+}
+
+// peakMemory is the most this process has held, in bytes.
+func peakMemory(t *testing.T) int64 {
+	t.Helper()
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		t.Fatal(err)
+	}
+	return int64(usage.Maxrss) << 10 // Linux counts in KiB
+}
+
+// A file that would run the parser out of memory takes only the child with it, and reading the names of a huge content
+// stream one at a time keeps it within the child's memory.
+func TestMemoryBombs(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("RLIMIT_DATA bounds a Go heap only on Linux")
+	}
+	if raceDetector {
+		t.Skip("the race detector's own memory and slowness make the measurement meaningless")
+	}
+	for name, tc := range map[string]struct {
+		data []byte
+		want error // of the cut; a count may also succeed
+	}{
+		"many name tokens":    {manyNames(), nil},
+		"many object streams": {objectStreams(160, 7<<20), ports.ErrUnreadablePDF},
+	} {
+		t.Run(name, func(t *testing.T) {
+			before, began := peakMemory(t), time.Now()
+			_, errCount := New().Count(context.Background(), tc.data)
+			_, errCut := New().Cut(context.Background(), tc.data, 1, 1)
+			t.Logf("%d bytes: count: %v; cut: %v; %s", len(tc.data), errCount, errCut, time.Since(began).Round(time.Millisecond))
+			if errCut != tc.want { //nolint:errorlint // nothing wrapped
+				t.Errorf("cut = %v, want %v", errCut, tc.want)
+			}
+			if errCount != nil && errCount != ports.ErrUnreadablePDF { //nolint:errorlint // nothing wrapped
+				t.Errorf("count = %v", errCount)
+			}
+			if spent := time.Since(began); spent > 2*timeout+time.Second {
+				t.Errorf("took %s", spent)
+			}
+			if grew := peakMemory(t) - before; grew > 100<<20 {
+				t.Errorf("the parent grew by %d MB", grew>>20)
+			}
+			var children syscall.Rusage
+			if err := syscall.Getrusage(syscall.RUSAGE_CHILDREN, &children); err != nil {
+				t.Fatal(err)
+			}
+			if peak := children.Maxrss >> 10; peak > 1024 { // of the largest child so far
+				t.Errorf("a child held %d MB", peak)
+			}
+			if n, err := New().Count(context.Background(), plain(2)); err != nil || n != 2 {
+				t.Errorf("the next file: Count = %d, %v", n, err)
+			}
+		})
+	}
+}
+
+// A chain of forms, each drawn by the one before, is followed once.
+func TestLongChainOfForms(t *testing.T) {
+	const n = 4000
+	const box = "/Type /XObject /Subtype /Form /BBox [0 0 1 1]"
+	var entries strings.Builder
+	forms := make([]string, n)
+	for i := range n {
+		fmt.Fprintf(&entries, "/F%d %d 0 R ", i, 6+i)
+		forms[i] = stream(box, fmt.Sprintf("%% LINK-%d\n/F%d Do", i, i+1))
+	}
+	data := build("", append([]string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 1 1] /Resources 5 0 R /Contents 4 0 R >>",
+		stream("", "/F0 Do"), "<< /XObject << " + entries.String() + ">> >>"}, forms...)...)
+	began := time.Now()
+	out := cut(t, data, 1, 1, 1)
+	if spent := time.Since(began); spent > 5*time.Second {
+		t.Errorf("took %s", spent)
+	}
+	want(t, out, []string{"LINK-0", fmt.Sprintf("LINK-%d", n-1)}, nil)
+}
+
+// What a glyph of a Type 3 font without resources draws is taken from the page's.
+func TestCutKeepsWhatAGlyphDraws(t *testing.T) {
+	const box = "/Type /XObject /Subtype /Form /BBox [0 0 1 1]"
+	data := build("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources 5 0 R /Contents 4 0 R >>",
+		/* 4 */ stream("", "BT /T3 12 Tf (a) Tj ET"),
+		/* 5 */ "<< /Font << /T3 6 0 R >> /XObject << /Glyph 8 0 R /Unused 9 0 R >> >>",
+		/* 6 */ "<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1 1] /FontMatrix [1 0 0 1 0 0] /CharProcs << /a 7 0 R >> /Encoding << /Differences [97 /a] >> /FirstChar 97 /LastChar 97 /Widths [1] >>",
+		/* 7 */ stream("", "1 0 d0 /Glyph Do"),
+		/* 8 */ stream(box, "% GLYPH-FORM"),
+		/* 9 */ stream(box, "% UNUSED-FORM"),
+	)
+	want(t, cut(t, data, 1, 1, 1), []string{"GLYPH-FORM"}, []string{"UNUSED-FORM"})
+}
+
+// Files attached to what draws the page stay behind.
+func TestCutLeavesAttachedFiles(t *testing.T) {
+	const box = "/Type /XObject /Subtype /Form /BBox [0 0 1 1]"
+	const file = "<< /Type /Filespec /F (a.txt) /EF << /F %d 0 R >> >>"
+	data := build("", "<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Own 5 0 R >> >> /Contents 4 0 R >>",
+		/* 4 */ stream("/AF [6 0 R]", "/Own Do"),
+		/* 5 */ stream(box+" /AF [8 0 R] /Ref << /F 10 0 R /Page 0 >>", "% OWN-FORM"),
+		fmt.Sprintf(file, 7), stream("/Type /EmbeddedFile", "CONTENTS-ATTACHMENT"),
+		fmt.Sprintf(file, 9), stream("/Type /EmbeddedFile", "FORM-ATTACHMENT"),
+		fmt.Sprintf(file, 11), stream("/Type /EmbeddedFile", "REF-ATTACHMENT"),
+	)
+	want(t, cut(t, data, 1, 1, 1), []string{"OWN-FORM"}, []string{"CONTENTS-ATTACHMENT", "FORM-ATTACHMENT", "REF-ATTACHMENT"})
+}
+
+// A layer that is off stays off: otherwise an old sum would show over a new one.
+func TestCutKeepsHiddenLayersHidden(t *testing.T) {
+	data := build("", "<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [6 0 R] /Order [5 0 R 6 0 R] >> >> >>",
+		"<< /Type /Pages /Kids [3 0 R 7 0 R] /Count 2 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Properties << /old 6 0 R >> >> /Contents 4 0 R /Annots [9 0 R] >>",
+		stream("", "/OC /old BDC 0 0 m 1 1 l S EMC"),
+		"<< /Type /OCG /Name (OTHER-LAYER) >>",
+		"<< /Type /OCG /Name (old sum) >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 8 0 R >>",
+		stream("", "% OTHER-PAGE"),
+		"<< /Type /Annot /Subtype /Stamp /Rect [0 0 1 1] /OC 6 0 R >>",
+	)
+	out, err := New().Cut(context.Background(), data, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := api.ReadAndValidate(context.Background(), bytes.NewReader(out), configuration())
+	if err != nil {
+		t.Fatalf("read the new file: %v", err)
+	}
+	catalog, err := doc.Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers, err := doc.DereferenceDict(catalog["OCProperties"])
+	if err != nil || layers == nil {
+		t.Fatalf("OCProperties = %v, %v", layers, err)
+	}
+	shown, err := doc.DereferenceDict(layers["D"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	off, err := doc.DereferenceArray(shown["OFF"])
+	if err != nil || len(off) != 1 {
+		t.Fatalf("OFF = %v, %v", off, err)
+	}
+	page, _, _, err := doc.PageDict(context.Background(), 1, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resources, err := doc.DereferenceDict(page["Resources"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	properties, err := doc.DereferenceDict(resources["Properties"])
+	if err != nil || properties["old"] != off[0] {
+		t.Errorf("the content's layer %v is not the one that is off, %v (%v)", properties["old"], off[0], err)
+	}
+	annotations, err := doc.DereferenceArray(page["Annots"])
+	if err != nil || len(annotations) != 1 {
+		t.Fatalf("annotations = %v, %v", annotations, err)
+	}
+	if a, err := doc.DereferenceDict(annotations[0]); err != nil || a["OC"] != off[0] {
+		t.Errorf("the stamp's layer = %v, %v", a["OC"], err)
+	}
+	if _, ok := page[carried]; ok {
+		t.Error("the carrying entry stayed in the page")
+	}
+	want(t, text(out), nil, []string{"OTHER-LAYER", "old sum", "OTHER-PAGE"})
 }
 
 // pdfcpu keeps a configuration folder unless told not to.

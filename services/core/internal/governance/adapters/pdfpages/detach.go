@@ -4,8 +4,10 @@ package pdfpages
 // would carry the other documents of the file into the new one, so the kept pages are cut loose first.
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -17,10 +19,10 @@ var (
 	// What draws a page. Anything else (threads, thumbnails, metadata, actions, private data) is left behind.
 	pageKeys = []string{"Type", "Parent", "MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "Rotate", "UserUnit", "Contents", "Resources", "Annots", "Group", "Tabs"}
 	// What draws an annotation: no destination, action, parent, reply or attached file.
-	annotationKeys = []string{"Type", "Subtype", "Rect", "AP", "AS", "F", "Border", "BS", "BE", "C", "IC", "CA", "ca", "Contents", "DA", "DS", "Q", "L", "LE", "Vertices", "InkList", "QuadPoints", "Name", "M", "NM"}
+	annotationKeys = []string{"Type", "Subtype", "Rect", "AP", "AS", "F", "Border", "BS", "BE", "C", "IC", "CA", "ca", "Contents", "OC", "DA", "DS", "Q", "L", "LE", "Vertices", "InkList", "QuadPoints", "Name", "M", "NM"}
 	visibleKinds   = []string{"Text", "FreeText", "Line", "Square", "Circle", "Polygon", "PolyLine", "Highlight", "Underline", "Squiggly", "StrikeOut", "Stamp", "Caret", "Ink", "Widget", "Watermark"}
 	// Inside resources and appearances.
-	droppedKeys = []string{"Metadata", "PieceInfo", "OPI", "Alternates", "StructParent", "StructParents"}
+	droppedKeys = []string{"Metadata", "PieceInfo", "OPI", "Alternates", "StructParent", "StructParents", "AF", "Ref"}
 
 	nameToken = regexp.MustCompile(`/[^\x00\t\n\f\r ()<>\[\]{}/%]+`)
 )
@@ -33,11 +35,13 @@ const maxDepth = 50
 type walk struct {
 	doc  *model.Context
 	seen map[int]bool
+	// drawn are the names a form, pattern or font takes from the resources around it, by its object number.
+	drawn map[int][]string
 }
 
 // detach leaves the pages first..last referring only to what they draw, and every other page empty.
 func detach(ctx context.Context, doc *model.Context, first, last int) error {
-	w := walk{doc: doc, seen: map[int]bool{}}
+	w := walk{doc: doc, seen: map[int]bool{}, drawn: map[int][]string{}}
 	var parents []types.Object
 	for n := 1; n <= doc.PageCount; n++ {
 		page, _, inherited, err := doc.PageDict(ctx, n, false)
@@ -60,6 +64,12 @@ func detach(ctx context.Context, doc *model.Context, first, last int) error {
 		if page["Resources"], err = w.prune(resources, names(content), 0); err != nil {
 			return err
 		}
+		// ExtractPages copies them whole, so what may not come along is dropped from them here.
+		for _, key := range []string{"Contents", "Group"} {
+			if err := w.object(page[key], 0); err != nil {
+				return err
+			}
+		}
 		if err := w.annotations(page); err != nil {
 			return err
 		}
@@ -80,7 +90,7 @@ func detach(ctx context.Context, doc *model.Context, first, last int) error {
 		}
 	}
 	doc.Form, doc.Names = nil, nil
-	return nil
+	return w.carryLayers(ctx, first)
 }
 
 func keep(d types.Dict, keys []string) {
@@ -94,8 +104,14 @@ func keep(d types.Dict, keys []string) {
 // names are the name tokens of a content stream. It may take too many, never too few.
 func names(content []byte) map[string]bool {
 	out := map[string]bool{}
-	for _, token := range nameToken.FindAll(content, -1) {
-		out[decoded(string(token[1:]))] = true
+	// One token at a time: a small file can inflate to tens of millions of them.
+	for at := nameToken.FindIndex(content); at != nil; at = nameToken.FindIndex(content) {
+		token := content[at[0]+1 : at[1]]
+		content = content[at[1]:]
+		if bytes.IndexByte(token, '#') < 0 && out[string(token)] {
+			continue
+		}
+		out[decoded(string(token))] = true
 	}
 	return out
 }
@@ -112,31 +128,8 @@ func (w walk) prune(resources types.Dict, used map[string]bool, depth int) (type
 	if depth > maxDepth {
 		return nil, errTooDeep
 	}
-	// A form or a pattern without resources of its own draws with these: its names count too.
-	for grew := true; grew; {
-		grew = false
-		for _, category := range []string{"XObject", "Pattern"} {
-			entries, err := w.doc.DereferenceDict(resources[category])
-			if err != nil {
-				return nil, err
-			}
-			for key, o := range entries {
-				if !used[decoded(key)] {
-					continue
-				}
-				sd, _, err := w.doc.DereferenceStreamDict(o)
-				if err != nil || sd == nil || sd.Dict["Resources"] != nil || (category == "XObject" && !isForm(sd.Dict)) {
-					continue // an image, or a shading pattern
-				}
-				if err := w.doc.DecodeStream(sd); err != nil {
-					return nil, err
-				}
-				for name := range names(sd.Content) {
-					grew = grew || !used[name]
-					used[name] = true
-				}
-			}
-		}
+	if err := w.inherited(resources, used); err != nil {
+		return nil, err
 	}
 	out := types.Dict{}
 	for category, o := range resources {
@@ -161,9 +154,86 @@ func (w walk) prune(resources types.Dict, used map[string]bool, depth int) (type
 	return out, nil
 }
 
-func isForm(d types.Dict) bool {
-	s := d.NameEntry("Subtype")
-	return s != nil && *s == "Form"
+// inherited adds to used the names of whatever draws with these resources for want of its own: a form, a pattern, the
+// glyphs of a Type 3 font. Each name is followed once, however long the chain.
+func (w walk) inherited(resources types.Dict, used map[string]bool) error {
+	byName := map[string][]types.Object{}
+	for _, category := range []string{"XObject", "Pattern", "Font"} {
+		entries, err := w.doc.DereferenceDict(resources[category])
+		if err != nil {
+			return err
+		}
+		for key, o := range entries {
+			byName[decoded(key)] = append(byName[decoded(key)], o)
+		}
+	}
+	queue := slices.Collect(maps.Keys(used))
+	for len(queue) > 0 {
+		name := queue[len(queue)-1]
+		queue = queue[:len(queue)-1]
+		for _, o := range byName[name] {
+			drawn, err := w.drawnBy(o)
+			if err != nil {
+				return err
+			}
+			for _, n := range drawn {
+				if !used[n] {
+					used[n] = true
+					queue = append(queue, n)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// drawnBy are the names o takes from the resources around it: none for one with its own, an image, a shading pattern
+// or a font that is not of Type 3.
+func (w walk) drawnBy(o types.Object) ([]string, error) {
+	ref, indirect := o.(types.IndirectRef)
+	if indirect {
+		if names, ok := w.drawn[ref.ObjectNumber.Value()]; ok {
+			return names, nil
+		}
+	}
+	value, err := w.doc.Dereference(o)
+	if err != nil {
+		return nil, err
+	}
+	var streams []types.Object
+	switch value := value.(type) {
+	case types.StreamDict: // a form or a tiling pattern
+		if s := value.NameEntry("Subtype"); value.Dict["Resources"] == nil && (s == nil || *s == "Form") {
+			streams = []types.Object{o}
+		}
+	case types.Dict: // a font
+		if s := value.NameEntry("Subtype"); s != nil && *s == "Type3" && value["Resources"] == nil {
+			procs, err := w.doc.DereferenceDict(value["CharProcs"])
+			if err != nil {
+				return nil, err
+			}
+			streams = slices.Collect(maps.Values(procs))
+		}
+	}
+	found := map[string]bool{}
+	for _, s := range streams {
+		sd, _, err := w.doc.DereferenceStreamDict(s)
+		if err != nil {
+			return nil, err
+		}
+		if sd == nil {
+			continue
+		}
+		if err := w.doc.DecodeStream(sd); err != nil {
+			return nil, err
+		}
+		maps.Copy(found, names(sd.Content))
+	}
+	out := slices.Collect(maps.Keys(found))
+	if indirect {
+		w.drawn[ref.ObjectNumber.Value()] = out
+	}
+	return out, nil
 }
 
 // object prunes the resources of whatever o leads to: a form, a pattern, a soft mask, a Type 3 font, an appearance.

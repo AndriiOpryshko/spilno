@@ -41,12 +41,40 @@ func TestDocumentReader(t *testing.T) {
 	}
 }
 
+// The fake reader makes up what a document says, so it serves only a web app on this machine.
+func TestDevReaderIsRefusedOffLocalhost(t *testing.T) {
+	t.Setenv("SPILNO_HOSTED", "true") // no database is read
+	t.Setenv("SPILNO_DEV_SIGN_IN", "")
+	t.Setenv("SPILNO_DEV_READER", "true")
+	t.Setenv("GEMINI_API_KEY", "")
+	t.Setenv("DATABASE_URL", "")
+	t.Setenv("MIGRATIONS_DATABASE_URL", "")
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+	for _, origin := range []string{"https://osbb.example.com", ""} {
+		t.Setenv("SPILNO_WEB_ORIGIN", origin)
+		for name, start := range map[string]func() error{
+			"api":       run,
+			"api check": func() error { return runCheck(context.Background()) },
+		} {
+			err := start()
+			if err == nil || !strings.Contains(err.Error(), "SPILNO_DEV_READER") || !strings.Contains(err.Error(), "SPILNO_WEB_ORIGIN") {
+				t.Errorf("%s, origin %q: error = %v, want a refusal naming SPILNO_DEV_READER and SPILNO_WEB_ORIGIN", name, origin, err)
+			}
+		}
+	}
+	t.Setenv("SPILNO_WEB_ORIGIN", "http://localhost:5180")
+	if err := runCheck(context.Background()); err != nil {
+		t.Errorf("check on localhost = %v", err)
+	}
+}
+
 // `api check` refuses what the start would refuse, so a deploy does not replace a running version with one that
 // will not start.
 func TestCheckRefusesBadReaderSettings(t *testing.T) {
 	t.Setenv("SPILNO_HOSTED", "true") // no database is read
 	t.Setenv("SPILNO_DEV_SIGN_IN", "")
 	t.Setenv("SPILNO_DEV_READER", "true")
+	t.Setenv("SPILNO_WEB_ORIGIN", "http://localhost:5180") // the fake is refused elsewhere
 	t.Setenv("GEMINI_API_KEY", "test-key")
 	if err := runCheck(context.Background()); err == nil {
 		t.Error("check accepted two readers")

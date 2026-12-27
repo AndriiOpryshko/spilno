@@ -172,6 +172,14 @@ func (m *Module) WithReader(reader DocumentReader) *Module {
 	return m
 }
 
+// PDFCommand is the hidden subcommand under which the module parses uploaded PDFs: a hostile file may take the whole
+// process down, so the module runs this binary again for each. A main that builds the module hands the arguments after
+// PDFCommand to RunPDFCommand before it does anything else, and exits with its result.
+const PDFCommand = pdfpages.Command
+
+// RunPDFCommand serves one such run over stdin and stdout; the result is the exit code.
+func RunPDFCommand(args []string) int { return pdfpages.RunChild(args) }
+
 // Routes attaches the context's routes to r inside their own group, validated
 // against the context's tag-pruned spec.
 func (m *Module) Routes(r chi.Router) error {

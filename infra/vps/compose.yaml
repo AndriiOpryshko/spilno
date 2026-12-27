@@ -31,6 +31,8 @@ services:
     build:
       context: ../../services/core
     restart: unless-stopped
+    # The API waits 90 s for requests in flight (a reading, a split); Docker would kill it after 10.
+    stop_grace_period: 100s
     depends_on:
       postgres: { condition: service_healthy }
     environment:

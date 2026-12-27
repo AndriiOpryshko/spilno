@@ -1,18 +1,31 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useId } from 'react';
 
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FundForm } from '@/features/finance/fund-form';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
+import { RequisitesForm } from '@/features/identity/association/requisites-form';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { StorageLine } from '@/features/identity/storage/storage-line';
 import { uk } from '@/i18n/uk';
 
+// The first tab is the address without a `tab`.
+const tabs = ['association', 'company', 'protocols', 'storage'] as const;
+type Tab = (typeof tabs)[number];
+
 export const Route = createFileRoute('/o/$associationId/settings')({
+  validateSearch: (s: Record<string, unknown>): { tab?: Tab } => {
+    // Always the key: left out, the raw value of the address would come through.
+    return { tab: tabs.slice(1).find((name) => name === s.tab) };
+  },
   component: SettingsPage,
 });
 
 function SettingsPage() {
   const { associationId } = Route.useParams();
+  const { tab = tabs[0] } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const { selfHosted } = useRights(associationId);
   const protocol = <SettingsForm key={associationId} associationId={associationId} />;
 
@@ -27,16 +40,39 @@ function SettingsPage() {
       </div>
     );
   }
+  const content: Record<Tab, React.ReactNode> = {
+    association: (
+      <div className="space-y-8">
+        <Section title={uk.associationData.title}>
+          <AssociationDataForm key={associationId} associationId={associationId} />
+        </Section>
+        <Section title={uk.requisites.title}>
+          <RequisitesForm key={associationId} associationId={associationId} />
+        </Section>
+      </div>
+    ),
+    company: <FundForm key={associationId} associationId={associationId} />,
+    protocols: protocol,
+    storage: <StorageLine associationId={associationId} fromSettings />,
+  };
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <h1 className="text-2xl font-semibold">{uk.nav.settings}</h1>
-      <Section title={uk.associationData.title}>
-        <AssociationDataForm key={associationId} associationId={associationId} />
-      </Section>
-      <Section title={uk.settings.title}>{protocol}</Section>
-      <Section title={uk.storage.title}>
-        <StorageLine associationId={associationId} />
-      </Section>
+      <Tabs value={tab} onValueChange={(next) => next !== tab && void navigate({ search: next === tabs[0] ? {} : { tab: next as Tab } })}>
+        <TabsList aria-label={uk.shell.settingsTabs}>
+          {tabs.map((name) => (
+            <TabsTrigger key={name} value={name}>
+              {uk.settingsTabs[name]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {/* Every panel stays mounted, so typed and unsaved values survive a switch. */}
+        {tabs.map((name) => (
+          <TabsContent key={name} value={name} forceMount hidden={name !== tab} className="mt-6">
+            {content[name]}
+          </TabsContent>
+        ))}
+      </Tabs>
     </div>
   );
 }

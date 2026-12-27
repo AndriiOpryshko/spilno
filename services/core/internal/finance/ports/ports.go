@@ -37,6 +37,25 @@ type ContractRepository interface {
 	List(ctx context.Context, filter ContractFilter, after *ContractKey, limit int) ([]domain.Contract, error)
 }
 
+// FundRepository stores the one fund of the association in ctx and the contract of its service fee, on the
+// transaction in ctx.
+type FundRepository interface {
+	// Fund returns the zero value when nothing was saved.
+	Fund(ctx context.Context) (domain.Fund, error)
+	// LockFund creates the fund if there is none and holds it until the transaction ends; it returns the linked
+	// contract, so two saves at once cannot make two.
+	LockFund(ctx context.Context) (contract *uuid.UUID, err error)
+	// SaveFund replaces the fund's own values and its link; the fee and its date are the contract's.
+	SaveFund(ctx context.Context, f domain.Fund) error
+	CreateContract(ctx context.Context, terms domain.ContractTerms) (uuid.UUID, error)
+	UpdateContract(ctx context.Context, id uuid.UUID, terms domain.ContractTerms) error
+	DeleteContract(ctx context.Context, id uuid.UUID) error
+}
+
+// HoldDocument reports whether the association's library has the document, and keeps it there until the transaction
+// in ctx ends.
+type HoldDocument func(ctx context.Context, association, id uuid.UUID) (bool, error)
+
 type associationKey struct{}
 
 // WithAssociation scopes the repository calls made with the returned context

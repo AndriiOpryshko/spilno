@@ -29,9 +29,11 @@ status: "todo"
 
 - multipart scan + facts in one request; snapshot + registry entry insert; job sets Drive read-only.
 - Ended term is refused by T11 middleware (AC-16) — covered by a test here.
+- Added 2026-12-27 ([repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy, not as they are at the lock.
 
 ## Definition of Done
 
+- [ ] The signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy.
 - [ ] Acceptance: Handler tests show lockProtocolWithSignedCopy locks only from готовий до підпису (AC-40), refuses missing facts naming all (AC-34) or corrections without a note (AC-15), records author and time, writes one `signed` snapshot with fingerprint in the same tx and enqueues apply_drive_restrictions; any later change gets 409 `governance.protocol_locked` (AC-17).
 - [ ] test: snapshot fingerprint recomputed from the row equals the stored one
 - [ ] job test with fake Files: read-only set, idempotent

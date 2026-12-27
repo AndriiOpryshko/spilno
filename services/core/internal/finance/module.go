@@ -5,10 +5,12 @@
 package finance
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	financehttp "github.com/AndriiOpryshko/spilno/services/core/internal/finance/adapters/http"
@@ -22,6 +24,7 @@ import (
 
 type Module struct {
 	handler *financehttp.Handler
+	funds   *postgres.Funds
 }
 
 // Config carries what the context needs from outside. The zero value disables the rate source.
@@ -30,6 +33,8 @@ type Config struct {
 	Rates ports.RateProvider
 	// RatesMCPURL is the NBU rates MCP endpoint; empty means the source is not configured.
 	RatesMCPURL string
+	// HoldDocument asks the document library; nil refuses every document id of the fund.
+	HoldDocument func(ctx context.Context, association, id uuid.UUID) (bool, error)
 }
 
 func New(_ *pgxpool.Pool, cfg Config) *Module {
@@ -44,7 +49,14 @@ func New(_ *pgxpool.Pool, cfg Config) *Module {
 		}
 	}
 	contracts := app.NewContractService(postgres.NewContracts(), rates)
-	return &Module{handler: financehttp.NewHandler(contracts)}
+	funds := postgres.NewFunds()
+	return &Module{handler: financehttp.NewHandler(contracts, app.NewFundService(funds, cfg.HoldDocument)), funds: funds}
+}
+
+// LinksDocument reports whether the association's fund links any of the documents, on the transaction in ctx
+// (db.InAssociation). The library asks before it deletes or splits one.
+func (m *Module) LinksDocument(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error) {
+	return m.funds.LinksDocument(ctx, association, documents)
 }
 
 // Routes attaches the context's routes to r inside their own group, validated

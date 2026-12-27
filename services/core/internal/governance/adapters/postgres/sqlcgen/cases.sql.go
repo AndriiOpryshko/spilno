@@ -45,89 +45,6 @@ func (q *Queries) DeleteCase(ctx context.Context, arg DeleteCaseParams) error {
 	return err
 }
 
-const deleteCaseDocumentCards = `-- name: DeleteCaseDocumentCards :exec
-DELETE FROM document_card_revisions r
-USING case_documents d
-WHERE r.association_id = $1 AND r.document_id = d.id
-  AND d.association_id = r.association_id AND d.case_id = $2
-`
-
-type DeleteCaseDocumentCardsParams struct {
-	AssociationID pgtype.UUID
-	CaseID        pgtype.UUID
-}
-
-func (q *Queries) DeleteCaseDocumentCards(ctx context.Context, arg DeleteCaseDocumentCardsParams) error {
-	_, err := q.db.Exec(ctx, deleteCaseDocumentCards, arg.AssociationID, arg.CaseID)
-	return err
-}
-
-const deleteCaseDocumentReadingParts = `-- name: DeleteCaseDocumentReadingParts :exec
-DELETE FROM document_reading_parts p
-USING document_readings r, case_documents d
-WHERE p.association_id = $1 AND p.reading_id = r.id
-  AND r.association_id = p.association_id AND r.document_id = d.id
-  AND d.association_id = p.association_id AND d.case_id = $2
-`
-
-type DeleteCaseDocumentReadingPartsParams struct {
-	AssociationID pgtype.UUID
-	CaseID        pgtype.UUID
-}
-
-func (q *Queries) DeleteCaseDocumentReadingParts(ctx context.Context, arg DeleteCaseDocumentReadingPartsParams) error {
-	_, err := q.db.Exec(ctx, deleteCaseDocumentReadingParts, arg.AssociationID, arg.CaseID)
-	return err
-}
-
-const deleteCaseDocumentReadings = `-- name: DeleteCaseDocumentReadings :exec
-DELETE FROM document_readings r
-USING case_documents d
-WHERE r.association_id = $1 AND r.document_id = d.id
-  AND d.association_id = r.association_id AND d.case_id = $2
-`
-
-type DeleteCaseDocumentReadingsParams struct {
-	AssociationID pgtype.UUID
-	CaseID        pgtype.UUID
-}
-
-func (q *Queries) DeleteCaseDocumentReadings(ctx context.Context, arg DeleteCaseDocumentReadingsParams) error {
-	_, err := q.db.Exec(ctx, deleteCaseDocumentReadings, arg.AssociationID, arg.CaseID)
-	return err
-}
-
-const deleteCaseDocuments = `-- name: DeleteCaseDocuments :many
-DELETE FROM case_documents
-WHERE association_id = $1 AND case_id = $2
-RETURNING file_id
-`
-
-type DeleteCaseDocumentsParams struct {
-	AssociationID pgtype.UUID
-	CaseID        pgtype.UUID
-}
-
-func (q *Queries) DeleteCaseDocuments(ctx context.Context, arg DeleteCaseDocumentsParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, deleteCaseDocuments, arg.AssociationID, arg.CaseID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var file_id pgtype.UUID
-		if err := rows.Scan(&file_id); err != nil {
-			return nil, err
-		}
-		items = append(items, file_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteFiles = `-- name: DeleteFiles :many
 DELETE FROM files
 WHERE association_id = $1 AND id = ANY($2::uuid[])
@@ -491,7 +408,7 @@ func (q *Queries) ListCases(ctx context.Context, arg ListCasesParams) ([]ListCas
 	return items, nil
 }
 
-const lockCaseDocuments = `-- name: LockCaseDocuments :exec
+const lockCaseDocuments = `-- name: LockCaseDocuments :many
 SELECT id FROM case_documents
 WHERE association_id = $1 AND case_id = $2
 ORDER BY id
@@ -503,7 +420,22 @@ type LockCaseDocumentsParams struct {
 	CaseID        pgtype.UUID
 }
 
-func (q *Queries) LockCaseDocuments(ctx context.Context, arg LockCaseDocumentsParams) error {
-	_, err := q.db.Exec(ctx, lockCaseDocuments, arg.AssociationID, arg.CaseID)
-	return err
+func (q *Queries) LockCaseDocuments(ctx context.Context, arg LockCaseDocumentsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, lockCaseDocuments, arg.AssociationID, arg.CaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

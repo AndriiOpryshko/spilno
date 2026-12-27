@@ -18,7 +18,7 @@ export type AmountName = Exclude<DocumentAmountConfirmationAmount, 'all'>;
 export const amounts: AmountName[] = ['net', 'vat', 'total'];
 
 // Kopiyky as they are typed, without going through a float.
-const writeAmount = (kopiyky: number | null) =>
+export const writeAmount = (kopiyky: number | null) =>
   kopiyky === null ? '' : `${Math.trunc(kopiyky / 100).toLocaleString('uk-UA')},${String(kopiyky % 100).padStart(2, '0')}`;
 
 export const fromCard = (card: DocumentCard) => ({
@@ -97,18 +97,21 @@ export function cardRefusal(error: unknown, otherwise = t.failed) {
   return { gone, code, named, refusal };
 }
 
-export type ControlProps = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string };
+export type ControlProps = { id: string; 'aria-required'?: true; 'aria-invalid'?: true; 'aria-describedby'?: string };
 
 export function Field({
   id,
   label,
   error,
   model,
+  required,
   children,
 }: {
   id: string;
   label: string;
   error?: string;
+  // The server refuses the field when empty.
+  required?: boolean;
   // The value is the one the model gave (AC-72).
   model?: boolean;
   children: (p: ControlProps) => React.ReactNode;
@@ -116,8 +119,8 @@ export function Field({
   const described = [error && `${id}-error`, model && `${id}-model`].filter(Boolean).join(' ');
   return (
     <div className="grid content-start gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined })}
+      <Label htmlFor={id} required={required}>{label}</Label>
+      {children({ id, 'aria-required': required || undefined, 'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined })}
       {model && (
         <p id={`${id}-model`} className="text-xs text-muted-foreground">
           {t.fromModel}

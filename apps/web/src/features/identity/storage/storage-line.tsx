@@ -13,8 +13,24 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
 export const storageFlowKey = 'storage-flow-association-id';
+// Set when the consent was started on the settings page; without it the way back is the card.
+const storageFromSettingsKey = 'storage-flow-from-settings';
+const startedOnSettings = () => sessionStorage.getItem(storageFromSettingsKey) !== null;
 
-export function StorageLine({ associationId }: { associationId: string }) {
+const wayBack = (associationId: string) =>
+  startedOnSettings()
+    ? ({ to: '/o/$associationId/settings', params: { associationId }, search: { tab: 'storage' } } as const)
+    : ({ to: '/o/$associationId/association', params: { associationId } } as const);
+
+function BackToStart({ associationId, label }: { associationId: string; label?: string }) {
+  return (
+    <Link className="underline" {...wayBack(associationId)}>
+      {label ?? (startedOnSettings() ? uk.storage.callbackToSettings : uk.storage.callbackToCard)}
+    </Link>
+  );
+}
+
+export function StorageLine({ associationId, fromSettings }: { associationId: string; fromSettings?: boolean }) {
   const connection = useGetStorageConnection(associationId);
   const { canManage, selfHosted } = useRights(associationId);
   if (connection.isError) {
@@ -27,8 +43,13 @@ export function StorageLine({ associationId }: { associationId: string }) {
   }
   if (!connection.data) return <Skeleton className="h-5 w-48" />;
   const { connected, google_account_email: email, has_files: hasFiles } = connection.data.data;
+  const remember = () => {
+    sessionStorage.setItem(storageFlowKey, associationId);
+    if (fromSettings) sessionStorage.setItem(storageFromSettingsKey, '1');
+    else sessionStorage.removeItem(storageFromSettingsKey);
+  };
   const start = (label: string) => (
-    <a className="underline" href={getStartStorageConnectionUrl(associationId)} onClick={() => sessionStorage.setItem(storageFlowKey, associationId)}>
+    <a className="underline" href={getStartStorageConnectionUrl(associationId)} onClick={remember}>
       {label}
     </a>
   );
@@ -58,7 +79,7 @@ export function StorageCallback({ associationId, code, state }: { associationId:
     mutationFn: () => completeStorageConnection(associationId, { code, state }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: getGetStorageConnectionQueryKey(associationId) });
-      await navigate({ to: '/o/$associationId/association', params: { associationId } });
+      await navigate(wayBack(associationId));
     },
   });
   const { mutate } = complete;
@@ -81,12 +102,8 @@ export function StorageCallback({ associationId, code, state }: { associationId:
     return (
       <div className="mx-auto max-w-2xl px-4 py-8">
         <InlineAlert
-          title={uk.storage.callbackNotCompleted}
-          action={
-            <Link className="underline" to="/o/$associationId/association" params={{ associationId }}>
-              {uk.storage.callbackToCard}
-            </Link>
-          }
+          title={startedOnSettings() ? uk.storage.callbackNotCompletedSettings : uk.storage.callbackNotCompleted}
+          action={<BackToStart associationId={associationId} />}
         />
       </div>
     );
@@ -94,7 +111,8 @@ export function StorageCallback({ associationId, code, state }: { associationId:
   return (
     <div className="mx-auto max-w-2xl space-y-4 px-4 py-8">
       <InlineAlert title={uk.storage.personalAccount} />
-      <StorageLine associationId={associationId} />
+      <StorageLine associationId={associationId} fromSettings={startedOnSettings()} />
+      {startedOnSettings() && <BackToStart associationId={associationId} />}
     </div>
   );
 }
@@ -108,11 +126,7 @@ function StorageHasFiles({ associationId }: { associationId: string }) {
     <div className="mx-auto max-w-2xl px-4 py-8">
       <InlineAlert
         title={uk.storage.hasFiles(email)}
-        action={
-          <Link className="underline" to="/o/$associationId/association" params={{ associationId }}>
-            {uk.storage.callbackToCard}
-          </Link>
-        }
+        action={<BackToStart associationId={associationId} />}
       />
     </div>
   );
@@ -126,9 +140,7 @@ export function StorageCallbackLost({ associationId }: { associationId: string |
         title={uk.storage.callbackLost}
         action={
           associationId ? (
-            <Link className="underline" to="/o/$associationId/association" params={{ associationId }}>
-              {uk.storage.callbackBack}
-            </Link>
+            <BackToStart associationId={associationId} label={uk.storage.callbackBack} />
           ) : (
             <CardLinks />
           )

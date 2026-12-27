@@ -30,9 +30,12 @@ async function noHostedLinks(page: Page) {
 const section = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
 const heading = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 
+const openTab = (page: Page, name: 'ОСББ' | 'Компанія і фонд' | 'Протоколи' | 'Сховище') => page.getByRole('tab', { name, exact: true }).click();
+
 const settingsForm = (page: Page) => page.getByRole('form', { name: 'Налаштування протоколу' });
 
 async function saveProtocolSettings(page: Page) {
+  await openTab(page, 'Протоколи');
   const form = settingsForm(page);
   await form.getByLabel('Форма засідання').selectOption({ index: 1 });
   await form.getByLabel('Хто підписує протокол').selectOption({ index: 1 });
@@ -57,20 +60,22 @@ async function openIfEmpty(browser: Browser, run: string) {
     await admin.getByRole('button', { name: 'Відкрити ОСББ' }).click();
     await expect(admin).toHaveURL(/\/o\/[^/]+\/settings$/);
     await saveProtocolSettings(admin);
+    await openTab(admin, 'ОСББ');
     const data = admin.getByRole('form', { name: 'Дані ОСББ' });
     await data.getByLabel('Назва').fill(`ОСББ Тест ${run}`);
     await data.getByRole('button', { name: 'Зберегти' }).click();
     await expect(data.getByText('Дані ОСББ збережено')).toBeVisible();
     await expect(admin.locator('header').getByText(`ОСББ Тест ${run}`)).toBeVisible();
 
+    await openTab(admin, 'Сховище');
     // The development consent: connect, then connect the same account again.
     await admin.getByRole('link', { name: 'Підключити сховище' }).click();
     await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
-    // The page is on /association already, so only the answer tells that the reconnect finished.
+    // The page is on the tab already, so only the answer tells that the reconnect finished.
     const reconnected = admin.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/storage-connection'));
     await admin.getByRole('link', { name: 'Підключити знову або змінити акаунт' }).click();
     expect((await reconnected).status()).toBe(201);
-    await expect(admin).toHaveURL(/\/association$/);
+    await expect(admin).toHaveURL(/\/settings\?tab=storage$/);
     await expect(admin.getByText(/^Сховище документів:/)).toBeVisible();
   }
   await admin.context().close();
@@ -86,6 +91,55 @@ async function addPerson(admin: Page, name: string, email: string, position: str
   await form.getByRole('button', { name: 'Зберегти' }).click();
   await expect(form).toBeHidden();
   await expect(admin.getByRole('listitem').filter({ hasText: name })).toContainText(position);
+}
+
+// The sections of «Налаштування»: what was saved is there after a reload.
+async function fillRequisitesAndFund(admin: Page, run: string) {
+  const iban = 'UA983000000000000000000000001';
+  await admin.goto('/');
+  await admin.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  const contacts = admin.getByRole('form', { name: 'Контакти і рахунок ОСББ' });
+  await contacts.getByLabel('Пошта').fill('board@example.test');
+  await contacts.getByLabel('IBAN').fill(iban);
+  await contacts.getByLabel('Банк').fill(`Банк ${run}`);
+  await contacts.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(contacts.getByText('Контакти й рахунок збережено')).toBeVisible();
+
+  await openTab(admin, 'Компанія і фонд');
+  const fund = admin.getByRole('form', { name: 'Фонд і управляюча компанія' });
+  // Both flags are kept from an earlier run.
+  await fund.getByLabel('ОСББ працює з управляючою компанією').check();
+  await fund.getByLabel('Фондом керує управляюча компанія').check();
+  await fund.getByLabel('Назва фонду').fill(`Фонд ${run}`);
+  await fund.getByLabel('IBAN рахунку фонду').fill(iban);
+  await fund.getByLabel('Внесок за м² на місяць, грн').fill('7,5');
+  await fund.getByLabel('Назва компанії').fill(`Компанія ${run}`);
+  await fund.getByLabel('ЄДРПОУ').fill('12345678');
+  await fund.getByLabel('Дата додаткової угоди').fill('2027-01-12');
+  await fund.getByLabel('Винагорода на місяць, грн').fill('1500,05');
+  await fund.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(fund.getByText('Дані фонду й компанії збережено')).toBeVisible();
+
+  await admin.reload();
+  await expect(fund.getByLabel('Назва фонду')).toHaveValue(`Фонд ${run}`);
+  await openTab(admin, 'ОСББ');
+  await expect(contacts.getByLabel('IBAN')).toHaveValue(iban);
+  await expect(contacts.getByLabel('Банк')).toHaveValue(`Банк ${run}`);
+  await openTab(admin, 'Компанія і фонд');
+  await expect(fund.getByLabel('Внесок за м² на місяць, грн')).toHaveValue('7,50');
+  await expect(fund.getByLabel('Винагорода на місяць, грн')).toHaveValue(/^1\s500,05$/);
+
+  // The company stops managing the fund: its values are gone after the save and a reload.
+  const managed = fund.getByLabel('Фондом керує управляюча компанія');
+  await managed.click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Вимкнути' }).click();
+  await fund.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(fund.getByText('Дані фонду й компанії збережено')).toBeVisible();
+  await admin.reload();
+  await expect(managed).not.toBeChecked();
+  await managed.check();
+  await expect(fund.getByLabel('Дата додаткової угоди')).toHaveValue('');
+  await expect(fund.getByLabel('Винагорода на місяць, грн')).toHaveValue('');
 }
 
 test('the admin adds the board and the ревізор, a member writes, the ревізор only reads, a stranger is refused', async ({ browser }) => {
@@ -105,6 +159,8 @@ test('the admin adds the board and the ревізор, a member writes, the ре
   await admin.goto('/applications');
   await expect(admin).toHaveURL(/\/no-access$/);
   await noHostedLinks(admin);
+
+  await fillRequisitesAndFund(admin, run);
 
   const board = await sessionOf(browser, member);
   await board.getByRole('link', { name: 'Налаштування', exact: true }).click();
@@ -151,8 +207,14 @@ test('the admin adds the board and the ревізор, a member writes, the ре
   await expect(reader.getByRole('link', { name: 'Подати запит на передачу' })).toHaveCount(0);
 
   await reader.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  await openTab(reader, 'Протоколи');
   await expect(reader.getByLabel('Форма засідання')).toBeDisabled();
-  await expect(reader.getByLabel('Назва')).toBeDisabled();
+  await absent('Зберегти');
+  await openTab(reader, 'ОСББ');
+  await expect(reader.getByRole('form', { name: 'Дані ОСББ' }).getByLabel('Назва')).toBeDisabled();
+  await absent('Зберегти');
+  await openTab(reader, 'Компанія і фонд');
+  await expect(reader.getByRole('form', { name: 'Фонд і управляюча компанія' }).getByLabel('Назва фонду')).toBeDisabled();
   await absent('Зберегти');
   await noHostedLinks(reader);
 

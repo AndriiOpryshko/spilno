@@ -15,6 +15,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/oauth2/endpoints"
 
@@ -40,6 +41,15 @@ type rosterOf struct{ gov *governance.Module }
 func (g rosterOf) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (string, bool, error) {
 	m, ok, err := g.gov.CurrentMember(ctx, association, email, date)
 	return m.Position, ok, err
+}
+
+// financeOf builds finance and wires it with the document library, both ways: the fund links only documents that are
+// there, and those cannot be deleted or split.
+func financeOf(pool *pgxpool.Pool, cfg finance.Config, gov *governance.Module) *finance.Module {
+	cfg.HoldDocument = gov.HoldDocument
+	fin := finance.New(pool, cfg)
+	gov.WithDocumentLinks(fin.LinksDocument)
+	return fin
 }
 
 // admission is who gets a session from a real provider: hosted, the оператор alone; otherwise the admin and
@@ -321,7 +331,8 @@ func run() error {
 	var routeErr error
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(rosterOf{gov}))
-		for _, m := range []module{finance.New(pool, finance.Config{RatesMCPURL: cfg.NBURatesMCPURL}), gov, idm} {
+		fin := financeOf(pool, finance.Config{RatesMCPURL: cfg.NBURatesMCPURL}, gov)
+		for _, m := range []module{fin, gov, idm} {
 			if routeErr = m.Routes(r); routeErr != nil {
 				return
 			}

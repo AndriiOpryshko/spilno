@@ -23,6 +23,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AmountPeriod.
+const (
+	AmountPeriodMonth  AmountPeriod = "month"
+	AmountPeriodOneOff AmountPeriod = "one_off"
+)
+
+// Valid indicates whether the value is a known member of the AmountPeriod enum.
+func (e AmountPeriod) Valid() bool {
+	switch e {
+	case AmountPeriodMonth:
+		return true
+	case AmountPeriodOneOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Currency.
 const (
 	CurrencyEUR Currency = "EUR"
@@ -74,11 +92,86 @@ func (e ListContractsParamsUahEquivalent) Valid() bool {
 	}
 }
 
+// AmountPeriod Whether amount_cents is the whole contract's value or what is paid every month.
+type AmountPeriod string
+
+// AssociationFund defines model for AssociationFund.
+type AssociationFund struct {
+	// AgreementDocumentId The addendum in the library.
+	AgreementDocumentId *openapi_types.UUID `json:"agreement_document_id"`
+
+	// AgreementSignedOn Signing date of the addendum.
+	AgreementSignedOn *openapi_types.Date `json:"agreement_signed_on"`
+	BankName          *string             `json:"bank_name"`
+
+	// CompanyManagesFund That company manages the fund.
+	CompanyManagesFund bool `json:"company_manages_fund"`
+
+	// ContractDocumentId The main contract in the library.
+	ContractDocumentId *openapi_types.UUID `json:"contract_document_id"`
+
+	// ContractId The finance contract holding the service fee.
+	ContractId *openapi_types.UUID `json:"contract_id"`
+
+	// ContributionKopiyky Contribution per square metre a month.
+	ContributionKopiyky *int64 `json:"contribution_kopiyky"`
+
+	// HasManagingCompany The association works with a managing company.
+	HasManagingCompany bool `json:"has_managing_company"`
+
+	// Iban UA and 27 digits.
+	Iban *string `json:"iban"`
+
+	// ManagingCompanyEdrpou 8 digits.
+	ManagingCompanyEdrpou *string `json:"managing_company_edrpou"`
+	ManagingCompanyName   *string `json:"managing_company_name"`
+	Name                  *string `json:"name"`
+
+	// ServiceFeeKopiyky Service fee a month.
+	ServiceFeeKopiyky *int64 `json:"service_fee_kopiyky"`
+}
+
+// AssociationFundInput defines model for AssociationFundInput.
+type AssociationFundInput struct {
+	// AgreementDocumentId The addendum in the library.
+	AgreementDocumentId *openapi_types.UUID `json:"agreement_document_id,omitempty"`
+
+	// AgreementSignedOn Signing date of the addendum.
+	AgreementSignedOn *openapi_types.Date `json:"agreement_signed_on,omitempty"`
+	BankName          *string             `json:"bank_name,omitempty"`
+
+	// CompanyManagesFund That company manages the fund.
+	CompanyManagesFund bool `json:"company_manages_fund"`
+
+	// ContractDocumentId The main contract in the library.
+	ContractDocumentId *openapi_types.UUID `json:"contract_document_id,omitempty"`
+
+	// ContributionKopiyky Contribution per square metre a month.
+	ContributionKopiyky *int64 `json:"contribution_kopiyky,omitempty"`
+
+	// HasManagingCompany The association works with a managing company.
+	HasManagingCompany bool `json:"has_managing_company"`
+
+	// Iban UA and 27 digits.
+	Iban *string `json:"iban,omitempty"`
+
+	// ManagingCompanyEdrpou 8 digits.
+	ManagingCompanyEdrpou *string `json:"managing_company_edrpou,omitempty"`
+	ManagingCompanyName   *string `json:"managing_company_name,omitempty"`
+	Name                  *string `json:"name,omitempty"`
+
+	// ServiceFeeKopiyky Service fee a month.
+	ServiceFeeKopiyky *int64 `json:"service_fee_kopiyky,omitempty"`
+}
+
 // Contract defines model for Contract.
 type Contract struct {
-	AmountCents  int64     `json:"amount_cents"`
-	Counterparty string    `json:"counterparty"`
-	CreatedAt    time.Time `json:"created_at"`
+	AmountCents int64 `json:"amount_cents"`
+
+	// AmountPeriod Whether amount_cents is the whole contract's value or what is paid every month.
+	AmountPeriod AmountPeriod `json:"amount_period"`
+	Counterparty string       `json:"counterparty"`
+	CreatedAt    time.Time    `json:"created_at"`
 
 	// Currency Existing repo schema (finance), reused as slot_values.currency / registry_entries.currency.
 	Currency Currency            `json:"currency"`
@@ -111,8 +204,11 @@ type FieldError struct {
 // NewContract defines model for NewContract.
 type NewContract struct {
 	// AmountCents Contract value in minor units of currency.
-	AmountCents  int64  `json:"amount_cents"`
-	Counterparty string `json:"counterparty"`
+	AmountCents int64 `json:"amount_cents"`
+
+	// AmountPeriod Whether amount_cents is the whole contract's value or what is paid every month.
+	AmountPeriod *AmountPeriod `json:"amount_period,omitempty"`
+	Counterparty string        `json:"counterparty"`
 
 	// Currency Existing repo schema (finance), reused as slot_values.currency / registry_entries.currency.
 	Currency Currency `json:"currency"`
@@ -244,6 +340,9 @@ type ListContractsParamsUahEquivalent string
 // CreateContractJSONRequestBody defines body for CreateContract for application/json ContentType.
 type CreateContractJSONRequestBody = NewContract
 
+// UpdateAssociationFundJSONRequestBody defines body for UpdateAssociationFund for application/json ContentType.
+type UpdateAssociationFundJSONRequestBody = AssociationFundInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// ListContracts List contracts, newest first, one page at a time
@@ -258,6 +357,12 @@ type ServerInterface interface {
 	// ResolveContractUahEquivalent Work out the hryvnia equivalent of a contract that has none yet
 	// (POST /finance/associations/{association_id}/contracts/{id}/uah-equivalent)
 	ResolveContractUahEquivalent(w http.ResponseWriter, r *http.Request, associationId AssociationId, id openapi_types.UUID)
+	// GetAssociationFund The association's fund, managing company and agreement
+	// (GET /finance/associations/{association_id}/fund)
+	GetAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId)
+	// UpdateAssociationFund Save the association's fund, managing company and agreement
+	// (PUT /finance/associations/{association_id}/fund)
+	UpdateAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -285,6 +390,18 @@ func (_ Unimplemented) GetContract(w http.ResponseWriter, r *http.Request, assoc
 // ResolveContractUahEquivalent Work out the hryvnia equivalent of a contract that has none yet
 // (POST /finance/associations/{association_id}/contracts/{id}/uah-equivalent)
 func (_ Unimplemented) ResolveContractUahEquivalent(w http.ResponseWriter, r *http.Request, associationId AssociationId, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetAssociationFund The association's fund, managing company and agreement
+// (GET /finance/associations/{association_id}/fund)
+func (_ Unimplemented) GetAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateAssociationFund Save the association's fund, managing company and agreement
+// (PUT /finance/associations/{association_id}/fund)
+func (_ Unimplemented) UpdateAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -461,6 +578,58 @@ func (siw *ServerInterfaceWrapper) ResolveContractUahEquivalent(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
+// GetAssociationFund operation middleware
+func (siw *ServerInterfaceWrapper) GetAssociationFund(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "association_id" -------------
+	var associationId AssociationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "association_id", chi.URLParam(r, "association_id"), &associationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "association_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAssociationFund(w, r, associationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateAssociationFund operation middleware
+func (siw *ServerInterfaceWrapper) UpdateAssociationFund(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "association_id" -------------
+	var associationId AssociationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "association_id", chi.URLParam(r, "association_id"), &associationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "association_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateAssociationFund(w, r, associationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -585,6 +754,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/finance/associations/{association_id}/contracts/{id}/uah-equivalent", wrapper.ResolveContractUahEquivalent)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/finance/associations/{association_id}/fund", wrapper.GetAssociationFund)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/finance/associations/{association_id}/fund", wrapper.UpdateAssociationFund)
 	})
 
 	return r
@@ -902,6 +1077,157 @@ func (response ResolveContractUahEquivalent503ApplicationProblemPlusJSONResponse
 	return err
 }
 
+type GetAssociationFundRequestObject struct {
+	AssociationId AssociationId `json:"association_id"`
+}
+
+type GetAssociationFundResponseObject interface {
+	VisitGetAssociationFundResponse(w http.ResponseWriter) error
+}
+
+type GetAssociationFund200JSONResponse AssociationFund
+
+func (response GetAssociationFund200JSONResponse) VisitGetAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssociationFund401ApplicationProblemPlusJSONResponse struct {
+	SessionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response GetAssociationFund401ApplicationProblemPlusJSONResponse) VisitGetAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssociationFund403ApplicationProblemPlusJSONResponse struct {
+	MemberOrDisabledApplicationProblemPlusJSONResponse
+}
+
+func (response GetAssociationFund403ApplicationProblemPlusJSONResponse) VisitGetAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAssociationFund404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetAssociationFund404ApplicationProblemPlusJSONResponse) VisitGetAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAssociationFundRequestObject struct {
+	AssociationId AssociationId `json:"association_id"`
+	Body          *UpdateAssociationFundJSONRequestBody
+}
+
+type UpdateAssociationFundResponseObject interface {
+	VisitUpdateAssociationFundResponse(w http.ResponseWriter) error
+}
+
+type UpdateAssociationFund200JSONResponse AssociationFund
+
+func (response UpdateAssociationFund200JSONResponse) VisitUpdateAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAssociationFund401ApplicationProblemPlusJSONResponse struct {
+	SessionRequiredApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateAssociationFund401ApplicationProblemPlusJSONResponse) VisitUpdateAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAssociationFund403ApplicationProblemPlusJSONResponse struct {
+	MemberOrDisabledApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateAssociationFund403ApplicationProblemPlusJSONResponse) VisitUpdateAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAssociationFund404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateAssociationFund404ApplicationProblemPlusJSONResponse) VisitUpdateAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateAssociationFund422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateAssociationFund422ApplicationProblemPlusJSONResponse) VisitUpdateAssociationFundResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// ListContracts List contracts, newest first, one page at a time
@@ -916,6 +1242,12 @@ type StrictServerInterface interface {
 	// ResolveContractUahEquivalent Work out the hryvnia equivalent of a contract that has none yet
 	// (POST /finance/associations/{association_id}/contracts/{id}/uah-equivalent)
 	ResolveContractUahEquivalent(ctx context.Context, request ResolveContractUahEquivalentRequestObject) (ResolveContractUahEquivalentResponseObject, error)
+	// GetAssociationFund The association's fund, managing company and agreement
+	// (GET /finance/associations/{association_id}/fund)
+	GetAssociationFund(ctx context.Context, request GetAssociationFundRequestObject) (GetAssociationFundResponseObject, error)
+	// UpdateAssociationFund Save the association's fund, managing company and agreement
+	// (PUT /finance/associations/{association_id}/fund)
+	UpdateAssociationFund(ctx context.Context, request UpdateAssociationFundRequestObject) (UpdateAssociationFundResponseObject, error)
 }
 
 type StrictHandlerFunc func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error)
@@ -1071,89 +1403,166 @@ func (sh *strictHandler) ResolveContractUahEquivalent(w http.ResponseWriter, r *
 	}
 }
 
+// GetAssociationFund operation middleware
+func (sh *strictHandler) GetAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId) {
+	var request GetAssociationFundRequestObject
+
+	request.AssociationId = associationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.GetAssociationFund(ctx, request.(GetAssociationFundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAssociationFund")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAssociationFundResponseObject); ok {
+		if err := validResponse.VisitGetAssociationFundResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateAssociationFund operation middleware
+func (sh *strictHandler) UpdateAssociationFund(w http.ResponseWriter, r *http.Request, associationId AssociationId) {
+	var request UpdateAssociationFundRequestObject
+
+	request.AssociationId = associationId
+
+	var body UpdateAssociationFundJSONRequestBody
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.UpdateAssociationFund(ctx, request.(UpdateAssociationFundRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateAssociationFund")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateAssociationFundResponseObject); ok {
+		if err := validResponse.VisitUpdateAssociationFundResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"7Fx9bxs5ev8qxPSAs7EjjWTnZSPjUGSd7O32cklgr3FALVeiZh5JjGfIOZJjWysIyGaLvgBFiwMO6X8F",
-	"in6BNN30cruX7B/9AqOv0E9SkJxXaSQ5tuK12y4WgTxD8nnlj8/zkJyx5bIgZBSoFFZrbMEZDkIf9O/7",
-	"QjCXYEkYfUAE7vngqccn2I9A/XCZB1bLIh5QSeSojvP2HS/tYFseSEx8q2XFv4/fT7+Zvph+G/+I4h+n",
-	"z+O38R/UH/Hb+F38Jn4Xv2+h6Tfxj9OX0+do+vfx+/i7+L168n38Q/wq/m76ren2Kn4d/zB9Gb+L303/",
-	"ybItIbGMhNW61di2LUmkr9j6nPEe8Tyglm3JUage4R6LZKvnY3psTSa29RnD3HtC/dFSsXqqVYepZgVh",
-	"VDckh4D0axTgEXKHmA4AySER9Utwtcuo5NiVvyFyeICHD38bkRPsA5UlLnHAIio7rjFcc+t2o9GwLVc9",
-	"BB5iLkdWy/oKhETpeIyjR492LdtyOWAJXgdLq2VtNbbu1JqN2lbjq8a9VqPRajT+UrWJOAfqqkEeHuxZ",
-	"tgXUE7oHjXzftohntaxG8952r+lu1e5621C7i5uN2r1+o1Fr5P81lSLIgM6Ts2wrwsMOlMRLpDpmIRkd",
-	"j6zWne3mne1PP7UtjqXS1e1G/fZ2s2mZBx3PPC0NKljEXfX08WcH1sS2otBbIa1S+mMmd7XI8tcQ9IAv",
-	"9QjKZMcoSHYC03yhm/8pfjX9x+mL6T+g+If47fTv4jdo+rfa4d9NX6qfP2jPf7tez94HIQije0q7fMW0",
-	"FaZth6eNi7L8W/x6+jL+Y/zd9KUSosRSM2fpgOJIDhknX4NXzZVt6Qn970ZOPbPj1/F/xm+nL+K3xqsm",
-	"ivMQcxyABG4gaADUw19KCL7UQhBqtawQy6FlWxQHmohu0iESgg5RxDM5WpJHYFvCHUKAVe8+44F2gygi",
-	"BTaF5IQOtN7uh6FPXA1hiwnmbdZAMMdMQ9AD4XISqgdqAg8BFWBVAw4H4+KoBz6jA4EkU3BTxWkBkC/N",
-	"qQZLMzkWqsZApZkSl6e4iwUsJOViAZcn8YC5UQBUVun+CQV0AlzNDcT6CCMvabxA2+nry3P18EwD9kLZ",
-	"wby/PKHPib9Yw33iw1pIEDpYRoTQweXJKIhYZkw1kXxCj1EP5CkARZgigxxIIQfC1CtY2EaUST3ZijZP",
-	"YiOz8G3172Cz0tXuqn8+bRQWvua2Xvgq5NUwtT5P+QvWW6jaZ6x3bgKEyju3LNsKCCVBFFitZkaNUAkD",
-	"4JrcrwHkMmsG5v3l5XrKmWQu8xdSCpMGlye1xyLqPY7SRb+CFlctOjRKFvrzqXN7a7U69322eJILn13a",
-	"QSaqswgZFSaiN/D9hBfDeZdRmUZf+crmhJz1fAg+eSYYnU0MKgP91tj6GYe+1bL+zMlzCift51RlExPb",
-	"KkTXq0bIw/WJbVXEYKv6z8V4k0lRmVV9zVvhPDXaMCotI0t3SVjYRf/9/PcaS/TaTURxMf+5QJwJCRxJ",
-	"5uER2hA4UOmEN0J9xhFGARGC0EGbFjrZ6P5urXF3cwd1l+ZdhjJGhg+zfsWv47fxn+Lvk2TrDYr/Jf7X",
-	"+Hfx7xR3mI4QC4HrYdqURVIQD5KAY0CE5CPEAXtCQ6V6bML6msvCEfLYKfUZ9tDG/Qd7Cgbv7ihGt5qa",
-	"363bm3VkdC6GJEREIHcI7jF4qE+4kPU27VakW6kMp5xIQBuMo66QmMt9yTgewC6jFFzFbncT9UYIo+nz",
-	"+I2OV/8Qv58+txHj6rniFXsBoeh0yBTtzB7QppraTqGNSuSEJL6PsOdpWZO0LrEVUMkJCBu5hrxRheHI",
-	"RgKfGJ2l+IQESAWJWm1t6jLO005lV1CzXg3qgSaKPY+DEPU2VWkg6u4//fLR4yedL57sf/XwwS8UDnT1",
-	"IPH7+Mf4jcocpi+U0IgzH1IhsVAqHgKHllrv5tqyft8Y2Ig2ACnadLk/++RYMThiFOzqMWlxSCJyH1Ri",
-	"USaHhA5QwDigjfu7teadnt2midPc26yjJ3II/JQIqBaPCP2cUCGx76fK06azM/vCCXC0XA5C25TI0nxE",
-	"GxxChu4/2EPKgTfrbWqZzPBztQB8OFaqn3m2dCvPlh4zicyY1QncGlDpMUMicod5skDorNPVFaE9LOGA",
-	"4hNMfIUbF1wQdDIelYeZzTf7hGLqQn2ubSHd1J6DJaCEaY94xpGpONVrb6rO28V8eB/4CXEBHZQGrcyM",
-	"16Har5YyqUAnmX4uo30yiDh4aKO7SPzu5k42KwzSeDZSYIsHmFDkYzWNNgzo163q1P4CFptL+lctnrNk",
-	"J2vy0hPsEw8l7KCN7sKyRNeIX6qI7TLa94krL6iEvPbUURiRdFvhv4s7zTiym9TdlDsQig7uf1GqntzL",
-	"HTgTY2E9p0CURbLD+h2uXOWcfJa6zHA55KMTSjDKm6tgwcQquhin2GeRfpoOcEEhtOsrnYVRzydiCN4y",
-	"/itaz7D++LMDNMRqrqmVjLgE+2Zisj56eLCno6itxnaz1lD/X5TvtcSIK53HxDrVbrODuiuMmvVu00X2",
-	"hNScHgMDT30iEUZ3btV6RCKT3aimSe21QHTeEppem84YIX4//evpy+nf6ILhu/ht/EcUfz/9dvp8+o3h",
-	"AUuU1pW1cdIoUmGfh0d19NWM/BFNIDFDQLMmH9CQMxeEjnUfarz4AAi4tDkVCIKQqI+JD56BsHRJzdxF",
-	"I0xae1e/Q85C4JIkOVSpfl+Ris/mi7PF/fFstlcu7BdG9LCEmiQBzGeIxUL/cnXspu0mhb2AGSLZ+Icp",
-	"AdtShV3raGJ2DFZmrKXNgkWjF1rP7yDMLDCR7yfZ1MH9L3LfUrHo6ZD4SYKjQMM4sUQ9AKozHeNz2ybj",
-	"urWpKkCMwpO+1Tpcrqryps3EziyldTE5mtmUOJ+lJsU6wKGllVdyCLvsUgXLFpWaG29OeSX/KbF4lHHD",
-	"es/AVTJlnv0UD2Deu4mEoPxjqW+ls2SSEcKcY5Pnw5mO3gXj8+Z9ioVAWCDzHkmmchhtUtUNhXgAO0hp",
-	"PU1LfCzM4/oSX51VtRahzEmlRgozqczmwzMiVBKIdIJhpEYbCbxu2ohDJMBTguiij14RRT2DSifLwDtJ",
-	"9pm9q2uDqgrToWUCDLNbd7D/oMBjPl8+J+B7DzlnfN5m6dpaASwhI8rRKt7N6CptmK3UVYp6DKdFXMSe",
-	"R5SisP+0wE8f+wLsFaBZVnM6KNIKVItnQCjjKNKZHuujotY+qPQ5j70BPnsEdCCHVmtLbbwGhKZ/N9eP",
-	"smU5HyknVhWjZGFPUW1HebnCur4EjrI5X0cZCrIQaA2oB15JBSux+0NAecYjLoBRVT6TrsZzytj7fBfd",
-	"u3X7LkpWeWQcT6AN7YkU+07oY6mYdoZShjgkm3XUVcFmV5cnKIIzCVSnH6Y60KbddtRobLs6njiT+g+o",
-	"m2egJk+H4gDM4+4OIjpWESBNFSrpZco4PaEjMIowurW1hfqcBSbsGWKVF/IkkkhCCMbrbfoAfIkVlpna",
-	"W4YYLVUUEgnrKhCanR0mgB5bIZZKcqtl/dUhrn199Em7XVc/Okef/KxqEV0y8bW05wfyArxUQLku2lAX",
-	"Kimlsfm4YvIloXpFL/NgFSrpt+kwGakqN5s7bzGf+sf/oQ+uvNZV1Ncmyn0Tf6/rjq/jV2Y/f/rClFz7",
-	"jAMZ0FqG5aUIJIs9iEQuDsC4hw477m3W5+w7ezhilrvi3EL/9c96aBvp3QtVBsR+H0Vh6lhmFFwJhfMW",
-	"MMcvKtWxJOjHAmUpg51mmgKFwBGjoHF5FsN+LjKU3lEbcuCSAPvIGNZOSnsY9X2G9Z5cwdfbbe+TjXa7",
-	"3m5746Z9Z7L555XeXjg4UinPd7rW+CqTYvrtDsL+KR6JWUZzhF0IpkUHT86ljLMFWx1QOVqFnzNGT0xR",
-	"FCMbet6hFVlwI07kaF9NUeNHSSlnl7FjUqEFVU4DXtPl/6wuk1Rotzd30BdShmoXxkb7amyw0T4OYJ9I",
-	"+MUjfJZtjrtm+Hw/KyQ+ZZ1kxFxDOCS/gpFJswjtswqGCB34hcQwTR1dxhWHuvhXRw9PgBe2MJCLOScg",
-	"EJxhV/oj7XESDxDFgQrFiBSol0yNBLF3EMMhqSkYHQBFA6BqLDUEdodpI2V3rSAzWdUw7JSqkQ0kp2UF",
-	"I67h8f7TLy3bSs4SqO3jerPeUD6h1mMcEqtlbetH2p+H2khOEh46hYqtcMblIx0TJ1WK7jMAjVmZDtTe",
-	"ovWICLmbtSofsDmcD6gHgAT5GjIz/jYCPsqt6JOAqOwgz6E96OPIlyoOslVYlARRSVC0ZPtz7rxFiH8b",
-	"QRrLa+1iFHI4ISwSOmhX2yR5EL6DWEByb9A7SVlsX8W76VZifmnYNs9iN9mS66JjgFAglh4CXIjzwpQ9",
-	"hmpfiLKqatsIJNqQQxihU5yIw0Ew/wRSq5UWpc2d2VzWYKKOs3QylPBYR0+UepIhQc+OtI9x1fw8Q9Jl",
-	"gd7m8sRcfymUpQNUwNnRzB70VqOxpFbzYTWaUhJaUahRR3iUR+jgP7WILiPfamwvGjzj1pnbLlcdt7ZW",
-	"d6yqT2kwjoIA81EyK3OW1MJ2qitKyoltxFK+sUQYpQUBPFBTNi2Q6sB8ZjJXcZU3ccqHzZRlQiYqIGNX",
-	"1wGyHM0sSCDkZ8wbrc12xSxwUl71JI9gMuc2zbW7zaLdnWxqnWKBkqLItfCaPV0H0BFQzqPaH8ZoJs+a",
-	"d5aJ/cFrijMm3mThwvJLkAUXmfHEqqNPlzvLchU4ssohLukEjVurO2bbzevzml+C1Iji5tZaP5Zc1L2c",
-	"CA9r5RLuukBttmiPPYHkipSF9aui/GSDQidtQjIOyUDnSwXraJcFYSTBa1NGXWgVp68OD7DPAXsjXYPG",
-	"tBgdEIE4yIjTpD6oiHvl5DHd4Nfl6zY1hz50Enln00bCpHsu9n3VROA+qBSQQwjYZKEUwFN9UfdLD4KQ",
-	"SRXA1H4Fo24dPWZZiUIdTDJxQxkG9pYEK9cXF4rbwG6hGLl0D3zxzYzz7xKef+1RuE6kKHhDAj/N1aAw",
-	"t1t/pbDVuHcO2Krcx78U6NnW7fPIOHvkpQyWv2H8WO93L94cn529ZueIggrlq7DVts5qSXWyprxXO502",
-	"4+GSWxhHickOV9w7qb6ntPxS1lFi1cPSXvdRYrrDc511WH3OYMlO/lFi5zkGbhuRFx4WOtLTxhmwE+Dn",
-	"WWy0UmpGWeLyi8vFaTvjmcsRk0tzY6/sUL6z8YHsuzhB1CtUmabpjJPLHVehouSSyeX4dNIT/eLacrw+",
-	"Di9I1xkXrj1chWUL10HWw7PjYu7dWMYdfRyRB6bvjRSDA/YIHdxM5kXoE3mtOVcXvoQzTu59XcUUTe6f",
-	"fSCfz1hPOGNzvekquDSXrC7DpMNB8tF1ZTW5tXXVK0NKNqsy/SS08ytrE8dcCKxlW90f2Vj5bbr1cC8E",
-	"ERJTWZMRp9dagPR2zFW7XEbXGRcuEF4FhhQuNK6H56t21o8rgDMuX+O/apOsbl36EsFVaOBKc4obowtn",
-	"PHuD+rq7yur2M3fXr0Shwmf/71jexDllXKUU/zc0ceUBwvoXDXXb+EYynkRqN5L3kPl+TZ8jFDedf2dc",
-	"/JrDxDlhEq4fDha/SbEmHegNxlqf8VqyoXkjLWn2QmuS1TyO+/JGylD4bsLN5F+FDs44+T7JpFRXvHYz",
-	"KfnEykcS3dzU+V8utNqI9jg+xf61dtf0jpTjgUvEWmrcF2TgJlYZ0s+UrEdn6e6zUzh6oYZe+M4Zl7+q",
-	"dxFllT7dNzk6Py3HfIRM/BQ0dbk9reAl33W7NB/nKrwXC3c5zwUnmbPXMgdat98sddZET8IZ51/Cu4rp",
-	"lX+X74PYTb4OVHOzDxZdqbbmyTvpxzrxR2AmyL7zNOdB5uAY40thobLRx8aH8xFVbzk7udBCuAbq+ptZ",
-	"4qehfT3h6pzMc3h24Xl3Pt0tgc3KRhXbxvps1jrysqOLkAf6Uaint71mdKJSoBpZ9NhRh1V72D1e9D7E",
-	"QqjCXeV7FsnkuRgJCYEzBOyrCz7j4nU4LdnMRbjDI3WY1NzuMqJH3Ldalro23HIcn7nYHzIhW582Pm3o",
-	"k8bJUb+qG3TEBWQo60O2PKKSBIAI7bN6fvbVsGjN3zQqaBUlh+FEvfjZVP2oouO+0ZGdXt3Lv9eXnBxE",
-	"ISfUJSH268UzuJAeopwd8DPzffNkyzEdjXCUxdmFcfJ4U3nC/wwA",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

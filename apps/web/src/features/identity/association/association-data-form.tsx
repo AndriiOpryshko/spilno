@@ -2,11 +2,11 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { getGetAssociationCardQueryKey, getListMembershipsQueryKey, useGetAssociationCard, useUpdateAssociation } from '@/api/gen/endpoints/identity/identity';
 import type { AssociationInput } from '@/api/gen/model';
-import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { AssociationForm } from './association-form';
+import { Loaded } from './record-form';
 
 const t = uk.associationData;
 
@@ -15,16 +15,6 @@ export function AssociationDataForm({ associationId }: { associationId: string }
   const card = useGetAssociationCard(associationId, { query: { retry: false } });
   const update = useUpdateAssociation();
   const { canManage } = useRights(associationId);
-
-  const error = card.error as { status?: number; info?: { code?: string } } | null;
-  // A failed re-read keeps the typed values on screen, unless the access itself is gone.
-  if (error && (!card.data || error.status === 401 || error.status === 403)) {
-    // The layout owns the suspended notice of a вимкнене ОСББ.
-    if (error.status === 403 && error.info?.code === 'identity.association_disabled') return null;
-    return <RequestFallback error={error} onRetry={() => void card.refetch()} />;
-  }
-  if (!card.data) return <PageSkeleton />;
-  const { name, edrpou, address } = card.data.data;
 
   const send = async (data: AssociationInput) => {
     const { data: saved } = await update.mutateAsync({ associationId, data });
@@ -36,14 +26,18 @@ export function AssociationDataForm({ associationId }: { associationId: string }
   };
 
   return (
-    <AssociationForm
-      label={t.title}
-      current={{ association_name: name, edrpou, association_address: address }}
-      canWrite={canManage}
-      submitLabel={t.save}
-      failedText={t.failed}
-      savedText={t.saved}
-      send={send}
-    />
+    <Loaded query={card}>
+      {({ name, edrpou, address }) => (
+        <AssociationForm
+          label={t.title}
+          current={{ association_name: name, edrpou, association_address: address }}
+          canWrite={canManage}
+          submitLabel={t.save}
+          failedText={t.failed}
+          savedText={t.saved}
+          send={send}
+        />
+      )}
+    </Loaded>
   );
 }

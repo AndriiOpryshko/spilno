@@ -29,9 +29,11 @@ status: "todo"
 - Number from `protocol_registers` counter in the transition tx (`SELECT … FOR UPDATE`).
 - Job renders via Renderer, stores `print_copies` row with sha256; print-duration metric (p95 ≤ 5 s).
 - Void current copy on any return to чернетка (hook into T23/T26 transitions).
+- Added 2026-12-27 ([repo ADR 0009](../../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the association's name, ЄДРПОУ, address, phone, mail and bank account are printed and frozen with the copy, as they are at the moment of printing; a later change of them does not alter it.
 
 ## Definition of Done
 
+- [ ] A change of the association's name, ЄДРПОУ, address, phone, mail or bank account after printing leaves the copy unchanged.
 - [ ] Acceptance: Handler and job tests show markProtocolReadyForSigning refuses an incomplete agenda or unconfirmed slot naming all (AC-04, AC-21), otherwise freezes the text, takes the next register number once (concurrent calls give no duplicates), closes an open round (AC-33) and renders the copy; a return to draft voids the copy and keeps the number (AC-14b).
 - [ ] job test with fake Renderer: copy stored, idempotent on retry
 - [ ] `mise run lint` and `mise run test` green

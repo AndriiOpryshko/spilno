@@ -17,7 +17,7 @@ import (
 )
 
 // Cases stores справи and their documents on the transaction in ctx.
-type Cases struct{}
+type Cases struct{ Linked ports.LinkedDocuments }
 
 var _ ports.CaseRepository = Cases{}
 
@@ -152,26 +152,35 @@ func (Cases) Protocols(ctx context.Context, association, caseID uuid.UUID) ([]uu
 	return out, nil
 }
 
-func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
-	// The rows are locked first, so a card saved meanwhile cannot outlive the cards deleted below.
-	if err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	// Only the locked rows are checked, so only they are deleted: a document added meanwhile is left, and its
+	// foreign key to the справа then refuses the whole delete. The справа itself is not locked first: an upload of a
+	// new version would deadlock with that.
+	a := uuidOf(association)
+	ids, err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: a, CaseID: uuidOf(id)})
+	if err != nil {
 		return nil, err
 	}
-	if err := q.DeleteCaseDocumentCards(ctx, sqlcgen.DeleteCaseDocumentCardsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if linked, err := linkedElsewhere(ctx, c.Linked, association, ids); err != nil {
+		return nil, err
+	} else if linked {
+		return nil, inUse
+	}
+	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	if err := q.DeleteCaseDocumentReadingParts(ctx, sqlcgen.DeleteCaseDocumentReadingPartsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if err := q.DeleteReadingPartsOfDocuments(ctx, sqlcgen.DeleteReadingPartsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	if err := q.DeleteCaseDocumentReadings(ctx, sqlcgen.DeleteCaseDocumentReadingsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+	if err := q.DeleteReadingsOfDocuments(ctx, sqlcgen.DeleteReadingsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
-	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
+	files, err := q.DeleteDocumentVersions(ctx, sqlcgen.DeleteDocumentVersionsParams{AssociationID: a, Ids: ids})
 	if err != nil {
 		return nil, referenced(err, inUse)
 	}

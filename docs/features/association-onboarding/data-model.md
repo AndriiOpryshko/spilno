@@ -163,6 +163,8 @@ erDiagram
 | `application_checks` | identity | application | new | - |
 | `application_decisions` | identity | application | new | governance (`board_member_revisions.decision_id`) |
 | `google_connections` | identity | association | existing (RLS added) | - |
+| `association_requisites` | identity | association | new (T137, RLS) | - |
+| `association_funds` | finance | fund | new (T137, RLS); see [contract-uah-equivalent](../contract-uah-equivalent/data-model.md) | - |
 | `board_member_revisions` | governance | board member | existing (+ `position`, `decision_id`; RLS) | - |
 | `contracts` | finance | contract | existing (+ `association_id`; RLS) | - |
 | every other `governance` table with `association_id` (26) | governance | per board-protocol | existing (RLS added) | - |
@@ -184,6 +186,19 @@ Matches SAD §5. `sessions` is untouched (no association; the association is in 
 
 **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)), no schema change: without `SPILNO_HOSTED=true` `name`, `edrpou` and `address` are inserted by the admin's opening (or `api open-association`) and updated in place by a член правління or the admin; no history is kept.
 **Unique keys:** `uq_associations_edrpou` — serves `identity.association_already_connected`.
+
+### `association_requisites` (identity) — new (T137, live `00064`)
+
+| Column | Type | Constraints | Origin | Notes |
+|---|---|---|---|---|
+| `association_id` | `UUID` | PK | AC-34 | one row per association; RLS policy `association_isolation`, `FORCE` |
+| `phone` | `VARCHAR(13)` | NULL | AC-34 | `+380XXXXXXXXX` |
+| `email` | `VARCHAR(320)` | NULL | AC-34 | |
+| `iban` | `VARCHAR(29)` | NULL | AC-34 | UA and 27 digits, mod 97 checked in Go |
+| `bank_name` | `VARCHAR(200)` | NULL | AC-34 | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
+
+Mutable: a save upserts all four values, no history ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). No index beyond the primary key.
 
 ### `association_state_changes` (identity) — new, insert-only
 

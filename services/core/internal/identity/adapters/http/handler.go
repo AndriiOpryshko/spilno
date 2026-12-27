@@ -12,6 +12,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/app"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/ports"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 )
 
@@ -31,6 +32,8 @@ type Handler struct {
 	// nil until EnableInstallation
 	openAssociation   openAssociationFunc
 	updateAssociation updateAssociationFunc
+
+	requisites ports.RequisitesRepository // nil until EnableRequisites
 }
 
 // EnableHosted makes getSession say that many associations are served.

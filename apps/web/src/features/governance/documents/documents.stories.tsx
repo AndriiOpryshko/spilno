@@ -2,10 +2,10 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 
-import { getGetDocumentUrl, getListDocumentsUrl } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentAmountsState, DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
+import { getGetDocumentUrl, getListDocumentsUrl, getReadDocumentUrl } from '@/api/gen/endpoints/governance/governance';
+import type { DocumentAmountsState, DocumentCard, DocumentReading, LibraryDocumentDetail } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -84,6 +84,7 @@ function App({ path, items, detail }: Api) {
       if (url.endsWith('/board-members')) return json({ items: [{ id: member, full_name: 'Тестова Особа' }], next_cursor: null });
       if (url.includes('/files/')) return Promise.resolve(new Response(png));
       if (url === getListDocumentsUrl(association)) return json({ items, next_cursor: null });
+      if (detail && url === getReadDocumentUrl(association, detail.id)) return json(detail);
       if (detail && url === getGetDocumentUrl(association, detail.id)) return json(detail);
       return json({ items: [], next_cursor: null });
     };
@@ -143,4 +144,60 @@ export const Card = cardStory(document(second, 'needs_review'), async (canvas) =
 export const ReplacedCard = cardStory(document(first, 'confirmed', true), async (canvas) => {
   await expect(canvas.getByRole('link', { name: t.latest })).toBeVisible();
   await expect(canvas.getByRole('button', { name: t.save })).toBeDisabled();
+});
+
+const reading: DocumentReading = {
+  id: '00000000-0000-7000-8000-000000000e01',
+  kind: 'invoice',
+  number: '208',
+  document_date: '2027-01-09',
+  counterparty: 'ПП «Приклад-Дах»',
+  subject: 'Ремонт даху',
+  due_text: null,
+  net_kopiyky: null,
+  vat_kopiyky: 200000,
+  total_kopiyky: 1200000,
+  amounts_issue: null,
+  unsaved: true,
+  finished_at: '2027-01-10T12:00:00Z',
+};
+const nobody = { amount_kopiyky: null, confirmed_by_member_id: null, confirmed_at: null };
+const empty: DocumentCard = {
+  ...card('no_card'),
+  revision: 0,
+  kind: null,
+  number: null,
+  document_date: null,
+  counterparty: null,
+  subject: null,
+  net: nobody,
+  vat: nobody,
+  total: nobody,
+};
+const readable = (over: Partial<LibraryDocumentDetail>): LibraryDocumentDetail => ({ ...document(second, 'needs_review'), reading_available: true, ...over });
+const press = async (canvas: ReturnType<typeof within>, name: string) => userEvent.click(await canvas.findByRole('button', { name }));
+// The window is outside the story's canvas.
+const page = () => within(window.document.body);
+
+export const FilledByModel = cardStory(readable({ card: empty, reading: { ...reading, unsaved: false } }), async (canvas) => {
+  await press(canvas, t.read);
+  await expect(await canvas.findByDisplayValue('208')).toHaveAccessibleDescription(t.fromModel);
+});
+export const SumsNotRead = cardStory(
+  readable({ reading: { ...reading, unsaved: false, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'several_totals' } }),
+  async (canvas) => {
+    await press(canvas, t.read);
+    await userEvent.click(await page().findByRole('button', { name: t.replaceAll }));
+    await expect(await canvas.findByText(t.amountsIssue.several_totals)).toBeVisible();
+  },
+);
+export const ReplaceWindow = cardStory(readable({}), async (canvas) => {
+  await press(canvas, t.read);
+  await expect(await page().findByRole('dialog', { name: t.replaceTitle })).toBeVisible();
+});
+export const NotSavedReading = cardStory(readable({ reading }), async (canvas) => {
+  await expect(await canvas.findByText(t.offer)).toBeVisible();
+});
+export const ReadingOff = cardStory(document(second, 'needs_review'), async (canvas) => {
+  await expect(canvas.getByRole('button', { name: t.read })).toBeDisabled();
 });

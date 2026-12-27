@@ -1026,6 +1026,18 @@ describe('changing a sum from the protocol (AC-62)', () => {
     expect(field()).toHaveValue(`${valuesText}.`);
   });
 
+  it('keeps the reading of the card when a sum is changed here (AC-72)', async () => {
+    setup();
+    stored = { ...stored, card: { ...stored.card, reading_id: 'reading-1' } };
+    open();
+    await loaded();
+    const d = await window_();
+    type(uk.documents.amount.total, '60 000', d);
+    press(uk.documents.save, d);
+    await waitFor(() => expect(cardWrites).toHaveLength(1));
+    expect(cardWrites[0]!.body).toMatchObject({ reading_id: 'reading-1' });
+  });
+
   it('keeps what was typed after a conflict until the current card is asked for', async () => {
     setup();
     open();

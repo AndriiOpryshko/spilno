@@ -11,10 +11,11 @@ import {
   getGetDocumentQueryKey,
   getGetDocumentUrl,
   getListDocumentsUrl,
+  getReadDocumentUrl,
   getSaveDocumentCardUrl,
   getUploadDocumentUrl,
 } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
+import type { DocumentCard, DocumentReading, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -77,6 +78,7 @@ let calls: string[];
 let bodies: unknown[];
 let listAnswer: (params: URLSearchParams) => Response | Promise<Response>;
 let writeAnswer: () => Response;
+let readAnswer: () => Response | Promise<Response>;
 let uploadAnswer: () => Response;
 let fileAnswer: () => Response;
 let disabled: boolean;
@@ -110,6 +112,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     bodies.push({ file: (form.get('file') as File).name, previous: form.get('previous_version_id') });
     return Promise.resolve(uploadAnswer());
   }
+  if (path === getReadDocumentUrl(association, v2) && method === 'POST') return Promise.resolve(readAnswer());
   if (method === 'PUT' || method === 'POST') {
     bodies.push(JSON.parse(String(init?.body)));
     return Promise.resolve(writeAnswer());
@@ -152,6 +155,7 @@ beforeEach(() => {
   documents = { [v2]: document(v2) };
   listAnswer = () => json(200, { items: Object.values(documents), next_cursor: null });
   writeAnswer = () => json(200, documents[v2]);
+  readAnswer = () => answerWith(reading());
   uploadAnswer = () => {
     documents[uploaded] = document(uploaded, { card: emptyCard });
     return json(201, documents[uploaded]);
@@ -879,5 +883,323 @@ describe('deleting a document', () => {
     const button = await screen.findByRole('button', { name: t.deleteLabel('Кошторис № 14') });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(whyOf(button)).toBe(t.deleteUsed('03.03.2027'));
+  });
+});
+
+const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
+  id: '00000000-0000-7000-8000-000000000e01',
+  kind: 'invoice',
+  number: '208',
+  document_date: '2027-02-01',
+  counterparty: 'ПП «Модель»',
+  subject: 'Ремонт даху',
+  due_text: null,
+  net_kopiyky: null,
+  vat_kopiyky: 200000,
+  total_kopiyky: 1200000,
+  amounts_issue: null,
+  unsaved: true,
+  finished_at: '2027-02-02T10:00:00Z',
+  ...over,
+});
+// The server stores the reading; the card stays.
+const answerWith = (result: DocumentReading) => {
+  documents[v2] = { ...documents[v2]!, reading: result };
+  return json(200, documents[v2]);
+};
+
+describe('«Заповнити з документа» (US-16)', () => {
+  const readCalls = () => calls.filter((c) => c === `POST ${getReadDocumentUrl(association, v2)}`);
+  const readButton = () => screen.getByRole('button', { name: t.read });
+  const setup = (over: Partial<LibraryDocumentDetail> = {}) => {
+    documents = { [v2]: document(v2, { card: emptyCard, reading_available: true, ...over }) };
+  };
+  const described = (label: string) => expect(input(label)).toHaveAccessibleDescription(t.fromModel);
+  const plain = (label: string) => input(label).value.replace(/\s/g, '');
+  const readFilled = async () => {
+    await waitFor(() => expect(input(t.fields.number).value).toBe('208'));
+  };
+
+  it('reads an empty form at once, marks what the model gave and saves nothing by itself (AC-69, AC-70, AC-72)', async () => {
+    setup();
+    await openCard();
+    type(t.fields.description, 'мій опис');
+    expect(whyOf(readButton())).toBe(t.readHint);
+    fireEvent.click(readButton());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await readFilled();
+    expect(readCalls()).toHaveLength(1);
+    expect(calls.some((c) => c.startsWith('PUT'))).toBe(false);
+    expect(input(t.type).value).toBe('invoice');
+    expect(input(t.fields.description).value).toBe('мій опис');
+    // 20 % printed without «Без ПДВ»: one sum with ПДВ, one mark.
+    expect(screen.getByLabelText(t.withVat)).toBeChecked();
+    expect(plain(t.amount.total)).toBe('12000,00');
+    expect(screen.getByText(/^Без ПДВ:/).textContent).toBe(t.split(input(t.amount.total).value.replace('12', '10'), input(t.amount.total).value.replace('12', '2')));
+    expect(screen.getAllByText(t.fromModel)).toHaveLength(6);
+    described(t.type);
+    described(t.fields.number);
+    described(t.amount.total);
+    expect(input(t.fields.description)).not.toHaveAccessibleDescription();
+    expect(confirmButton()).toBeDisabled();
+    expect(screen.queryByText(t.offer)).toBeNull();
+
+    type(t.fields.number, '209');
+    expect(input(t.fields.number)).not.toHaveAccessibleDescription();
+    type(t.fields.number, '208');
+    described(t.fields.number);
+
+    click(t.save);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(bodies[0]).toEqual({
+      card_revision: 0,
+      reading_id: reading().id,
+      kind: 'invoice',
+      number: '208',
+      document_date: '2027-02-01',
+      counterparty: 'ПП «Модель»',
+      subject: 'Ремонт даху',
+      due_text: null,
+      description: 'мій опис',
+      net_kopiyky: 1000000,
+      vat_kopiyky: 200000,
+      total_kopiyky: 1200000,
+    });
+  });
+
+  it('asks first when something is filled; closing sends nothing; «Замінити всі» replaces what was found (AC-71)', async () => {
+    setup({ card: card() });
+    await openCard();
+    fireEvent.click(readButton());
+    const dialog = screen.getByRole('dialog', { name: t.replaceTitle });
+    expect(dialog).toHaveAccessibleDescription(`${t.replaceSends} ${t.replaceText}`);
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.cancel }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(readCalls()).toHaveLength(0);
+
+    fireEvent.click(readButton());
+    click(t.replaceAll);
+    await readFilled();
+    expect(input(t.fields.counterparty).value).toBe('ПП «Модель»');
+    expect(plain(t.amount.total)).toBe('12000,00');
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ card_revision: 2, reading_id: reading().id, total_kopiyky: 1200000 }));
+  });
+
+  it('«Лише порожні» changes no filled field, and an unchanged confirmed sum stays confirmed (AC-71)', async () => {
+    const at = '2027-01-10T12:05:00Z';
+    const confirmed = card({ number: null, net: amount(4275000, at), vat: amount(855000, at), total: amount(5130000, at), amounts_state: 'confirmed' });
+    setup({ card: confirmed });
+    writeAnswer = () => json(200, document(v2, { reading_available: true, card: { ...confirmed, revision: 3, number: '208', reading_id: reading().id }, card_reading: reading() }));
+    await openCard();
+    fireEvent.click(readButton());
+    click(t.onlyEmpty);
+    await readFilled();
+    expect(input(t.fields.counterparty).value).toBe('ТОВ «Приклад-Сервіс»');
+    expect(plain(t.amount.total)).toBe('51300,00');
+    described(t.fields.number);
+    click(t.save);
+    // Retried: the form is drawn once more when the answer reaches the cache.
+    await waitFor(() => expect(screen.getByText(`${t.confirmed(formatDateTime(at))} · Тестова Особа`)).toBeInTheDocument());
+    expect(bodies[0]).toMatchObject({ number: '208', total_kopiyky: 5130000, reading_id: reading().id });
+  });
+
+  it('marks a saved card by card_reading, also after a newer unsaved reading (AC-72)', async () => {
+    const own = reading({ id: '00000000-0000-7000-8000-000000000e00', number: '14' });
+    setup({ card: card({ reading_id: own.id }), card_reading: own, reading: reading() });
+    await openCard();
+    described(t.fields.number);
+    expect(input(t.fields.counterparty)).not.toHaveAccessibleDescription();
+    type(t.fields.number, '15');
+    expect(input(t.fields.number)).not.toHaveAccessibleDescription();
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ reading_id: own.id }));
+  });
+
+  it.each(['several_totals', 'other_currency', 'unreadable'] as const)('keeps the sums and says why: %s (AC-73)', async (issue) => {
+    setup({ card: card() });
+    readAnswer = () => answerWith(reading({ amounts_issue: issue, vat_kopiyky: null, total_kopiyky: null }));
+    await openCard();
+    fireEvent.click(readButton());
+    click(t.replaceAll);
+    await readFilled();
+    expect(plain(t.amount.total)).toBe('51300,00');
+    expect(screen.getByText(t.amountsIssue[issue])).toBeInTheDocument();
+  });
+
+  it('opens other printed sums in «Ввести вручну» as printed (AC-73)', async () => {
+    setup();
+    readAnswer = () => answerWith(reading({ vat_kopiyky: 70000, total_kopiyky: 1070000 }));
+    await openCard();
+    fireEvent.click(readButton());
+    await readFilled();
+    expect(screen.queryByLabelText(t.withVat)).toBeNull();
+    expect(input(t.amount.net).value).toBe('');
+    expect(plain(t.amount.vat)).toBe('700,00');
+    expect(plain(t.amount.total)).toBe('10700,00');
+  });
+
+  it('says that the model found nothing new, and still says why there are no sums', async () => {
+    setup({ card: card() });
+    readAnswer = () =>
+      answerWith(reading({ kind: null, number: '14', document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }));
+    await openCard();
+    fireEvent.click(readButton());
+    click(t.replaceAll);
+    expect(await screen.findByText(t.noNews)).toHaveAttribute('role', 'status');
+    expect(screen.getByText(t.amountsIssue.unreadable)).toBeInTheDocument();
+    expect(screen.queryByText(t.offer)).toBeNull();
+  });
+
+  it('locks the form while reading, also a form opened again (AC-75)', async () => {
+    setup();
+    let release: () => void = () => {};
+    readAnswer = () => new Promise((resolve) => (release = () => resolve(answerWith(reading()))));
+    const router = await openCard();
+    fireEvent.click(readButton());
+    const locked = async () => {
+      const button = await screen.findByRole('button', { name: t.readingNow });
+      expect(button).toBeDisabled();
+      expect(screen.getByRole('status')).toHaveTextContent(t.readingStatus);
+      for (const label of [t.type, t.fields.document_date, t.fields.number, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
+      expect(screen.getByRole('button', { name: t.save })).toBeDisabled();
+      expect(confirmButton()).toBeDisabled();
+      expect(screen.getByRole('button', { name: t.uploadVersion })).toBeDisabled();
+    };
+    await locked();
+    await act(() => router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } }));
+    await act(() => router.navigate({ to: '/o/$associationId/documents/$documentId', params: { associationId: association, documentId: v2 } }));
+    await locked();
+    await act(async () => release());
+    // The answer came to a form that did not press: it is offered.
+    expect(await screen.findByText(t.offer)).toBeInTheDocument();
+    expect(input(t.fields.number).value).toBe('');
+    expect(input(t.fields.number)).toBeEnabled();
+    expect(readCalls()).toHaveLength(1);
+  });
+
+  it('never fills another version with a late answer', async () => {
+    setup({ versions: [v1, v2].map((id) => ({ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' })) });
+    documents[v1] = document(v1, { card: emptyCard, superseded: true });
+    let release: () => void = () => {};
+    readAnswer = () => new Promise((resolve) => (release = () => resolve(answerWith(reading()))));
+    const router = await openCard(v1);
+    const go = (documentId: string) => act(() => router.navigate({ to: '/o/$associationId/documents/$documentId', params: { associationId: association, documentId } }));
+    await go(v2);
+    fireEvent.click(await screen.findByRole('button', { name: t.read }));
+    await go(v1);
+    await act(async () => release());
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(input(t.fields.number).value).toBe('');
+  });
+
+  it('refuses the save over a card changed meanwhile and keeps what is on screen (AC-51)', async () => {
+    setup({ card: card() });
+    readAnswer = () => {
+      documents[v2] = { ...documents[v2]!, card: card({ revision: 3, number: '99' }) };
+      return answerWith(reading({ due_text: null }));
+    };
+    writeAnswer = () => problem(409, 'governance.document_card_conflict');
+    await openCard();
+    fireEvent.click(readButton());
+    click(t.onlyEmpty);
+    await screen.findByText(t.noNews);
+    expect(input(t.fields.number).value).toBe('14');
+    click(t.save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.document_card_conflict']!);
+    expect(bodies[0]).toMatchObject({ card_revision: 2, number: '14' });
+    expect(input(t.fields.number).value).toBe('14');
+  });
+
+  it('offers a reading that was never saved without a new request (AC-76)', async () => {
+    setup({ reading: reading() });
+    await openCard();
+    expect(screen.getByRole('alert')).toHaveTextContent(t.offer);
+    click(t.offerShow);
+    await readFilled();
+    described(t.fields.number);
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(readCalls()).toHaveLength(0);
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ reading_id: reading().id, number: '208' }));
+  });
+
+  it('asks replace or only empty for an offer over a filled card, without the Google words', async () => {
+    setup({ card: card(), reading: reading() });
+    await openCard();
+    click(t.offerShow);
+    expect(screen.getByRole('dialog')).toHaveAccessibleDescription(t.replaceText);
+    click(t.onlyEmpty);
+    expect(input(t.fields.number).value).toBe('14');
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(readCalls()).toHaveLength(0);
+  });
+
+  it.each([
+    ['a saved or confirmed card', { reading: reading({ unsaved: false }) }],
+    ['a replaced version', { reading: reading(), superseded: true }],
+    ['only a reason about the sums', { reading: reading({ kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }) }],
+  ])('offers nothing for %s', async (_, over) => {
+    setup(over);
+    await openCard();
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(readButton()).toBeInTheDocument();
+  });
+
+  it.each([
+    ['reading is off', { reading_available: false }, t.readOff],
+    ['the version is replaced', { superseded: true }, t.replaced],
+  ])('is off with the reason when %s (AC-74)', async (_, over, why) => {
+    setup(over);
+    await openCard();
+    expect(readButton()).toBeDisabled();
+    expect(whyOf(readButton())).toBe(why);
+  });
+
+  it('leaves manual entry working with reading off', async () => {
+    setup({ reading_available: false });
+    await openCard();
+    type(t.fields.number, '5');
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ number: '5', reading_id: null }));
+  });
+
+  it.each([
+    [409, 'governance.reading_in_progress', t.refusal['governance.reading_in_progress']!],
+    [409, 'governance.document_superseded', t.refusal['governance.document_superseded']!],
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [422, 'governance.document_unreadable', t.refusal['governance.document_unreadable']!],
+    [429, 'governance.reading_limit_reached', t.refusal['governance.reading_limit_reached']!],
+    [503, 'governance.reading_unavailable', t.refusal['governance.reading_unavailable']!],
+    [503, 'governance.reading_refused', t.refusal['governance.reading_refused']!],
+    [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+    [404, 'governance.not_found', t.notFound],
+    [500, undefined, t.readFailed],
+  ] as const)('says what happened on %i %s and keeps what was typed (AC-74, AC-75)', async (status, code, text) => {
+    setup();
+    readAnswer = () => problem(status, code);
+    await openCard();
+    type(t.fields.description, 'мій опис');
+    type(t.fields.number, '5');
+    fireEvent.click(readButton());
+    click(t.replaceAll);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText('server text')).toBeNull();
+    expect(input(t.fields.number).value).toBe('5');
+    expect(input(t.fields.description).value).toBe('мій опис');
+    expect(screen.getByRole('button', { name: t.save })).toBeEnabled();
+    if (code === 'governance.document_superseded') expect(screen.getByRole('button', { name: t.loadCurrent })).toBeInTheDocument();
+  });
+
+  it('reads the card again when the answer is lost, so that a stored reading is offered', async () => {
+    setup();
+    readAnswer = () => {
+      documents[v2] = { ...documents[v2]!, reading: reading() };
+      return Promise.reject(new TypeError('Failed to fetch'));
+    };
+    await openCard();
+    fireEvent.click(readButton());
+    expect(await screen.findByText(t.offer)).toBeInTheDocument();
+    expect(screen.getByText(t.readFailed)).toBeInTheDocument();
   });
 });

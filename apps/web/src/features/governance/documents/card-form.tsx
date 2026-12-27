@@ -2,7 +2,7 @@ import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
 import { getUploadDocumentMutationKey, useConfirmDocumentAmount, useListBoardMembers, useSaveDocumentCard, type UploadDocumentMutationVariables } from '@/api/gen/endpoints/governance/governance';
-import { DocumentKind, type DocumentCard, type LibraryDocumentDetail } from '@/api/gen/model';
+import { DocumentKind, type LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -15,8 +15,9 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, cardRefusal, type ControlProps, Field, fromCard, readAmount, Sums, toInput, type Values } from './amounts';
+import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
+import { type Draft, useReading } from './reading';
 import { storeDocument } from './shared';
 
 const t = uk.documents;
@@ -39,7 +40,7 @@ export function CardForm({
   const queryClient = useQueryClient();
   // What the person types, and the card they started from. Until the first keystroke the form follows the server;
   // from then on a refetch changes neither, so typed values stay and the old revision is sent (AC-51).
-  const [draft, setDraft] = useState<{ base: DocumentCard; values: Values }>();
+  const [draft, setDraft] = useState<Draft>();
   const [unread, setUnread] = useState<string[]>([]);
   const base = draft?.base ?? detail.card;
   const saved = fromCard(base);
@@ -59,7 +60,7 @@ export function CardForm({
     mutationKey: getUploadDocumentMutationKey(),
     predicate: (m) => (m.state.variables as UploadDocumentMutationVariables | undefined)?.data.previous_version_id === detail.id,
   });
-  const busy = save.isPending || confirm.isPending || uploading > 0;
+  const writing = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
@@ -70,6 +71,22 @@ export function CardForm({
     save.reset();
     confirm.reset();
   };
+  const read = useReading({
+    associationId,
+    detail,
+    form: { ...draft, base, values },
+    busy: writing,
+    refetch,
+    onStart: reset,
+    onApply: (next) => {
+      reset();
+      setUnread([]);
+      setDraft(next);
+    },
+    onLoadCurrent: () => void loadCurrent(),
+  });
+  const busy = writing || read.reading;
+  const fromModel = modelFields(values, [draft?.reading, detail.card_reading]);
   const { gone, code, named, refusal } = cardRefusal(failed);
   const errorOf = (field: string) => {
     if (unread.includes(field)) return field === 'document_date' ? t.fieldErrors[field] : t.badAmount;
@@ -81,25 +98,27 @@ export function CardForm({
     setDraft(undefined);
     setUnread([]);
     reset();
+    read.reset();
   };
 
   const set = (name: keyof Values) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { value } = e.target;
-    setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), [name]: value } }));
+    setDraft((d) => ({ ...d, base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), [name]: value } }));
   };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     reset();
+    read.reset();
     const bad: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
     // A partly typed date reads as '' (and fires no change): it must not be saved as «no date».
     if (e.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) bad.push('document_date');
     setUnread(bad);
-    if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base, values) });
+    if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base, values, draft?.reading?.id) });
   };
 
-  const field = (name: string, label: string, control: (p: ControlProps) => React.ReactNode) => (
-    <Field id={`${id}-${name}`} label={label} error={errorOf(name)}>
+  const field = (name: keyof Values, label: string, control: (p: ControlProps) => React.ReactNode) => (
+    <Field id={`${id}-${name}`} label={label} error={errorOf(name)} model={fromModel.has(name)}>
       {control}
     </Field>
   );
@@ -107,6 +126,7 @@ export function CardForm({
   return (
     <div className="min-w-0 space-y-4">
       <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
+        {read.panel}
         <div className="grid gap-4 sm:grid-cols-2">
           {field('kind', t.type, (p) => (
             <select {...p} className={selectClass} disabled={replaced || busy} value={values.kind} onChange={set('kind')}>
@@ -135,7 +155,7 @@ export function CardForm({
             <InfoHint>{t.sumsHint}</InfoHint>
           </legend>
           <Sums
-            key={base.revision}
+            key={`${base.revision}:${draft?.reading?.id}`}
             id={id}
             base={base}
             values={values}
@@ -144,12 +164,14 @@ export function CardForm({
             busy={busy}
             errorOf={errorOf}
             memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
-            onChange={(patch) => setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
+            fromModel={fromModel}
+            onChange={(patch) => setDraft((d) => ({ ...d, base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
             onConfirm={() => {
               reset();
               confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
             }}
           />
+          {draft?.reading?.amounts_issue && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.amountsIssue[draft.reading.amounts_issue]}</p>}
         </fieldset>
         {field('description', t.fields.description, (p) => (
           <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />
@@ -177,7 +199,7 @@ export function CardForm({
       <DocumentUpload
         associationId={associationId}
         previousVersionId={detail.id}
-        blocked={replaced ? t.replaced : dirty ? t.saveBeforeVersion : undefined}
+        blocked={replaced ? t.replaced : read.reading ? t.waitReading : dirty ? t.saveBeforeVersion : undefined}
         onUploaded={onUploaded}
         onSuperseded={() => void refetch()}
       />

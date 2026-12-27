@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 
 import type { BeforePdfIssue, Protocol } from '@/api/gen/model';
@@ -15,11 +16,12 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
   const index = items.findIndex((i) => i.id === issue.agenda_item_id);
   const linked = items[index]?.documents.find((d) => d.id === issue.item_document_id);
   const where = [index >= 0 && uk.protocolPage.item(index + 1), linked && documentTitle(linked.document)].filter(Boolean).join(', ');
-  return [where, t.kind[issue.kind]].filter(Boolean).join(': ');
+  const text = [where, t.kind[issue.kind]].filter(Boolean).join(': ');
+  return { text, documentId: linked?.document.id };
 }
 
 // «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
-export function ReadinessCard({ protocol }: { protocol: Protocol }) {
+export function ReadinessCard({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
   const id = useId();
   const blocked = protocol.before_pdf.some((i) => i.blocking);
 
@@ -35,15 +37,24 @@ export function ReadinessCard({ protocol }: { protocol: Protocol }) {
       )}
       {protocol.before_pdf.length > 0 && (
         <ul aria-labelledby={id} className="space-y-2 text-[13px]">
-          {protocol.before_pdf.map((issue) => (
-            <li key={`${issue.kind}-${issue.agenda_item_id}-${issue.item_document_id}`} className="flex items-start gap-2">
-              <StatusGlyph state={issue.blocking ? 'attention' : 'neutral'} className="mt-0.5" />
-              <span className={issue.blocking ? 'min-w-0 break-words' : 'min-w-0 break-words text-muted-foreground'}>
-                {words(issue, protocol)}
-                {!issue.blocking && ` ${t.advice}`}
-              </span>
-            </li>
-          ))}
+          {protocol.before_pdf.map((issue) => {
+            const { text, documentId } = words(issue, protocol);
+            return (
+              <li key={`${issue.kind}-${issue.agenda_item_id}-${issue.item_document_id}`} className="flex items-start gap-2">
+                <StatusGlyph state={issue.blocking ? 'attention' : 'neutral'} className="mt-0.5" />
+                <span className={issue.blocking ? 'min-w-0 break-words' : 'min-w-0 break-words text-muted-foreground'}>
+                  {documentId ? (
+                    <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId }} search={{ protocol: protocol.id }}>
+                      {text}
+                    </Link>
+                  ) : (
+                    text
+                  )}
+                  {!issue.blocking && ` ${t.advice}`}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
       <div className="flex items-center gap-1">

@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 
 import { useGetDocument } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentVersion, LibraryDocumentDetail } from '@/api/gen/model';
+import type { LibraryDocumentDetail } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -18,26 +18,15 @@ import { documentTitle, ProtocolLinks, StateBadge, versionOf } from './shared';
 
 const t = uk.documents;
 
-// The end of the chain that starts at this version.
-function latestOf(id: string, versions: DocumentVersion[]) {
-  let latest = id;
-  // Bounded by the number of versions, so a broken chain cannot loop.
-  for (let i = 0; i < versions.length; i += 1) {
-    const next = versions.find((v) => v.previous_version_id === latest);
-    if (!next) break;
-    latest = next.id;
-  }
-  return latest;
-}
-
 // `protocol` is the protocol the card was opened from: the way back leads there and follows the versions.
 export function DocumentScreen({ documentId, protocol }: { documentId: string; protocol?: string }) {
   const { associationId } = useParams({ from: '/o/$associationId' });
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
   const query = useGetDocument(associationId, documentId, { query: { retry: false } });
-  const detail = query.data?.data;
   const status = (query.error as { status?: number } | null)?.status;
+  // A document that is gone is not shown from the cache.
+  const detail = status === 404 ? undefined : query.data?.data;
   const disabled = isDisabledProblem(query.error);
   // A failed refetch keeps the card (and what was typed) on screen, unless the access itself is gone.
   const fallback = query.isError && !disabled && (!detail || status === 401 || isNoAccessProblem(query.error));
@@ -76,10 +65,11 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
                     documentId={detail.id}
                     title={documentTitle(detail)}
                     usedIn={detail.used_in}
+                    // Typed card fields go with the document: nothing to ask about.
                     onDeleted={() =>
                       protocol
-                        ? navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId: protocol } })
-                        : navigate({ to: '/o/$associationId/documents', params: { associationId } })
+                        ? navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId: protocol }, ignoreBlocker: true })
+                        : navigate({ to: '/o/$associationId/documents', params: { associationId }, ignoreBlocker: true })
                     }
                   />
                 </div>
@@ -92,7 +82,7 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
                 {detail.superseded && (
                   <p className="text-sm">
                     {t.replaced}{' '}
-                    <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: latestOf(detail.id, detail.versions) }} search={{ protocol }}>
+                    <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: detail.versions.at(-1)!.id }} search={{ protocol }}>
                       {t.latest}
                     </Link>
                   </p>

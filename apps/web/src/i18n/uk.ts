@@ -492,6 +492,7 @@ export const uk = {
       description: 'Опис не довший за 2000 символів.',
       fragments: 'Текст задовгий або має недопустимі символи (до 10 000 символів).',
     } as Record<string, string>,
+    goneValue: 'У тексті є значення документа, якого вже немає в пункті. Приберіть це значення.',
     refusal: {
       'governance.draft_revision_conflict': 'Протокол щойно змінили. Введене лишилося на екрані. Спробуйте ще раз.',
       'governance.protocol_locked': 'Протокол підписано, його вже не можна змінити.',
@@ -674,8 +675,3 @@ const uahParts = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maxi
 
 export const formatUah = (amount: number) => `${uahParts.format(amount)} грн`;
 
-// "184 500" and ",00" separately, so the integer part can be set large.
-export const splitUah = (amount: number) => {
-  const [int = '', frac = '00'] = uahParts.format(amount).split(',');
-  return { int, frac: `,${frac} грн` };
-};

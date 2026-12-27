@@ -101,20 +101,22 @@ export function Field({ id, label, error, children }: { id: string; label: strin
   );
 }
 
+// ПДВ 20% inside the total, half a kopiyka up.
+const vatOf = (total: number) => Math.floor((total + 3) / 6);
+
 const saysVat = (card: DocumentCard) => card.vat.amount_kopiyky !== null;
 // Three fields for a stored card that one «Сума до сплати» cannot show: neither total only nor exactly 20% ПДВ.
 const needsManual = ({ net, vat, total }: DocumentCard) => {
   if (net.amount_kopiyky === null && vat.amount_kopiyky === null) return false;
   if (total.amount_kopiyky === null) return true;
-  const tax = Math.floor((total.amount_kopiyky + 3) / 6);
+  const tax = vatOf(total.amount_kopiyky);
   return vat.amount_kopiyky !== tax || net.amount_kopiyky !== total.amount_kopiyky - tax;
 };
 
-// ПДВ 20% inside the total, half a kopiyka up.
 const split = (total: string, withVat: boolean) => {
   const kopiyky = readAmount(total);
   if (!withVat || kopiyky == null) return { net: '', vat: '' };
-  const vat = Math.floor((kopiyky + 3) / 6);
+  const vat = vatOf(kopiyky);
   return { net: writeAmount(kopiyky - vat), vat: writeAmount(vat) };
 };
 

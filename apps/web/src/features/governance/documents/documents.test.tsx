@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
+import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -114,9 +114,9 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   return Promise.resolve(found ? json(200, found) : problem(404, 'governance.not_found'));
 }
 
-function open(initial: string) {
+function open(initial: string, history = createMemoryHistory({ initialEntries: [initial] })) {
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [initial] }) });
+  const router = createRouter({ routeTree, context: { queryClient }, history });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -497,6 +497,14 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     await waitFor(() => expect(bodies[1]).toMatchObject({ net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 10000 }));
   });
 
+  it('splits 0,03 грн into ПДВ 0,01 and 0,02 without it', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard }) };
+    await openCard();
+    type(t.amount.total, '0,03');
+    fireEvent.click(screen.getByLabelText(t.withVat));
+    expect(screen.getByText(/^Без ПДВ:/).textContent).toBe(t.split('0,02', '0,01'));
+  });
+
   it('opens a card that is not 20% in manual mode, unchanged, and says why it cannot be confirmed', async () => {
     documents = { [v2]: document(v2, { card: card({ total: amount(5130001) }) }) };
     await openCard();
@@ -587,6 +595,83 @@ describe('two people with one card (AC-51)', () => {
     expect(input(t.fields.number).value).toBe('14');
     click(t.loadCurrent);
     await waitFor(() => expect(input(t.fields.number).value).toBe('99'));
+  });
+});
+
+describe('leaving a card with unsaved fields', () => {
+  const versions = [
+    { id: v1, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },
+    { id: v2, previous_version_id: v1, created_at: '2027-01-10T09:10:00Z' },
+  ];
+  const leave = uk.protocolPage.leave;
+
+  it('asks on tab close only while something is typed', async () => {
+    // Only a browser history listens to the window.
+    window.history.replaceState(null, '', cardPath(v2));
+    const history = createBrowserHistory();
+    open(cardPath(v2), history);
+    await screen.findByRole('button', { name: t.save });
+    const unload = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(unload()).toBe(false);
+    type(t.fields.number, '15');
+    expect(unload()).toBe(true);
+    cleanup();
+    history.destroy();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('asks first on a link; leaving drops what was typed', async () => {
+    documents = { [v1]: document(v1, { versions, superseded: true }), [v2]: document(v2, { versions }) };
+    const router = await openCard(v1);
+    fireEvent.click(screen.getByRole('link', { name: t.latest }));
+    await waitFor(() => expect(input(t.fields.number)).toBeEnabled());
+    type(t.fields.number, '15');
+    fireEvent.click(screen.getByRole('link', { name: t.version(1, '08.01.2027') }));
+    let dialog = await screen.findByRole('dialog', { name: leave.title });
+    fireEvent.click(within(dialog).getByRole('button', { name: leave.stay }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(router.state.location.pathname).toBe(cardPath(v2));
+    expect(input(t.fields.number).value).toBe('15');
+    fireEvent.click(screen.getByRole('link', { name: t.version(1, '08.01.2027') }));
+    dialog = await screen.findByRole('dialog', { name: leave.title });
+    fireEvent.click(within(dialog).getByRole('button', { name: leave.go }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(v1)));
+    expect(input(t.fields.number).value).toBe('14');
+  });
+
+  it('holds nobody who has lost the access', async () => {
+    const router = await openCard();
+    type(t.fields.number, '15');
+    await act(() => router.navigate({ to: '/sign-in' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).not.toBe(cardPath(v2));
+  });
+
+  it('does not ask after the document is deleted', async () => {
+    const router = await openCard();
+    type(t.fields.number, '15');
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    click(t.delete);
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(screen.queryByRole('dialog', { name: leave.title })).toBeNull();
+  });
+
+  it('replaces a cached card with «Такого документа немає» when the document is gone', async () => {
+    await openCard();
+    documents = {};
+    await refetchCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.notFound);
+    expect(screen.queryByRole('button', { name: t.save })).toBeNull();
+    expect(screen.queryByText('Кошторис № 14')).toBeNull();
   });
 });
 
@@ -745,6 +830,42 @@ describe('deleting a document', () => {
       init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.document_in_use')) : fakeApi(url, init)));
     await remove();
     expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+  });
+
+  it('keeps the dialog with the reason open when the refreshed card turns out to be in use', async () => {
+    await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      documents = { [v2]: document(v2, { used_in: [{ protocol_id: v1, meeting_date: '2027-03-03', state: 'draft' }] }) };
+      return Promise.resolve(problem(409, 'governance.document_in_use'));
+    }));
+    await remove();
+    await screen.findByText(new RegExp(`${t.usedInCard}`));
+    const open_ = screen.getByRole('dialog');
+    expect(within(open_).getByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
+    fireEvent.click(within(open_).getByRole('button', { name: uk.confirmDelete.cancel }));
+    await waitFor(() => expect(screen.getByRole('button', { name: uk.documents.delete })).toHaveAttribute('aria-disabled', 'true'));
+  });
+
+  it('sends nothing when the dialog is cancelled', async () => {
+    await openCard();
+    fireEvent.click(within(await dialog()).getByRole('button', { name: uk.confirmDelete.cancel }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(deletions()).toEqual([]);
+  });
+
+  it('deletes from the library list, which is read again without it', async () => {
+    open(listPath);
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return fakeApi(url, init);
+      calls.push(`DELETE ${String(url)}`);
+      documents = {};
+      return Promise.resolve(new Response(null, { status: 204 }));
+    }));
+    fireEvent.click(await screen.findByRole('button', { name: t.deleteLabel('Кошторис № 14') }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    expect(await screen.findByText(t.empty)).toBeInTheDocument();
+    expect(deletions()).toEqual([`DELETE ${getGetDocumentUrl(association, v2)}`]);
   });
 
   it('is off with the dates on a document that protocols use, in the library too', async () => {

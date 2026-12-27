@@ -1843,9 +1843,9 @@ export const getAddCaseDocumentUrl = (associationId: string,
 }
 
 /**
- * A version with `previous_version_id` marks every slot of an open draft that cites the previous
- * version `needs_review`, and returns a готовий до голосування / готовий до підпису draft to чернетка
- * (AC-09, AC-05d, AC-14b). The file is streamed to storage before the transaction (Flow 8).
+ * A version with `previous_version_id` changes no protocol: a decision text keeps the last confirmed
+ * values, marked, until the card of the new version is confirmed (ADR-0020, AC-60). A version that was
+ * already replaced takes no new one. The file is streamed to storage before the transaction (Flow 8).
  * @summary Upload a document, or a newer version of one, into a справа (US-04, AC-09, Flow 3, Flow 8)
  */
 export const addCaseDocument = async (associationId: string,
@@ -4887,8 +4887,9 @@ export const getSaveAgendaItemWordingUrl = (associationId: string,
 /**
  * Any current член правління may edit. Saves a new wording version with its author and time; every
  * slot keeps its value and source. A `document` or `slot` that is not of this item is a 422 at
- * `/fragments/<index>`. A draft готовий до голосування / готовий до підпису returns to
- * чернетка: the open round closes, the print copy is voided, the number stays.
+ * `/fragments/<index>`. A protocol out of чернетка is refused with `409
+ * governance.transition_not_allowed` (`governance.protocol_locked` once signed) until voting and
+ * printing exist.
  * @summary Reword an agenda item's subject and text (AC-29, AC-05d, AC-14b, Flows 1, 3)
  */
 export const saveAgendaItemWording = async (associationId: string,

@@ -62,7 +62,7 @@
 | [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | Andrii Opryshko | L | T25, T28, T29, T30, T31, T32, T34, T35, T36, T42, T43 | todo |
 | [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | done |
 | [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | done |
-| [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document and fills the card form (task C) | ports | Andrii Opryshko | L | T45, T46 | todo |
+| [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document and fills the card form (task C) | ports | Andrii Opryshko | L | T45, T46 | done |
 
 **Total:** 47 tasks, ~33.25 person-days, 12 dependency phases.
 

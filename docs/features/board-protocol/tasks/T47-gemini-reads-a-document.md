@@ -18,7 +18,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "done"
 ---
 
 # T47 — Gemini reads a document and fills the card form
@@ -78,7 +78,8 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - [x] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
 - [x] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
 - [x] A second association can neither split nor see parts
-- [x] AC-82: the window works for two and more documents, on a phone, by keyboard and with a screen reader
+- [x] AC-82: the window works for two and more documents, on a phone and by keyboard, with names and announcements for a
+  screen reader (axe and tests; not tried with a real one)
 - [x] AC-82: a partly refused press names what is saved, keeps the typed text, and the next press sends only the rest
 - [ ] Before release, on the real API: a photo close to 20 MB (ADR-0021) and a damaged or locked PDF
 - [x] A request Google refuses for its own shape is not shown as an unreadable file

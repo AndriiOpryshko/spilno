@@ -53,15 +53,15 @@ func detach(ctx context.Context, doc *model.Context, first, last int) error {
 			continue
 		}
 		keep(page, pageKeys)
-		content, err := doc.PageContent(page, n)
-		if err != nil && !errors.Is(err, model.ErrNoContent) {
+		used, err := w.drawnByPage(page)
+		if err != nil {
 			return err
 		}
 		resources := types.Dict{}
 		if inherited.Resources != nil {
 			resources = inherited.Resources.Clone().(types.Dict)
 		}
-		if page["Resources"], err = w.prune(resources, names(content), 0); err != nil {
+		if page["Resources"], err = w.prune(resources, used, 0); err != nil {
 			return err
 		}
 		// ExtractPages copies them whole, so what may not come along is dropped from them here.
@@ -131,6 +131,10 @@ func (w walk) prune(resources types.Dict, used map[string]bool, depth int) (type
 	if err := w.inherited(resources, used); err != nil {
 		return nil, err
 	}
+	// Content never names the colour spaces that stand in for the device ones.
+	for _, name := range []string{"DefaultGray", "DefaultRGB", "DefaultCMYK"} {
+		used[name] = true
+	}
 	out := types.Dict{}
 	for category, o := range resources {
 		if category == "ProcSet" {
@@ -154,11 +158,84 @@ func (w walk) prune(resources types.Dict, used map[string]bool, depth int) (type
 	return out, nil
 }
 
+// drawnByPage are the names the page's content and the appearances of its annotations take from its resources. Each
+// stream is scanned by itself: the library's joined content would read the end of one and the start of the next as one.
+func (w walk) drawnByPage(page types.Dict) (map[string]bool, error) {
+	contents, err := w.doc.Dereference(page["Contents"])
+	if err != nil {
+		return nil, err
+	}
+	streams, several := contents.(types.Array)
+	if !several {
+		streams = types.Array{page["Contents"]}
+	}
+	used, err := w.namesIn(streams)
+	if err != nil {
+		return nil, err
+	}
+	annotations, err := w.doc.DereferenceArray(page["Annots"])
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range annotations {
+		annotation, err := w.doc.DereferenceDict(a)
+		if err != nil {
+			return nil, err
+		}
+		appearances, err := w.doc.DereferenceDict(annotation["AP"])
+		if err != nil {
+			return nil, err
+		}
+		for _, o := range appearances {
+			// One stream, or one for each state.
+			value, err := w.doc.Dereference(o)
+			if err != nil {
+				return nil, err
+			}
+			states := []types.Object{o}
+			if d, ok := value.(types.Dict); ok {
+				states = slices.Collect(maps.Values(d))
+			}
+			for _, state := range states {
+				drawn, err := w.drawnBy(state)
+				if err != nil {
+					return nil, err
+				}
+				for _, name := range drawn {
+					used[name] = true
+				}
+			}
+		}
+	}
+	return used, nil
+}
+
+func (w walk) namesIn(streams []types.Object) (map[string]bool, error) {
+	found := map[string]bool{}
+	for _, s := range streams {
+		if s == nil {
+			continue // a page without content
+		}
+		sd, _, err := w.doc.DereferenceStreamDict(s)
+		if err != nil {
+			return nil, err
+		}
+		if sd == nil {
+			continue
+		}
+		if err := w.doc.DecodeStream(sd); err != nil {
+			return nil, err
+		}
+		maps.Copy(found, names(sd.Content))
+	}
+	return found, nil
+}
+
 // inherited adds to used the names of whatever draws with these resources for want of its own: a form, a pattern, the
-// glyphs of a Type 3 font. Each name is followed once, however long the chain.
+// glyphs of a Type 3 font, the soft mask of a graphics state. Each name is followed once, however long the chain.
 func (w walk) inherited(resources types.Dict, used map[string]bool) error {
 	byName := map[string][]types.Object{}
-	for _, category := range []string{"XObject", "Pattern", "Font"} {
+	for _, category := range []string{"XObject", "Pattern", "Font", "ExtGState"} {
 		entries, err := w.doc.DereferenceDict(resources[category])
 		if err != nil {
 			return err
@@ -187,8 +264,8 @@ func (w walk) inherited(resources types.Dict, used map[string]bool) error {
 	return nil
 }
 
-// drawnBy are the names o takes from the resources around it: none for one with its own, an image, a shading pattern
-// or a font that is not of Type 3.
+// drawnBy are the names o takes from the resources around it: none for one with its own, an image, a shading pattern,
+// a font that is not of Type 3 or a graphics state without a mask.
 func (w walk) drawnBy(o types.Object) ([]string, error) {
 	ref, indirect := o.(types.IndirectRef)
 	if indirect {
@@ -206,7 +283,14 @@ func (w walk) drawnBy(o types.Object) ([]string, error) {
 		if s := value.NameEntry("Subtype"); value.Dict["Resources"] == nil && (s == nil || *s == "Form") {
 			streams = []types.Object{o}
 		}
-	case types.Dict: // a font
+	case types.Dict: // a font or a graphics state
+		mask, err := w.doc.Dereference(value["SMask"])
+		if err != nil {
+			return nil, err
+		}
+		if mask, ok := mask.(types.Dict); ok { // otherwise the name None, or no mask
+			return w.drawnBy(mask["G"])
+		}
 		if s := value.NameEntry("Subtype"); s != nil && *s == "Type3" && value["Resources"] == nil {
 			procs, err := w.doc.DereferenceDict(value["CharProcs"])
 			if err != nil {
@@ -215,19 +299,9 @@ func (w walk) drawnBy(o types.Object) ([]string, error) {
 			streams = slices.Collect(maps.Values(procs))
 		}
 	}
-	found := map[string]bool{}
-	for _, s := range streams {
-		sd, _, err := w.doc.DereferenceStreamDict(s)
-		if err != nil {
-			return nil, err
-		}
-		if sd == nil {
-			continue
-		}
-		if err := w.doc.DecodeStream(sd); err != nil {
-			return nil, err
-		}
-		maps.Copy(found, names(sd.Content))
+	found, err := w.namesIn(streams)
+	if err != nil {
+		return nil, err
 	}
 	out := slices.Collect(maps.Keys(found))
 	if indirect {
@@ -331,6 +405,11 @@ func (w walk) annotations(page types.Dict) error {
 		if kind == nil || !slices.Contains(visibleKinds, *kind) {
 			continue
 		}
+		if *kind == "Widget" {
+			if err := w.shownWithoutForm(d); err != nil {
+				return err
+			}
+		}
 		keep(d, annotationKeys)
 		if err := w.dict(d, nil, 0); err != nil {
 			return err
@@ -342,4 +421,93 @@ func (w walk) annotations(page types.Dict) error {
 		page["Annots"] = out
 	}
 	return nil
+}
+
+var errFormOnly = errors.New("pdfpages: a field's value is drawn from the form")
+
+// shownWithoutForm refuses a field whose value a viewer draws from the form's definition, which does not come along:
+// one with no appearance of its own, or one the form says to draw anew.
+func (w walk) shownWithoutForm(widget types.Dict) error {
+	var kind *string
+	var value types.Object
+	for field, depth := widget, 0; field != nil; depth++ {
+		if depth > maxDepth {
+			return errTooDeep
+		}
+		if kind == nil {
+			kind = field.NameEntry("FT")
+		}
+		if value == nil {
+			var err error
+			if value, err = w.doc.Dereference(field["V"]); err != nil {
+				return err
+			}
+		}
+		var err error
+		if field, err = w.doc.DereferenceDict(field["Parent"]); err != nil {
+			return err
+		}
+	}
+	switch v := value.(type) {
+	case nil:
+		return nil
+	case types.Name:
+		if v == "Off" {
+			return nil
+		}
+	case types.StringLiteral:
+		if v == "" {
+			return nil
+		}
+	case types.HexLiteral:
+		if v == "" {
+			return nil
+		}
+	case types.Array:
+		if len(v) == 0 {
+			return nil
+		}
+	}
+	if kind != nil && *kind == "Sig" {
+		return nil // without an appearance there is nothing to see
+	}
+	catalog, err := w.doc.Catalog()
+	if err != nil {
+		return err
+	}
+	form, err := w.doc.DereferenceDict(catalog["AcroForm"])
+	if err != nil {
+		return err
+	}
+	if anew := form.BooleanEntry("NeedAppearances"); anew != nil && *anew {
+		return errFormOnly
+	}
+	shown, err := w.appearanceShown(widget)
+	if err != nil || shown {
+		return err
+	}
+	return errFormOnly
+}
+
+// appearanceShown says whether the widget has a normal appearance, for its current state when it has several.
+func (w walk) appearanceShown(widget types.Dict) (bool, error) {
+	appearances, err := w.doc.DereferenceDict(widget["AP"])
+	if err != nil {
+		return false, err
+	}
+	normal, err := w.doc.Dereference(appearances["N"])
+	if err != nil {
+		return false, err
+	}
+	if states, several := normal.(types.Dict); several {
+		state := widget.NameEntry("AS")
+		if state == nil {
+			return false, nil
+		}
+		if normal, err = w.doc.Dereference(states[*state]); err != nil {
+			return false, err
+		}
+	}
+	_, stream := normal.(types.StreamDict)
+	return stream, nil
 }

@@ -63,7 +63,8 @@ Shape:
   However the child ends, unless well, the file is unreadable and the API goes on.
 - **What a new file keeps.** The library copies everything a kept page refers to, so before cutting, links, bookmarks,
   form definitions, metadata, attached files and unused shared resources are dropped and the other pages are emptied:
-  a new file keeps what draws its pages, nothing of the others. A layer hidden in the original stays hidden.
+  a new file keeps what draws its pages, nothing of the others. A layer hidden in the original stays hidden. A file
+  with a form whose filled values only the form's definition draws is refused rather than cut without them.
 
 ## Consequences
 

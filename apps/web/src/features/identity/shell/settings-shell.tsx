@@ -70,28 +70,27 @@ export function SettingsShell({ associationId, children }: { associationId?: str
               <SignOutButton className="hover:bg-accent" />
             </div>
           </header>
-          <nav aria-label={uk.shell.settingsTabs} className="mx-auto flex w-full max-w-2xl flex-wrap gap-1 px-4 pt-4 text-sm">
-            {settingsId && (
-              <Link to="/o/$associationId/settings" params={{ associationId: settingsId }} {...tab(pathname.startsWith('/o/'))}>
-                {session.data.data.hosted === false ? uk.nav.settings : uk.settings.title}
-              </Link>
-            )}
-            {session.data.data.hosted !== false && (
-              <>
-                <Link to="/applications" search={{ from: associationId }} activeOptions={{ exact: true }} {...tab(applications)}>
-                  {uk.applications.filing.linkOpen}
+          {/* One association has only the settings here, which have their own tabs: no second bar. */}
+          {session.data.data.hosted !== false && (
+            <nav aria-label={uk.shell.settingsTabs} className="mx-auto flex w-full max-w-2xl flex-wrap gap-1 px-4 pt-4 text-sm">
+              {settingsId && (
+                <Link to="/o/$associationId/settings" params={{ associationId: settingsId }} {...tab(pathname.startsWith('/o/'))}>
+                  {uk.settings.title}
                 </Link>
-                <Link to="/applications/new" search={{ kind: 'connection', from: associationId }} {...tab(connection)}>
-                  {uk.applications.filing.connectionTitle}
-                </Link>
-              </>
-            )}
-            {session.data.data.hosted !== false && session.data.data.is_operator && (
-              <Link to="/operator" search={{ from: associationId }} {...tab(/^\/operator(\/|$)/.test(pathname))}>
-                {uk.operator.entry}
+              )}
+              <Link to="/applications" search={{ from: associationId }} activeOptions={{ exact: true }} {...tab(applications)}>
+                {uk.applications.filing.linkOpen}
               </Link>
-            )}
-          </nav>
+              <Link to="/applications/new" search={{ kind: 'connection', from: associationId }} {...tab(connection)}>
+                {uk.applications.filing.connectionTitle}
+              </Link>
+              {session.data.data.is_operator && (
+                <Link to="/operator" search={{ from: associationId }} {...tab(/^\/operator(\/|$)/.test(pathname))}>
+                  {uk.operator.entry}
+                </Link>
+              )}
+            </nav>
+          )}
         </>
       )}
       <main className="mx-auto w-full max-w-2xl px-4 py-8 [&_h1]:text-2xl [&>form]:m-0 [&>form]:max-w-none [&>form]:p-0 [&>section]:m-0 [&>section]:max-w-none">{children}</main>

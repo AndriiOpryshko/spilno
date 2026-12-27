@@ -33,6 +33,7 @@ func (s *Funds) Fund(ctx context.Context) (domain.Fund, error) {
 		return domain.Fund{}, err
 	}
 	f := domain.Fund{
+		HasManagingCompany: r.HasManagingCompany, CompanyManagesFund: r.CompanyManagesFund,
 		Name: r.Name.String, IBAN: r.Iban.String, BankName: r.BankName.String,
 		ManagingCompanyName: r.ManagingCompanyName.String, ManagingCompanyEDRPOU: r.ManagingCompanyEdrpou.String,
 		ContractDocumentID: uuidPtr(r.ContractDocumentID), AgreementDocumentID: uuidPtr(r.AgreementDocumentID),
@@ -72,8 +73,9 @@ func (s *Funds) SaveFund(ctx context.Context, f domain.Fund) error {
 		contribution = pgtype.Int8{Int64: *f.ContributionKopiyky, Valid: true}
 	}
 	return q.SaveFund(ctx, sqlcgen.SaveFundParams{
-		AssociationID: associationID(ctx),
-		Name:          optText(f.Name), Iban: optText(f.IBAN), BankName: optText(f.BankName),
+		AssociationID:      associationID(ctx),
+		HasManagingCompany: f.HasManagingCompany, CompanyManagesFund: f.CompanyManagesFund,
+		Name: optText(f.Name), Iban: optText(f.IBAN), BankName: optText(f.BankName),
 		ContributionKopiyky: contribution,
 		ManagingCompanyName: optText(f.ManagingCompanyName), ManagingCompanyEdrpou: optText(f.ManagingCompanyEDRPOU),
 		ContractDocumentID: optUUID(f.ContractDocumentID), AgreementDocumentID: optUUID(f.AgreementDocumentID),

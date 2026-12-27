@@ -18,7 +18,7 @@ func TestFundIsScopedToItsAssociation(t *testing.T) {
 	pool, a, b := testdb.NewTwoAssociations(t)
 	repo := postgres.NewFunds()
 	fee, day := int64(50000), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	mine := domain.Fund{Name: "Test fund", ManagingCompanyName: "Test company", ServiceFeeKopiyky: &fee, AgreementSignedOn: &day}
+	mine := domain.Fund{HasManagingCompany: true, CompanyManagesFund: true, Name: "Test fund", ManagingCompanyName: "Test company", ServiceFeeKopiyky: &fee, AgreementSignedOn: &day}
 	document := uuid.New()
 	mine.ContractDocumentID = &document
 
@@ -37,7 +37,7 @@ func TestFundIsScopedToItsAssociation(t *testing.T) {
 		}
 	})
 	inAssoc(t, pool, b, func(ctx context.Context) {
-		if got, err := repo.Fund(ctx); err != nil || got.Name != "" || got.ContractID != nil {
+		if got, err := repo.Fund(ctx); err != nil || got.HasManagingCompany || got.Name != "" || got.ContractID != nil {
 			t.Errorf("B's fund = %+v, %v; want none", got, err)
 		}
 		// Asking by A's id changes nothing under B's policy.
@@ -62,7 +62,7 @@ func TestFundIsScopedToItsAssociation(t *testing.T) {
 	})
 	inAssoc(t, pool, a, func(ctx context.Context) {
 		got, err := repo.Fund(ctx)
-		if err != nil || got.Name != "Test fund" || got.ServiceFeeKopiyky == nil || *got.ServiceFeeKopiyky != fee ||
+		if err != nil || !got.HasManagingCompany || !got.CompanyManagesFund || got.Name != "Test fund" || got.ServiceFeeKopiyky == nil || *got.ServiceFeeKopiyky != fee ||
 			got.AgreementSignedOn == nil || !got.AgreementSignedOn.Equal(day) {
 			t.Errorf("A's fund = %+v, %v", got, err)
 		}

@@ -46,11 +46,11 @@ interface Props<Values> {
   children: (state: {
     values: Values;
     errors: Partial<Record<keyof Values, string>>;
-    set: (name: keyof Values, value: string) => void;
+    set: <K extends keyof Values>(name: K, value: Values[K]) => void;
   }) => React.ReactNode;
 }
 
-export function RecordForm<Values extends Record<string, string>>({ label, current, canWrite, submitLabel = uk.associationData.save, savedText, failedText, errorTexts, conflicts, check, send, children }: Props<Values>) {
+export function RecordForm<Values extends Record<string, string | boolean>>({ label, current, canWrite, submitLabel = uk.associationData.save, savedText, failedText, errorTexts, conflicts, check, send, children }: Props<Values>) {
   const save = useMutation({ mutationFn: send });
   // Only what the person changed is kept here; every other field follows the latest read.
   const [edits, setEdits] = useState<Partial<Values>>({});
@@ -91,7 +91,7 @@ export function RecordForm<Values extends Record<string, string>>({ label, curre
     });
   };
 
-  const set = (name: keyof Values, value: string) => {
+  const set = <K extends keyof Values>(name: K, value: Values[K]) => {
     setDone(false);
     setEdits((v) => ({ ...v, [name]: value }));
   };

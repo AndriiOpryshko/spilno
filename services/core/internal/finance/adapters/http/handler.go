@@ -193,6 +193,7 @@ var bodyPointers = map[string]string{
 	domain.FieldManagingCompanyEDRPOU: "/managing_company_edrpou",
 	domain.FieldContractDocument:      "/contract_document_id",
 	domain.FieldAgreementDocument:     "/agreement_document_id",
+	domain.FieldCompanyManagesFund:    "/company_manages_fund",
 }
 
 func validationProblem(v *domain.ValidationError) gen.UnprocessableEntityApplicationProblemPlusJSONResponse {

@@ -10,6 +10,8 @@ const id = '00000000-0000-7000-8000-000000000002';
 const documentId = '00000000-0000-7000-8000-00000000d001';
 const t = uk.fund;
 const empty = {
+  has_managing_company: false,
+  company_manages_fund: false,
   name: null,
   iban: null,
   bank_name: null,
@@ -24,6 +26,8 @@ const empty = {
 };
 const filled = {
   ...empty,
+  has_managing_company: true,
+  company_manages_fund: true,
   name: 'Фонд «Тест»',
   iban: 'UA983000000000000000000000001',
   bank_name: 'Тестовий банк',
@@ -45,11 +49,35 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Empty: Story = {
+export const NoCompany: Story = {
   beforeEach: stubRecord(id, 'member', empty),
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByLabelText(t.name)).toHaveValue('');
-    await expect(within(canvasElement).getAllByRole('button', { name: t.pick })).toHaveLength(2);
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByLabelText(t.name)).toHaveValue('');
+    await expect(canvas.getByRole('checkbox', { name: t.hasCompany })).not.toBeChecked();
+    await expect(canvas.queryByLabelText(t.companyName)).not.toBeInTheDocument();
+    await expect(canvas.queryByText(uk.requiredNote)).not.toBeInTheDocument();
+  },
+};
+
+export const CompanyWithoutTheFund: Story = {
+  beforeEach: stubRecord(id, 'member', { ...empty, has_managing_company: true, managing_company_name: filled.managing_company_name }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByLabelText(t.companyName)).toHaveAttribute('aria-required', 'true');
+    await expect(canvas.getByText(uk.requiredNote)).toBeVisible();
+    await expect(canvas.getAllByRole('button', { name: t.pick })).toHaveLength(1);
+    await expect(canvas.queryByLabelText(t.serviceFee)).not.toBeInTheDocument();
+  },
+};
+
+export const ConfirmSwitchingOff: Story = {
+  beforeEach: stubRecord(id, 'member', filled),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('checkbox', { name: t.hasCompany }));
+    // The dialog renders in a portal, outside the canvas element.
+    await expect(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.offCompanyTitle })).toBeVisible();
   },
 };
 
@@ -67,6 +95,8 @@ export const ReadOnly: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByLabelText(t.name)).toBeDisabled();
+    await expect(canvas.getByRole('checkbox', { name: t.hasCompany })).toBeDisabled();
+    await expect(canvas.queryByText(uk.requiredNote)).not.toBeInTheDocument();
     for (const name of [uk.associationData.save, t.pick, t.change, t.remove]) await expect(canvas.queryByRole('button', { name })).not.toBeInTheDocument();
   },
 };

@@ -19,7 +19,8 @@ func TestFundSaveHoldsDocumentsInIDOrder(t *testing.T) {
 		held = append(held, id)
 		return false, nil
 	})
-	_, err := s.Save(t.Context(), domain.Fund{ContractDocumentID: &high, AgreementDocumentID: &low})
+	_, err := s.Save(t.Context(), domain.Fund{HasManagingCompany: true, CompanyManagesFund: true,
+		ManagingCompanyName: "Test company", ContractDocumentID: &high, AgreementDocumentID: &low})
 	if want := []uuid.UUID{low, high}; !slices.Equal(held, want) {
 		t.Errorf("held = %v, want %v", held, want)
 	}
@@ -27,5 +28,19 @@ func TestFundSaveHoldsDocumentsInIDOrder(t *testing.T) {
 	if !errors.As(err, &v) || len(v.Fields) != 2 || v.Fields[0].Field != domain.FieldContractDocument ||
 		v.Fields[1].Field != domain.FieldAgreementDocument {
 		t.Errorf("err = %v, want both document fields in field order", err)
+	}
+}
+
+// A document the flags rule out is refused without asking the library for it.
+func TestFundSaveDoesNotLookUpARuledOutDocument(t *testing.T) {
+	id := uuid.New()
+	s := NewFundService(nil, func(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
+		t.Error("the library was asked")
+		return false, nil
+	})
+	_, err := s.Save(t.Context(), domain.Fund{ContractDocumentID: &id, AgreementDocumentID: &id})
+	var v *domain.ValidationError
+	if !errors.As(err, &v) || len(v.Fields) != 2 {
+		t.Errorf("err = %v, want both document fields", err)
 	}
 }

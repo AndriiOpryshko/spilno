@@ -24,6 +24,7 @@ func (h *Handler) UpdateAssociationFund(ctx context.Context, req gen.UpdateAssoc
 	// The request validator rejects a missing body before this runs.
 	b := req.Body
 	in := domain.Fund{
+		HasManagingCompany: b.HasManagingCompany, CompanyManagesFund: b.CompanyManagesFund,
 		Name: value(b.Name), IBAN: value(b.Iban), BankName: value(b.BankName),
 		ContributionKopiyky: b.ContributionKopiyky, ServiceFeeKopiyky: b.ServiceFeeKopiyky,
 		ManagingCompanyName: value(b.ManagingCompanyName), ManagingCompanyEDRPOU: value(b.ManagingCompanyEdrpou),
@@ -50,6 +51,7 @@ func fundBody(f domain.Fund) gen.AssociationFund {
 		return &s
 	}
 	out := gen.AssociationFund{
+		HasManagingCompany: f.HasManagingCompany, CompanyManagesFund: f.CompanyManagesFund,
 		Name: null(f.Name), Iban: null(f.IBAN), BankName: null(f.BankName),
 		ContributionKopiyky: f.ContributionKopiyky, ServiceFeeKopiyky: f.ServiceFeeKopiyky,
 		ManagingCompanyName: null(f.ManagingCompanyName), ManagingCompanyEdrpou: null(f.ManagingCompanyEDRPOU),

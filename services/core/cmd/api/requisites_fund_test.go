@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -128,17 +129,20 @@ func TestAssociationFund(t *testing.T) {
 		e.call(200, "GET", "/finance/associations/"+e.id+"/contracts", head, nil, &out)
 		return out
 	}
-	empty := map[string]any{}
+	empty := map[string]any{"has_managing_company": false, "company_manages_fund": false}
 	for _, k := range []string{"name", "iban", "bank_name", "contribution_kopiyky", "service_fee_kopiyky", "agreement_signed_on",
 		"managing_company_name", "managing_company_edrpou", "contract_document_id", "agreement_document_id", "contract_id"} {
 		empty[k] = nil
 	}
 	wantValues(t, e.answer("GET", path, auditor, nil), empty)
-	wantValues(t, e.answer("PUT", path, head, map[string]any{}), empty)
+	wantValues(t, e.answer("PUT", path, head, fundInput(false, false, nil)), empty)
+	e.refusedAs(422, "", "PUT", path, head, map[string]any{"company_manages_fund": false})
+	e.refusedAs(422, "", "PUT", path, head, map[string]any{"has_managing_company": false})
 
 	main := e.upload(head, "")
 	addendum := e.upload(head, "")
 	in := map[string]any{
+		"has_managing_company": true, "company_manages_fund": true,
 		"name": " Test fund ", "iban": testIBANSpaced, "bank_name": "Test Bank", "contribution_kopiyky": 500,
 		"service_fee_kopiyky": 50000, "agreement_signed_on": "2026-01-01", "managing_company_name": "Test company",
 		"managing_company_edrpou": "12345678", "contract_document_id": main, "agreement_document_id": addendum,
@@ -178,6 +182,7 @@ func TestAssociationFund(t *testing.T) {
 	}
 
 	bad := map[string]any{
+		"has_managing_company": true, "company_manages_fund": true,
 		"name": strings.Repeat("x", 201), "iban": "UA00", "bank_name": strings.Repeat("x", 201), "contribution_kopiyky": 0,
 		"service_fee_kopiyky": -1, "managing_company_edrpou": "1", "contract_document_id": uuid.NewString(),
 		"agreement_document_id": uuid.NewString(),
@@ -188,11 +193,54 @@ func TestAssociationFund(t *testing.T) {
 	e.refusedAs(401, "identity.session_required", "PUT", path, nil, in)
 	wantValues(t, e.answer("GET", path, head, nil), got)
 
-	wantValues(t, e.answer("PUT", path, head, map[string]any{}), empty)
-	if list = contracts(); len(list.Items) != 0 {
-		t.Errorf("contracts after clearing = %+v", list.Items)
+	// What the flags rule out is refused, and nothing changes.
+	ruledOut := []string{"/agreement_document_id", "/agreement_signed_on", "/service_fee_kopiyky"}
+	hidden := maps.Clone(in)
+	hidden["company_manages_fund"] = false
+	e.refusedAs(422, "", "PUT", path, head, hidden, ruledOut...)
+	hidden["has_managing_company"] = false
+	e.refusedAs(422, "", "PUT", path, head, hidden,
+		append([]string{"/managing_company_name", "/managing_company_edrpou", "/contract_document_id"}, ruledOut...)...)
+	e.refusedAs(422, "", "PUT", path, head, fundInput(false, true, nil), "/company_manages_fund")
+	wantValues(t, e.answer("GET", path, head, nil), got)
+	if list = contracts(); len(list.Items) != 1 {
+		t.Errorf("contracts after the refusals = %+v", list.Items)
 	}
+
+	// The company no longer manages the fund: the fee's record goes and only the addendum is let go.
+	unmanaged := maps.Clone(in)
+	unmanaged["company_manages_fund"] = false
+	for _, k := range []string{"agreement_document_id", "agreement_signed_on", "service_fee_kopiyky"} {
+		delete(unmanaged, k)
+	}
+	got = e.answer("PUT", path, head, unmanaged)
+	if got["company_manages_fund"] != false || got["contract_document_id"] != main || got["agreement_document_id"] != nil ||
+		got["contract_id"] != nil || got["service_fee_kopiyky"] != nil {
+		t.Errorf("not managed = %v", got)
+	}
+	wantValues(t, e.answer("GET", path, auditor, nil), got)
+	if list = contracts(); len(list.Items) != 0 {
+		t.Errorf("contracts of a fund the company does not manage = %+v", list.Items)
+	}
+	e.refusedAs(409, "governance.document_in_use", "DELETE", "/governance/associations/"+e.id+"/documents/"+main, head, nil)
 	e.call(204, "DELETE", "/governance/associations/"+e.id+"/documents/"+addendum, head, nil, nil)
+
+	// No company: the fund's own values stay, the main contract is let go.
+	alone := fundInput(false, false, map[string]any{"name": "Test fund", "iban": testIBAN, "bank_name": "Test Bank", "contribution_kopiyky": 500})
+	got = e.answer("PUT", path, head, alone)
+	if got["has_managing_company"] != false || got["name"] != "Test fund" || got["contribution_kopiyky"] != float64(500) ||
+		got["managing_company_name"] != nil || got["contract_document_id"] != nil {
+		t.Errorf("no company = %v", got)
+	}
+	wantValues(t, e.answer("GET", path, auditor, nil), got)
+	e.call(204, "DELETE", "/governance/associations/"+e.id+"/documents/"+main, head, nil, nil)
+}
+
+// fundInput is values with the two flags every save carries.
+func fundInput(company, manages bool, values map[string]any) map[string]any {
+	in := map[string]any{"has_managing_company": company, "company_manages_fund": manages}
+	maps.Copy(in, values)
+	return in
 }
 
 // A contract registered without a period, as every one before the column, reads one_off.
@@ -216,10 +264,10 @@ func TestContractWithoutAPeriodIsOneOff(t *testing.T) {
 func TestConcurrentFundSavesMakeOneContract(t *testing.T) {
 	e, head, admin, _ := board(t)
 	path := "/finance/associations/" + e.id + "/fund"
-	fee := map[string]any{"service_fee_kopiyky": 50000, "agreement_signed_on": "2026-01-01", "managing_company_name": "Test company"}
+	fee := fundInput(true, true, map[string]any{"service_fee_kopiyky": 50000, "agreement_signed_on": "2026-01-01", "managing_company_name": "Test company"})
 	for _, withRow := range []bool{false, true} {
 		if withRow {
-			e.answer("PUT", path, head, map[string]any{"name": "Test fund"})
+			e.answer("PUT", path, head, fundInput(false, false, map[string]any{"name": "Test fund"}))
 		}
 		holder, err := pgx.Connect(t.Context(), e.pool.Config().ConnString())
 		if err != nil {
@@ -275,6 +323,6 @@ func TestConcurrentFundSavesMakeOneContract(t *testing.T) {
 		if len(list.Items) != 1 {
 			t.Fatalf("contracts (row first: %v) = %d, want 1", withRow, len(list.Items))
 		}
-		e.answer("PUT", path, head, map[string]any{})
+		e.answer("PUT", path, head, fundInput(false, false, nil))
 	}
 }

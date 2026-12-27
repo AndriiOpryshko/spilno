@@ -12,7 +12,8 @@ import (
 )
 
 const addFund = `-- name: AddFund :exec
-INSERT INTO association_funds (association_id) VALUES ($1) ON CONFLICT DO NOTHING
+INSERT INTO association_funds (association_id, has_managing_company, company_manages_fund)
+VALUES ($1, false, false) ON CONFLICT DO NOTHING
 `
 
 func (q *Queries) AddFund(ctx context.Context, associationID pgtype.UUID) error {
@@ -41,7 +42,7 @@ func (q *Queries) FundLinksDocument(ctx context.Context, arg FundLinksDocumentPa
 }
 
 const getFund = `-- name: GetFund :one
-SELECT f.name, f.iban, f.bank_name, f.contribution_kopiyky, f.managing_company_name, f.managing_company_edrpou,
+SELECT f.has_managing_company, f.company_manages_fund, f.name, f.iban, f.bank_name, f.contribution_kopiyky, f.managing_company_name, f.managing_company_edrpou,
        f.contract_document_id, f.agreement_document_id, f.contract_id, c.amount_cents, c.signed_at
 FROM association_funds f
 LEFT JOIN contracts c ON c.id = f.contract_id AND c.association_id = f.association_id
@@ -49,6 +50,8 @@ WHERE f.association_id = $1
 `
 
 type GetFundRow struct {
+	HasManagingCompany    bool
+	CompanyManagesFund    bool
 	Name                  pgtype.Text
 	Iban                  pgtype.Text
 	BankName              pgtype.Text
@@ -67,6 +70,8 @@ func (q *Queries) GetFund(ctx context.Context, associationID pgtype.UUID) (GetFu
 	row := q.db.QueryRow(ctx, getFund, associationID)
 	var i GetFundRow
 	err := row.Scan(
+		&i.HasManagingCompany,
+		&i.CompanyManagesFund,
 		&i.Name,
 		&i.Iban,
 		&i.BankName,
@@ -95,14 +100,17 @@ func (q *Queries) LockFund(ctx context.Context, associationID pgtype.UUID) (pgty
 
 const saveFund = `-- name: SaveFund :exec
 UPDATE association_funds
-SET name = $1, iban = $2, bank_name = $3, contribution_kopiyky = $4,
-    managing_company_name = $5, managing_company_edrpou = $6,
-    contract_document_id = $7, agreement_document_id = $8,
-    contract_id = $9
-WHERE association_id = $10
+SET has_managing_company = $1, company_manages_fund = $2,
+    name = $3, iban = $4, bank_name = $5, contribution_kopiyky = $6,
+    managing_company_name = $7, managing_company_edrpou = $8,
+    contract_document_id = $9, agreement_document_id = $10,
+    contract_id = $11
+WHERE association_id = $12
 `
 
 type SaveFundParams struct {
+	HasManagingCompany    bool
+	CompanyManagesFund    bool
 	Name                  pgtype.Text
 	Iban                  pgtype.Text
 	BankName              pgtype.Text
@@ -117,6 +125,8 @@ type SaveFundParams struct {
 
 func (q *Queries) SaveFund(ctx context.Context, arg SaveFundParams) error {
 	_, err := q.db.Exec(ctx, saveFund,
+		arg.HasManagingCompany,
+		arg.CompanyManagesFund,
 		arg.Name,
 		arg.Iban,
 		arg.BankName,

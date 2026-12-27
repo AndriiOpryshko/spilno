@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -39,13 +39,17 @@ function renderRoutes(initial: string, callback: () => ReactElement) {
     ),
   });
   const card = createRoute({ getParentRoute: () => root, path: '/o/$associationId/association', component: () => <StorageLine associationId={associationId} /> });
+  const settings = createRoute({ getParentRoute: () => root, path: '/o/$associationId/settings', component: () => <StorageLine associationId={associationId} fromSettings /> });
   const cb = createRoute({ getParentRoute: () => root, path: '/storage/callback', component: callback });
-  const router = createRouter({ routeTree: root.addChildren([card, cb]), history: createMemoryHistory({ initialEntries: [initial] }) });
+  const router = createRouter({ routeTree: root.addChildren([card, settings, cb]), history: createMemoryHistory({ initialEntries: [initial] }) });
   render(<RouterProvider router={router} />);
   return router;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  sessionStorage.clear();
+});
 
 describe('StorageLine (AC-27, AC-09)', () => {
   it('shows the account address when the storage is connected', async () => {
@@ -183,5 +187,47 @@ describe('StorageCallbackLost without an association id (T119, R06)', () => {
     renderRoutes('/storage/callback', () => <StorageCallbackLost associationId={null} />);
     const link = await screen.findByRole('link', { name: 'ОСББ 0020' });
     expect(link.getAttribute('href')).toBe(`/o/${ids[20]}/association`);
+  });
+});
+
+describe('the way back from the consent', () => {
+  const card = `/o/${associationId}/association`;
+  const settings = `/o/${associationId}/settings`;
+  const places = [
+    [card, card, {}, uk.storage.callbackToCard, uk.storage.callbackNotCompleted],
+    [`${settings}?tab=storage`, settings, { tab: 'storage' }, uk.storage.callbackToSettings, uk.storage.callbackNotCompletedSettings],
+  ] as const;
+
+  // Pressing the link stashes the place; the other place's stash is left behind first, as an abandoned consent would.
+  const start = async (from: string) => {
+    for (const path of [from === card ? settings : card, from]) {
+      renderRoutes(path, () => <></>);
+      fireEvent.click(await screen.findByRole('link', { name: uk.storage.connect }));
+      cleanup();
+    }
+  };
+  const flow = () => <StorageCallback associationId={associationId} code="c" state="s" />;
+
+  it.each(places)('returns to %s after success', async (from, pathname, search) => {
+    stubApi((_url, init) => (init?.method === 'POST' ? json(201, connected) : json(200, notConnected)));
+    await start(from);
+    const router = renderRoutes('/storage/callback', flow);
+    await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
+    expect(router.state.location.search).toEqual(search);
+  });
+
+  it.each(places)('leads back to %s after a refusal', async (from, _pathname, _search, label, title) => {
+    stubApi((_url, init) => (init?.method === 'POST' ? json(409, { status: 409, code: 'identity.storage_state_invalid' }, 'application/problem+json') : json(200, notConnected)));
+    await start(from);
+    renderRoutes('/storage/callback', flow);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute('href', from);
+  });
+
+  it('leads back to the settings when the consent page lost what it needs', async () => {
+    stubApi(() => json(200, notConnected));
+    await start(`${settings}?tab=storage`);
+    renderRoutes('/storage/callback', () => <StorageCallbackLost associationId={associationId} />);
+    expect(await screen.findByRole('link', { name: uk.storage.callbackBack })).toHaveAttribute('href', `${settings}?tab=storage`);
   });
 });

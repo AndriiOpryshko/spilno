@@ -189,6 +189,8 @@ type Association struct {
 
 type AssociationFund struct {
 	AssociationID         pgtype.UUID
+	HasManagingCompany    bool
+	CompanyManagesFund    bool
 	Name                  pgtype.Text
 	Iban                  pgtype.Text
 	BankName              pgtype.Text

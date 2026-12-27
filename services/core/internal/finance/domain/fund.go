@@ -11,6 +11,7 @@ import (
 
 // Field names of a Fund reported in a ValidationError.
 const (
+	FieldCompanyManagesFund    = "company_manages_fund"
 	FieldName                  = "name"
 	FieldIBAN                  = "iban"
 	FieldBankName              = "bank_name"
@@ -30,9 +31,12 @@ const maxAmountKopiyky int64 = 99999999999999
 // Fund is an association's fund, the company that manages the building and the agreement with it. An empty or nil
 // value is one that is not given.
 type Fund struct {
-	Name     string
-	IBAN     string
-	BankName string
+	// HasManagingCompany and CompanyManagesFund say which of the company's values may be given.
+	HasManagingCompany bool
+	CompanyManagesFund bool
+	Name               string
+	IBAN               string
+	BankName           string
 	// ContributionKopiyky is per square metre a month.
 	ContributionKopiyky *int64
 	// ServiceFeeKopiyky is a month. With AgreementSignedOn it is a contract, not a part of the fund's own record.
@@ -50,6 +54,7 @@ type Fund struct {
 // field at once. The details are fixed texts: a value is never part of one.
 func (f Fund) Normalize() (Fund, *ValidationError) {
 	v := &ValidationError{}
+	f.refuseRuledOut(v)
 	text := func(s *string, field string) {
 		*s = strings.TrimSpace(*s)
 		// Postgres takes no NUL in a text.
@@ -67,6 +72,9 @@ func (f Fund) Normalize() (Fund, *ValidationError) {
 	text(&f.Name, FieldName)
 	text(&f.BankName, FieldBankName)
 	text(&f.ManagingCompanyName, FieldManagingCompanyName)
+	if f.HasManagingCompany && f.ManagingCompanyName == "" {
+		v.Add(FieldManagingCompanyName, "is required with a managing company")
+	}
 	if f.IBAN = strings.TrimSpace(f.IBAN); f.IBAN != "" {
 		iban, ok := normalizeIBAN(f.IBAN)
 		if !ok {
@@ -97,10 +105,41 @@ func (f Fund) Normalize() (Fund, *ValidationError) {
 	case f.AgreementSignedOn == nil:
 		v.Add(FieldAgreementSignedOn, "is required with service_fee_kopiyky")
 	}
-	if f.ManagingCompanyName == "" {
-		v.Add(FieldManagingCompanyName, "is required with the service fee")
-	}
 	return f, v
+}
+
+// refuseRuledOut reports every value the flags rule out and drops it, so it gets no second error and a document
+// that must not be there is not looked up.
+func (f *Fund) refuseRuledOut(v *ValidationError) {
+	text := func(s *string, field, detail string) {
+		if !isBlank(strings.TrimSpace(*s)) {
+			v.Add(field, detail)
+		}
+		*s = ""
+	}
+	if !f.HasManagingCompany {
+		const detail = "must be empty without a managing company"
+		if f.CompanyManagesFund {
+			v.Add(FieldCompanyManagesFund, "must be false without a managing company")
+			f.CompanyManagesFund = false
+		}
+		text(&f.ManagingCompanyName, FieldManagingCompanyName, detail)
+		text(&f.ManagingCompanyEDRPOU, FieldManagingCompanyEDRPOU, detail)
+		refuse(v, &f.ContractDocumentID, FieldContractDocument, detail)
+	}
+	if !f.CompanyManagesFund {
+		const detail = "must be empty unless the managing company manages the fund"
+		refuse(v, &f.AgreementDocumentID, FieldAgreementDocument, detail)
+		refuse(v, &f.AgreementSignedOn, FieldAgreementSignedOn, detail)
+		refuse(v, &f.ServiceFeeKopiyky, FieldServiceFee, detail)
+	}
+}
+
+func refuse[T any](v *ValidationError, p **T, field, detail string) {
+	if *p != nil {
+		v.Add(field, detail)
+		*p = nil
+	}
 }
 
 // ServiceContract is what the fee, its date and the company amount to; only for a normalized fund with a fee.

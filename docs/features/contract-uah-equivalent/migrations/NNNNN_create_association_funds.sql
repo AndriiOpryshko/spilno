@@ -5,6 +5,8 @@
 -- across contexts, the ports keep them true.
 CREATE TABLE IF NOT EXISTS association_funds (
     association_id          UUID         PRIMARY KEY,
+    has_managing_company    BOOLEAN      NOT NULL,
+    company_manages_fund    BOOLEAN      NOT NULL,
     name                    VARCHAR(200),
     iban                    VARCHAR(29),
     bank_name               VARCHAR(200),

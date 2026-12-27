@@ -1,5 +1,6 @@
 import type { AssociationInput } from '@/api/gen/model';
 import { Input } from '@/components/ui/input';
+import { RequiredNote } from '@/components/ui/label';
 import { Field } from '@/features/governance/documents/amounts';
 import { uk } from '@/i18n/uk';
 
@@ -36,13 +37,16 @@ export function AssociationForm({ current, canWrite = true, send, ...texts }: Pr
       conflicts={{ 'identity.association_already_connected': { edrpou: t.edrpouTaken } }}
       send={send}
     >
-      {({ values, errors, set }) =>
-        names.map(([name, label]) => (
-          <Field key={name} id={`association-${name}`} label={label} error={errors[name]}>
-            {(p) => <Input {...p} inputMode={name === 'edrpou' ? 'numeric' : undefined} disabled={!canWrite} value={values[name]} onChange={(e) => set(name, e.target.value)} />}
-          </Field>
-        ))
-      }
+      {({ values, errors, set }) => (
+        <>
+          {canWrite && <RequiredNote />}
+          {names.map(([name, label]) => (
+            <Field key={name} id={`association-${name}`} label={label} error={errors[name]} required={canWrite}>
+              {(p) => <Input {...p} inputMode={name === 'edrpou' ? 'numeric' : undefined} disabled={!canWrite} value={values[name]} onChange={(e) => set(name, e.target.value)} />}
+            </Field>
+          ))}
+        </>
+      )}
     </RecordForm>
   );
 }

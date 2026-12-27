@@ -6,7 +6,7 @@ import type { AssociationSettings } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
@@ -79,7 +79,7 @@ type Name = Choice | 'register_start_number';
 // The <select> value that opens the field for an own text; never sent.
 const OTHER = 'other';
 
-type ControlProps = Pick<React.ComponentProps<'input'>, 'id' | 'aria-invalid' | 'aria-describedby'>;
+type ControlProps = Pick<React.ComponentProps<'input'>, 'id' | 'aria-required' | 'aria-invalid' | 'aria-describedby'>;
 
 function Fields({
   associationId,
@@ -158,10 +158,10 @@ function Fields({
     return (
       <div className="grid gap-1.5">
         <div className="flex items-center gap-1">
-          <Label htmlFor={`settings-${name}`}>{label}</Label>
+          <Label htmlFor={`settings-${name}`} required={canManage}>{label}</Label>
           {hint && <InfoHint id={`settings-${name}-hint`}>{hint}</InfoHint>}
         </div>
-        {control({ id: `settings-${name}`, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy || undefined })}
+        {control({ id: `settings-${name}`, 'aria-required': canManage || undefined, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy || undefined })}
         {error && (
           <p id={`settings-${name}-error`} className="text-[13px] text-destructive">
             {error}
@@ -198,6 +198,7 @@ function Fields({
         {isOwn && (
           <Input
             aria-label={t.ownText(label)}
+            aria-required={p['aria-required']}
             aria-invalid={p['aria-invalid']}
             aria-describedby={p['aria-describedby']}
             disabled={!canManage}
@@ -216,6 +217,7 @@ function Fields({
   return (
     <form aria-label={t.title} noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
+      {canManage && <RequiredNote />}
       {/* A reader gets the same fields, all off; no disabled fieldset, the hints must still open. */}
       {choice('meeting_form', t.meetingForm)}
       {choice('signers', t.signers)}

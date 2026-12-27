@@ -8,6 +8,10 @@
  */
 
 export interface AssociationFundInput {
+  /** The association works with a managing company. */
+  has_managing_company: boolean;
+  /** That company manages the fund. */
+  company_manages_fund: boolean;
   /** @nullable */
   name?: string | null;
   /**

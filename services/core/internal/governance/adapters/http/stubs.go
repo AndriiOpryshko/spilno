@@ -67,33 +67,6 @@ func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequ
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) ListDocuments(_ context.Context, _ gen.ListDocumentsRequestObject) (gen.ListDocumentsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) UploadDocument(ctx context.Context, req gen.UploadDocumentRequestObject) (gen.UploadDocumentResponseObject, error) {
-	connected, err := h.storage(ctx, req.AssociationId)
-	if err != nil {
-		return nil, err
-	}
-	if !connected {
-		return gen.UploadDocument409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
-	}
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) GetDocument(_ context.Context, _ gen.GetDocumentRequestObject) (gen.GetDocumentResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) SaveDocumentCard(_ context.Context, _ gen.SaveDocumentCardRequestObject) (gen.SaveDocumentCardResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) ConfirmDocumentAmount(_ context.Context, _ gen.ConfirmDocumentAmountRequestObject) (gen.ConfirmDocumentAmountResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 // driveNotConnectedProblem is the 409 for a document or assistant call while the
 // association has no storage connection (AC-28).
 func driveNotConnectedProblem() gen.Problem {

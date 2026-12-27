@@ -29,10 +29,11 @@ import (
 )
 
 type Module struct {
-	handler *governancehttp.Handler
-	roster  *app.RosterService
-	files   *app.FileService
-	cases   *app.CaseService
+	handler   *governancehttp.Handler
+	roster    *app.RosterService
+	files     *app.FileService
+	cases     *app.CaseService
+	documents *app.DocumentService
 }
 
 // Membership is a person's current seat on one association's board.
@@ -55,15 +56,16 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
-	cases := app.NewCaseService(postgres.NewCases(), postgres.NewRoster())
+	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
+	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(), settings,
 		postgres.NewRoster(), postgres.NewRoster())
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
-		Cases: cases, Settings: settings, Drafts: drafts,
+		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
 	}, hasStorage, access)
-	return &Module{handler: handler, roster: roster, files: files, cases: cases}
+	return &Module{handler: handler, roster: roster, files: files, cases: cases, documents: documents}
 }
 
 // Files is the association-owned file storage the downloads read from.
@@ -134,11 +136,12 @@ func NewDriveResolver(conns GoogleConnections, notConnected error, apiURL, uploa
 	}
 }
 
-// WithFiles wires the storage behind downloadFile and addCaseDocument; without it they answer 503
+// WithFiles wires the storage behind downloadFile, addCaseDocument and uploadDocument; without it they answer 503
 // governance.storage_unavailable. Call it before Routes.
 func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.files.SetFiles(files)
 	m.cases.SetFiles(files)
+	m.documents.SetFiles(files)
 	return m
 }
 

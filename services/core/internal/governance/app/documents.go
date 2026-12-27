@@ -1,0 +1,286 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
+)
+
+// DocumentService serves the association's document library (ADR-0019); every call runs in the scope of ctx.
+type DocumentService struct {
+	repo   ports.DocumentRepository
+	cases  ports.CaseRepository
+	roster ports.RosterWriter
+	files  ports.FilesResolver // nil until the storage is wired
+	now    func() time.Time
+}
+
+func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter) *DocumentService {
+	return &DocumentService{repo: repo, cases: cases, roster: roster, now: time.Now}
+}
+
+// SetFiles wires the storage; call it before serving.
+func (s *DocumentService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// DocumentPage is one slice of the newest-first library.
+type DocumentPage struct {
+	Items []ports.LibraryDocument
+	// NextCursor resumes the listing after Items; empty on the last page.
+	NextCursor string
+}
+
+// DocumentDetail is one version with the history of its document.
+type DocumentDetail struct {
+	ports.LibraryDocument
+	Superseded bool
+	Versions   []ports.DocumentVersion
+}
+
+// List returns up to limit latest versions after cursor, newest first.
+func (s *DocumentService) List(ctx context.Context, association uuid.UUID, filter ports.DocumentFilter, limit int, cursor string) (DocumentPage, error) {
+	switch {
+	case limit <= 0:
+		limit = DefaultPageSize
+	case limit > MaxPageSize:
+		limit = MaxPageSize
+	}
+	var after *ports.MeetingKey
+	if cursor != "" {
+		key, err := decodeCursor(cursor)
+		if err != nil {
+			return DocumentPage{}, err
+		}
+		after = &key
+	}
+	// One extra row tells whether another page follows.
+	items, err := s.repo.List(ctx, association, filter, after, limit+1)
+	if err != nil {
+		return DocumentPage{}, err
+	}
+	page := DocumentPage{Items: items}
+	if len(items) > limit {
+		page.Items = items[:limit]
+		last := page.Items[limit-1]
+		page.NextCursor = encodeCursor(ports.MeetingKey{CreatedAt: last.CreatedAt, ID: last.ID})
+	}
+	return page, nil
+}
+
+// Get returns the version with its history, or domain.ErrDocumentNotFound.
+func (s *DocumentService) Get(ctx context.Context, association, id uuid.UUID) (out DocumentDetail, err error) {
+	err = db.InScope(ctx, func(ctx context.Context) error {
+		var (
+			ok  bool
+			err error
+		)
+		if out.LibraryDocument, ok, err = s.repo.Get(ctx, association, id); err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrDocumentNotFound
+		}
+		if out.Superseded, err = s.repo.Superseded(ctx, association, id); err != nil {
+			return err
+		}
+		out.Versions, err = s.repo.Versions(ctx, association, id)
+		return err
+	})
+	return out, err
+}
+
+// Upload stores a new document, or a new version of the one up.PreviousVersionID names. A previous version the
+// association does not have is domain.ErrPreviousVersionInvalid, a replaced one
+// *domain.DomainError{Code: document_superseded}; the other refusals are those of CaseService.AddDocument.
+func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up Upload) (DocumentDetail, error) {
+	var (
+		by        uuid.UUID
+		mediaType string
+		store     ports.Files
+		caseID    *uuid.UUID
+		folder    = []ports.Folder{{Key: "documents", Name: "Документи"}}
+	)
+	up.DocumentDate = nil
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		var err error
+		if by, err = currentMember(ctx, s.roster, association, s.now()); err != nil {
+			return err
+		}
+		if up.PreviousVersionID != nil {
+			previous, ok, err := s.repo.Get(ctx, association, *up.PreviousVersionID)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return domain.ErrPreviousVersionInvalid
+			}
+			if err := s.notSuperseded(ctx, association, previous.ID); err != nil {
+				return err
+			}
+			if caseID = previous.CaseID; caseID != nil {
+				c, ok, err := s.cases.Get(ctx, association, *caseID)
+				if err != nil {
+					return err
+				}
+				if !ok {
+					return domain.ErrPreviousVersionInvalid // the справа is being deleted
+				}
+				folder = caseFolder(c)
+			}
+		}
+		if mediaType, err = checkUpload(up); err != nil {
+			return err
+		}
+		store, err = resolveFiles(ctx, s.files, association)
+		return err
+	})
+	if err != nil {
+		return DocumentDetail{}, err
+	}
+	stored, err := store.Upload(ctx, folder, up.Name, mediaType, bytes.NewReader(up.Data))
+	if errors.Is(err, ports.ErrChecksumMismatch) {
+		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
+	}
+	if err != nil {
+		return DocumentDetail{}, err
+	}
+	out, err := s.record(ctx, association, caseID, by, mediaType, stored, up)
+	if err != nil {
+		removeOrphan(ctx, store, stored.ID)
+		return DocumentDetail{}, err
+	}
+	return out, nil
+}
+
+// record writes the file, the document and the copied card in one transaction.
+func (s *DocumentService) record(ctx context.Context, association uuid.UUID, caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (out DocumentDetail, err error) {
+	d, err := newDocument(caseID, by, mediaType, stored, up)
+	if err != nil {
+		return out, err
+	}
+	err = db.InScope(ctx, func(ctx context.Context) error {
+		if previous := up.PreviousVersionID; previous != nil {
+			// The lock comes first: a concurrent upload or card save has committed when the checks below read.
+			ok, err := s.repo.Lock(ctx, association, *previous)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return domain.ErrPreviousVersionInvalid
+			}
+			if err := s.notSuperseded(ctx, association, *previous); err != nil {
+				return err
+			}
+		}
+		if _, err := s.cases.AddDocument(ctx, association, d); err != nil {
+			return err
+		}
+		if err := copyCard(ctx, s.repo, association, d); err != nil {
+			return err
+		}
+		out, err = s.Get(ctx, association, d.ID)
+		return err
+	})
+	return out, err
+}
+
+// SaveCard stores the next revision of the card of the latest version; revision is the one the person saw.
+func (s *DocumentService) SaveCard(ctx context.Context, association, id uuid.UUID, revision int, in domain.DocumentCard) (DocumentDetail, error) {
+	return s.changeCard(ctx, association, id, revision, func(card domain.DocumentCard, _ uuid.UUID) (domain.DocumentCard, bool, error) {
+		next, err := card.Save(in)
+		return next, true, err
+	})
+}
+
+// Confirm confirms one amount of the card revision the person saw.
+func (s *DocumentService) Confirm(ctx context.Context, association, id uuid.UUID, revision int, amount domain.AmountName) (DocumentDetail, error) {
+	return s.changeCard(ctx, association, id, revision, func(card domain.DocumentCard, by uuid.UUID) (domain.DocumentCard, bool, error) {
+		return card.Confirm(amount, by, s.now().UTC())
+	})
+}
+
+// changeCard runs one card change under the lock of the version's row; change reports false to store nothing.
+func (s *DocumentService) changeCard(ctx context.Context, association, id uuid.UUID, revision int,
+	change func(domain.DocumentCard, uuid.UUID) (domain.DocumentCard, bool, error),
+) (out DocumentDetail, err error) {
+	err = db.InScope(ctx, func(ctx context.Context) error {
+		by, err := currentMember(ctx, s.roster, association, s.now())
+		if err != nil {
+			return err
+		}
+		ok, err := s.repo.Lock(ctx, association, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrDocumentNotFound
+		}
+		if err := s.notSuperseded(ctx, association, id); err != nil {
+			return err
+		}
+		doc, _, err := s.repo.Get(ctx, association, id)
+		if err != nil {
+			return err
+		}
+		if doc.Card.Revision != revision {
+			return &domain.DomainError{Code: domain.CodeDocumentCardConflict}
+		}
+		next, changed, err := change(doc.Card, by)
+		if err != nil {
+			return err
+		}
+		if changed {
+			if err := s.repo.AddCard(ctx, association, id, next, by); err != nil {
+				return err
+			}
+		}
+		out, err = s.Get(ctx, association, id)
+		return err
+	})
+	return out, err
+}
+
+func (s *DocumentService) notSuperseded(ctx context.Context, association, id uuid.UUID) error {
+	superseded, err := s.repo.Superseded(ctx, association, id)
+	if err == nil && superseded {
+		err = &domain.DomainError{Code: domain.CodeDocumentSuperseded}
+	}
+	return err
+}
+
+// copyCard starts the card of a new version from the previous one's, when that one was saved.
+func copyCard(ctx context.Context, repo ports.DocumentRepository, association uuid.UUID, d ports.NewCaseDocument) error {
+	if d.PreviousVersionID == nil {
+		return nil
+	}
+	previous, ok, err := repo.Get(ctx, association, *d.PreviousVersionID)
+	if err != nil || !ok || previous.Card.Revision == 0 {
+		return err
+	}
+	return repo.AddCard(ctx, association, d.ID, previous.Card.NewVersion(d.DocumentDate), d.ByMemberID)
+}
+
+// newDocument is the upload as the rows to write, with fresh ids.
+func newDocument(caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (ports.NewCaseDocument, error) {
+	docID, err := uuid.NewV7()
+	if err != nil {
+		return ports.NewCaseDocument{}, fmt.Errorf("document id: %w", err)
+	}
+	fileID, err := uuid.NewV7()
+	if err != nil {
+		return ports.NewCaseDocument{}, fmt.Errorf("file id: %w", err)
+	}
+	return ports.NewCaseDocument{
+		ID: docID, FileID: fileID, CaseID: caseID,
+		PreviousVersionID: up.PreviousVersionID, DocumentDate: up.DocumentDate, ByMemberID: by,
+		DriveFileID: stored.ID, DriveRevisionID: stored.Revision,
+		SHA256: stored.SHA256, Size: stored.Size, MediaType: mediaType, Name: up.Name,
+	}, nil
+}

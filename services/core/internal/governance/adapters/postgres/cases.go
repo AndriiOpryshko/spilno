@@ -122,11 +122,9 @@ func (Cases) AddDocument(ctx context.Context, association uuid.UUID, d ports.New
 		return ports.CaseDocumentRecord{}, err
 	}
 	doc := sqlcgen.InsertCaseDocumentParams{
-		ID: uuidOf(d.ID), AssociationID: uuidOf(association), CaseID: uuidOf(d.CaseID), FileID: uuidOf(d.FileID),
+		ID: uuidOf(d.ID), AssociationID: uuidOf(association), CaseID: optUUIDOf(d.CaseID), FileID: uuidOf(d.FileID),
 		DocumentDate: optDateOf(d.DocumentDate), CreatedByMemberID: uuidOf(d.ByMemberID),
-	}
-	if d.PreviousVersionID != nil {
-		doc.PreviousVersionID = uuidOf(*d.PreviousVersionID)
+		PreviousVersionID: optUUIDOf(d.PreviousVersionID),
 	}
 	if err := q.InsertCaseDocument(ctx, doc); err != nil {
 		return ports.CaseDocumentRecord{}, referenced(err, domain.ErrCaseNotFound) // deleted during the upload
@@ -160,6 +158,13 @@ func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, e
 		return nil, err
 	}
 	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
+	// The rows are locked first, so a card saved meanwhile cannot outlive the cards deleted below.
+	if err := q.LockCaseDocuments(ctx, sqlcgen.LockCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+		return nil, err
+	}
+	if err := q.DeleteCaseDocumentCards(ctx, sqlcgen.DeleteCaseDocumentCardsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+		return nil, err
+	}
 	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
 	if err != nil {
 		return nil, referenced(err, inUse)

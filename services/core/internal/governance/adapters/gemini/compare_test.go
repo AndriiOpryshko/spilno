@@ -170,13 +170,15 @@ type score struct {
 	documents                       int
 	fields                          [fieldCount]counts
 	sumsRight, sumsEmpty, sumsWrong int
+	sumsFailed                      int
 	failures                        map[ports.ReadErrorClass]int
 	inputTokens, outputTokens       int
 	spent, slowest                  time.Duration
 }
 
-// add counts one document; it returns the verdict of each field, "" when there was nothing to compare.
-func (s *score) add(want, got [fieldCount]string) (verdicts [fieldCount]string) {
+// add counts one document; it returns the verdict of each field, "" when there was nothing to compare. A failed
+// reading says nothing about the sums, so it is counted apart from them.
+func (s *score) add(want, got [fieldCount]string, failed bool) (verdicts [fieldCount]string) {
 	s.documents++
 	wrongSum, emptySum := false, false
 	for i := range want {
@@ -200,6 +202,8 @@ func (s *score) add(want, got [fieldCount]string) (verdicts [fieldCount]string) 
 	}
 	// Each document once: a proposed sum that is not the expected one outweighs a missing one.
 	switch {
+	case failed:
+		s.sumsFailed++
 	case wrongSum:
 		s.sumsWrong++
 	case emptySum:
@@ -215,7 +219,7 @@ func (s *score) report(out *strings.Builder, name string) {
 	for i, c := range s.fields {
 		fmt.Fprintf(out, "%-15s %6d %6d %6d %6d\n", header[i+2], c.right, c.empty, c.wrong, c.extra)
 	}
-	fmt.Fprintf(out, "sums per document: right %d, left empty %d, CONFIDENTLY WRONG %d\n", s.sumsRight, s.sumsEmpty, s.sumsWrong)
+	fmt.Fprintf(out, "sums per document: right %d, left empty %d, CONFIDENTLY WRONG %d, failed %d\n", s.sumsRight, s.sumsEmpty, s.sumsWrong, s.sumsFailed)
 	classes := make([]ports.ReadErrorClass, 0, len(s.failures))
 	for class := range s.failures {
 		classes = append(classes, class)
@@ -287,7 +291,7 @@ func compare(ctx context.Context, reader ports.DocumentReader, dir string) (stri
 		byGroup[row.group] = group
 		var verdicts [fieldCount]string
 		for _, s := range []*score{group, total} {
-			verdicts = s.add(row.fields, got)
+			verdicts = s.add(row.fields, got, class != "")
 			if class != "" {
 				s.failures[class]++
 			}
@@ -379,7 +383,7 @@ func line(report, section, prefix string) string {
 
 func TestCompare(t *testing.T) {
 	dir := t.TempDir()
-	for _, name := range []string{"right", "wrongsum", "extrasum", "blank", "failed"} {
+	for _, name := range []string{"right", "wrongsum", "extrasum", "blank", "failed", "failednosum"} {
 		write(t, dir, "secret-"+name+".pdf", "%PDF-1.7\n"+name)
 	}
 	// As Excel saves it: a BOM and semicolons.
@@ -388,7 +392,8 @@ func TestCompare(t *testing.T) {
 		"secret-wrongsum.pdf;text;;;;;;;;;100,00;\n"+
 		"secret-extrasum.pdf;scan;;B-1;;;;;;;;several_totals\n"+
 		"secret-blank.pdf;scan;;;;;;;;;7 000,00;\n"+
-		"secret-failed.pdf;photo;;C-9;;;;;;;5,00;\n")
+		"secret-failed.pdf;photo;;C-9;;;;;;;5,00;\n"+
+		"secret-failednosum.pdf;photo;;;;;;;;;;\n")
 	printed := func(d domain.PrintedDocument) ports.Reading {
 		return ports.Reading{Document: d, InputTokens: 10, OutputTokens: 1}
 	}
@@ -398,6 +403,8 @@ func TestCompare(t *testing.T) {
 		"extrasum": {reading: printed(domain.PrintedDocument{Number: "B-2", Total: "888,00"})},
 		"blank":    {reading: printed(domain.PrintedDocument{Kind: "act"})},
 		"failed":   {err: &ports.ReadError{Class: ports.ReadLimit, InputTokens: 3, OutputTokens: 2}},
+		// Nothing is expected of its sums, and it still is not "sums right".
+		"failednosum": {err: &ports.ReadError{Class: ports.ReadTimeout}},
 	}
 
 	report, err := compare(context.Background(), reader, dir)
@@ -405,15 +412,15 @@ func TestCompare(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ section, prefix, want string }{
-		{"total", "sums", "sums per document: right 1, left empty 2, CONFIDENTLY WRONG 2"},
+		{"total", "sums", "sums per document: right 1, left empty 1, CONFIDENTLY WRONG 2, failed 2"},
 		{"total", "number", "number 1 1 1 0"},
 		{"total", "due_text", "due_text 0 0 0 1"},
 		{"total", "total", "total 1 2 1 1"},
 		{"total", "amounts_issue", "amounts_issue 0 1 0 0"},
-		{"total", "failures", "failures: limit=1"},
+		{"total", "failures", "failures: limit=1 timeout=1"},
 		{"total", "tokens", "tokens: input 43, output 6"},
-		{"text", "sums", "sums per document: right 1, left empty 0, CONFIDENTLY WRONG 1"},
-		{"photo", "sums", "sums per document: right 0, left empty 1, CONFIDENTLY WRONG 0"},
+		{"text", "sums", "sums per document: right 1, left empty 0, CONFIDENTLY WRONG 1, failed 0"},
+		{"photo", "sums", "sums per document: right 0, left empty 0, CONFIDENTLY WRONG 0, failed 2"},
 	} {
 		if got := line(report, tc.section, tc.prefix); got != tc.want {
 			t.Errorf("%s %s = %q, want %q", tc.section, tc.prefix, got, tc.want)

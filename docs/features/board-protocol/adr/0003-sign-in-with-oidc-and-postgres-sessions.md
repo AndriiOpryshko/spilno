@@ -12,6 +12,8 @@ ticket: ""
 
 > Superseded in part by [association-onboarding ADR-0004](../../association-onboarding/adr/0004-let-any-verified-person-sign-in-and-derive-memberships-from-rosters.md): sign-in no longer refuses a person off the roster; memberships are derived from the rosters. A real OIDC adapter is still a known gap there.
 
+> Superseded in part by [repo ADR 0007](../../../adr/0007-one-association-per-installation-by-default.md): by default the admin and everyone on the current roster, the ревізор included, sign in; the ревізор changes nothing.
+
 - **Status:** Accepted
 - **Date:** 2026-10-25
 - **Deciders:** Andrii Opryshko (Architect), with Claude during the architecture-design pass

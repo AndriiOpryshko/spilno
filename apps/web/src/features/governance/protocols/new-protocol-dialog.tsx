@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { isDisabledProblem } from '../association';
@@ -22,7 +23,8 @@ const t = uk.protocols.dialog;
 type ProblemError = { status?: number; info?: { code?: string; detail?: string; errors?: { pointer: string }[] } } | null;
 
 const pointerNames = (error: ProblemError) => (error?.info?.errors ?? []).map((e) => e.pointer.replace(/^\//, ''));
-const refusalText = (error: ProblemError, fallback: string) => (isDisabledProblem(error) ? uk.association.disabled(error?.info?.detail ?? '') : fallback);
+const refusalText = (error: ProblemError, fallback: string) =>
+  isDisabledProblem(error) ? uk.association.disabled(error?.info?.detail ?? '') : (boardOnlyText(error) ?? fallback);
 const gone = (error: ProblemError) => error?.status === 401 || isNoAccessProblem(error);
 
 // A new protocol from a meeting date (AC-55). Mounted only while open, so typed values live as long as the window.
@@ -141,7 +143,8 @@ export function NewProtocolDialog({
           {field('chair_board_member_id', t.chair, (p) => (
             <select {...p} className={selectClass} value={chair} onChange={(e) => setChair(e.target.value)}>
               <option value="">{t.noChair}</option>
-              {(board.data?.data.items ?? []).map((m) => (
+              {/* A ревізор presides over nothing. */}
+              {(board.data?.data.items ?? []).filter((m) => m.position !== 'auditor').map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.full_name}
                 </option>

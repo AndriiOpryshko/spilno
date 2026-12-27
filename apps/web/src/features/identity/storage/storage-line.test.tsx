@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { membershipsOf } from '@/test/memberships';
 import { StorageCallback, StorageCallbackLost, StorageLine } from './storage-line';
 
 const associationId = '00000000-0000-7000-8000-000000000002';
@@ -16,8 +17,11 @@ const connected = { connected: true, google_account_email: address, connected_by
 const notConnected = { connected: false, google_account_email: null, connected_by_member_id: null, connected_at: null };
 
 // The core API may still answer 501: every test runs against a stubbed fetch.
-function stubApi(handler: (url: string, init?: RequestInit) => Response) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => handler(String(url), init));
+// Who is looking is answered here unless the test serves the memberships itself.
+function stubApi(handler: (url: string, init?: RequestInit) => Response, ownMemberships = false) {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
+    !ownMemberships && url.endsWith('/identity/memberships') ? json(200, membershipsOf(associationId)) : handler(String(url), init),
+  );
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -81,7 +85,7 @@ describe('StorageCallback (AC-27, AC-28b)', () => {
         : json(200, notConnected),
     );
     renderRoutes('/storage/callback', () => <StorageCallback associationId={associationId} code="auth-code" state="auth-state" />);
-    expect(await screen.findByText('Це особистий акаунт члена правління — підключіть акаунт ОСББ')).toBeInTheDocument();
+    expect(await screen.findByText('Це особистий акаунт члена правління або ревізора — підключіть акаунт ОСББ')).toBeInTheDocument();
     expect(await screen.findByText('сховище не підключене')).toBeInTheDocument();
     expect(screen.queryByText(/Сховище документів:/)).not.toBeInTheDocument();
   });
@@ -113,7 +117,7 @@ describe('StorageCallbackLost without an association id (T119, R06)', () => {
       if (!url.includes('/identity/memberships')) return json(404, {});
       const second = new URL(url, 'http://localhost').searchParams.get('cursor') === 'm-2';
       return json(200, { items: (second ? ids.slice(20) : ids.slice(0, 20)).map(membership), next_cursor: second ? null : 'm-2' });
-    });
+    }, true);
     renderRoutes('/storage/callback', () => <StorageCallbackLost associationId={null} />);
     const link = await screen.findByRole('link', { name: 'ОСББ 0020' });
     expect(link.getAttribute('href')).toBe(`/o/${ids[20]}/association`);

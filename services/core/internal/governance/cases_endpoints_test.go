@@ -46,11 +46,12 @@ import (
 // has its own голова (rosterBOnlyEmail), a storage connection, and a справа with one document seeded by SQL.
 
 const (
-	caseHeadEmail = rosterHeadEmail
-	caseWhy       = "спір щодо складу правління"
-	caseTitle1    = "Гідроізоляція покрівлі, будинок 1"
-	caseTitle2    = "Заміна ліфта, будинок 2"
-	caseTitle3    = "Ремонт підʼїзду, будинок 3"
+	caseHeadEmail    = rosterHeadEmail
+	caseAuditorEmail = "auditor@example.test"
+	caseWhy          = "спір щодо складу правління"
+	caseTitle1       = "Гідроізоляція покрівлі, будинок 1"
+	caseTitle2       = "Заміна ліфта, будинок 2"
+	caseTitle3       = "Ремонт підʼїзду, будинок 3"
 
 	mebibyte = 1 << 20
 )
@@ -307,14 +308,16 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		t.Cleanup(pool.Close)
 	}
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
-	for name, email := range map[string]string{"head": caseHeadEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
+	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
 	e := &caseEnv{pool: pool, a: a, b: b, cookies: map[string]*http.Cookie{}, files: &caseDrive{data: map[string][]byte{}}}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil }).
 		WithReader(reader)
+	gov.EnableHosted()
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(guardedRoster{gov}))

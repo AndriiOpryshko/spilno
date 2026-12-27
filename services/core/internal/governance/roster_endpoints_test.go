@@ -92,12 +92,14 @@ func newRosterEnv(t *testing.T) *rosterEnv {
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for name, email := range map[string]string{"head": rosterHeadEmail, "nobody": rosterNobodyEmail, "operator": rosterOperatorEmail} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess)
+	gov.EnableHosted()
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(guardedRoster{gov}))

@@ -97,6 +97,19 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U spilno -d spilno"
           --health-interval 2s --health-timeout 3s --health-retries 30
+    # Shared by both APIs below: the hosted one and the one that serves a single association.
+    env:
+      # The sign-in provider is faked: the dev shim takes the callback code as a verified address.
+      SPILNO_DEV_SIGN_IN: "true"
+      SPILNO_DEV_STORAGE: "true"
+      # Documents are read by the fake: no job reaches Gemini.
+      SPILNO_DEV_READER: "true"
+      SPILNO_OPERATOR_EMAIL: operator@example.test
+      # Placeholder Google client and token key (32 bytes, base64): the storage line renders, nothing calls Google.
+      GOOGLE_OAUTH_CLIENT_ID: e2e-client.invalid
+      GOOGLE_OAUTH_CLIENT_SECRET: e2e-secret
+      GOOGLE_TOKEN_KEY_ID: e2e
+      GOOGLE_TOKEN_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
     steps:
       - uses: actions/checkout@v5
       # Same as in web: go build stamps VCS info and needs git to trust the workspace.
@@ -120,22 +133,15 @@ jobs:
           # The e2e seed (apps/web/e2e/seed) writes only into a database that says it is the e2e one.
           psql postgres://spilno:spilno@postgres:5432/spilno -v ON_ERROR_STOP=1 -c "ALTER DATABASE spilno SET spilno.e2e = 'on'"
       - name: Start core API
+        id: api
         working-directory: services/core
         env:
           # Inside a job container the service is reached by its name, not localhost.
           MIGRATIONS_DATABASE_URL: postgres://spilno:spilno@postgres:5432/spilno?sslmode=disable
           DATABASE_URL: postgres://spilno_app_login:spilno_app_login@postgres:5432/spilno?sslmode=disable
-          # The sign-in provider is faked: the dev shim takes the callback code as a verified address.
-          SPILNO_DEV_SIGN_IN: "true"
-          SPILNO_DEV_STORAGE: "true"
-          # Documents are read by the fake: no job reaches Gemini.
-          SPILNO_DEV_READER: "true"
-          SPILNO_OPERATOR_EMAIL: operator@example.test
-          # Placeholder Google client and token key (32 bytes, base64): the storage line renders, nothing calls Google.
-          GOOGLE_OAUTH_CLIENT_ID: e2e-client.invalid
-          GOOGLE_OAUTH_CLIENT_SECRET: e2e-secret
-          GOOGLE_TOKEN_KEY_ID: e2e
-          GOOGLE_TOKEN_KEY: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+          SPILNO_HOSTED: "true"
+          # The development sign-in is refused without it.
+          SPILNO_WEB_ORIGIN: http://localhost:5180
         run: |
           go build -o /tmp/api ./cmd/api
           /tmp/api > /tmp/api.log 2>&1 &
@@ -148,6 +154,35 @@ jobs:
         env:
           # The owner connection the signed-protocol seed is written over.
           E2E_OWNER_DATABASE_URL: postgres://spilno:spilno@postgres:5432/spilno?sslmode=disable
+      # The default mode (repo ADR 0007), proved on a second database and port: one API serves one mode. The app
+      # login role is cluster-wide and the migrations grant its rights in every database they run on.
+      - name: Start core API without SPILNO_HOSTED and open its association
+        id: self_hosted
+        # A red hosted run above does not hide this mode's result.
+        if: ${{ !cancelled() && steps.api.outcome == 'success' }}
+        env:
+          MIGRATIONS_DATABASE_URL: postgres://spilno:spilno@postgres:5432/spilno_self_hosted?sslmode=disable
+          DATABASE_URL: postgres://spilno_app_login:spilno_app_login@postgres:5432/spilno_self_hosted?sslmode=disable
+          HTTP_ADDR: ":8082"
+          SPILNO_WEB_ORIGIN: http://localhost:5182
+        run: |
+          psql postgres://spilno:spilno@postgres:5432/spilno -v ON_ERROR_STOP=1 -c "CREATE DATABASE spilno_self_hosted"
+          /tmp/api > /tmp/api-self-hosted.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if node -e "fetch('http://localhost:8082/system/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
+              # After the start: the command migrates nothing.
+              /tmp/api open-association -name 'ОСББ Тест' -edrpou 12345678 -address 'вул. Тестова, 1' -head 'Тест Тестенко' -term-start 2025-01-01
+              exit
+            fi
+            sleep 1
+          done
+          cat /tmp/api-self-hosted.log; exit 1
+      - run: pnpm --filter @spilno/web e2e
+        if: ${{ !cancelled() && steps.self_hosted.outcome == 'success' }}
+        env:
+          E2E_SELF_HOSTED: "1"
+          E2E_WEB_PORT: "5182"
+          CORE_API_URL: http://localhost:8082
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -194,6 +229,8 @@ jobs:
           DATABASE_URL: postgres://spilno_app_login:spilno_app_login@localhost:5432/spilno?sslmode=disable
           # Same faked sign-in and storage as the e2e job; the load client signs in through the shim.
           SPILNO_DEV_SIGN_IN: "true"
+          SPILNO_WEB_ORIGIN: http://localhost:5180
+          SPILNO_HOSTED: "true"
           SPILNO_DEV_STORAGE: "true"
           SPILNO_OPERATOR_EMAIL: operator@example.test
           GOOGLE_OAUTH_CLIENT_ID: e2e-client.invalid

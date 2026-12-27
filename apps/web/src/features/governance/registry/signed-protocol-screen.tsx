@@ -2,6 +2,7 @@ import { Link, useParams } from '@tanstack/react-router';
 
 import { useGetSignedProtocol } from '@/api/gen/endpoints/governance/governance';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -15,6 +16,7 @@ export function SignedProtocolScreen({ protocolId }: { protocolId: string }) {
   const { associationId } = useParams({ from: '/o/$associationId' });
   const query = useGetSignedProtocol(associationId, protocolId, { query: { retry: false } });
   const protocol = query.data?.data;
+  const { canEdit } = useRights(associationId);
   // The layout already loaded the roster; this reads the same cache entry.
   const { data: roster } = useAllMemberships({ refetchOnMount: false });
   const associationName = roster?.data.items.find((m) => m.association_id === associationId)?.association_name;
@@ -43,7 +45,7 @@ export function SignedProtocolScreen({ protocolId }: { protocolId: string }) {
             }
           />
         )}
-        {protocol && <SignedProtocolView associationId={associationId} protocol={protocol} />}
+        {protocol && <SignedProtocolView associationId={associationId} protocol={protocol} canEdit={canEdit} />}
       </div>
     </>
   );

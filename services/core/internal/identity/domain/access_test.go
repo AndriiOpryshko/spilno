@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 // Operation ids of the live contract and of the feature delta.
 const (
@@ -88,7 +91,7 @@ func TestDecide_PRDSection10Matrix(t *testing.T) {
 	for _, c := range cells {
 		for _, op := range c.ops {
 			t.Run(c.name+"/"+op, func(t *testing.T) {
-				d := Decide(c.a, c.path, op)
+				d := Decide(c.a, c.path, op, !slices.Contains(read, op))
 				if c.code == "" {
 					if !d.Allowed || d.Code != "" {
 						t.Fatalf("Decide(%s) = %+v, want allowed", op, d)
@@ -104,18 +107,18 @@ func TestDecide_PRDSection10Matrix(t *testing.T) {
 }
 
 func TestDecide_DisabledRefusalCarriesReason(t *testing.T) {
-	d := Decide(disabledMember, AssociationPath, opEditDraft)
+	d := Decide(disabledMember, AssociationPath, opEditDraft, true)
 	if d.Code != CodeAssociationDisabled || d.Reason != "Подвійне підключення" {
 		t.Fatalf("Decide = %+v, want association_disabled with the reason", d)
 	}
 }
 
 func TestDecide_DisabledIsFailClosedForUnlistedOperation(t *testing.T) {
-	d := Decide(disabledMember, AssociationPath, opNewUnlistedOp)
+	d := Decide(disabledMember, AssociationPath, opNewUnlistedOp, true)
 	if d.Allowed || d.Code != CodeAssociationDisabled {
 		t.Fatalf("Decide = %+v, want refused: an operation off the allow-list", d)
 	}
-	if d := Decide(connected, AssociationPath, opNewUnlistedOp); !d.Allowed {
+	if d := Decide(connected, AssociationPath, opNewUnlistedOp, true); !d.Allowed {
 		t.Fatalf("a connected member must pass an unlisted operation, got %+v", d)
 	}
 }
@@ -129,7 +132,7 @@ func TestDecide_NonMemberIsRefusedWhateverTheState(t *testing.T) {
 		{AssociationID: "A", Operator: true},
 	} {
 		for _, op := range []string{opSearchRegistry, opEditDraft} {
-			d := Decide(a, AssociationPath, op)
+			d := Decide(a, AssociationPath, op, op == opEditDraft)
 			if d.Allowed || d.Code != CodeNotCurrentMember {
 				t.Errorf("Decide(%+v, %s) = %+v, want not_current_member", a, op, d)
 			}
@@ -140,11 +143,48 @@ func TestDecide_NonMemberIsRefusedWhateverTheState(t *testing.T) {
 func TestDecide_OperatorPathAsksTheOperatorFlagOnly(t *testing.T) {
 	// a member of a disabled association keeps the operator role's rights.
 	a := Actor{AssociationID: "A", Member: true, ReadOnly: true, DisabledReason: "x", Operator: true}
-	if d := Decide(a, OperatorPath, opApprove); !d.Allowed {
+	if d := Decide(a, OperatorPath, opApprove, true); !d.Allowed {
 		t.Fatalf("Decide = %+v, want allowed on the operator path", d)
 	}
 	// no roster membership is needed on an operator path.
-	if d := Decide(Actor{Operator: true}, OperatorPath, opDisable); !d.Allowed {
+	if d := Decide(Actor{Operator: true}, OperatorPath, opDisable, true); !d.Allowed {
 		t.Fatalf("Decide = %+v, want allowed", d)
+	}
+}
+
+// Repo ADR 0007: the board writes; the ревізор reads; the admin off the board reads and runs four operations.
+func TestDecide_AuditorAndAdmin(t *testing.T) {
+	board := Actor{Member: true, Position: "head"}
+	auditor := Actor{Member: true, Position: PositionAuditor}
+	admin := Actor{Admin: true, Operator: true}
+	adminAuditor := Actor{Admin: true, Operator: true, Member: true, Position: PositionAuditor}
+	disabled := Actor{Admin: true, ReadOnly: true}
+
+	for _, c := range []struct {
+		name  string
+		a     Actor
+		op    string
+		write bool
+		code  string
+	}{
+		{"board writes", board, opEditDraft, true, ""},
+		{"board connects storage", Actor{Member: true, Position: "member"}, opStartStorage, false, ""},
+		{"auditor reads", auditor, opGetAssociationCard, false, ""},
+		{"auditor writes", auditor, opEditDraft, true, CodeBoardOnly},
+		{"auditor adds a member", auditor, "createBoardMember", true, CodeBoardOnly},
+		{"auditor starts the storage", auditor, opStartStorage, false, CodeBoardOnly},
+		{"admin reads", admin, opGetAssociationCard, false, ""},
+		{"admin writes", admin, opEditDraft, true, CodeBoardOnly},
+		{"admin adds", admin, "createBoardMember", true, ""},
+		{"admin changes", admin, "updateBoardMember", true, ""},
+		{"admin starts the storage", admin, opStartStorage, false, ""},
+		{"admin completes the storage", admin, "completeStorageConnection", true, ""},
+		{"admin who is the auditor adds", adminAuditor, "createBoardMember", true, ""},
+		{"admin who is the auditor writes", adminAuditor, opEditDraft, true, CodeBoardOnly},
+		{"admin of a disabled association adds", disabled, "createBoardMember", true, CodeAssociationDisabled},
+	} {
+		if d := Decide(c.a, AssociationPath, c.op, c.write); d.Code != c.code || d.Allowed != (c.code == "") {
+			t.Errorf("%s: Decide = %+v, want code %q", c.name, d, c.code)
+		}
 	}
 }

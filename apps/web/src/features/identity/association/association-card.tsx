@@ -5,7 +5,7 @@ import type { AssociationCard as Card } from '@/api/gen/model';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, uk } from '@/i18n/uk';
 
-export function AssociationCard({ card }: { card: Card }) {
+export function AssociationCard({ card, canTransfer = true }: { card: Card; canTransfer?: boolean }) {
   const t = uk.association.card;
   return (
     <article className="mx-auto max-w-2xl space-y-6 px-4 py-8">
@@ -18,11 +18,13 @@ export function AssociationCard({ card }: { card: Card }) {
         <h2 className="text-sm font-medium text-muted-foreground">{t.head}</h2>
         <p>{card.head_full_name ?? t.noHead}</p>
         {card.connected_by_hand && <Badge variant="outline">{t.byHand}</Badge>}
-        <div>
-          <Link className="underline" to="/applications/new" search={{ kind: 'transfer', association_id: card.id, from: card.id }}>
-            {t.fileTransfer}
-          </Link>
-        </div>
+        {canTransfer && (
+          <div>
+            <Link className="underline" to="/applications/new" search={{ kind: 'transfer', association_id: card.id, from: card.id }}>
+              {t.fileTransfer}
+            </Link>
+          </div>
+        )}
       </section>
       <section className="space-y-3">
         <h2 className="text-sm font-medium text-muted-foreground">{t.history}</h2>

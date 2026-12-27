@@ -4,6 +4,7 @@ import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } fr
 import { expect, userEvent, within } from 'storybook/test';
 
 import { uk } from '@/i18n/uk';
+import { membershipsOf } from '@/test/memberships';
 
 import { SettingsForm } from './settings-form';
 
@@ -33,7 +34,10 @@ const json = (status: number, body: unknown) =>
 // Replaces the global fetch for one story; the returned cleanup restores it.
 const stubFetch = (read: () => Response, write = read) => () => {
   const original = globalThis.fetch;
-  globalThis.fetch = (_input, init) => Promise.resolve(init?.method === 'PUT' ? write() : read());
+  globalThis.fetch = (input, init) => {
+    if (String(input).endsWith('/identity/memberships')) return Promise.resolve(json(200, membershipsOf('00000000-0000-7000-8000-000000000002')));
+    return Promise.resolve(init?.method === 'PUT' ? write() : read());
+  };
   return () => {
     globalThis.fetch = original;
   };

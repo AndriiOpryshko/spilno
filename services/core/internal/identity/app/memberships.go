@@ -27,7 +27,7 @@ type Membership struct {
 	AssociationID   uuid.UUID
 	AssociationName string
 	State           string
-	BoardMemberID   uuid.UUID
+	BoardMemberID   uuid.UUID // uuid.Nil, with Position "", for the admin who is not on the roster
 	Position        string
 }
 
@@ -36,6 +36,13 @@ type Memberships struct {
 	roster RosterReader
 	repo   ports.CardRepository
 	now    func() time.Time
+	// adminOf is the installation's association when email is its admin's; nil where there is no admin.
+	adminOf func(ctx context.Context, email string) (uuid.UUID, bool, error)
+}
+
+// SetAdmin lets the admin see the installation's association without a roster entry.
+func (m *Memberships) SetAdmin(adminOf func(ctx context.Context, email string) (uuid.UUID, bool, error)) {
+	m.adminOf = adminOf
 }
 
 // SetClock replaces the clock «today» is taken from.
@@ -73,6 +80,19 @@ func (m *Memberships) List(ctx context.Context, email string) ([]Membership, err
 			continue
 		}
 		out = append(out, Membership{AssociationID: s.AssociationID, AssociationName: b.Name, State: b.State, BoardMemberID: id, Position: s.Position})
+	}
+	if len(out) > 0 || m.adminOf == nil {
+		return out, nil
+	}
+	sole, ok, err := m.adminOf(ctx, email)
+	if err != nil || !ok {
+		return out, err
+	}
+	if briefs, err = m.repo.Briefs(ctx, []uuid.UUID{sole}); err != nil {
+		return nil, err
+	}
+	if b, ok := briefs[sole]; ok {
+		out = append(out, Membership{AssociationID: sole, AssociationName: b.Name, State: b.State})
 	}
 	return out, nil
 }

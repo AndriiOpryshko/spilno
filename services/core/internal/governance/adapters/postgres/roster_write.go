@@ -79,12 +79,16 @@ var _ ports.RosterWriter = Roster{}
 
 // CurrentMemberID finds the entry whose latest revision carries email and covers date.
 func (Roster) CurrentMemberID(ctx context.Context, association uuid.UUID, email string, date time.Time) (uuid.UUID, bool, error) {
+	return currentMemberID(ctx, association, email, date, false)
+}
+
+func currentMemberID(ctx context.Context, association uuid.UUID, email string, date time.Time, boardOnly bool) (uuid.UUID, bool, error) {
 	tx, err := db.From(ctx)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
 	id, err := sqlcgen.New(tx).CurrentMemberIDByEmail(ctx, sqlcgen.CurrentMemberIDByEmailParams{
-		AssociationID: uuidOf(association), Email: email, OnDate: dateOf(date),
+		AssociationID: uuidOf(association), Email: email, OnDate: dateOf(date), BoardOnly: boardOnly,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return uuid.Nil, false, nil
@@ -137,8 +141,9 @@ func (Roster) CreateMember(ctx context.Context, association uuid.UUID) (uuid.UUI
 	return id, nil
 }
 
-// ActorEntryID finds the entry of the person whose address db.InAssociation set for this transaction.
-func (r Roster) ActorEntryID(ctx context.Context, association uuid.UUID, date time.Time) (uuid.UUID, bool, error) {
+// ActorEntryID finds the board entry, never a ревізор's, of the person whose address db.InAssociation set for
+// this transaction.
+func (Roster) ActorEntryID(ctx context.Context, association uuid.UUID, date time.Time) (uuid.UUID, bool, error) {
 	tx, err := db.From(ctx)
 	if err != nil {
 		return uuid.Nil, false, err
@@ -150,5 +155,5 @@ func (r Roster) ActorEntryID(ctx context.Context, association uuid.UUID, date ti
 	if email == "" {
 		return uuid.Nil, false, nil
 	}
-	return r.CurrentMemberID(ctx, association, email, date)
+	return currentMemberID(ctx, association, email, date, true)
 }

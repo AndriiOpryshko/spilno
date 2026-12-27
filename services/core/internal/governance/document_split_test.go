@@ -16,6 +16,7 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
 
@@ -628,4 +629,21 @@ func TestSplitIsScoped(t *testing.T) {
 			t.Errorf("B reads %d parts (%v)", n, err)
 		}
 	})
+}
+
+// Repo ADR 0007: the ревізор writes nothing, and a reading or a split stops before the model and the storage.
+func TestAuditorNeitherReadsNorSplits(t *testing.T) {
+	e := newLibEnv(t)
+	d := e.twoPages(t)
+	e.seed(t, uuid.MustParse(e.a), func(_ context.Context, tx db.DBTX) {
+		governancetest.Member(t, tx, uuid.MustParse(e.a), caseAuditorEmail, "auditor")
+	})
+	calls, uploads, state := e.reader.Calls(), len(e.files.uploads), e.splitState(t)
+	e.refused(t, "a reading", func() caseResp { return e.json(t, "auditor", "POST", e.readPath(e.a, d.id), "") }, 403, "identity.board_only")
+	e.refused(t, "a split", func() caseResp {
+		return e.json(t, "auditor", "POST", splitPath(e.a, d.id), splitBody(d.reading, 0, onePageEach...))
+	}, 403, "identity.board_only")
+	if e.reader.Calls() != calls || len(e.files.uploads) != uploads || e.splitState(t) != state {
+		t.Errorf("reader calls %d -> %d, uploads %d -> %d, or the data changed", calls, e.reader.Calls(), uploads, len(e.files.uploads))
+	}
 }

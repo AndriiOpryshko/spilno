@@ -2,8 +2,9 @@
 
 Last updated: 2026-12-27.
 
-spilno is an app for the board of a housing association (ОСББ). This copy is run by its author for one allowed Google
-account; nobody else can sign in.
+spilno is an app for the board of a housing association (ОСББ). Whoever installs a copy runs it: one copy serves one
+association, and its admin is the Google account named at installation. The admin and the people on the current roster
+(the board and the ревізор) can sign in; nobody else can.
 
 ## What spilno gets from Google
 
@@ -14,7 +15,8 @@ account; nobody else can sign in.
 ## What goes to Google Gemini
 
 When you press «Заповнити з документа», spilno sends that one file to the Gemini API of Google, which reads it and
-returns the values for the card. Nothing is sent without the press, and with no Gemini key set the button is off.
+returns the values for the card. Nothing is sent without the press, and with no Gemini key set the button is off:
+the admin of an installation turns reading off by leaving `GEMINI_API_KEY` empty and deploying again.
 spilno is meant to run on the paid tier: there Google does not use the file or the answer to improve its products, and
 keeps them for 55 days to detect abuse ([terms](https://aistudio.google.com/docs/terms),
 [usage policies](https://aistudio.google.com/docs/usage-policies)).
@@ -38,5 +40,6 @@ Nobody except Google, whose services keep the files, sign you in and, when you a
 ## How to stop it
 
 Remove spilno's access at <https://myaccount.google.com/connections>: it can no longer reach your Drive. The files stay
-on your Drive, and you can delete them there. To delete the data in the database, or to ask a question, open an issue at
-<https://github.com/AndriiOpryshko/spilno/issues> without personal details.
+on your Drive, and you can delete them there. To delete the data in the database, ask the admin of your installation: the data
+is on their server. Questions about the program itself go to <https://github.com/AndriiOpryshko/spilno/issues>, without
+personal details.

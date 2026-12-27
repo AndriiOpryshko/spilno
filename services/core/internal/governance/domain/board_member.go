@@ -37,12 +37,14 @@ type BoardMemberEntry struct {
 	DecisionID  string
 }
 
-// Position is the seat an entry holds on the board.
+// Position is what a roster entry makes its person.
 type Position string
 
 const (
 	PositionHead   Position = "head"
 	PositionMember Position = "member"
+	// PositionAuditor is the ревізор: on the roster, not on the board.
+	PositionAuditor Position = "auditor"
 )
 
 // PreviousHeadTermEnd is the end date of the outgoing head: the day before the new
@@ -78,9 +80,9 @@ func (e BoardMemberEntry) Validate() error {
 		issues = append(issues, FieldIssue{"/term_end", "must not be before term_start"})
 	}
 	switch e.Position {
-	case "", PositionHead, PositionMember:
+	case "", PositionHead, PositionMember, PositionAuditor:
 	default:
-		issues = append(issues, FieldIssue{"/position", "must be head or member"})
+		issues = append(issues, FieldIssue{"/position", "must be head, member or auditor"})
 	}
 	if len(issues) == 0 {
 		return nil

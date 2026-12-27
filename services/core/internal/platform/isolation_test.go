@@ -40,9 +40,9 @@ const (
 
 type isoRoster struct{ gov *governance.Module }
 
-func (g isoRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error) {
-	_, ok, err := g.gov.CurrentMember(ctx, association, email, date)
-	return ok, err
+func (g isoRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (string, bool, error) {
+	m, ok, err := g.gov.CurrentMember(ctx, association, email, date)
+	return m.Position, ok, err
 }
 
 type isoProvider struct {

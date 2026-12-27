@@ -198,6 +198,7 @@ func newDownloadEnvWith(t *testing.T, mk func(e *downloadEnv) filesResolver) *do
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for name, email := range map[string]string{"head": rosterHeadEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
@@ -217,6 +218,7 @@ func newDownloadEnvWith(t *testing.T, mk func(e *downloadEnv) filesResolver) *do
 		return err != nil || n > 0
 	}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess)
+	gov.EnableHosted()
 	if mk != nil {
 		gov = gov.WithFiles(mk(e))
 	}

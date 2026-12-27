@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, uk } from '@/i18n/uk';
 
@@ -105,7 +106,8 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
-  const editable = protocol.state === 'draft';
+  const draft = protocol.state === 'draft';
+  const editable = useRights(associationId).canEdit && draft;
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name;
   const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
   // One list, so an item deleted elsewhere keeps its component and with it what was typed.
@@ -179,7 +181,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
         )}
       </section>
 
-      <div className={editable ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : 'max-w-3xl'}>
+      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : 'max-w-3xl'}>
         <div className="space-y-4">
           {items.length === 0 && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
           {shown.map(({ item, number, gone }) => (
@@ -198,7 +200,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             </>
           )}
         </div>
-        {editable && <ReadinessCard associationId={associationId} protocol={protocol} />}
+        {draft && <ReadinessCard associationId={associationId} protocol={protocol} canPrepare={editable} />}
       </div>
 
       <LeaveDialog blocker={blocker} />

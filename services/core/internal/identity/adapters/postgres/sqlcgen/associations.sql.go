@@ -100,6 +100,37 @@ func (q *Queries) ListAssociations(ctx context.Context, arg ListAssociationsPara
 	return items, nil
 }
 
+const soleAssociationCandidates = `-- name: SoleAssociationCandidates :many
+SELECT a.id
+FROM associations a
+WHERE a.id <> $1
+   OR a.edrpou IS NOT NULL
+   OR EXISTS (SELECT 1 FROM board_members m WHERE m.association_id = a.id)
+LIMIT 2
+`
+
+// Up to two associations of an installation that serves one. The seeded row counts only once it has a code or
+// board members; the caller's transaction is scoped to it.
+func (q *Queries) SoleAssociationCandidates(ctx context.Context, seededID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, soleAssociationCandidates, seededID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateAssociationState = `-- name: UpdateAssociationState :exec
 UPDATE associations SET state = $1 WHERE id = $2
 `

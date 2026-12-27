@@ -31,10 +31,12 @@ function Header({ pathname }: { pathname: string }) {
           <Link to="/" className={linkClass}>
             {uk.shell.home}
           </Link>
-          <Link to="/applications" className={linkClass}>
-            {uk.applications.filing.linkOpen}
-          </Link>
-          {session.data.data.is_operator && (
+          {session.data.data.hosted !== false && (
+            <Link to="/applications" className={linkClass}>
+              {uk.applications.filing.linkOpen}
+            </Link>
+          )}
+          {session.data.data.hosted !== false && session.data.data.is_operator && (
             <Link to="/operator" className={linkClass}>
               {uk.operator.entry}
             </Link>

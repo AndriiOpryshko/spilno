@@ -6,6 +6,7 @@ import { BrandMark } from '@/components/app-shell';
 import { uk } from '@/i18n/uk';
 
 import { SignOutButton } from './sign-out-button';
+import { ViewOnlyNote } from './view-only-note';
 import { useAllMemberships } from './use-all-memberships';
 
 // `from` is the association the person came from: it lives in the address, not the session (AC-04d).
@@ -64,7 +65,8 @@ export function SettingsShell({ associationId, children }: { associationId?: str
             )}
             <p className="font-semibold">{uk.nav.settings}</p>
             {mine && <p className="min-w-0 truncate text-muted-foreground">{mine.association_name}</p>}
-            <div className="ml-auto">
+            <div className="ml-auto flex items-center gap-2">
+              {mine && <ViewOnlyNote associationId={mine.association_id} />}
               <SignOutButton className="hover:bg-accent" />
             </div>
           </header>
@@ -74,13 +76,17 @@ export function SettingsShell({ associationId, children }: { associationId?: str
                 {uk.settings.title}
               </Link>
             )}
-            <Link to="/applications" search={{ from: associationId }} activeOptions={{ exact: true }} {...tab(applications)}>
-              {uk.applications.filing.linkOpen}
-            </Link>
-            <Link to="/applications/new" search={{ kind: 'connection', from: associationId }} {...tab(connection)}>
-              {uk.applications.filing.connectionTitle}
-            </Link>
-            {session.data.data.is_operator && (
+            {session.data.data.hosted !== false && (
+              <>
+                <Link to="/applications" search={{ from: associationId }} activeOptions={{ exact: true }} {...tab(applications)}>
+                  {uk.applications.filing.linkOpen}
+                </Link>
+                <Link to="/applications/new" search={{ kind: 'connection', from: associationId }} {...tab(connection)}>
+                  {uk.applications.filing.connectionTitle}
+                </Link>
+              </>
+            )}
+            {session.data.data.hosted !== false && session.data.data.is_operator && (
               <Link to="/operator" search={{ from: associationId }} {...tab(/^\/operator(\/|$)/.test(pathname))}>
                 {uk.operator.entry}
               </Link>

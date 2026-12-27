@@ -4,6 +4,7 @@ import { expect, userEvent, within } from 'storybook/test';
 
 import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Protocol } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
+import { membershipsOf } from '@/test/memberships';
 
 import { ProtocolPage } from './protocol-page';
 
@@ -99,7 +100,7 @@ const stubApi = (protocol: Protocol | 'fail') => () => {
   globalThis.fetch = (input: RequestInfo | URL) => {
     const path = new URL(String(input), 'http://localhost').pathname;
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    if (path.endsWith('/identity/memberships')) return ok({ items: [], next_cursor: null });
+    if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId));
     if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     return protocol === 'fail' ? Promise.resolve(new Response('boom', { status: 500 })) : ok(protocol);

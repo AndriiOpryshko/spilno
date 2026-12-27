@@ -2,6 +2,8 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { expect, within } from 'storybook/test';
 
+import { membershipsOf } from '@/test/memberships';
+
 import { AssociationProblemNotice } from './suspended-notice';
 
 const id = '00000000-0000-7000-8000-000000000002';
@@ -18,6 +20,13 @@ const meta = {
   title: 'Identity/AssociationProblemNotice',
   component: AssociationProblemNotice,
   decorators: [withRouter],
+  beforeEach: () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = () => Promise.resolve(new Response(JSON.stringify(membershipsOf(id)), { headers: { 'Content-Type': 'application/json' } }));
+    return () => {
+      globalThis.fetch = original;
+    };
+  },
   args: { associationId: id },
 } satisfies Meta<typeof AssociationProblemNotice>;
 

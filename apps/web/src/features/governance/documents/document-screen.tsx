@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { isDisabledProblem, useAssociationName } from '../association';
@@ -27,6 +28,7 @@ export function DocumentScreen({ documentId, protocol, split }: { documentId: st
   const navigate = useNavigate();
   // After a split the pressed button is gone: the cursor goes to the name of the opened document.
   const focusTitle = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
+  const { canEdit } = useRights(associationId);
   const query = useGetDocument(associationId, documentId, { query: { retry: false } });
   const status = (query.error as { status?: number } | null)?.status;
   // A document that is gone is not shown from the cache.
@@ -63,19 +65,21 @@ export function DocumentScreen({ documentId, protocol, split }: { documentId: st
                 <div className="flex flex-wrap items-center gap-3">
                   <h1 ref={split ? focusTitle : undefined} tabIndex={split ? -1 : undefined} className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
                   <StateBadge state={detail.card.amounts_state} />
-                  <DeleteDocument
-                    key={detail.id}
-                    associationId={associationId}
-                    documentId={detail.id}
-                    title={documentTitle(detail)}
-                    usedIn={detail.used_in}
-                    // Typed card fields go with the document: nothing to ask about.
-                    onDeleted={() =>
-                      protocol
-                        ? navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId: protocol }, ignoreBlocker: true })
-                        : navigate({ to: '/o/$associationId/documents', params: { associationId }, ignoreBlocker: true })
-                    }
-                  />
+                  {canEdit && (
+                    <DeleteDocument
+                      key={detail.id}
+                      associationId={associationId}
+                      documentId={detail.id}
+                      title={documentTitle(detail)}
+                      usedIn={detail.used_in}
+                      // Typed card fields go with the document: nothing to ask about.
+                      onDeleted={() =>
+                        protocol
+                          ? navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId: protocol }, ignoreBlocker: true })
+                          : navigate({ to: '/o/$associationId/documents', params: { associationId }, ignoreBlocker: true })
+                      }
+                    />
+                  )}
                 </div>
                 <Versions associationId={associationId} detail={detail} protocol={protocol} />
                 {split && <SplitSiblings associationId={associationId} documentId={detail.id} split={split} protocol={protocol} />}

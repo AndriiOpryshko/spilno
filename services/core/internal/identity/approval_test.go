@@ -51,6 +51,7 @@ func newApprovalEnvWith(t *testing.T, seat func(ctx context.Context, association
 		end = gov.EndTerm
 	}
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	idm.SetClock(approvalNow)
 	idm.EnableApprovals(identity.ApprovalConfig{SeatHead: seat, EndTerm: end})
 	people := map[string]identity.ProviderIdentity{}

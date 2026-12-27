@@ -16,6 +16,7 @@ import {
   getSplitDocumentUrl,
   getUploadDocumentUrl,
 } from '@/api/gen/endpoints/governance/governance';
+import { getListMembershipsQueryKey } from '@/api/gen/endpoints/identity/identity';
 import type { DocumentCard, DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
@@ -83,6 +84,7 @@ let readAnswer: () => Response | Promise<Response>;
 let uploadAnswer: () => Response;
 let fileAnswer: () => Response;
 let disabled: boolean;
+let position: 'member' | 'auditor';
 let created: string[];
 let revoked: string[];
 let queryClient: QueryClient;
@@ -100,7 +102,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: member, email: 'user-1@example.test', is_operator: false }));
   if (path.endsWith('/identity/memberships')) {
     return Promise.resolve(
-      json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: member, position: 'member' }], next_cursor: null }),
+      json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: member, position }], next_cursor: null }),
     );
   }
   if (path.includes('/identity/associations/')) return Promise.resolve(disabled ? problem(403, 'identity.association_disabled') : json(404, {}));
@@ -153,6 +155,7 @@ beforeEach(() => {
   created = [];
   revoked = [];
   disabled = false;
+  position = 'member';
   documents = { [v2]: document(v2) };
   listAnswer = () => json(200, { items: Object.values(documents), next_cursor: null });
   writeAnswer = () => json(200, documents[v2]);
@@ -1386,6 +1389,57 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     open(path);
     await screen.findByRole('button', { name: t.save });
     expect(input(t.fields.number).value).not.toBe('208');
+  });
+
+  it('offers a ревізор neither the reading nor the split nor a filled form (repo ADR 0007)', async () => {
+    position = 'auditor';
+    setup();
+    documents[n1] = created(n1);
+    open(cardPath(v2));
+    await screen.findByLabelText(t.fields.number);
+    expect(screen.queryByRole('button', { name: t.read })).toBeNull();
+    expect(screen.queryByRole('region', { name: s.title(2) })).toBeNull();
+    cleanup();
+
+    open(`${cardPath(n1)}?split=${n1}`);
+    await screen.findByLabelText(t.fields.number);
+    await waitFor(() => expect(calls).toContain(`GET ${getGetDocumentUrl(association, n1)}`));
+    expect(input(t.fields.number).value).toBe('');
+    expect(screen.queryByRole('button', { name: t.read })).toBeNull();
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('keeps the marks of a model on a saved card for a ревізор', async () => {
+    position = 'auditor';
+    documents = { [v2]: document(v2, { card: card({ number: '208' }), card_reading: reading(), reading_available: true }) };
+    open(cardPath(v2));
+    await screen.findByLabelText(t.fields.number);
+    expect(input(t.fields.number)).toHaveAccessibleDescription(t.fromModel);
+  });
+
+  // The layout holds the page until the rights are read, so «later» here is a position that changes under the card.
+  it('fills the form after a split once the rights allow writing, and asks nothing on leaving', async () => {
+    position = 'auditor';
+    documents = { [n1]: created(n1) };
+    const router = open(`${cardPath(n1)}?split=${n1}`);
+    await screen.findByLabelText(t.fields.number);
+    expect(input(t.fields.number).value).toBe('');
+    expect(input(t.fields.number)).toBeDisabled();
+    position = 'member';
+    await act(() => queryClient.refetchQueries({ queryKey: getListMembershipsQueryKey() }));
+    await waitFor(() => expect(input(t.fields.number).value).toBe('208'));
+    void router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } });
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('words a split refused to someone who became a reader', async () => {
+    setup();
+    await openCard();
+    writeAnswer = () => problem(403, 'identity.board_only');
+    click(s.split);
+    expect(await screen.findByText(uk.association.boardOnly)).toBeInTheDocument();
   });
 
   it('gives siblings with the same name different ones, and the file name when nothing was read', async () => {

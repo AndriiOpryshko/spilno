@@ -1,6 +1,7 @@
 package identity_test
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/go-jose/go-jose/v4"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/oauth2"
 
@@ -79,16 +81,21 @@ func (g *fakeGoogle) idToken(t *testing.T) string {
 	return raw
 }
 
-func (g *fakeGoogle) serve(t *testing.T, pool *pgxpool.Pool, allowed string) *httptest.Server {
-	t.Helper()
-	p, err := identity.GoogleSignInProvider(oauth2.Config{
+func (g *fakeGoogle) client() oauth2.Config {
+	return oauth2.Config{
 		ClientID: "client-1", ClientSecret: "secret-1",
 		Endpoint: oauth2.Endpoint{AuthURL: "https://accounts.example.test/auth", TokenURL: g.URL + "/token", AuthStyle: oauth2.AuthStyleInParams},
-	}, allowed, "http://localhost:8082", g.URL+"/keys")
+	}
+}
+
+func (g *fakeGoogle) serve(t *testing.T, pool *pgxpool.Pool, allowed string) *httptest.Server {
+	t.Helper()
+	p, err := identity.GoogleSignInProvider(g.client(), allowed, "http://localhost:8082", g.URL+"/keys")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return providerServerOn(t, pool, p)
+	// The gate of a hosted installation: the one allowed account.
+	return providerServerOn(t, pool, p, identity.AdmitOperator(allowed))
 }
 
 // signIn runs start and callback the way a browser does.
@@ -145,7 +152,6 @@ func TestGoogleSignInRefusesEveryoneElse(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*fakeGoogle){
-		"another account":    func(g *fakeGoogle) { g.claims = map[string]any{"email": "stranger@example.test"} },
 		"unverified address": func(g *fakeGoogle) { g.claims = map[string]any{"email_verified": false} },
 		"another client":     func(g *fakeGoogle) { g.claims = map[string]any{"aud": "client-2"} },
 		"another issuer":     func(g *fakeGoogle) { g.claims = map[string]any{"iss": "https://evil.example.test"} },
@@ -166,6 +172,80 @@ func TestGoogleSignInRefusesEveryoneElse(t *testing.T) {
 				t.Errorf("accounts = %d, %v; want none", n, err)
 			}
 		})
+	}
+}
+
+// A verified account the gate does not admit is sent to /no-access, with no account and no session stored; with
+// no gate at all Google sign-in admits nobody.
+func TestGoogleSignInSendsAPersonNotAdmittedToNoAccess(t *testing.T) {
+	for name, serve := range map[string]func(*fakeGoogle, *pgxpool.Pool) *httptest.Server{
+		"another account": func(g *fakeGoogle, pool *pgxpool.Pool) *httptest.Server {
+			g.claims = map[string]any{"email": "stranger@example.test"}
+			return g.serve(t, pool, allowedGmail)
+		},
+		"no gate": func(g *fakeGoogle, pool *pgxpool.Pool) *httptest.Server {
+			p, err := identity.GoogleSignInProvider(g.client(), allowedGmail, "http://localhost:8082", g.URL+"/keys")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return providerServerOn(t, pool, p)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newFakeGoogle(t)
+			pool := testdb.NewApp(t)
+			resp := g.signIn(t, serve(g, pool))
+			if resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/no-access" || sessionCookieOf(resp) != nil {
+				t.Errorf("callback = %d to %q, cookie %v; want 302 to /no-access and no session", resp.StatusCode, resp.Header.Get("Location"), sessionCookieOf(resp))
+			}
+			if c := resp.Cookies(); len(c) != 1 || c[0].Name != "spilno_signin" || c[0].MaxAge >= 0 {
+				t.Errorf("cookies = %v, want only the pending sign-in cleared", c)
+			}
+			var n int
+			if err := pool.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM accounts) + (SELECT count(*) FROM sessions)").Scan(&n); err != nil || n != 0 {
+				t.Errorf("accounts and sessions = %d, %v; want none", n, err)
+			}
+		})
+	}
+}
+
+// Repo ADR 0007: with the roster as the gate, a person on it signs in through Google and a stranger does not.
+func TestGoogleSignInAdmitsTheRoster(t *testing.T) {
+	pool, association, _ := testdb.NewTwoAssociations(t)
+	roster := identity.New(pool)
+	roster.EnableMemberships(identity.MembershipsConfig{
+		MembershipsOf: func(_ context.Context, email string, _ time.Time) ([]identity.RosterSeat, error) {
+			if email != "member@example.test" {
+				return nil, nil
+			}
+			return []identity.RosterSeat{{AssociationID: uuid.MustParse(association), Position: "member"}}, nil
+		},
+		CurrentMemberID: func(context.Context, uuid.UUID, string, time.Time) (uuid.UUID, bool, error) {
+			return uuid.New(), true, nil
+		},
+	})
+	g := newFakeGoogle(t)
+	p, err := identity.GoogleSignInProvider(g.client(), allowedGmail, "http://localhost:8082", g.URL+"/keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := providerServerOn(t, pool, p, roster.AdmitRoster(allowedGmail))
+	stored := func() (n int) {
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM accounts").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	g.claims = map[string]any{"email": "stranger@example.test", "sub": "google-sub-2"}
+	resp := g.signIn(t, srv)
+	if resp.Header.Get("Location") != "/no-access" || sessionCookieOf(resp) != nil || stored() != 0 {
+		t.Errorf("stranger: to %q, cookie %v, %d accounts; want /no-access and nothing stored", resp.Header.Get("Location"), sessionCookieOf(resp), stored())
+	}
+	g.claims = map[string]any{"email": "member@example.test", "sub": "google-sub-3"}
+	resp = g.signIn(t, srv)
+	if resp.Header.Get("Location") == "/no-access" || sessionCookieOf(resp) == nil || stored() != 1 {
+		t.Errorf("member: to %q, cookie %v, %d accounts; want a session", resp.Header.Get("Location"), sessionCookieOf(resp), stored())
 	}
 }
 

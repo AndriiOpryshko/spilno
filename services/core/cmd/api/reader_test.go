@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -37,5 +38,21 @@ func TestDocumentReader(t *testing.T) {
 				t.Errorf("model = %q, want %q", model, tc.model)
 			}
 		})
+	}
+}
+
+// `api check` refuses what the start would refuse, so a deploy does not replace a running version with one that
+// will not start.
+func TestCheckRefusesBadReaderSettings(t *testing.T) {
+	t.Setenv("SPILNO_HOSTED", "true") // no database is read
+	t.Setenv("SPILNO_DEV_SIGN_IN", "")
+	t.Setenv("SPILNO_DEV_READER", "true")
+	t.Setenv("GEMINI_API_KEY", "test-key")
+	if err := runCheck(context.Background()); err == nil {
+		t.Error("check accepted two readers")
+	}
+	t.Setenv("SPILNO_DEV_READER", "")
+	if err := runCheck(context.Background()); err != nil {
+		t.Errorf("check with a key = %v", err)
 	}
 }

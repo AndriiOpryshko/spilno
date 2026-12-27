@@ -1,9 +1,10 @@
 -- name: CurrentMembership :one
 -- The member's latest revision decides; a term is current from term_start
--- through term_end inclusive, an open end is current.
+-- through term_end inclusive, an open end is current. Of two current entries with one address a board
+-- seat wins over ревізор, then the older entry; MembershipsOf and CurrentMemberIDByEmail choose the same.
 SELECT position::text AS position
 FROM (
-  SELECT DISTINCT ON (board_member_id) sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
+  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   WHERE association_id = sqlc.arg(association_id)
   ORDER BY board_member_id, created_at DESC, id DESC
@@ -11,19 +12,20 @@ FROM (
 WHERE lower(sign_in_email) = lower(sqlc.arg(email)::text)
   AND term_start <= sqlc.arg(on_date)::date
   AND (term_end IS NULL OR term_end >= sqlc.arg(on_date)::date)
+ORDER BY position = 'auditor', board_member_id
 LIMIT 1;
 
 -- name: MembershipsOf :many
-SELECT association_id, position::text AS position
+SELECT DISTINCT ON (association_id) association_id, position::text AS position
 FROM (
-  SELECT DISTINCT ON (board_member_id) association_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
+  SELECT DISTINCT ON (board_member_id) board_member_id, association_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   ORDER BY board_member_id, created_at DESC, id DESC
 ) latest
 WHERE lower(sign_in_email) = lower(sqlc.arg(email)::text)
   AND term_start <= sqlc.arg(on_date)::date
   AND (term_end IS NULL OR term_end >= sqlc.arg(on_date)::date)
-ORDER BY association_id;
+ORDER BY association_id, position = 'auditor', board_member_id;
 
 -- name: MemberSignInAddresses :many
 SELECT sign_in_email::text AS sign_in_email
@@ -55,9 +57,10 @@ ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
 -- name: CurrentMemberIDByEmail :one
+-- board_only leaves ревізор entries out: they author nothing.
 SELECT board_member_id
 FROM (
-  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end
+  SELECT DISTINCT ON (board_member_id) board_member_id, sign_in_email, term_start, term_end, COALESCE(position, 'member')::text AS position
   FROM board_member_revisions
   WHERE association_id = sqlc.arg(association_id)
   ORDER BY board_member_id, created_at DESC, id DESC
@@ -65,6 +68,8 @@ FROM (
 WHERE lower(sign_in_email) = lower(sqlc.arg(email)::text)
   AND term_start <= sqlc.arg(on_date)::date
   AND (term_end IS NULL OR term_end >= sqlc.arg(on_date)::date)
+  AND (NOT sqlc.arg(board_only)::boolean OR position <> 'auditor')
+ORDER BY position = 'auditor', board_member_id
 LIMIT 1;
 
 -- name: ListRosterEntries :many

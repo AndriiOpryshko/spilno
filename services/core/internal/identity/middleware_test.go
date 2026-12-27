@@ -34,9 +34,9 @@ const guardOperatorEmail = "operator@example.test"
 // guardRoster adapts the governance roster to the port the identity guard asks for.
 type guardRoster struct{ gov *governance.Module }
 
-func (g guardRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (bool, error) {
-	_, ok, err := g.gov.CurrentMember(ctx, association, email, date)
-	return ok, err
+func (g guardRoster) CurrentMember(ctx context.Context, association uuid.UUID, email string, date time.Time) (string, bool, error) {
+	m, ok, err := g.gov.CurrentMember(ctx, association, email, date)
+	return m.Position, ok, err
 }
 
 type guardEnv struct {
@@ -52,6 +52,7 @@ func newGuardEnv(t *testing.T, operatorOnA bool) *guardEnv {
 	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	idm := identity.New(pool)
+	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	people := map[string]identity.ProviderIdentity{}
 	for p, email := range map[string]string{"member": "member@example.test", "expired": "expired@example.test", "nobody": "nobody@example.test", "operator": guardOperatorEmail} {
 		people[p] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + p, Email: email, EmailVerified: true}

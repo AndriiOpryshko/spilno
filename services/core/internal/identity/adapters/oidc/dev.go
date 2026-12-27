@@ -21,10 +21,26 @@ type Dev struct {
 	Callback string
 }
 
+// CheckDevOrigin refuses the shim on a web app that is not served on this machine: it lets anyone be anyone.
+func CheckDevOrigin(webOrigin string) error {
+	// The value is not echoed: a URL can carry a name or a password.
+	if u, err := url.Parse(webOrigin); err != nil || !onThisMachine(u) {
+		return errors.New("SPILNO_DEV_SIGN_IN=true lets anyone sign in as anyone, so SPILNO_WEB_ORIGIN must be set to a localhost address: unset SPILNO_DEV_SIGN_IN, or serve on http://localhost")
+	}
+	return nil
+}
+
 var (
 	_ ports.SignInProvider    = Dev{}
 	_ ports.RedirectAddresser = Dev{}
+	_ ports.AddressPicker     = Dev{}
 )
+
+// ForAddress is the shim signing in email instead.
+func (d Dev) ForAddress(email string) ports.SignInProvider {
+	d.Email = email
+	return d
+}
 
 const devIssuer = "https://dev.spilno.invalid"
 

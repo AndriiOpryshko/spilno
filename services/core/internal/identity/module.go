@@ -31,6 +31,16 @@ type Module struct {
 	memberships  *app.Memberships        // nil until EnableMemberships
 	storage      *app.StorageConnections // nil until EnableStorage
 	now          func() time.Time
+
+	hosted bool   // many associations (SPILNO_HOSTED); false: one, run by admin
+	admin  string // SignInConfig.OperatorEmail
+}
+
+// EnableHosted serves many associations: applications, the оператор's back office, no admin without a roster entry.
+// Call it before Guard and Routes.
+func (m *Module) EnableHosted() {
+	m.hosted = true
+	m.handler.EnableHosted()
 }
 
 // SetClock replaces the clock the guard, the card filing, the card, the memberships and the storage

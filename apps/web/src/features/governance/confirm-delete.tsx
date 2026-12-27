@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from './inline-alert';
@@ -29,7 +30,7 @@ interface ConfirmDeleteProps {
 function refusalText(error: unknown, refusals: ConfirmDeleteProps['refusals']) {
   const { status, info } = error as { status?: number; info?: { code?: string; detail?: string } };
   if (status === 403 && info?.code === 'identity.association_disabled') return uk.association.disabled(info.detail ?? '');
-  return refusals[info?.code ?? ''] ?? refusals.failed;
+  return boardOnlyText(error) ?? refusals[info?.code ?? ''] ?? refusals.failed;
 }
 
 // A delete button that asks first. When deleting is not possible the button stays in sight, off, with the reason on

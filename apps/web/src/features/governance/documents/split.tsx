@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { formatUah, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -104,6 +105,7 @@ export function SplitOffer({
   const refusal = (() => {
     if (!failed) return undefined;
     if (code === 'identity.association_disabled') return uk.association.disabled(failed.info?.detail ?? '');
+    if (boardOnlyText(failed)) return boardOnlyText(failed);
     if (s.refusal[code]) return s.refusal[code];
     if (failed.status === 404) return t.notFound;
     if (named.includes('reading_id')) return s.newerReading;

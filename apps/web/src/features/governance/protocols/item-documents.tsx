@@ -6,6 +6,7 @@ import { useLinkAgendaItemDocuments, useUnlinkAgendaItemDocument } from '@/api/g
 import type { AgendaItem, AgendaItemDocument, LibraryDocumentDetail, Protocol, TextFragment } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatUah, uk } from '@/i18n/uk';
 
 import { documentTitle, StateBadge } from '../documents/shared';
@@ -40,7 +41,8 @@ export function ItemDocuments({
   const [uploading, setUploading] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const [inText, setInText] = useState(false);
-  const editable = protocol.state === 'draft';
+  const draft = protocol.state === 'draft';
+  const editable = useRights(associationId).canEdit && draft;
   const at = { associationId, protocolId: protocol.id, agendaItemId: item.id };
 
   const add = (document: LibraryDocumentDetail) =>
@@ -100,7 +102,7 @@ export function ItemDocuments({
                   </Button>
                 )}
               </div>
-              {editable && <Notes associationId={associationId} protocolId={protocol.id} linked={linked} typed={typed} />}
+              {draft && <Notes associationId={associationId} protocolId={protocol.id} linked={linked} typed={typed} />}
             </li>
           ))}
         </ul>

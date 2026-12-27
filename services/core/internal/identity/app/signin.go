@@ -55,6 +55,13 @@ type SignIn struct {
 
 	mu   sync.Mutex
 	used map[string]time.Time // states already completed -> expiry; only completed sign-ins are kept
+
+	admit func(ctx context.Context, email string) (bool, error) // nil admits everyone
+}
+
+// SetGate sets who of the people the provider vouches for gets a session.
+func (s *SignIn) SetGate(admit func(ctx context.Context, email string) (bool, error)) {
+	s.admit = admit
 }
 
 func NewSignIn(p ports.SignInProvider, a ports.AccountRepository, s ports.SessionRepository, operatorEmail string) *SignIn {
@@ -145,8 +152,9 @@ func (s *SignIn) hashToken(token string) []byte {
 }
 
 // Start returns the provider URL to redirect to and the sealed pending sign-in the browser
-// must carry back to the callback. The server keeps nothing.
-func (s *SignIn) Start() (redirect, sealed string, err error) {
+// must carry back to the callback. The server keeps nothing. as is the address the development shim
+// signs in; every other provider ignores it.
+func (s *SignIn) Start(as string) (redirect, sealed string, err error) {
 	state, err := randomToken()
 	if err != nil {
 		return "", "", err
@@ -164,7 +172,11 @@ func (s *SignIn) Start() (redirect, sealed string, err error) {
 	if err != nil {
 		return "", "", err
 	}
-	return s.provider.AuthCodeURL(state, nonce, base64.RawURLEncoding.EncodeToString(challenge[:])), sealed, nil
+	provider := s.provider
+	if p, ok := provider.(ports.AddressPicker); ok && as != "" {
+		provider = p.ForAddress(as)
+	}
+	return provider.AuthCodeURL(state, nonce, base64.RawURLEncoding.EncodeToString(challenge[:])), sealed, nil
 }
 
 // Complete exchanges the code and returns a new session token for the verified person.
@@ -205,6 +217,16 @@ func (s *SignIn) WithPassword(ctx context.Context, login, password string) (stri
 
 // openSession finds or creates the account of id and starts a session for it.
 func (s *SignIn) openSession(ctx context.Context, id ports.ProviderIdentity) (string, error) {
+	if s.admit != nil {
+		ok, err := s.admit(ctx, id.Email)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			slog.WarnContext(ctx, "sign-in refused: not admitted")
+			return "", domain.ErrNotAdmitted
+		}
+	}
 	accountID, err := uuid.NewV7()
 	if err != nil {
 		return "", err

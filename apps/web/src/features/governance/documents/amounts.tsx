@@ -161,13 +161,15 @@ export function Sums({
   const last = present.reduce((a, b) => ((b.confirmed_at ?? '') > (a.confirmed_at ?? '') ? b : a), base.total);
   const who = memberName(last.confirmed_by_member_id);
 
+  const off = readOnly || replaced || busy;
+
   const input = (name: AmountName) => (
     <Field key={name} id={`${id}-${name}_kopiyky`} label={t.amount[name]} error={errorOf(`${name}_kopiyky`)}>
       {(p) => (
         <Input
           {...p}
           inputMode="decimal"
-          disabled={replaced || busy}
+          disabled={off}
           value={values[name]}
           onChange={(e) => onChange({ [name]: e.target.value, ...(!manual && split(e.target.value, withVat)) })}
         />
@@ -186,7 +188,7 @@ export function Sums({
             <input
               type="checkbox"
               className="size-4 accent-primary"
-              disabled={replaced || busy}
+              disabled={off}
               checked={withVat}
               onChange={(e) => {
                 setWithVat(e.target.checked);
@@ -197,7 +199,7 @@ export function Sums({
           </Label>
           {withVat && values.vat && <p className="text-[13px] text-muted-foreground">{t.split(values.net, values.vat)}</p>}
           {!readOnly && (
-            <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={replaced || busy} onClick={() => setManual(true)}>
+            <Button type="button" size="sm" variant="ghost" className="justify-self-start" disabled={off} onClick={() => setManual(true)}>
               {t.manual}
             </Button>
           )}

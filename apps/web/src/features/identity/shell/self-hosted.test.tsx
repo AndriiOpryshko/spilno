@@ -196,6 +196,37 @@ describe.each(surfaces)('%s', (_, path, loaded, controls) => {
   });
 });
 
+describe.each([
+  ['the settings', '/settings', uk.settings.meetingForm],
+  ['the document card', `/documents/${documentId}`, uk.documents.fields.number],
+])('the form of %s', (_, path, label) => {
+  const controls = async () => {
+    const form = (await screen.findByLabelText(label)).closest('form')!;
+    return [...form.querySelectorAll('input, select, textarea, button:not([data-slot="info-hint"])')];
+  };
+
+  it('keeps its hints working for a ревізор while every control is off', async () => {
+    position = 'auditor';
+    open(at(path));
+    const all = await controls();
+    await waitFor(() => expect(note().length).toBeGreaterThan(0));
+    expect(all.length).toBeGreaterThan(0);
+    all.forEach((control) => expect(control).toBeDisabled());
+    const hints = screen.getByLabelText(label).closest('form')!.querySelectorAll('[data-slot="info-hint"]');
+    expect(hints.length).toBeGreaterThan(0);
+    hints.forEach((hint) => expect(hint).toBeEnabled());
+    fireEvent.click(hints[0]!);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+  });
+
+  it('leaves every control on for a member of the board', async () => {
+    open(at(path));
+    await screen.findByLabelText(label);
+    const all = await controls();
+    await waitFor(() => all.forEach((control) => expect(control).toBeEnabled()));
+  });
+});
+
 describe('the roster', () => {
   const t = uk.association.roster;
 

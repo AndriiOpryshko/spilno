@@ -179,6 +179,7 @@ function Fields({
         <select
           {...p}
           className={selectClass}
+          disabled={!canEdit}
           value={isOwn ? OTHER : values[name]}
           onChange={(e) => {
             const other = e.target.value === OTHER;
@@ -199,6 +200,7 @@ function Fields({
             aria-label={t.ownText(label)}
             aria-invalid={p['aria-invalid']}
             aria-describedby={p['aria-describedby']}
+            disabled={!canEdit}
             value={values[name]}
             onChange={(e) => {
               // Stays an own text while it is empty or equal to a ready answer.
@@ -214,27 +216,26 @@ function Fields({
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
-      {/* A reader gets the same fields, all off. */}
-      <fieldset disabled={!canEdit} className="contents">
-        {choice('meeting_form', t.meetingForm)}
-        {choice('signers', t.signers)}
-        {field(
-          'register_start_number',
-          t.registerStart,
-          // After a 409 the alert above already says it.
-          !locked ? t.hints.register_start_number : refusal !== t.locked ? t.locked : undefined,
-          (p) => (
-            <Input
-              {...p}
-              type="number"
-              min={1}
-              readOnly={locked}
-              value={values.register_start_number}
-              onChange={(e) => edit('register_start_number', e.target.value)}
-            />
-          ),
-        )}
-      </fieldset>
+      {/* A reader gets the same fields, all off; no disabled fieldset, the hints must still open. */}
+      {choice('meeting_form', t.meetingForm)}
+      {choice('signers', t.signers)}
+      {field(
+        'register_start_number',
+        t.registerStart,
+        // After a 409 the alert above already says it.
+        !locked ? t.hints.register_start_number : refusal !== t.locked ? t.locked : undefined,
+        (p) => (
+          <Input
+            {...p}
+            type="number"
+            disabled={!canEdit}
+            min={1}
+            readOnly={locked}
+            value={values.register_start_number}
+            onChange={(e) => edit('register_start_number', e.target.value)}
+          />
+        ),
+      )}
       {canEdit && (
         <Button type="submit" disabled={save.isPending} className="justify-self-start">
           {save.isPending ? t.saving : t.save}

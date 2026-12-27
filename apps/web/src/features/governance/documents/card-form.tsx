@@ -63,6 +63,8 @@ export function CardForm({
   });
   const busy = save.isPending || confirm.isPending || uploading > 0;
   const replaced = detail.superseded;
+  // A reader gets the same fields, all off; per control, not by a fieldset, so the hints still open.
+  const off = !canEdit || replaced || busy;
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
   const roster = useListBoardMembers(associationId, { limit: 100 }, { query: { retry: false, enabled: anyConfirmed } });
@@ -109,57 +111,54 @@ export function CardForm({
   return (
     <div className="min-w-0 space-y-4">
       <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
-        {/* A reader gets the same fields, all off. */}
-        <fieldset disabled={!canEdit} className="contents">
-          <div className="grid gap-4 sm:grid-cols-2">
-            {field('kind', t.type, (p) => (
-              <select {...p} className={selectClass} disabled={replaced || busy} value={values.kind} onChange={set('kind')}>
-                <option value="">{t.noKind}</option>
-                {Object.values(DocumentKind).map((k) => (
-                  <option key={k} value={k}>
-                    {t.kind[k]}
-                  </option>
-                ))}
-              </select>
-            ))}
-            {field('document_date', t.fields.document_date, (p) => (
-              <DateField {...p} disabled={replaced || busy} value={values.document_date} onChange={set('document_date')} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          {field('kind', t.type, (p) => (
+            <select {...p} className={selectClass} disabled={off} value={values.kind} onChange={set('kind')}>
+              <option value="">{t.noKind}</option>
+              {Object.values(DocumentKind).map((k) => (
+                <option key={k} value={k}>
+                  {t.kind[k]}
+                </option>
+              ))}
+            </select>
+          ))}
+          {field('document_date', t.fields.document_date, (p) => (
+            <DateField {...p} disabled={off} value={values.document_date} onChange={set('document_date')} />
+          ))}
+        </div>
+        {texts.map((name) => (
+          <div key={name}>
+            {field(name, t.fields[name], (p) => (
+              <Input {...p} disabled={off} value={values[name]} onChange={set(name)} />
             ))}
           </div>
-          {texts.map((name) => (
-            <div key={name}>
-              {field(name, t.fields[name], (p) => (
-                <Input {...p} disabled={replaced || busy} value={values[name]} onChange={set(name)} />
-              ))}
-            </div>
-          ))}
-          <fieldset className="grid gap-3">
-            <legend className="float-left mb-2 flex w-full items-center gap-1 text-sm font-semibold">
-              {t.sums}
-              <InfoHint>{t.sumsHint}</InfoHint>
-            </legend>
-            <Sums
-              key={base.revision}
-              id={id}
-              base={base}
-              values={values}
-              dirty={dirty}
-              replaced={replaced}
-              busy={busy}
-              readOnly={!canEdit}
-              errorOf={errorOf}
-              memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
-              onChange={(patch) => setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
-              onConfirm={() => {
-                reset();
-                confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
-              }}
-            />
-          </fieldset>
-          {field('description', t.fields.description, (p) => (
-            <Textarea {...p} rows={3} disabled={replaced || busy} value={values.description} onChange={set('description')} />
-          ))}
+        ))}
+        <fieldset className="grid gap-3">
+          <legend className="float-left mb-2 flex w-full items-center gap-1 text-sm font-semibold">
+            {t.sums}
+            <InfoHint>{t.sumsHint}</InfoHint>
+          </legend>
+          <Sums
+            key={base.revision}
+            id={id}
+            base={base}
+            values={values}
+            dirty={dirty}
+            replaced={replaced}
+            busy={busy}
+            readOnly={!canEdit}
+            errorOf={errorOf}
+            memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
+            onChange={(patch) => setDraft((d) => ({ base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
+            onConfirm={() => {
+              reset();
+              confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
+            }}
+          />
         </fieldset>
+        {field('description', t.fields.description, (p) => (
+          <Textarea {...p} rows={3} disabled={off} value={values.description} onChange={set('description')} />
+        ))}
         {gone && <RequestFallback error={failed} onRetry={reset} />}
         {!gone && refusal && (
           <InlineAlert

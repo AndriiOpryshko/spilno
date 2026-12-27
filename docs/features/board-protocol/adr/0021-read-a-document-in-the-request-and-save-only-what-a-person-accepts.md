@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted
 owner: "Andrii Opryshko"
 reviewers: []
 updated_at: "2026-12-27"
@@ -10,7 +10,7 @@ ticket: ""
 
 # 0021 — Read a document in the request and save only what a person accepts
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Deciders:** Andrii Opryshko (product owner), with Claude
 - **Amends:** [ADR-0004](./0004-use-gemini-api-for-document-reading-and-drafting.md) (port, transport, what is sent and when), [ADR-0006](./0006-run-background-work-in-worker-via-river-queue.md) (reading is not a job)

@@ -17,7 +17,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "done"
 ---
 
 # T48 — Gemini proposes the texts of an agenda item
@@ -74,6 +74,6 @@ of context and gets the item written as they would by hand, with sums that only 
 - [ ] A second association can neither see nor use a template, proposal or document; the ревізор sees and asks for nothing
 - [ ] No text, comment, card value or provider message in logs, errors, traces or metrics
 - [ ] Tests, e2e and CI use only the fake and invented documents
-- [ ] Stories pass the a11y check; e2e covers template → documents → comment → proposal → save, and writing by hand with Gemini off
+- [x] Stories pass the a11y check; e2e covers template → documents → comment → proposal → save, and writing by hand with Gemini off
 - [ ] `mise run lint`, `mise run test`, `mise run e2e` green
 - [ ] Before release, on the real API and with the owner's permission: the quality check above

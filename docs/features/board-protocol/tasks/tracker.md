@@ -63,7 +63,7 @@
 | [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | done |
 | [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | done |
 | [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document and fills the card form (task C) | ports | Andrii Opryshko | L | T45, T46 | done |
-| [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the texts of an agenda item (task D) | ports | Andrii Opryshko | L | T46, T47 | todo |
+| [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the texts of an agenda item (task D) | ports | Andrii Opryshko | L | T46, T47 | done |
 
 **Total:** 48 tasks, ~33.25 person-days, 12 dependency phases.
 

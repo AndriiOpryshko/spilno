@@ -1,5 +1,7 @@
 # Runbook: the оператор checks the signed extract
 
+Hosted mode only (`SPILNO_HOSTED=true`, [repo ADR 0007](../adr/0007-one-association-per-installation-by-default.md)).
+
 For the оператор (the account whose address is `SPILNO_OPERATOR_EMAIL`). Decisions behind it:
 association-onboarding [ADR-0005](../features/association-onboarding/adr/0005-check-the-signed-extract-manually-and-keep-the-uploaded-file-in-identity.md)
 (the check is manual), [ADR-0009](../features/association-onboarding/adr/0009-treat-the-operator-role-and-a-roster-membership-as-independent-grants-on-one-account.md)

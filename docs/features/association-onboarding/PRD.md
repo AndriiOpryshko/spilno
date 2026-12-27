@@ -20,6 +20,8 @@ ticket: ""
 
 ## 1. Context
 
+> **Amended 2026-12-27** (product owner, [repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): connecting an association through an application and the оператор exist only with `SPILNO_HOSTED=true`; by default one installation serves one association.
+
 Спільно serves one association today, and that association was set up by hand by the developer: a record for the association, a command that adds the first член правління, another that connects the association's document storage. A second association, or a new голова правління whom the outgoing board never added to the roster, needs the developer again. Nothing records who checked that the person really heads the association: no document shows the register's керівник, nobody's signature proves the applicant is that person, and the ревізійна комісія or a співвласник cannot trace who runs the association in Спільно back to the state register (brief §2, §3).
 
 Why now: the approved board-protocol tasks T08 and T12 would make this setup a developer command; this feature replaces both before they are built, so the first association connected after Stage 1 needs no developer at all. Growing to many associations is not the goal (brief §4).
@@ -52,7 +54,7 @@ Traceability and deviations:
 - Filling the association's data from ЄДР by code — no free per-code source of the current керівник (brief §6, §14).
 - Payment, tariffs, a trial period — not a goal at this scale (brief §5).
 - Several operators and operator roles — one product owner runs Спільно (brief §5).
-- Co-owners' accounts and the ревізійна комісія's own access — a separate feature (brief §5, board-protocol §3).
+- Co-owners' accounts and the ревізійна комісія's own access — a separate feature (brief §5, board-protocol §3). **Amended 2026-12-27:** the ревізор now has read access ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)); co-owners still have none.
 - Notifications about a decision by mail or messenger — Спільно has no delivery channel (board-protocol ADR-0003); the applicant sees the decision after signing in.
 - Automatic checking of the КЕП signature or reading of the extract inside Спільно — product owner 2026-11-05 at the SAD pass: the оператор checks manually outside Спільно; revisit if manual checks become the bottleneck of the decision-time KPI (§7).
 - Filing without a КЕП, or with only an election protocol — proof of office is the КЕП-signed extract; the form explains how to get a КЕП (brief §9).
@@ -386,11 +388,11 @@ Objects of another association, and another person's заявка, answer as not
 
 ## 8. Open questions
 
-- [ ] How many associations actually wait to join (RICE Reach)? Default now: 6 filings a year. — owner: Andrii Opryshko, due: 2026-12-01
+- [ ] How many associations actually wait to join (RICE Reach)? Default now: 6 filings a year. — owner: Andrii Opryshko. **Postponed 2026-12-27** with the hosted variant ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)).
 - [x] Where the operator's back office lives (inside Спільно behind the оператор role or a separate surface)? Closed 2026-11-05 by SAD ADR-0001: inside Спільно, a section shown only to the оператор. — owner: Andrii Opryshko, due: SAD
-- [ ] How long rejected заявки and their extracts are kept (personal data of a person who never got access)? Default now: ≥ 5 years like all decisions. — owner: Andrii Opryshko, due: before implementation
+- [ ] How long rejected заявки and their extracts are kept (personal data of a person who never got access)? Default now: ≥ 5 years like all decisions. — owner: Andrii Opryshko. **Postponed 2026-12-27** with the hosted variant ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)).
 - [x] Who may replace a connected document storage, and what happens to the files kept on the old account? Closed 2026-11-17 by the product owner (second re-review, R07): any член правління connects another account under the rules of AC-27 and AC-28b, but another account is refused while the association has at least one file (AC-27b, `identity.storage_has_files`); the same account connects again; files are never moved. Alternatives not taken: keep the replacement and write the consequence down, or answer with a distinct status in place of the 404. — owner: Andrii Opryshko
-- [ ] When does the real sign-in provider's adapter (Google OIDC: ID-token verification, issuer pinning, the real `email_verified` rule, client configuration from the environment) replace the development shim? Default now: sign-in works only through the shim (`SPILNO_DEV_SIGN_IN=true`), without it the four sign-in operations answer 501, and a deployment people other than the developer can reach is not allowed (security review SEC-01); decided 2026-11-10 to be a separate piece of work after this feature (T18). — owner: Andrii Opryshko, due: before rollout step 2 of §9, and before any deployment reachable by anyone but the developer
+- [x] When does the real sign-in provider's adapter (Google OIDC: ID-token verification, issuer pinning, the real `email_verified` rule, client configuration from the environment) replace the development shim? Closed 2026-12-27: the adapter exists (`services/core/internal/identity/adapters/oidc/google.go`, repo ADR 0006, [repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)). — owner: Andrii Opryshko
 - [ ] How does the sign-in state reach more than one API instance? Default now: the pending sign-in is sealed into a cookie under a key random per process (T99, `identity/app/signin.go`), so a restart or a second instance refuses a sign-in already in progress; the storage consent keeps one server-side entry per account in process memory. One API instance is enough for the volume of §6. — owner: Andrii Opryshko, due: before a second API instance is deployed (a shared key comes with the provider adapter above)
 - [ ] Has the document storage been run against real Google? Default now: T97, T112 and T113 are proven on a fake Google through HTTP (`cmd/api/drive_consent_test.go`, `drive_wiring_test.go`); AC-26, AC-27 and AC-28b have never run against a real account. — owner: Andrii Opryshko, due: board-protocol T13 (a run with a test Google account), before rollout step 4 of §9
 - [ ] What removes a file whose record failed to write? Default now: the upload is removed in the same request, best effort (T94); a removal that fails is logged with the storage id and the file stays in the association's storage. — owner: Andrii Opryshko, due: board-protocol T14 and T32 (the `remove_orphan_file` job and the nightly cleanup)
@@ -425,6 +427,8 @@ Objects of another association, and another person's заявка, answer as not
 | член правління of a вимкнене ОСББ | ✓ (заявка for any other code; запит for their own or any other association) | own only | ✗ | ✗ | read only: signed protocols of the registry | ✗ | ✗ |
 | оператор | ✗ by the role (files as any signed-in person) | ✗ by the role (own only, as any applicant) | ✓ except their own (AC-16c) | ✓ | ✗ by the role (AC-16b) | ✗ | ✗ |
 | ревізійна комісія, співвласник | ✗ (no access in this feature) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+> **Amended 2026-12-27** ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): a ревізор on the current roster reads the association's records and changes nothing; a співвласник still has no access. The installation's admin reads, manages people and connects storage even off the board.
 
 Scope is one association at a time: a person on several rosters has these rights in each association separately; a член правління's rights come from a term in force on the date of the action; a person whose term ended keeps no rights there. The оператор role and a roster membership may sit on one sign-in account: that person has the оператор's rights in the queue and a член правління's rights in their own association, and neither role widens the other.
 

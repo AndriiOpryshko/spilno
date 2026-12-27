@@ -67,7 +67,7 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
 
 - `mcp/nbu-rates` (this repo, own Go module): official NBU rates for finance; optional at runtime.
 - Google Drive: stores case documents and signed copies. A database rollback does not undo a Drive call.
-- Google sign-in: lets in only the account `SPILNO_OPERATOR_EMAIL` (see Gotchas).
+- Google sign-in: lets in the admin `SPILNO_OPERATOR_EMAIL` and the current roster (see Gotchas).
 
 ## Do NOT
 
@@ -85,10 +85,13 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
   `r.Group` pattern from `internal/system/module.go`.
 - An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` run once (or the volume
   recreated), otherwise `spilno_app_login` does not exist.
-- Sign-in has three exclusive modes: the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server), Google
-  for the one account `SPILNO_OPERATOR_EMAIL` (`SPILNO_GOOGLE_SIGN_IN=true`, repo ADR 0006), or the temporary
-  оператор password (`SPILNO_OPERATOR_PASSWORD`, ADR 0005). The оператор opens their own association on the server
-  with `api open-association`. The e2e specs open the public `/status` page.
+- Sign-in has three exclusive modes: the development shim (`SPILNO_DEV_SIGN_IN=true`, never on a server;
+  `GET /identity/sign-in?as=<email>` signs in as any address there only), Google (`SPILNO_GOOGLE_SIGN_IN=true`), or
+  the temporary password of `SPILNO_OPERATOR_EMAIL` (`SPILNO_OPERATOR_PASSWORD`, ADR 0005).
+- One installation serves one association (repo ADR 0007): the admin `SPILNO_OPERATOR_EMAIL` and the current roster
+  sign in, the ревізор changes nothing, and the association is opened on the server with `api open-association`.
+  Applications, the оператор's section and the picker exist only with `SPILNO_HOSTED=true`; the e2e specs of that
+  flow run with it. The e2e specs open the public `/status` page.
 - The e2e suite seeds a signed protocol with `psql` over `E2E_OWNER_DATABASE_URL` (`apps/web/e2e/seed/`). The seed
   refuses a database not marked `ALTER DATABASE <name> SET spilno.e2e = 'on'` (undo: `RESET spilno.e2e`): mark only a
   throwaway database, seeded protocols cannot be deleted. Run the suite on a fresh database: the specs read only the

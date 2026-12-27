@@ -98,6 +98,8 @@ C4Context
 
 **Target surface(s):** `[backend-service, web-frontend]` — the core API and the existing SPA; no worker, CLI or new process (the extract check is manual, ADR-0005).
 
+> **Amended 2026-12-27** ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): pillars 3–5 as far as they concern applicants, the picker and the оператор apply only with `SPILNO_HOSTED=true`; by default only the admin and the current roster sign in.
+
 **Strategic pillars:**
 
 1. **The association is explicit in every association-scoped path** — `/<context>/associations/{association_id}/...` in the API and `/o/{association_id}/...` in the web app; the identity middleware checks the person against that association's roster before any context runs ([ADR-0002](./adr/0002-put-the-association-id-in-every-association-scoped-path.md)). Constraint: repo ADR 0003 (`/<context>/` prefix kept), AC-04d.

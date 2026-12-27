@@ -44,7 +44,7 @@ Traceability and deliberate decisions:
 
 - General-meeting protocols and co-owner e-voting — covered by existing services (idea-brief §5).
 - Running the vote in the system (live meeting, remote participation, written polls, signing inside the system) — the vote and signing happen outside; the in-system попереднє голосування is an informal internal poll, labelled as not the meeting's vote and not a substitute for it (AC-41), and the signed result is accepted as a scan.
-- Access for co-owners or the ревізійна комісія, and onboarding other associations — the first release serves one association (records carry the association, but there is no multi-association scope) and its current board (idea-brief §5).
+- Access for co-owners or the ревізійна комісія, and onboarding other associations — the first release serves one association (records carry the association, but there is no multi-association scope) and its current board (idea-brief §5). **Amended 2026-12-27:** the ревізор has read access ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)).
 - Legal advice or interpretive blocking — only deterministic checks block, and those come in Stage 2; anything needing interpretation is a попередження (idea-brief §5).
 - Files signed with a qualified electronic signature, and checking who signed — the first release accepts signed scans only; the uploader enters the meeting facts written on the paper (AC-14). Signature upload and validation come later.
 - The autonomous part of approach B — the system never confirms a number, removes a member from a vote or blocks on its own interpretation; approach B stays parked (idea-brief §14).
@@ -297,6 +297,7 @@ Traceability and deliberate decisions:
 ### AC-19 (US-07) — authorization
 
 > **Amended by [association-onboarding](../association-onboarding/PRD.md):** the check is made against the roster of the association in the path; a person who is not a current член правління of it, or whose association does not exist, gets the same `identity.not_current_member`.
+> **Amended 2026-12-27** ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)): a current ревізор and the installation's admin read; their refused changes answer `403 identity.board_only`.
 **Given** a person whose board term has ended, or who was never a член правління
 **When** they try to open the реєстр протоколів or a справа
 **Then** the system denies access and does not reveal whether any protocol or case exists

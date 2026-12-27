@@ -39,6 +39,10 @@ fail() {
 }
 
 compose build
+# The new image checks the database before it replaces anything: on a refusal the old version keeps running.
+compose run --rm -T core api check </dev/null || {
+  echo "deploy: FAILED: the new version refused to start (see above); the running one was not replaced" >&2; exit 1
+}
 compose up -d --remove-orphans --wait --wait-timeout 180 || fail "a container did not become healthy"
 
 # Asked inside the network, so it works for ":80" and for a domain whose certificate is still being issued.

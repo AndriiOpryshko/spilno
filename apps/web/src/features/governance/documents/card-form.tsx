@@ -16,7 +16,7 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, applyReading, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
+import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
 import { changes, type Draft, useReading } from './reading';
 import { storeDocument } from './shared';
@@ -26,48 +26,50 @@ const t = uk.documents;
 // No maxLength here: it would cut pasted text silently; the server refuses and names the field (AC-48).
 const texts = ['number', 'counterparty', 'subject', 'due_text'] as const;
 
+// A card inside the window after a split (AC-82): the window holds what is typed and saves and confirms all at once.
+export type CardBatch = {
+  draft?: Draft;
+  setDraft: React.Dispatch<React.SetStateAction<Draft | undefined>>;
+  unread: string[];
+  error: unknown;
+  busy: boolean;
+  // Forgets the refusal and the unreadable fields of this card.
+  reset: () => void;
+};
+
 // The card of one version (AC-47–AC-51): saved by hand, the amounts confirmed together.
 export function CardForm({
   associationId,
   detail,
   protocol,
-  fromSplit,
+  batch,
   refetch,
   onUploaded,
 }: {
   associationId: string;
   detail: LibraryDocumentDetail;
   protocol?: string;
-  // Opened as one of the documents a file was split into.
-  fromSplit?: boolean;
+  batch?: CardBatch;
   refetch: () => Promise<{ isError: boolean }>;
-  onUploaded: (document: LibraryDocumentDetail) => void;
+  // Without it there is no upload of a new version.
+  onUploaded?: (document: LibraryDocumentDetail) => void;
 }) {
   const id = useId();
   const queryClient = useQueryClient();
   const { canEdit } = useRights(associationId);
   // What the person types, and the card they started from. Until the first keystroke the form follows the server;
   // from then on a refetch changes neither, so typed values stay and the old revision is sent (AC-51).
-  const [draft, setDraft] = useState<Draft>();
-  // After a split a card nobody has saved opens already filled with what the model read in it (AC-79), nothing saved.
-  // Once, as soon as the rights are known to allow writing: they may arrive after the first render, and a reader
-  // never gets it. Set while rendering, so that no frame shows the empty form.
-  const [prefill, setPrefill] = useState(!!fromSplit);
-  if (prefill && canEdit) {
-    setPrefill(false);
-    const { card, reading, superseded } = detail;
-    if (!superseded && card.revision === 0 && reading?.unsaved && reading.parts.length === 0) {
-      const filled = applyReading(fromCard(card), reading, 'all');
-      if (changes(fromCard(card), filled)) setDraft({ base: card, values: filled, reading, auto: filled });
-    }
-  }
+  const own = useState<Draft>();
+  const [draft, setDraft] = batch ? [batch.draft, batch.setDraft] : own;
+  // In the window a model is asked only for a card that opened without its values.
+  const [unreadAtOpening] = useState(() => !detail.reading);
   const [unread, setUnread] = useState<string[]>([]);
   const base = draft?.base ?? detail.card;
   const saved = fromCard(base);
   const values = draft?.values ?? saved;
   const dirty = (Object.keys(saved) as (keyof Values)[]).some((name) => values[name] !== saved[name]);
 
-  const blocker = useLeaveBlocker(() => dirty && (!draft?.auto || changes(draft.auto, values)));
+  const blocker = useLeaveBlocker(() => !batch && dirty && (!draft?.auto || changes(draft.auto, values)));
 
   const onSuccess = (response: { data: LibraryDocumentDetail }) => {
     storeDocument(queryClient, associationId, response);
@@ -91,8 +93,9 @@ export function CardForm({
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
   const roster = useListBoardMembers(associationId, { limit: 100 }, { query: { retry: false, enabled: anyConfirmed } });
 
-  const failed = (save.error ?? confirm.error) as ProblemError | null;
+  const failed = (batch ? batch.error : (save.error ?? confirm.error)) as ProblemError | null;
   const reset = () => {
+    batch?.reset();
     save.reset();
     confirm.reset();
   };
@@ -100,7 +103,8 @@ export function CardForm({
     associationId,
     detail,
     form: { ...draft, base, values },
-    busy: writing || splitting,
+    busy: writing || splitting || !!batch?.busy,
+    noOffer: !!batch,
     refetch,
     onStart: reset,
     onApply: (next) => {
@@ -110,13 +114,13 @@ export function CardForm({
     },
     onLoadCurrent: () => void loadCurrent(),
   });
-  const busy = writing || splitting || read.reading;
+  const busy = writing || splitting || read.reading || !!batch?.busy;
   // A reader gets the same fields, all off; per control, not by a fieldset, so the hints still open.
   const off = !canEdit || replaced || busy;
   const fromModel = modelFields(values, [draft?.reading, detail.card_reading]);
   const { gone, code, named, refusal } = cardRefusal(failed);
   const errorOf = (field: string) => {
-    if (unread.includes(field)) return field === 'document_date' ? t.fieldErrors[field] : t.badAmount;
+    if ((batch?.unread ?? unread).includes(field)) return field === 'document_date' ? t.fieldErrors[field] : t.badAmount;
     return named.includes(field) ? t.fieldErrors[field] : undefined;
   };
 
@@ -152,7 +156,7 @@ export function CardForm({
 
   return (
     <div className="min-w-0 space-y-4">
-      {canEdit && !replaced && !!detail.reading?.parts.length && (
+      {!batch && canEdit && !replaced && !!detail.reading?.parts.length && (
         <SplitOffer
           key={detail.reading.id}
           associationId={associationId}
@@ -165,8 +169,8 @@ export function CardForm({
           onLoadCurrent={() => void loadCurrent()}
         />
       )}
-      <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
-        {canEdit && read.panel}
+      <form noValidate onSubmit={batch ? (e) => e.preventDefault() : submit} className="grid gap-4 rounded-lg border bg-card p-4">
+        {canEdit && (!batch || unreadAtOpening) && read.panel}
         <div className="grid gap-4 sm:grid-cols-2">
           {field('kind', t.type, (p) => (
             <select {...p} className={selectClass} disabled={off} value={values.kind} onChange={set('kind')}>
@@ -208,10 +212,14 @@ export function CardForm({
             memberName={(memberId) => roster.data?.data.items.find((m) => m.id === memberId)?.full_name}
             fromModel={fromModel}
             onChange={(patch) => setDraft((d) => ({ ...d, base: d?.base ?? detail.card, values: { ...(d?.values ?? fromCard(detail.card)), ...patch } }))}
-            onConfirm={() => {
-              reset();
-              confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
-            }}
+            onConfirm={
+              batch
+                ? undefined
+                : () => {
+                    reset();
+                    confirm.mutate({ associationId, documentId: detail.id, data: { card_revision: base.revision, amount: 'all' } });
+                  }
+            }
           />
         </fieldset>
         {field('description', t.fields.description, (p) => (
@@ -230,7 +238,7 @@ export function CardForm({
             }
           />
         )}
-        {canEdit && (
+        {canEdit && !batch && (
           <div className="flex items-center gap-1">
             <Button type="submit" disabled={replaced || busy} aria-describedby={replaced ? `${id}-save-why` : undefined}>
               {save.isPending ? t.saving : t.save}
@@ -239,7 +247,7 @@ export function CardForm({
           </div>
         )}
       </form>
-      {canEdit && (
+      {canEdit && onUploaded && (
         <DocumentUpload
           associationId={associationId}
           previousVersionId={detail.id}
@@ -248,7 +256,7 @@ export function CardForm({
           onSuperseded={() => void refetch()}
         />
       )}
-      <LeaveDialog blocker={blocker} />
+      {!batch && <LeaveDialog blocker={blocker} />}
     </div>
   );
 }

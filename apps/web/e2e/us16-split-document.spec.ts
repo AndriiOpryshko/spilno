@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib';
 
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 
 import { api, base, connected, connectStorage, fillSettings, newProtocol, openSection, uploadIntoItem } from './association-support';
 import { smallPdf } from './document-support';
@@ -18,9 +18,13 @@ const twoDocuments = () => ({
 const field = (page: Page, label: string) => page.getByLabel(label, { exact: true });
 const offer = (page: Page) => page.getByRole('region', { name: 'У файлі кілька документів: 2' });
 const splitButton = (page: Page) => page.getByRole('button', { name: 'Розділити', exact: true });
-const siblings = (page: Page) => page.getByRole('navigation', { name: 'Документи з цього файлу' });
 const itemDocuments = (page: Page) => page.getByRole('article').first().getByRole('list', { name: 'Документи пункту' });
 const backToProtocol = (page: Page) => page.getByRole('link', { name: 'Назад до протоколу' }).first().click();
+const section = (page: Page, name: string | RegExp) => page.getByRole('region', { name, exact: true });
+const mainButton = (page: Page) => page.getByRole('button', { name: 'Зберегти картки й підтвердити суми' });
+const readButton = (scope: Page | Locator) => scope.getByRole('button', { name: 'Заповнити з документа' });
+// The documents the address of the window after a split names.
+const windowIds = (page: Page) => new URL(page.url()).searchParams.get('ids')!.split(',');
 const documentId = (page: Page) => new URL(page.url()).pathname.split('/').at(-1)!;
 
 // The page of a `first`/`last` input of the n-th document of the offer.
@@ -41,15 +45,16 @@ async function inProtocol(browser: Browser) {
 
 const openOriginal = (page: Page) => page.getByRole('article').first().getByRole('link', { name: 'Відкрити two.pdf' }).click();
 
+type Amount = { amount_kopiyky: number | null; confirmed_at: string | null };
 async function cardOf(page: Page, associationId: string, id: string) {
   const res = await api(page).get(`${base(associationId)}/documents/${id}`);
   expect(res.status()).toBe(200);
-  return ((await res.json()) as { card: { revision: number } }).card;
+  return ((await res.json()) as { card: { revision: number; amounts_state: string; total: Amount } }).card;
 }
 
 // The bytes behind «Завантажити файл», with the deflated streams of the cut file opened.
-async function downloaded(page: Page) {
-  const href = await page.getByRole('link', { name: 'Завантажити файл' }).getAttribute('href');
+async function downloaded(page: Page, scope: Locator) {
+  const href = await scope.getByRole('link', { name: 'Завантажити файл' }).getAttribute('href');
   const res = await api(page).get(href!);
   expect(res.status()).toBe(200);
   const raw = (await res.body()).toString('latin1');
@@ -64,40 +69,33 @@ async function downloaded(page: Page) {
 }
 const pageCount = (pdf: string) => pdf.match(/\/Type\s*\/Page(?![A-Za-z])/g)?.length;
 
-async function saveAndConfirm(page: Page) {
-  await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
-  const confirm = page.getByRole('button', { name: 'Підтвердити', exact: true });
-  await confirm.click();
-  await expect(confirm).toHaveCount(0);
-  await expect(page.getByText('Підтверджено', { exact: true })).toBeVisible();
+async function expectInvoice(scope: Locator) {
+  await expect(scope.getByLabel('Тип', { exact: true })).toHaveValue('invoice');
+  await expect(scope.getByLabel('Номер', { exact: true })).toHaveValue('7/26');
+  await expect(scope.getByLabel('Контрагент', { exact: true })).toHaveValue('ФОП Тестовий Тест');
+  await expect(scope.getByLabel('Сума до сплати', { exact: true })).toHaveValue(/^12\s000,00$/);
+  await expect(scope.getByText('Заповнила модель')).toHaveCount(6);
 }
 
-async function expectInvoice(page: Page) {
-  await expect(field(page, 'Тип')).toHaveValue('invoice');
-  await expect(field(page, 'Номер')).toHaveValue('7/26');
-  await expect(field(page, 'Контрагент')).toHaveValue('ФОП Тестовий Тест');
-  await expect(field(page, 'Сума до сплати')).toHaveValue(/^12\s000,00$/);
-  await expect(page.getByText('Заповнила модель')).toHaveCount(6);
+async function expectEstimate(scope: Locator) {
+  await expect(scope.getByLabel('Тип', { exact: true })).toHaveValue('estimate');
+  await expect(scope.getByLabel('Номер', { exact: true })).toHaveValue('15');
+  await expect(scope.getByLabel('Контрагент', { exact: true })).toHaveValue('ТОВ «Приклад-Сервіс»');
+  await expect(scope.getByLabel('Сума до сплати', { exact: true })).toHaveValue(/^6\s000,00$/);
+  await expect(scope.getByText('Заповнила модель')).toHaveCount(7);
 }
 
-async function expectEstimate(page: Page) {
-  await expect(field(page, 'Тип')).toHaveValue('estimate');
-  await expect(field(page, 'Номер')).toHaveValue('15');
-  await expect(field(page, 'Контрагент')).toHaveValue('ТОВ «Приклад-Сервіс»');
-  await expect(field(page, 'Сума до сплати')).toHaveValue(/^6\s000,00$/);
-  await expect(page.getByText('Заповнила модель')).toHaveCount(7);
-}
-
-test('US-16: one file with two documents is read, split and both are saved (AC-78, AC-79, AC-80)', async ({ browser }) => {
+test('US-16: one file with two documents is read, split and both are confirmed in one window (AC-78, AC-79, AC-80, AC-82)', async ({ browser }) => {
   test.setTimeout(90_000);
   const { head, associationId, protocolUrl } = await inProtocol(browser);
   await openOriginal(head);
   await expect(head.getByRole('heading', { level: 1, name: 'two.pdf' })).toBeVisible();
   const originalUrl = head.url();
   const originalId = documentId(head);
+  const protocolId = new URL(protocolUrl).pathname.split('/').at(-1)!;
 
   await test.step('reading leaves the form as it was and names both documents (AC-78)', async () => {
-    await head.getByRole('button', { name: 'Заповнити з документа' }).click();
+    await readButton(head).click();
     const parts = offer(head).getByRole('listitem');
     await expect(parts).toHaveCount(2);
     await expect(parts.nth(0)).toContainText('Рахунок № 7/26');
@@ -114,37 +112,60 @@ test('US-16: one file with two documents is read, split and both are saved (AC-7
     await expect(head.getByText('Заповнила модель')).toHaveCount(0);
   });
 
-  await test.step('«Розділити» opens the first document, filled and not saved (AC-79)', async () => {
+  const invoice = section(head, 'Рахунок № 7/26');
+  const estimate = section(head, 'Кошторис № 15');
+  let ids: string[] = [];
+  let windowUrl = '';
+
+  await test.step('«Розділити» opens one window with both documents, filled and not saved (AC-79, AC-82)', async () => {
     await splitButton(head).click();
-    await expect(head).toHaveURL(/[?&]split=/);
-    await expectInvoice(head);
-    expect(documentId(head)).not.toBe(originalId);
-    expect((await cardOf(head, associationId, documentId(head))).revision).toBe(0);
-    const pdf = await downloaded(head);
-    expect(pageCount(pdf)).toBe(1);
-    expect(pdf).toContain('first-page');
-    expect(pdf).not.toContain('second-page');
+    await expect(head).toHaveURL(/\/documents\/split\?/);
+    windowUrl = head.url();
+    expect(new URL(windowUrl).searchParams.get('protocol')).toBe(protocolId);
+    ids = windowIds(head);
+    expect(ids).toHaveLength(2);
+    expect(ids).not.toContain(originalId);
+    await expectInvoice(invoice);
+    await expectEstimate(estimate);
+    for (const id of ids) expect((await cardOf(head, associationId, id)).revision).toBe(0);
+    for (const [scope, own, other] of [
+      [invoice, 'first-page', 'second-page'],
+      [estimate, 'second-page', 'first-page'],
+    ] as const) {
+      const pdf = await downloaded(head, scope);
+      expect(pageCount(pdf)).toBe(1);
+      expect(pdf).toContain(own);
+      expect(pdf).not.toContain(other);
+    }
+    const plan = head.getByText('Що зробить кнопка').locator('..').getByRole('listitem');
+    await expect(plan).toHaveText([/Рахунок № 7\/26: Сума до сплати 12\s000,00/, /Кошторис № 15: Сума до сплати 6\s000,00/]);
   });
-  const invoiceId = documentId(head);
 
-  await test.step('the link to the other one asks nothing about unsaved values; both are saved', async () => {
-    await siblings(head).getByRole('link', { name: 'Кошторис № 15' }).click();
-    await expectEstimate(head);
-    expect(documentId(head)).not.toBe(invoiceId);
-    expect((await cardOf(head, associationId, documentId(head))).revision).toBe(0);
-    const pdf = await downloaded(head);
-    expect(pageCount(pdf)).toBe(1);
-    expect(pdf).toContain('second-page');
-    expect(pdf).not.toContain('first-page');
-    await saveAndConfirm(head);
+  await test.step('leaving before the press asks nothing and loses no document', async () => {
+    await backToProtocol(head);
+    await expect(head).toHaveURL(protocolUrl);
+    await expect(head.getByRole('dialog')).toHaveCount(0);
+    await expect(itemDocuments(head).getByRole('listitem')).toHaveCount(2);
+    for (const id of ids) expect((await cardOf(head, associationId, id)).revision).toBe(0);
+    await head.goto(windowUrl);
+  });
 
-    await siblings(head).getByRole('link', { name: 'Рахунок № 7/26' }).click();
-    await expectInvoice(head);
-    await saveAndConfirm(head);
+  await test.step('one press saves both cards and confirms both sums (AC-82)', async () => {
+    await expectInvoice(invoice);
+    await expectEstimate(estimate);
+    await mainButton(head).click();
+    await expect(head.getByText('Усі картки збережено.')).toBeVisible();
+    const cards = await Promise.all(ids.map((id) => cardOf(head, associationId, id)));
+    expect(cards.map((c) => c.total.amount_kopiyky)).toEqual([1200000, 600000]);
+    for (const c of cards) {
+      expect(c.revision).toBe(2);
+      expect(c.amounts_state).toBe('confirmed');
+      expect(c.total.confirmed_at).not.toBeNull();
+    }
   });
 
   await test.step('the item rests on both new documents and the original is gone (AC-80)', async () => {
-    await backToProtocol(head);
+    await head.getByRole('link', { name: 'Назад до протоколу' }).last().click();
     await expect(head).toHaveURL(protocolUrl);
     const inItem = itemDocuments(head).getByRole('listitem');
     await expect(inItem).toHaveCount(2);
@@ -154,8 +175,13 @@ test('US-16: one file with two documents is read, split and both are saved (AC-7
     await openSection(head, 'Документи');
     const rows = head.getByRole('list', { name: 'Документи', exact: true }).getByRole('listitem');
     await expect(rows).toHaveCount(2);
-    await expect(rows.filter({ hasText: 'Рахунок № 7/26' })).toHaveCount(1);
-    await expect(rows.filter({ hasText: 'Кошторис № 15' })).toHaveCount(1);
+    await expect(rows.filter({ hasText: 'Рахунок № 7/26' })).toContainText('Підтверджено');
+    await expect(rows.filter({ hasText: 'Кошторис № 15' })).toContainText('Підтверджено');
+
+    await rows.getByRole('link', { name: /Рахунок № 7\/26/ }).click();
+    await expect(head.getByRole('heading', { level: 1, name: 'Рахунок № 7/26' })).toBeVisible();
+    await expect(head.getByRole('button', { name: 'Зберегти', exact: true })).toBeVisible();
+    await expect(head.getByText('Кошторис № 15')).toHaveCount(0);
     await head.goto(originalUrl);
     await expect(head.getByText('Такого документа немає')).toBeVisible();
   });
@@ -166,7 +192,7 @@ test('US-16: one file with two documents is read, split and both are saved (AC-7
 test('US-16: a page left out blocks the split; a shared page passes and the moved document opens empty (AC-79)', async ({ browser }) => {
   const { head } = await inProtocol(browser);
   await openOriginal(head);
-  await head.getByRole('button', { name: 'Заповнити з документа' }).click();
+  await readButton(head).click();
   const requests: string[] = [];
   head.on('request', (r) => void (r.method() === 'POST' && /split/.test(new URL(r.url()).pathname) && requests.push(r.url())));
 
@@ -186,22 +212,21 @@ test('US-16: a page left out blocks the split; a shared page passes and the move
   await border(head, 2, 'До сторінки').fill('2');
   await expect(offer(head).getByText('Сторінки змінені: цей документ відкриється порожнім, його можна прочитати ще раз.')).toHaveCount(1);
   await splitButton(head).click();
-  await expect(head).toHaveURL(/[?&]split=/);
-  await expectInvoice(head);
+  await expect(head).toHaveURL(/\/documents\/split\?/);
+  await expectInvoice(section(head, 'Рахунок № 7/26'));
   expect(requests).toHaveLength(1);
 
-  // The moved one has no sibling name from the model: it is called by its file.
-  await siblings(head).getByRole('link', { name: /с\. 1–2\.pdf$/ }).click();
-  await expect(head.getByRole('heading', { level: 1, name: /с\. 1–2\.pdf$/ })).toBeVisible();
-  await expect(field(head, 'Номер')).toHaveValue('');
-  await expect(field(head, 'Контрагент')).toHaveValue('');
-  await expect(field(head, 'Сума до сплати')).toHaveValue('');
-  await expect(head.getByText('Заповнила модель')).toHaveCount(0);
-  const pdf = await downloaded(head);
+  // The moved one has no name from the model: it is called by its file.
+  const moved = head.getByRole('region', { name: /^(?!Перегляд).*с\. 1–2\.pdf$/ });
+  await expect(moved.getByLabel('Номер', { exact: true })).toHaveValue('');
+  await expect(moved.getByLabel('Контрагент', { exact: true })).toHaveValue('');
+  await expect(moved.getByLabel('Сума до сплати', { exact: true })).toHaveValue('');
+  await expect(moved.getByText('Заповнила модель')).toHaveCount(0);
+  const pdf = await downloaded(head, moved);
   expect(pageCount(pdf)).toBe(2);
   // It holds both pages, so reading it again finds both documents again.
-  await head.getByRole('button', { name: 'Заповнити з документа' }).click();
-  await expect(offer(head).getByRole('listitem')).toHaveCount(2);
+  await readButton(moved).click();
+  await expect(moved.getByText('У файлі кілька документів: 2')).toBeVisible();
 
   await head.context().close();
 });
@@ -225,7 +250,7 @@ test('US-16: a document whose value stands in the text is not split (AC-80)', as
   expect((await saved).status()).toBe(200);
 
   await head.goto(originalUrl);
-  await head.getByRole('button', { name: 'Заповнити з документа' }).click();
+  await readButton(head).click();
   await head.getByRole('dialog', { name: 'Деякі поля вже заповнені' }).getByRole('button', { name: 'Лише порожні' }).click();
   await splitButton(head).click();
   await expect(head.getByText('Спершу приберіть значення цього документа з тексту протоколу.')).toBeVisible();

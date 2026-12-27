@@ -485,7 +485,7 @@ Traceability and deliberate decisions:
 ### AC-74 (US-16) — error
 **Given** no key, an error or a limit of Google, or a document nothing could be read from
 **When** a член правління opens the card or asks for a reading
-**Then** the button is inactive with the reason on (i), or the screen says what happened and whether to try again; the form keeps everything and can be filled by hand. One reading takes at most 60 seconds
+**Then** the button is inactive with the reason on (i), or the screen says what happened and whether to try again, and does not blame the file when Google refused the request itself; the form keeps everything and can be filled by hand. One reading takes at most 60 seconds
 
 ### AC-75 (US-16) — domain invariant
 **Given** 100 readings by the association in the last 24 hours, or a reading of the same version still running
@@ -510,7 +510,7 @@ Traceability and deliberate decisions:
 ### AC-79 (US-16) — domain invariant
 **Given** the offer to split
 **When** a член правління checks or moves the page borders and presses «Розділити»
-**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. The first new document opens and links to the others. Each card opens with its form already filled by the model, not saved and not confirmed; a part whose borders were moved opens empty and can be read again
+**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. One window then shows all the new documents together (AC-82). A part whose borders were moved has an empty card and can be read again
 
 ### AC-80 (US-16) — error
 **Given** a photo, a document with earlier versions, or a document a protocol rests on
@@ -521,6 +521,11 @@ Traceability and deliberate decisions:
 **Given** a person who is not a current член правління, or a document of another association
 **When** a split is asked for
 **Then** it is refused as in AC-52 and no file is created
+
+### AC-82 (US-16) — happy path
+**Given** the window that opens after a split
+**When** a член правління checks the documents and presses «Зберегти картки й підтвердити суми»
+**Then** every document is there with its own card, filled by the model and editable, its sums and its own pages; before the press nothing is saved or confirmed. The press saves every card and confirms the sums it shows, by the rules of a hand-typed card (AC-48, AC-50, AC-51). A card without a total, or whose sums do not add up, is saved without a confirmation, an empty card is not saved, and the window says so before the press. A refusal is shown at its document and stops no other; what was typed stays, and the next press does only the rest. Leaving the window loses no document; afterwards each is an ordinary document, and «Назад до протоколу» leads to the protocol the split started from
 
 ### Deferred to Stage 2
 

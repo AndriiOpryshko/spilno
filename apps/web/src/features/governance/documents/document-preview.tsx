@@ -13,7 +13,7 @@ const t = uk.documents;
 
 // The file beside its card (AC-54): the bytes shown from a blob: URL typed by the media type the server sniffed,
 // so an upload never runs as a page of spilno (ADR-0019).
-export function DocumentPreview({ associationId, file }: { associationId: string; file: FileRef }) {
+export function DocumentPreview({ associationId, file, label = t.preview }: { associationId: string; file: FileRef; label?: string }) {
   // A browser without a PDF viewer leaves the frame blank and downloads the file on its own.
   const showable = allowedTypes.includes(file.media_type) && !(file.media_type === 'application/pdf' && navigator.pdfViewerEnabled === false);
   // A stored file never changes.
@@ -37,7 +37,7 @@ export function DocumentPreview({ associationId, file }: { associationId: string
 
   return (
     // From lg up it is as tall as the window under the top bar and stays there while the fields scroll.
-    <section aria-label={t.preview} className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:flex lg:h-[calc(100svh-7rem)] lg:flex-col lg:self-start">
+    <section aria-label={label} className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:flex lg:h-[calc(100svh-7rem)] lg:flex-col lg:self-start">
       {!showable || broken || (query.isError && !bytes) ? (
         <InlineAlert
           title={t.previewFailed}

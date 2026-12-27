@@ -104,7 +104,9 @@ No test, e2e or CI run reaches Gemini: a fake reader behind the port, and record
 | AC-80 error | photo, earlier versions, drafts and later protocols | integration (table) + component | items of a чернетка rest on all new documents; a value in the text or a protocol outside чернетка refuses |
 | AC-80, §6.1 | a damaged, encrypted or endless PDF | unit | refused in bounded time |
 | AC-81 authorization | another association, a former member | integration | the same answer as for a missing id; nothing is stored |
-| AC-78, AC-79 | upload one file with two documents, read, split, save both | e2e-through-UI | two documents in the library, the original gone |
+| AC-82 happy path | one press for every document of a split | component | each card saved, its shown sums confirmed at the saved revision; no total, sums that differ, and an empty card are named and not confirmed |
+| AC-82 | a refusal, a broken field or a lost answer at one of three documents | component | shown at that document, the others are done, typed text stays, the next press sends only the rest |
+| AC-78, AC-79, AC-82 | upload one file with two documents in an item, read, split, confirm both in one window, go back | e2e-through-UI | two documents with confirmed sums in the item, the original gone |
 | AC-69–AC-72 | upload, read, save, confirm | e2e-through-UI | the library shows «Підтверджено» |
 
 Accuracy is measured apart, by hand, on the product owner's documents outside the repository (ADR-0021).

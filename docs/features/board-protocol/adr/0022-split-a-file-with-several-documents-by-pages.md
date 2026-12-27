@@ -43,6 +43,11 @@ Shape:
 - **Values.** A new document whose pages stayed as proposed gets the values as its own successful reading, so its card
   opens like any other reading: nothing is saved or confirmed. A document with moved borders gets none and can be read again.
   A copied reading counts towards the daily limit: simpler, and only stricter.
+- **One window after the split** (product owner, 2026-12-27, after trying it: «в одному вікні підтвердити оби два документа»).
+  It shows every new card with its pages; one press saves them and confirms their sums. It uses the operations of one
+  document: for each, `saveDocumentCard`, then `confirmDocumentAmount` with the revision that save returned, so only
+  what the person saw is confirmed. It is not one transaction: the documents are independent, a refusal stays at its
+  document, and the next press reads from the cards what is left. A joint endpoint would add a second way to save a card.
 - **Order.** The new files are stored first; then one transaction locks the original, creates the documents, moves the
   links and deletes the original; then its file goes to the Drive trash. If the transaction fails, the new files are removed.
 - **Protocols.** An item of a чернетка that rests on the original rests on all the new documents instead, through the
@@ -67,5 +72,5 @@ Shape:
 
 ## Links
 
-- PRD: [PRD.md](../PRD.md) US-16, AC-78–AC-81 · Task: [T47](../tasks/T47-gemini-reads-a-document.md)
+- PRD: [PRD.md](../PRD.md) US-16, AC-78–AC-82 · Task: [T47](../tasks/T47-gemini-reads-a-document.md)
 - Data model: [data-model.md](../data-model.md) `document_reading_parts`

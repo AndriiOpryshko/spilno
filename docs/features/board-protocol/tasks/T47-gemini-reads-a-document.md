@@ -3,7 +3,7 @@ id: T47
 title: "Gemini reads a document and fills the card form"
 layer: "ports"
 deps: ["T45", "T46"]
-acs: ["AC-69", "AC-70", "AC-71", "AC-72", "AC-73", "AC-74", "AC-75", "AC-76", "AC-77", "AC-78", "AC-79", "AC-80", "AC-81"]
+acs: ["AC-69", "AC-70", "AC-71", "AC-72", "AC-73", "AC-74", "AC-75", "AC-76", "AC-77", "AC-78", "AC-79", "AC-80", "AC-81", "AC-82"]
 files_hint:
   - "services/core/migrations/"
   - "services/core/api/openapi.yaml"
@@ -60,7 +60,7 @@ Nothing of [T14](./T14-river-worker-jobs.md) is needed: reading runs in the requ
 
 ## Added 2026-12-27 (product owner, after trying it with a real file)
 
-A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-documents-by-pages.md), AC-78–AC-81.
+A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-documents-by-pages.md), AC-78–AC-82.
 
 - **Reading**: the schema of the answer becomes a list of documents with pages. One document behaves as before.
 - **Migration** 34, a new goose file: 00059–00061 already ran on the stand and are not edited. Every place that deletes
@@ -69,7 +69,7 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
   (already in `ErrorRegistry`).
 - **Core**: a port that counts and cuts pages, its pdfcpu adapter and a depguard rule; the use case in the order of the ADR.
 - **Web**: the offer with the found documents, their editable pages and the preview beside them; hints on (i); after the
-  split the first card with links to the others, its form filled and not saved.
+  split one window with every new card, filled and not saved, and one press that saves them and confirms their sums.
 - **Prompt**: the term goes to `due_text` and not into `subject`. The first real reading put «Строк виконання: 10 днів»
   into the subject and left the term empty.
 
@@ -78,6 +78,9 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - [x] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
 - [x] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
 - [x] A second association can neither split nor see parts
+- [ ] AC-82: the window works for two and more documents, on a phone, by keyboard and with a screen reader
+- [x] AC-82: a partly refused press names what is saved, keeps the typed text, and the next press sends only the rest
+- [x] A request Google refuses for its own shape is not shown as an unreadable file
 
 ## Not here
 

@@ -212,7 +212,8 @@ export function Sums({
   memberName: (memberId: string | null) => string | undefined;
   fromModel?: ReadonlySet<keyof Values>;
   onChange: (patch: Partial<Values>) => void;
-  onConfirm: () => void;
+  // Without it the sums are confirmed elsewhere: the window after a split confirms all cards at once.
+  onConfirm?: () => void;
 }) {
   const [manual, setManual] = useState(() => needsManual(values));
   const [withVat, setWithVat] = useState(() => readAmount(values.vat) !== null);
@@ -274,8 +275,8 @@ export function Sums({
           {sumLine(values)}
         </p>
       )}
-      {!readOnly && !confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
-      {!readOnly && !confirmed && (
+      {onConfirm && !readOnly && !confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
+      {onConfirm && !readOnly && !confirmed && (
         <div className="flex items-center gap-1">
           <Button type="button" variant="outline" aria-describedby={why ? `${id}-confirm-why` : undefined} disabled={!!why || busy} onClick={onConfirm}>
             {t.confirm}

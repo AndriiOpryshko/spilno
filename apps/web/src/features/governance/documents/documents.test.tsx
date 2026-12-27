@@ -16,7 +16,6 @@ import {
   getSplitDocumentUrl,
   getUploadDocumentUrl,
 } from '@/api/gen/endpoints/governance/governance';
-import { getListMembershipsQueryKey } from '@/api/gen/endpoints/identity/identity';
 import type { DocumentCard, DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
@@ -1338,7 +1337,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(screen.queryByLabelText(`${s.document(1)}, ${s.from}`)).toBeNull();
   });
 
-  it('splits, opens the first document filled and not saved, and links the others; leaving asks nothing', async () => {
+  it('splits and opens one window with every new document, without reading the original again (AC-79, AC-82)', async () => {
     setup({ card: card() });
     splitsTo();
     const router = open(`${cardPath(v2)}?protocol=${v1}`);
@@ -1346,68 +1345,15 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     type(t.fields.number, '5');
     move(2, s.from, '1');
     click(s.split);
-    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(n1)));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`${listPath}/split`));
+    expect(router.state.location.search).toEqual({ ids: `${n1},${n2}`, protocol: v1 });
     expect(calls).toContain(`POST ${getSplitDocumentUrl(association, v2)}`);
     expect(bodies[0]).toEqual({ reading_id: several().id, card_revision: 2, parts: [{ first_page: 1, last_page: 1 }, { first_page: 1, last_page: 3 }] });
-    await waitFor(() => expect(input(t.fields.number).value).toBe('208'));
-    expect(input(t.fields.number)).toHaveAccessibleDescription(t.fromModel);
-    expect(screen.queryByText(t.offer)).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(await screen.findByRole('region', { name: 'Рахунок № 208' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Кошторис № 7' })).toBeInTheDocument();
     expect(calls.filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toHaveLength(1);
-    expect(screen.getAllByRole('link', { name: t.backToProtocol }).length).toBeGreaterThan(0);
-    const sibling = await screen.findByRole('link', { name: 'Кошторис № 7' });
     expect(bodies).toHaveLength(1);
-
-    fireEvent.click(sibling);
-    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(n2)));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(router.state.location.search).toEqual({ protocol: v1, split: `${n1},${n2}` });
-    await waitFor(() => expect(input(t.fields.number).value).toBe('7'));
-    expect(await screen.findByRole('link', { name: 'Рахунок № 208' })).toBeInTheDocument();
-  });
-
-  it('asks before leaving a filled form the person changed, and fills it only once', async () => {
-    documents = { [n1]: created(n1) };
-    const router = open(`${cardPath(n1)}?split=${n1},${n2},garbage`);
-    await screen.findByRole('button', { name: t.save });
-    expect(input(t.fields.number).value).toBe('208');
-    // The sibling that is gone is left out.
-    expect(screen.queryByRole('navigation', { name: s.siblings })).toBeNull();
-    type(t.fields.number, '');
-    await act(() => queryClient.refetchQueries({ queryKey: getGetDocumentQueryKey(association, n1) }));
-    expect(input(t.fields.number).value).toBe('');
-    void router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } });
-    expect(await screen.findByRole('dialog', { name: uk.protocolPage.leave.title })).toBeInTheDocument();
-  });
-
-  it.each([
-    ['without the split in the address', `${cardPath(n1)}`, {}],
-    ['for a saved card', `${cardPath(n1)}?split=${n1}`, { card: card({ revision: 1, number: '14' }) }],
-    ['for a broken split param', `${cardPath(n1)}?split=7`, {}],
-  ])('fills nothing by itself %s', async (_, path, over) => {
-    documents = { [n1]: { ...created(n1), ...over } };
-    open(path);
-    await screen.findByRole('button', { name: t.save });
-    expect(input(t.fields.number).value).not.toBe('208');
-  });
-
-  it('offers a ревізор neither the reading nor the split nor a filled form (repo ADR 0007)', async () => {
-    position = 'auditor';
-    setup();
-    documents[n1] = created(n1);
-    open(cardPath(v2));
-    await screen.findByLabelText(t.fields.number);
-    expect(screen.queryByRole('button', { name: t.read })).toBeNull();
-    expect(screen.queryByRole('region', { name: s.title(2) })).toBeNull();
-    cleanup();
-
-    open(`${cardPath(n1)}?split=${n1}`);
-    await screen.findByLabelText(t.fields.number);
-    await waitFor(() => expect(calls).toContain(`GET ${getGetDocumentUrl(association, n1)}`));
-    expect(input(t.fields.number).value).toBe('');
-    expect(screen.queryByRole('button', { name: t.read })).toBeNull();
-    expect(screen.queryByText(t.offer)).toBeNull();
-    expect(bodies).toHaveLength(0);
   });
 
   it('keeps the marks of a model on a saved card for a ревізор', async () => {
@@ -1418,38 +1364,12 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(input(t.fields.number)).toHaveAccessibleDescription(t.fromModel);
   });
 
-  // The layout holds the page until the rights are read, so «later» here is a position that changes under the card.
-  it('fills the form after a split once the rights allow writing, and asks nothing on leaving', async () => {
-    position = 'auditor';
-    documents = { [n1]: created(n1) };
-    const router = open(`${cardPath(n1)}?split=${n1}`);
-    await screen.findByLabelText(t.fields.number);
-    expect(input(t.fields.number).value).toBe('');
-    expect(input(t.fields.number)).toBeDisabled();
-    position = 'member';
-    await act(() => queryClient.refetchQueries({ queryKey: getListMembershipsQueryKey() }));
-    await waitFor(() => expect(input(t.fields.number).value).toBe('208'));
-    void router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } });
-    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-
   it('words a split refused to someone who became a reader', async () => {
     setup();
     await openCard();
     writeAnswer = () => problem(403, 'identity.board_only');
     click(s.split);
     expect(await screen.findByText(uk.association.boardOnly)).toBeInTheDocument();
-  });
-
-  it('gives siblings with the same name different ones, and the file name when nothing was read', async () => {
-    const n3 = '00000000-0000-7000-8000-000000000d13';
-    const n4 = '00000000-0000-7000-8000-000000000d14';
-    documents = { [n1]: created(n1), [n2]: created(n2), [n3]: created(n3), [n4]: document(n4, { card: emptyCard }) };
-    open(`${cardPath(n1)}?split=${n1},${n2},${n3},${n4}`);
-    expect(await screen.findByRole('link', { name: 'Рахунок № 208 (2)' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Рахунок № 208 (3)' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'koshtorys-4.pdf' })).toBeInTheDocument();
   });
 
   it('locks the form, reading and upload while splitting', async () => {

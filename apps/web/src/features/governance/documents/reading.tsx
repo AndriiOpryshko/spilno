@@ -25,7 +25,7 @@ export type Draft = {
   // The reading applied to these values; `unchanged` when it brought nothing new.
   reading?: DocumentReading;
   unchanged?: boolean;
-  // The values the form was opened with after a split: nobody typed them, so leaving them asks nothing.
+  // The values the window after a split was opened with: nobody typed them, so leaving them asks nothing.
   auto?: Values;
 };
 
@@ -36,6 +36,7 @@ export function useReading({
   detail,
   form,
   busy,
+  noOffer,
   refetch,
   onStart,
   onApply,
@@ -46,6 +47,8 @@ export function useReading({
   form: Draft;
   // Something else of this card is on its way.
   busy: boolean;
+  // Nothing on the screen offers the split, so several documents are said in sight.
+  noOffer?: boolean;
   refetch: () => Promise<unknown>;
   onStart: () => void;
   onApply: (draft: Draft) => void;
@@ -111,7 +114,7 @@ export function useReading({
         <InfoHint id={`${id}-why`}>{why ?? t.readHint}</InfoHint>
         {/* In the page before its text changes, so that the change is announced. */}
         {(detail.reading_available || form.unchanged) && (
-          <p role="status" className={reading || several ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
+          <p role="status" className={reading || (several && !noOffer) ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
             {reading ? t.readingStatus : several ? !replaced && t.parts.title(several) : form.unchanged && t.noNews}
           </p>
         )}

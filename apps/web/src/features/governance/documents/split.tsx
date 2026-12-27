@@ -1,10 +1,9 @@
-// A file that holds several documents (US-16, AC-78–AC-81, ADR-0022): the offer to cut it by pages, and the links
-// between the documents it became.
-import { useQueries, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useRouter } from '@tanstack/react-router';
+// A file that holds several documents (US-16, AC-78–AC-81, ADR-0022): the offer to cut it by pages.
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 
-import { getGetDocumentQueryKey, getGetDocumentQueryOptions, useSplitDocument } from '@/api/gen/endpoints/governance/governance';
+import { getGetDocumentQueryKey, useSplitDocument } from '@/api/gen/endpoints/governance/governance';
 import type { DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -18,7 +17,7 @@ import { formatUah, uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import type { ProblemError } from '../upload-refusal';
 import { cardRefusal } from './amounts';
-import { documentTitle, forgetDocument, refreshDocuments } from './shared';
+import { forgetDocument, refreshDocuments } from './shared';
 
 const t = uk.documents;
 const s = t.parts;
@@ -73,9 +72,9 @@ export function SplitOffer({
         if (router.state.location.pathname.endsWith(`/documents/${detail.id}`)) {
           // The original's page is left first, or dropping its cache entry would read it again.
           await navigate({
-            to: '/o/$associationId/documents/$documentId',
-            params: { associationId, documentId: data.items[0]!.id },
-            search: { protocol, split: data.items.map((d) => d.id).join(',') },
+            to: '/o/$associationId/documents/split',
+            params: { associationId },
+            search: { ids: data.items.map((d) => d.id).join(','), protocol },
             replace: true,
             ignoreBlocker: true,
           });
@@ -237,31 +236,5 @@ export function SplitOffer({
         </form>
       )}
     </section>
-  );
-}
-
-// The other documents the same file became (AC-79). One that is gone or cannot be read is left out.
-export function SplitSiblings({ associationId, documentId, split, protocol }: { associationId: string; documentId: string; split: string[]; protocol?: string }) {
-  const queries = useQueries({ queries: split.map((other) => getGetDocumentQueryOptions(associationId, other, { query: { retry: false } })) });
-  const found = queries.flatMap((query, i) => {
-    const document = query.isError ? undefined : query.data?.data;
-    // Until a card is saved, the type and the number are the model's.
-    return document ? [{ id: document.id, at: i + 1, name: documentTitle(document.card.revision ? document : { card: document.reading ?? document.card, file: document.file }) }] : [];
-  });
-  const others = found.filter((d) => d.id !== documentId);
-  if (others.length === 0) return null;
-  return (
-    <nav aria-label={s.siblings} className="text-sm">
-      <p className="text-muted-foreground">{s.siblings}</p>
-      <ul className="flex flex-wrap gap-x-4 gap-y-1">
-        {others.map((d) => (
-          <li key={d.id}>
-            <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: d.id }} search={{ protocol, split: split.join(',') }}>
-              {found.some((other) => other.id !== d.id && other.name === d.name) ? `${d.name} (${d.at})` : d.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
   );
 }

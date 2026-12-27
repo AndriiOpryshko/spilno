@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DocumentCard } from './documentCard';
+import type { DocumentReading } from './documentReading';
 import type { DocumentUse } from './documentUse';
 import type { DocumentVersion } from './documentVersion';
 import type { FileRef } from './fileRef';
@@ -22,6 +23,12 @@ export interface LibraryDocumentDetail {
   used_in: DocumentUse[];
   created_by_member_id: string;
   created_at: string;
+  /** Reading by a model is turned on (AC-74). */
+  reading_available: boolean;
+  /** The latest successful reading of this version. */
+  reading: DocumentReading | null;
+  /** The reading named by `card.reading_id`, so the marks of a saved card stay after a newer reading (AC-72). */
+  card_reading: DocumentReading | null;
   /** A newer version replaced this one, so its card is read-only (AC-47). */
   superseded: boolean;
   versions: DocumentVersion[];

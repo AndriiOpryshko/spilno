@@ -35,6 +35,7 @@ const card = (state: DocumentAmountsState): DocumentCard => ({
   vat: amount(855000, state === 'confirmed'),
   total: amount(5130000, true),
   amounts_state: state,
+  reading_id: null,
 });
 const document = (id: string, state: DocumentAmountsState, superseded = false): LibraryDocumentDetail => ({
   id,
@@ -51,6 +52,9 @@ const document = (id: string, state: DocumentAmountsState, superseded = false): 
   used_in: [],
   created_by_member_id: member,
   created_at: '2027-01-10T09:10:00Z',
+  reading_available: false,
+  reading: null,
+  card_reading: null,
   superseded,
   versions: [
     { id: first, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },

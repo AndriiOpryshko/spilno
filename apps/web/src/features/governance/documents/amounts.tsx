@@ -45,8 +45,9 @@ const toKopiyky = (input: string) => {
 // null for an empty field, undefined for text that is not an amount.
 export const readAmount = (text: string) => (text.trim() ? toKopiyky(text) : null);
 
-export const toInput = (revision: number, v: Values): DocumentCardInput => ({
-  card_revision: revision,
+export const toInput = (base: DocumentCard, v: Values): DocumentCardInput => ({
+  card_revision: base.revision,
+  reading_id: base.reading_id,
   kind: (v.kind || null) as DocumentKind | null,
   number: v.number || null,
   document_date: v.document_date || null,

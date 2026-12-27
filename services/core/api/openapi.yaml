@@ -1445,6 +1445,65 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/DocumentCardConflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
+  /governance/associations/{association_id}/documents/{document_id}/readings:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: readDocument
+      tags: [governance]
+      summary: Send the latest version of a document to the model and get its values (US-16, AC-69–AC-77)
+      description: |
+        Sends the file to Google Gemini and answers when the reading ends, within 60 seconds. The result is `reading` of
+        the document; the card does not change until `saveDocumentCard`. The work goes on if the client disconnects.
+        No request body.
+      responses:
+        "200":
+          description: The document with the new reading.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LibraryDocumentDetail" }
+              examples: { document: { $ref: "#/components/examples/LibraryDocumentDetail" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.reading_in_progress`: this version is being read now (AC-75);
+            `governance.document_superseded`: a newer version replaced this one (AC-47);
+            `governance.drive_not_connected`: the association has not connected its storage (association-onboarding AC-28).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_in_progress: { $ref: "#/components/examples/ReadingInProgress" }
+                document_superseded: { $ref: "#/components/examples/DocumentSuperseded" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422":
+          description: Nothing could be read from the file, for example it is damaged or locked with a password (`governance.document_unreadable`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { document_unreadable: { $ref: "#/components/examples/DocumentUnreadable" } }
+        "429":
+          description: The association used its readings of the last 24 hours (`governance.reading_limit_reached`, AC-75).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" } }
+        "503":
+          description: |
+            `governance.reading_unavailable`: reading is off, a limit, an outage or a timeout of the provider (AC-74);
+            `governance.reading_refused`: the provider does not accept the key or the account has no money, so trying
+            again does not help (AC-74);
+            `governance.storage_unavailable`: the file could not be taken from the storage.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+                storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
   # ─────────────────────── governance: drafting ───────────────────────
   /governance/associations/{association_id}/meetings/{meeting_id}/assistant-turns:
     parameters:
@@ -2821,6 +2880,7 @@ components:
               vat: { amount_kopiyky: 855000, confirmed_by_member_id: null, confirmed_at: null }
               total: { amount_kopiyky: 5130000, confirmed_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, confirmed_at: "2027-01-10T09:20:00Z" }
               amounts_state: needs_review
+              reading_id: null
             used_in:
               - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, meeting_date: "2027-01-12", state: draft }
             created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
@@ -2844,10 +2904,14 @@ components:
           vat: { amount_kopiyky: 855000, confirmed_by_member_id: null, confirmed_at: null }
           total: { amount_kopiyky: 5130000, confirmed_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, confirmed_at: "2027-01-10T09:20:00Z" }
           amounts_state: needs_review
+          reading_id: null
         used_in:
           - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, meeting_date: "2027-01-12", state: draft }
         created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
         created_at: "2027-01-10T09:10:00Z"
+        reading_available: true
+        reading: null
+        card_reading: null
         superseded: false
         versions:
           - { id: 0192f6a0-0000-7000-8000-000000000d01, previous_version_id: null, created_at: "2027-01-08T09:10:00Z" }
@@ -2863,6 +2927,16 @@ components:
       value: { type: about:blank, title: Request Entity Too Large, status: 413 }
     StorageUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.storage_unavailable, detail: Сховище файлів недоступне, спробуйте пізніше }
+    ReadingInProgress:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.reading_in_progress, detail: Модель уже читає цей документ }
+    ReadingLimitReached:
+      value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше }
+    ReadingUnavailable:
+      value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_unavailable, detail: Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше }
+    ReadingRefused:
+      value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_refused, detail: Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну }
+    DocumentUnreadable:
+      value: { type: about:blank, title: Validation failed, status: 422, code: governance.document_unreadable, detail: У документі не вдалося нічого прочитати. Заповніть картку вручну }
     DocumentInText:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
     DraftRevisionConflict:
@@ -3407,7 +3481,7 @@ components:
       description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
       type: object
       additionalProperties: false
-      required: [revision, kind, number, document_date, counterparty, subject, due_text, description, currency, net, vat, total, amounts_state]
+      required: [revision, kind, number, document_date, counterparty, subject, due_text, description, currency, net, vat, total, amounts_state, reading_id]
       properties:
         revision: { type: integer, minimum: 0 }
         kind:
@@ -3425,6 +3499,45 @@ components:
         vat: { $ref: "#/components/schemas/DocumentAmount" }
         total: { $ref: "#/components/schemas/DocumentAmount" }
         amounts_state: { $ref: "#/components/schemas/DocumentAmountsState" }
+        reading_id:
+          description: The reading the person started from; null for a card typed by hand (AC-72).
+          type: [string, "null"]
+          format: uuid
+    DocumentAmountsIssue:
+      type: string
+      enum: [several_totals, other_currency, unreadable]
+    DocumentReading:
+      description: |
+        What the model read in this version (AC-69). A proposal: the card holds it only after a save. A null field is
+        not in the document.
+      type: object
+      additionalProperties: false
+      required: [id, kind, number, document_date, counterparty, subject, due_text, net_kopiyky, vat_kopiyky, total_kopiyky, amounts_issue, unsaved, finished_at]
+      properties:
+        id: { type: string, format: uuid }
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number: { type: [string, "null"], maxLength: 100 }
+        document_date: { type: [string, "null"], format: date }
+        counterparty: { type: [string, "null"], maxLength: 200 }
+        subject: { type: [string, "null"], maxLength: 500 }
+        due_text: { type: [string, "null"], maxLength: 200 }
+        net_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        vat_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        total_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
+        amounts_issue:
+          description: Why the amounts are null although the document has some (AC-73).
+          oneOf:
+            - $ref: "#/components/schemas/DocumentAmountsIssue"
+            - type: "null"
+        unsaved:
+          description: |
+            The card has not changed since this reading, so the form offers it (AC-76). False once a card revision was
+            created after the reading finished, and always false for a replaced version.
+          type: boolean
+        finished_at: { type: string, format: date-time }
     DocumentCardInput:
       description: |
         Every field of the card; null or an omitted field empties it. `card_revision` is the revision the person saw,
@@ -3434,6 +3547,10 @@ components:
       required: [card_revision]
       properties:
         card_revision: { type: integer, minimum: 0 }
+        reading_id:
+          description: The successful reading of this version the values started from; any other id is a 422 at `/reading_id`.
+          type: [string, "null"]
+          format: uuid
         kind:
           oneOf:
             - $ref: "#/components/schemas/DocumentKind"
@@ -3492,7 +3609,7 @@ components:
       description: A version with all versions of its document, oldest first (a closed shape, so not allOf).
       type: object
       additionalProperties: false
-      required: [id, file, card, used_in, created_by_member_id, created_at, superseded, versions]
+      required: [id, file, card, used_in, created_by_member_id, created_at, reading_available, reading, card_reading, superseded, versions]
       properties:
         id: { type: string, format: uuid }
         file: { $ref: "#/components/schemas/FileRef" }
@@ -3503,6 +3620,19 @@ components:
           items: { $ref: "#/components/schemas/DocumentUse" }
         created_by_member_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
+        reading_available:
+          description: Reading by a model is turned on (AC-74).
+          type: boolean
+        reading:
+          description: The latest successful reading of this version.
+          oneOf:
+            - $ref: "#/components/schemas/DocumentReading"
+            - type: "null"
+        card_reading:
+          description: The reading named by `card.reading_id`, so the marks of a saved card stay after a newer reading (AC-72).
+          oneOf:
+            - $ref: "#/components/schemas/DocumentReading"
+            - type: "null"
         superseded:
           description: A newer version replaced this one, so its card is read-only (AC-47).
           type: boolean

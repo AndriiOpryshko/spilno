@@ -22,6 +22,7 @@ import (
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -57,7 +58,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster())
+	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
 		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())
@@ -142,6 +143,18 @@ func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.files.SetFiles(files)
 	m.cases.SetFiles(files)
 	m.documents.SetFiles(files)
+	return m
+}
+
+// DocumentReader asks a model what a document says.
+type DocumentReader = ports.DocumentReader
+
+// NewDevReader is a reader that calls no model, for development (SPILNO_DEV_READER=true).
+func NewDevReader() DocumentReader { return readerfake.New() }
+
+// WithReader wires the model behind readDocument; without it, or with nil, reading is off. Call it before Routes.
+func (m *Module) WithReader(reader DocumentReader) *Module {
+	m.documents.SetReader(reader)
 	return m
 }
 

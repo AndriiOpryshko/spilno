@@ -27,6 +27,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -196,6 +197,7 @@ type caseEnv struct {
 	a, b           string
 	cookies        map[string]*http.Cookie
 	files          *caseDrive
+	reader         *readerfake.Reader
 	headA, headB   uuid.UUID
 	foreignCase    uuid.UUID // B's справа
 	foreignDoc     uuid.UUID // B's document of it
@@ -278,6 +280,15 @@ type casePage struct {
 // newCaseEnv serves on the app-role pool; configure changes how that pool connects.
 func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	t.Helper()
+	reader := readerfake.New()
+	e := newCaseEnvReading(t, reader, configure...)
+	e.reader = reader
+	return e
+}
+
+// newCaseEnvReading is newCaseEnv with the given reader of documents; nil leaves reading off.
+func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure ...func(*pgxpool.Config)) *caseEnv {
+	t.Helper()
 	pool, a, b := testdb.NewTwoAssociations(t)
 	if len(configure) > 0 {
 		cfg := pool.Config()
@@ -297,7 +308,8 @@ func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
 	e := &caseEnv{pool: pool, a: a, b: b, cookies: map[string]*http.Cookie{}, files: &caseDrive{data: map[string][]byte{}}}
-	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil })
+	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil }).
+		WithReader(reader)
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(guardedRoster{gov}))

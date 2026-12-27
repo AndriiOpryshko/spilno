@@ -165,6 +165,9 @@ func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, e
 	if err := q.DeleteCaseDocumentCards(ctx, sqlcgen.DeleteCaseDocumentCardsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
 		return nil, err
 	}
+	if err := q.DeleteCaseDocumentReadings(ctx, sqlcgen.DeleteCaseDocumentReadingsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)}); err != nil {
+		return nil, err
+	}
 	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
 	if err != nil {
 		return nil, referenced(err, inUse)

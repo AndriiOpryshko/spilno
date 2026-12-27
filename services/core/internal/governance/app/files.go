@@ -72,27 +72,37 @@ func (s *FileService) Download(ctx context.Context, association, id uuid.UUID, r
 	if err != nil {
 		return Download{}, err
 	}
-	rc, err := store.Open(ctx, rec.DriveFileID)
-	if errors.Is(err, ports.ErrFileNotFound) {
-		return Download{}, ErrFileNotFound
-	}
+	data, err := readStored(ctx, store, id, rec)
 	if err != nil {
 		return Download{}, err
+	}
+	return Download{Name: rec.Name, MediaType: rec.MediaType, Body: bytes.NewReader(data), Size: int64(len(data))}, nil
+}
+
+// readStored returns the file's bytes once their sha256 matched the record. A file the storage does not have is
+// ErrFileNotFound, a failed read *domain.DomainError{Code: CodeStorageUnavailable}.
+func readStored(ctx context.Context, store ports.Files, id uuid.UUID, rec ports.FileRecord) ([]byte, error) {
+	rc, err := store.Open(ctx, rec.DriveFileID)
+	if errors.Is(err, ports.ErrFileNotFound) {
+		return nil, ErrFileNotFound
+	}
+	if err != nil {
+		return nil, err
 	}
 	defer rc.Close()
 	// The bytes are held back until their digest matches, so a replaced file is never sent.
 	data, err := io.ReadAll(io.LimitReader(rc, rec.Size+1))
 	if err != nil {
 		if ctx.Err() != nil {
-			return Download{}, err
+			return nil, err
 		}
-		return Download{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
+		return nil, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
 	sum := sha256.Sum256(data)
 	if hex.EncodeToString(sum[:]) != rec.SHA256 {
-		return Download{}, fmt.Errorf("file %s: stored bytes differ from the recorded sha256", id)
+		return nil, fmt.Errorf("file %s: stored bytes differ from the recorded sha256", id)
 	}
-	return Download{Name: rec.Name, MediaType: rec.MediaType, Body: bytes.NewReader(data), Size: int64(len(data))}, nil
+	return data, nil
 }
 
 // resolveFiles is the association's storage, or storage_unavailable when none is wired or connected.

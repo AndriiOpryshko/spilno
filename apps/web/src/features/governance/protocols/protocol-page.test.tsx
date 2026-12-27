@@ -48,6 +48,7 @@ const libraryDocument = (id: string, number: string, over: Partial<LibraryDocume
     vat: amount(800000),
     total: amount(5130000),
     amounts_state: 'confirmed',
+    reading_id: null,
     ...over,
   },
   used_in: [],
@@ -1002,6 +1003,7 @@ describe('changing a sum from the protocol (AC-62)', () => {
     await waitFor(() => expect(cardWrites).toHaveLength(1));
     expect(cardWrites[0]!.body).toEqual({
       card_revision: 2,
+      reading_id: null,
       kind: 'estimate',
       number: '14',
       document_date: '2027-01-08',

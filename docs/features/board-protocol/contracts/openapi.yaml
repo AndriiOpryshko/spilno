@@ -634,13 +634,16 @@ paths:
               examples: { reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" } }
         "503":
           description: |
-            `governance.reading_unavailable`: reading is off, or the model refused or did not answer in time (AC-74);
+            `governance.reading_unavailable`: reading is off, a limit, an outage or a timeout of the provider (AC-74);
+            `governance.reading_refused`: the provider does not accept the key or the account has no money, so trying
+            again does not help (AC-74);
             `governance.storage_unavailable`: the file could not be taken from the storage.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
                 storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
 
   # ─────────── governance: protocol page (ADR-0020) ───────────
@@ -1796,6 +1799,7 @@ components:
         created_at: "2027-01-10T09:10:00Z"
         reading_available: true
         reading: null
+        card_reading: null
         superseded: false
         versions:
           - { id: 0192f6a0-0000-7000-8000-000000000d01, previous_version_id: null, created_at: "2027-01-08T09:10:00Z" }
@@ -1819,6 +1823,8 @@ components:
       value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше }
     ReadingUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_unavailable, detail: Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше }
+    ReadingRefused:
+      value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_refused, detail: Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну }
     DocumentUnreadable:
       value: { type: about:blank, title: Validation failed, status: 422, code: governance.document_unreadable, detail: У документі не вдалося нічого прочитати. Заповніть картку вручну }
     DocumentInUse:
@@ -2367,6 +2373,9 @@ components:
           description: The reading the person started from; null for a card typed by hand (AC-72).
           type: [string, "null"]
           format: uuid
+    DocumentAmountsIssue:
+      type: string
+      enum: [several_totals, other_currency, unreadable]
     DocumentReading:
       description: |
         What the model read in this version (AC-69). A proposal: the card holds it only after a save. A null field is
@@ -2390,10 +2399,13 @@ components:
         total_kopiyky: { type: [integer, "null"], format: int64, minimum: 0, maximum: 99999999999999 }
         amounts_issue:
           description: Why the amounts are null although the document has some (AC-73).
-          type: [string, "null"]
-          enum: [several_totals, other_currency, unreadable, null]
+          oneOf:
+            - $ref: "#/components/schemas/DocumentAmountsIssue"
+            - type: "null"
         unsaved:
-          description: The card has not changed since this reading, so the form offers it (AC-76).
+          description: |
+            The card has not changed since this reading, so the form offers it (AC-76). False once a card revision was
+            created after the reading finished, and always false for a replaced version.
           type: boolean
         finished_at: { type: string, format: date-time }
     DocumentCardInput:
@@ -2467,7 +2479,7 @@ components:
       description: A version with all versions of its document, oldest first (a closed shape, so not allOf).
       type: object
       additionalProperties: false
-      required: [id, file, card, used_in, created_by_member_id, created_at, reading_available, reading, superseded, versions]
+      required: [id, file, card, used_in, created_by_member_id, created_at, reading_available, reading, card_reading, superseded, versions]
       properties:
         id: { type: string, format: uuid }
         file: { $ref: "#/components/schemas/FileRef" }
@@ -2483,6 +2495,11 @@ components:
           type: boolean
         reading:
           description: The latest successful reading of this version.
+          oneOf:
+            - $ref: "#/components/schemas/DocumentReading"
+            - type: "null"
+        card_reading:
+          description: The reading named by `card.reading_id`, so the marks of a saved card stay after a newer reading (AC-72).
           oneOf:
             - $ref: "#/components/schemas/DocumentReading"
             - type: "null"

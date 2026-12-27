@@ -45,6 +45,7 @@ const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
   vat: amount(855000),
   total: amount(5130000),
   amounts_state: 'needs_review',
+  reading_id: null,
   ...over,
 });
 const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): LibraryDocumentDetail => ({
@@ -62,6 +63,9 @@ const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): Librar
   card: card(),
   created_by_member_id: member,
   created_at: '2027-01-10T09:10:00Z',
+  reading_available: false,
+  reading: null,
+  card_reading: null,
   superseded: false,
   versions: [{ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' }],
   ...over,
@@ -395,6 +399,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
     expect(calls).toContain(`PUT ${getSaveDocumentCardUrl(association, v2)}`);
     expect(bodies[0]).toEqual({
       card_revision: 2,
+      reading_id: null,
       kind: 'invoice',
       number: '208',
       document_date: '2027-01-08',

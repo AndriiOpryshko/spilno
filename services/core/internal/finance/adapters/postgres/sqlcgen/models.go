@@ -295,6 +295,32 @@ type DocumentCardRevision struct {
 	AmountsState             string
 	CreatedByMemberID        pgtype.UUID
 	CreatedAt                pgtype.Timestamptz
+	ReadingID                pgtype.UUID
+}
+
+type DocumentReading struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	DocumentID        pgtype.UUID
+	State             string
+	Model             string
+	Kind              pgtype.Text
+	Number            pgtype.Text
+	DocumentDate      pgtype.Date
+	Counterparty      pgtype.Text
+	Subject           pgtype.Text
+	DueText           pgtype.Text
+	NetKopiyky        pgtype.Int8
+	VatKopiyky        pgtype.Int8
+	TotalKopiyky      pgtype.Int8
+	AmountsIssue      pgtype.Text
+	ErrorClass        pgtype.Text
+	InputTokens       pgtype.Int4
+	OutputTokens      pgtype.Int4
+	DurationMs        pgtype.Int4
+	FinishedAt        pgtype.Timestamptz
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
 }
 
 type File struct {

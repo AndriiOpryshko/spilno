@@ -78,6 +78,8 @@ Shape:
 - **Limits.** 100 readings in any 24 hours per association, counted under an advisory transaction lock, failed ones
   included; and the monthly cap in AI Studio. Deleting a document removes its readings from the count: the cap covers that.
 - **Configuration.** `GEMINI_API_KEY`, empty turns reading off; `GEMINI_MODEL`, default `gemini-3.5-flash-lite`.
+- **Errors.** A key or an account the provider does not accept is `governance.reading_refused` (503): trying again does
+  not help. A limit, an outage and a timeout are `governance.reading_unavailable`.
 - **Logs.** Reading id, document id, error class, duration, token counts, model. Never the answer, a file name or an SDK
   error text, which may quote the request.
 

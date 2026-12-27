@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
+SELECT count(*) FROM document_readings
+WHERE association_id = $1 AND created_at > now() - interval '24 hours'
+`
+
+// A statement of its own after the lock: its snapshot sees what the previous holder committed.
+func (q *Queries) CountReadingsOfTheDay(ctx context.Context, associationID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countReadingsOfTheDay, associationID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteCardsOfDocuments = `-- name: DeleteCardsOfDocuments :exec
 DELETE FROM document_card_revisions
 WHERE association_id = $1 AND document_id = ANY($2::uuid[])
@@ -57,6 +70,21 @@ func (q *Queries) DeleteDocumentVersions(ctx context.Context, arg DeleteDocument
 	return items, nil
 }
 
+const deleteReadingsOfDocuments = `-- name: DeleteReadingsOfDocuments :exec
+DELETE FROM document_readings
+WHERE association_id = $1 AND document_id = ANY($2::uuid[])
+`
+
+type DeleteReadingsOfDocumentsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) DeleteReadingsOfDocuments(ctx context.Context, arg DeleteReadingsOfDocumentsParams) error {
+	_, err := q.db.Exec(ctx, deleteReadingsOfDocuments, arg.AssociationID, arg.Ids)
+	return err
+}
+
 const documentSuperseded = `-- name: DocumentSuperseded :one
 SELECT EXISTS (
     SELECT 1 FROM case_documents
@@ -97,6 +125,64 @@ func (q *Queries) DocumentsReferenced(ctx context.Context, arg DocumentsReferenc
 	return column_1, err
 }
 
+const finishReading = `-- name: FinishReading :execrows
+UPDATE document_readings SET
+    state = $1, error_class = $2,
+    kind = $3, number = $4, document_date = $5,
+    counterparty = $6, subject = $7, due_text = $8,
+    net_kopiyky = $9, vat_kopiyky = $10,
+    total_kopiyky = $11, amounts_issue = $12,
+    input_tokens = $13, output_tokens = $14,
+    duration_ms = $15, finished_at = now()
+WHERE association_id = $16 AND id = $17 AND state = 'started'
+`
+
+type FinishReadingParams struct {
+	State         string
+	ErrorClass    pgtype.Text
+	Kind          pgtype.Text
+	Number        pgtype.Text
+	DocumentDate  pgtype.Date
+	Counterparty  pgtype.Text
+	Subject       pgtype.Text
+	DueText       pgtype.Text
+	NetKopiyky    pgtype.Int8
+	VatKopiyky    pgtype.Int8
+	TotalKopiyky  pgtype.Int8
+	AmountsIssue  pgtype.Text
+	InputTokens   pgtype.Int4
+	OutputTokens  pgtype.Int4
+	DurationMs    pgtype.Int4
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) FinishReading(ctx context.Context, arg FinishReadingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishReading,
+		arg.State,
+		arg.ErrorClass,
+		arg.Kind,
+		arg.Number,
+		arg.DocumentDate,
+		arg.Counterparty,
+		arg.Subject,
+		arg.DueText,
+		arg.NetKopiyky,
+		arg.VatKopiyky,
+		arg.TotalKopiyky,
+		arg.AmountsIssue,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.DurationMs,
+		arg.AssociationID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getLibraryDocument = `-- name: GetLibraryDocument :one
 SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        f.id AS file_id, f.original_name, f.media_type, f.size_bytes, f.sha256,
@@ -104,7 +190,7 @@ SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
-       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
 FROM case_documents d
 JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
 LEFT JOIN document_card_revisions c
@@ -150,6 +236,7 @@ type GetLibraryDocumentRow struct {
 	TotalConfirmedByMemberID pgtype.UUID
 	TotalConfirmedAt         pgtype.Timestamptz
 	AmountsState             pgtype.Text
+	ReadingID                pgtype.UUID
 }
 
 func (q *Queries) GetLibraryDocument(ctx context.Context, arg GetLibraryDocumentParams) (GetLibraryDocumentRow, error) {
@@ -186,6 +273,64 @@ func (q *Queries) GetLibraryDocument(ctx context.Context, arg GetLibraryDocument
 		&i.TotalConfirmedByMemberID,
 		&i.TotalConfirmedAt,
 		&i.AmountsState,
+		&i.ReadingID,
+	)
+	return i, err
+}
+
+const getSucceededReading = `-- name: GetSucceededReading :one
+SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
+       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at,
+       (NOT EXISTS (SELECT 1 FROM document_card_revisions c
+                    WHERE c.association_id = r.association_id AND c.document_id = r.document_id
+                      AND c.created_at > r.finished_at))::bool AS unsaved
+FROM document_readings r
+WHERE r.association_id = $1 AND r.document_id = $2 AND r.state = 'succeeded'
+  AND ($3::uuid IS NULL OR r.id = $3::uuid)
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1
+`
+
+type GetSucceededReadingParams struct {
+	AssociationID pgtype.UUID
+	DocumentID    pgtype.UUID
+	ID            pgtype.UUID
+}
+
+type GetSucceededReadingRow struct {
+	ID           pgtype.UUID
+	Kind         pgtype.Text
+	Number       pgtype.Text
+	DocumentDate pgtype.Date
+	Counterparty pgtype.Text
+	Subject      pgtype.Text
+	DueText      pgtype.Text
+	NetKopiyky   pgtype.Int8
+	VatKopiyky   pgtype.Int8
+	TotalKopiyky pgtype.Int8
+	AmountsIssue pgtype.Text
+	FinishedAt   pgtype.Timestamptz
+	Unsaved      bool
+}
+
+// The successful reading with the id, or the latest one when the id is NULL.
+func (q *Queries) GetSucceededReading(ctx context.Context, arg GetSucceededReadingParams) (GetSucceededReadingRow, error) {
+	row := q.db.QueryRow(ctx, getSucceededReading, arg.AssociationID, arg.DocumentID, arg.ID)
+	var i GetSucceededReadingRow
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Number,
+		&i.DocumentDate,
+		&i.Counterparty,
+		&i.Subject,
+		&i.DueText,
+		&i.NetKopiyky,
+		&i.VatKopiyky,
+		&i.TotalKopiyky,
+		&i.AmountsIssue,
+		&i.FinishedAt,
+		&i.Unsaved,
 	)
 	return i, err
 }
@@ -195,14 +340,14 @@ INSERT INTO document_card_revisions (
     id, association_id, document_id, revision, kind, number, document_date, counterparty, subject, due_text,
     description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
     net_confirmed_by_member_id, net_confirmed_at, vat_confirmed_by_member_id, vat_confirmed_at,
-    total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id)
+    total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id, reading_id)
 VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9, $10,
     $11, $12, $13, $14, 'UAH',
     $15, $16, $17,
     $18, $19, $20,
-    $21, $22)
+    $21, $22, $23)
 `
 
 type InsertDocumentCardParams struct {
@@ -228,6 +373,7 @@ type InsertDocumentCardParams struct {
 	TotalConfirmedAt         pgtype.Timestamptz
 	AmountsState             string
 	CreatedByMemberID        pgtype.UUID
+	ReadingID                pgtype.UUID
 }
 
 func (q *Queries) InsertDocumentCard(ctx context.Context, arg InsertDocumentCardParams) error {
@@ -253,6 +399,32 @@ func (q *Queries) InsertDocumentCard(ctx context.Context, arg InsertDocumentCard
 		arg.TotalConfirmedByMemberID,
 		arg.TotalConfirmedAt,
 		arg.AmountsState,
+		arg.CreatedByMemberID,
+		arg.ReadingID,
+	)
+	return err
+}
+
+const insertReading = `-- name: InsertReading :exec
+INSERT INTO document_readings (id, association_id, document_id, state, model, created_by_member_id)
+VALUES ($1, $2, $3, 'started', $4,
+        $5)
+`
+
+type InsertReadingParams struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	DocumentID        pgtype.UUID
+	Model             string
+	CreatedByMemberID pgtype.UUID
+}
+
+func (q *Queries) InsertReading(ctx context.Context, arg InsertReadingParams) error {
+	_, err := q.db.Exec(ctx, insertReading,
+		arg.ID,
+		arg.AssociationID,
+		arg.DocumentID,
+		arg.Model,
 		arg.CreatedByMemberID,
 	)
 	return err
@@ -511,7 +683,7 @@ SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
-       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
 FROM case_documents d
 JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
 LEFT JOIN document_card_revisions c
@@ -574,6 +746,7 @@ type ListLibraryDocumentsRow struct {
 	TotalConfirmedByMemberID pgtype.UUID
 	TotalConfirmedAt         pgtype.Timestamptz
 	AmountsState             pgtype.Text
+	ReadingID                pgtype.UUID
 }
 
 // The latest versions with their latest card, newest first by the (created_at, id) keyset. A NULL filter is off;
@@ -627,6 +800,7 @@ func (q *Queries) ListLibraryDocuments(ctx context.Context, arg ListLibraryDocum
 			&i.TotalConfirmedByMemberID,
 			&i.TotalConfirmedAt,
 			&i.AmountsState,
+			&i.ReadingID,
 		); err != nil {
 			return nil, err
 		}
@@ -708,4 +882,33 @@ func (q *Queries) LockProtocolsOfDocumentCases(ctx context.Context, arg LockProt
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockReadingCount = `-- name: LockReadingCount :exec
+SELECT pg_advisory_xact_lock(hashtextextended('document_readings:' || $1::uuid::text, 0))
+`
+
+func (q *Queries) LockReadingCount(ctx context.Context, associationID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockReadingCount, associationID)
+	return err
+}
+
+const readingRunning = `-- name: ReadingRunning :one
+SELECT EXISTS (
+    SELECT 1 FROM document_readings
+    WHERE association_id = $1 AND document_id = $2
+      AND state = 'started' AND created_at > now() - interval '2 minutes'
+)::bool
+`
+
+type ReadingRunningParams struct {
+	AssociationID pgtype.UUID
+	DocumentID    pgtype.UUID
+}
+
+func (q *Queries) ReadingRunning(ctx context.Context, arg ReadingRunningParams) (bool, error) {
+	row := q.db.QueryRow(ctx, readingRunning, arg.AssociationID, arg.DocumentID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }

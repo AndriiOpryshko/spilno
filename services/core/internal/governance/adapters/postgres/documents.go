@@ -121,7 +121,7 @@ func (Documents) AddCard(ctx context.Context, association, document uuid.UUID, c
 		NetConfirmedByMemberID: chairOf(c.Net.ConfirmedBy), NetConfirmedAt: timestamptzOf(c.Net.ConfirmedAt),
 		VatConfirmedByMemberID: chairOf(c.VAT.ConfirmedBy), VatConfirmedAt: timestamptzOf(c.VAT.ConfirmedAt),
 		TotalConfirmedByMemberID: chairOf(c.Total.ConfirmedBy), TotalConfirmedAt: timestamptzOf(c.Total.ConfirmedAt),
-		AmountsState: string(c.State), CreatedByMemberID: uuidOf(by),
+		AmountsState: string(c.State), CreatedByMemberID: uuidOf(by), ReadingID: chairOf(c.ReadingID),
 	})
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23505" {
 		return &domain.DomainError{Code: domain.CodeDocumentCardConflict}
@@ -216,12 +216,96 @@ func (Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]strin
 	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
 	}
+	if err := q.DeleteReadingsOfDocuments(ctx, sqlcgen.DeleteReadingsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
+		return nil, err
+	}
 	files, err := q.DeleteDocumentVersions(ctx, sqlcgen.DeleteDocumentVersionsParams{AssociationID: a, Ids: ids})
 	if err != nil {
 		return nil, referenced(err, inUse)
 	}
 	stored, err := q.DeleteFiles(ctx, sqlcgen.DeleteFilesParams{AssociationID: a, Ids: files})
 	return stored, referenced(err, inUse)
+}
+
+func (Documents) Reading(ctx context.Context, association, document uuid.UUID, id *uuid.UUID) (ports.DocumentReading, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return ports.DocumentReading{}, false, err
+	}
+	arg := sqlcgen.GetSucceededReadingParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)}
+	if id != nil {
+		arg.ID = uuidOf(*id)
+	}
+	r, err := q.GetSucceededReading(ctx, arg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ports.DocumentReading{}, false, nil
+	}
+	if err != nil {
+		return ports.DocumentReading{}, false, err
+	}
+	return ports.DocumentReading{
+		ID: uuid.UUID(r.ID.Bytes), Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.Time,
+		ReadingProposal: domain.ReadingProposal{
+			Kind: textPtr(r.Kind), Number: textPtr(r.Number), DocumentDate: datePtr(r.DocumentDate),
+			Counterparty: textPtr(r.Counterparty), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
+			NetKopiyky: int8Ptr(r.NetKopiyky), VATKopiyky: int8Ptr(r.VatKopiyky), TotalKopiyky: int8Ptr(r.TotalKopiyky),
+			AmountsIssue: textPtr(r.AmountsIssue),
+		},
+	}, true, nil
+}
+
+func (Documents) ReadingRunning(ctx context.Context, association, document uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.ReadingRunning(ctx, sqlcgen.ReadingRunningParams{AssociationID: uuidOf(association), DocumentID: uuidOf(document)})
+}
+
+func (Documents) LockAndCountReadings(ctx context.Context, association uuid.UUID) (int, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	if err := q.LockReadingCount(ctx, uuidOf(association)); err != nil {
+		return 0, err
+	}
+	n, err := q.CountReadingsOfTheDay(ctx, uuidOf(association))
+	return int(n), err
+}
+
+func (Documents) StartReading(ctx context.Context, association uuid.UUID, r ports.NewReading) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.InsertReading(ctx, sqlcgen.InsertReadingParams{
+		ID: uuidOf(r.ID), AssociationID: uuidOf(association), DocumentID: uuidOf(r.DocumentID), Model: r.Model,
+		CreatedByMemberID: uuidOf(r.ByMemberID),
+	})
+}
+
+func (Documents) FinishReading(ctx context.Context, association, id uuid.UUID, o ports.ReadingOutcome) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	p, state := o.Proposal, "succeeded"
+	var errorClass pgtype.Text
+	if o.ErrorClass != "" {
+		state, errorClass = "failed", pgtype.Text{String: string(o.ErrorClass), Valid: true}
+	}
+	n, err := q.FinishReading(ctx, sqlcgen.FinishReadingParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id), State: state, ErrorClass: errorClass,
+		Kind: textOf(p.Kind), Number: textOf(p.Number), DocumentDate: optDateOf(p.DocumentDate),
+		Counterparty: textOf(p.Counterparty), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
+		NetKopiyky: int8Of(p.NetKopiyky), VatKopiyky: int8Of(p.VATKopiyky), TotalKopiyky: int8Of(p.TotalKopiyky),
+		AmountsIssue: textOf(p.AmountsIssue),
+		InputTokens:  pgtype.Int4{Int32: o.InputTokens, Valid: true},
+		OutputTokens: pgtype.Int4{Int32: o.OutputTokens, Valid: true},
+		DurationMs:   pgtype.Int4{Int32: int32(o.Duration.Milliseconds()), Valid: true}, // under a minute
+	})
+	return n == 1, err
 }
 
 func uuidsOf(ids []uuid.UUID) []pgtype.UUID {
@@ -245,7 +329,7 @@ func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument 
 			Net:   amount(r.NetKopiyky, r.NetConfirmedByMemberID, r.NetConfirmedAt),
 			VAT:   amount(r.VatKopiyky, r.VatConfirmedByMemberID, r.VatConfirmedAt),
 			Total: amount(r.TotalKopiyky, r.TotalConfirmedByMemberID, r.TotalConfirmedAt),
-			State: domain.AmountsState(r.AmountsState.String),
+			State: domain.AmountsState(r.AmountsState.String), ReadingID: chairPtr(r.ReadingID),
 		}
 	}
 	return ports.LibraryDocument{

@@ -8,7 +8,7 @@ SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
-       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
 FROM case_documents d
 JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
 LEFT JOIN document_card_revisions c
@@ -36,7 +36,7 @@ SELECT d.id, d.case_id, d.document_date, d.created_by_member_id, d.created_at,
        c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject, c.due_text, c.description,
        c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
        c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
-       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.reading_id
 FROM case_documents d
 JOIN files f ON f.id = d.file_id AND f.association_id = d.association_id
 LEFT JOIN document_card_revisions c
@@ -83,14 +83,14 @@ INSERT INTO document_card_revisions (
     id, association_id, document_id, revision, kind, number, document_date, counterparty, subject, due_text,
     description, net_kopiyky, vat_kopiyky, total_kopiyky, currency,
     net_confirmed_by_member_id, net_confirmed_at, vat_confirmed_by_member_id, vat_confirmed_at,
-    total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id)
+    total_confirmed_by_member_id, total_confirmed_at, amounts_state, created_by_member_id, reading_id)
 VALUES (
     sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(document_id), sqlc.arg(revision), sqlc.narg(kind),
     sqlc.narg(number), sqlc.narg(document_date), sqlc.narg(counterparty), sqlc.narg(subject), sqlc.narg(due_text),
     sqlc.narg(description), sqlc.narg(net_kopiyky), sqlc.narg(vat_kopiyky), sqlc.narg(total_kopiyky), 'UAH',
     sqlc.narg(net_confirmed_by_member_id), sqlc.narg(net_confirmed_at), sqlc.narg(vat_confirmed_by_member_id),
     sqlc.narg(vat_confirmed_at), sqlc.narg(total_confirmed_by_member_id), sqlc.narg(total_confirmed_at),
-    sqlc.arg(amounts_state), sqlc.arg(created_by_member_id));
+    sqlc.arg(amounts_state), sqlc.arg(created_by_member_id), sqlc.narg(reading_id));
 
 -- name: ListDocumentUses :many
 -- For each requested document, the protocols (withdrawn ones left out) with an item linked to any ancestor or
@@ -177,7 +177,55 @@ SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
 DELETE FROM document_card_revisions
 WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
 
+-- name: DeleteReadingsOfDocuments :exec
+DELETE FROM document_readings
+WHERE association_id = sqlc.arg(association_id) AND document_id = ANY(sqlc.arg(ids)::uuid[]);
+
 -- name: DeleteDocumentVersions :many
 DELETE FROM case_documents
 WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[])
 RETURNING file_id;
+
+-- name: GetSucceededReading :one
+-- The successful reading with the id, or the latest one when the id is NULL.
+SELECT r.id, r.kind, r.number, r.document_date, r.counterparty, r.subject, r.due_text,
+       r.net_kopiyky, r.vat_kopiyky, r.total_kopiyky, r.amounts_issue, r.finished_at,
+       (NOT EXISTS (SELECT 1 FROM document_card_revisions c
+                    WHERE c.association_id = r.association_id AND c.document_id = r.document_id
+                      AND c.created_at > r.finished_at))::bool AS unsaved
+FROM document_readings r
+WHERE r.association_id = sqlc.arg(association_id) AND r.document_id = sqlc.arg(document_id) AND r.state = 'succeeded'
+  AND (sqlc.narg(id)::uuid IS NULL OR r.id = sqlc.narg(id)::uuid)
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT 1;
+
+-- name: ReadingRunning :one
+SELECT EXISTS (
+    SELECT 1 FROM document_readings
+    WHERE association_id = sqlc.arg(association_id) AND document_id = sqlc.arg(document_id)
+      AND state = 'started' AND created_at > now() - interval '2 minutes'
+)::bool;
+
+-- name: LockReadingCount :exec
+SELECT pg_advisory_xact_lock(hashtextextended('document_readings:' || sqlc.arg(association_id)::uuid::text, 0));
+
+-- name: CountReadingsOfTheDay :one
+-- A statement of its own after the lock: its snapshot sees what the previous holder committed.
+SELECT count(*) FROM document_readings
+WHERE association_id = sqlc.arg(association_id) AND created_at > now() - interval '24 hours';
+
+-- name: InsertReading :exec
+INSERT INTO document_readings (id, association_id, document_id, state, model, created_by_member_id)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(document_id), 'started', sqlc.arg(model),
+        sqlc.arg(created_by_member_id));
+
+-- name: FinishReading :execrows
+UPDATE document_readings SET
+    state = sqlc.arg(state), error_class = sqlc.narg(error_class),
+    kind = sqlc.narg(kind), number = sqlc.narg(number), document_date = sqlc.narg(document_date),
+    counterparty = sqlc.narg(counterparty), subject = sqlc.narg(subject), due_text = sqlc.narg(due_text),
+    net_kopiyky = sqlc.narg(net_kopiyky), vat_kopiyky = sqlc.narg(vat_kopiyky),
+    total_kopiyky = sqlc.narg(total_kopiyky), amounts_issue = sqlc.narg(amounts_issue),
+    input_tokens = sqlc.arg(input_tokens), output_tokens = sqlc.arg(output_tokens),
+    duration_ms = sqlc.arg(duration_ms), finished_at = now()
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) AND state = 'started';

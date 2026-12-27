@@ -95,7 +95,7 @@ export function CardForm({
     // A partly typed date reads as '' (and fires no change): it must not be saved as «no date».
     if (e.currentTarget.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) bad.push('document_date');
     setUnread(bad);
-    if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base.revision, values) });
+    if (bad.length === 0) save.mutate({ associationId, documentId: detail.id, data: toInput(base, values) });
   };
 
   const field = (name: string, label: string, control: (p: ControlProps) => React.ReactNode) => (

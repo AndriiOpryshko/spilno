@@ -41,6 +41,28 @@ type DocumentFilter struct {
 	Unconfirmed bool
 }
 
+// DocumentReading is a successful reading of one version: what the model proposed, never what the card holds.
+type DocumentReading struct {
+	ID uuid.UUID
+	domain.ReadingProposal
+	Unsaved    bool // no card revision was created since it finished
+	FinishedAt time.Time
+}
+
+// NewReading is a reading about to be asked for.
+type NewReading struct {
+	ID, DocumentID, ByMemberID uuid.UUID
+	Model                      string
+}
+
+// ReadingOutcome ends a reading: with an empty ErrorClass it succeeded and Proposal is what it read.
+type ReadingOutcome struct {
+	Proposal                  domain.ReadingProposal
+	ErrorClass                ReadErrorClass
+	InputTokens, OutputTokens int32
+	Duration                  time.Duration
+}
+
 // DocumentRepository stores the library on the transaction in ctx (db.InAssociation).
 type DocumentRepository interface {
 	// List returns up to limit latest versions, newest first, strictly after the key (from the top when nil).
@@ -53,6 +75,16 @@ type DocumentRepository interface {
 	Superseded(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// Versions returns the ancestors and descendants of the version and itself, oldest first.
 	Versions(ctx context.Context, association, id uuid.UUID) ([]DocumentVersion, error)
+	// Reading returns the successful reading of the version with the id, or its latest one when id is nil.
+	Reading(ctx context.Context, association, document uuid.UUID, id *uuid.UUID) (DocumentReading, bool, error)
+	// ReadingRunning reports whether a reading of the version was started less than two minutes ago and not ended.
+	ReadingRunning(ctx context.Context, association, document uuid.UUID) (bool, error)
+	// LockAndCountReadings holds the association's reading count until the transaction ends and returns the
+	// readings of the last 24 hours, failed ones included.
+	LockAndCountReadings(ctx context.Context, association uuid.UUID) (int, error)
+	StartReading(ctx context.Context, association uuid.UUID, r NewReading) error
+	// FinishReading records the outcome of a started reading; false when there is none any more.
+	FinishReading(ctx context.Context, association, id uuid.UUID, o ReadingOutcome) (bool, error)
 	// Delete removes every version connected to the one with the id, with its cards and files rows, and returns
 	// the storage ids of the files. An unknown id is domain.ErrDocumentNotFound; a document something rests on is
 	// *domain.DomainError{Code: CodeDocumentInUse}, the transaction is then lost.

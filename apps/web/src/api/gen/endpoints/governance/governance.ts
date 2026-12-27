@@ -2949,6 +2949,145 @@ export const useConfirmDocumentAmount = <TError = globalThis.Error & { info?: Se
       > => {
       return useMutation(getConfirmDocumentAmountMutationOptions(options), queryClient);
     }
+    export type readDocumentResponse200 = {
+  data: LibraryDocumentDetail
+  status: 200
+}
+
+export type readDocumentResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type readDocumentResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type readDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type readDocumentResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type readDocumentResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type readDocumentResponse429 = {
+  data: Problem
+  status: 429
+}
+
+export type readDocumentResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type readDocumentResponseSuccess = (readDocumentResponse200) & {
+  headers: Headers;
+};
+export type readDocumentResponseError = (readDocumentResponse401 | readDocumentResponse403 | readDocumentResponse404 | readDocumentResponse409 | readDocumentResponse422 | readDocumentResponse429 | readDocumentResponse503) & {
+  headers: Headers;
+};
+
+export const getReadDocumentUrl = (associationId: string,
+    documentId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/documents/${documentId}/readings`
+}
+
+/**
+ * Sends the file to Google Gemini and answers when the reading ends, within 60 seconds. The result is `reading` of
+ * the document; the card does not change until `saveDocumentCard`. The work goes on if the client disconnects.
+ * No request body.
+ * @summary Send the latest version of a document to the model and get its values (US-16, AC-69–AC-77)
+ */
+export const readDocument = async (associationId: string,
+    documentId: string, options?: RequestInit): Promise<readDocumentResponseSuccess> => {
+
+  const res = await fetch(getReadDocumentUrl(associationId,documentId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: readDocumentResponseError['data'], status?: number} = new globalThis.Error();
+    const data : readDocumentResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: readDocumentResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as readDocumentResponseSuccess
+}
+
+
+
+
+
+export const getReadDocumentMutationKey = () => ['readDocument'] as const;
+
+export const getReadDocumentMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readDocument>>, TError,ReadDocumentMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof readDocument>>, TError,ReadDocumentMutationVariables, TContext> => {
+
+const mutationKey = getReadDocumentMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readDocument>>, ReadDocumentMutationVariables> = (props) => {
+          const {associationId,documentId} = props ?? {};
+
+          return  readDocument(associationId,documentId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof readDocument>>>
+
+    export type ReadDocumentMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type ReadDocumentMutationVariables = {associationId: string;documentId: string}
+
+    /**
+ * @summary Send the latest version of a document to the model and get its values (US-16, AC-69–AC-77)
+ */
+export const useReadDocument = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readDocument>>, TError,ReadDocumentMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readDocument>>,
+        TError,
+        ReadDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadDocumentMutationOptions(options), queryClient);
+    }
     export type createAssistantTurnResponse202 = {
   data: AssistantTurnAccepted
   status: 202

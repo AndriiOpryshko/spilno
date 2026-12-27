@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -16,15 +17,19 @@ import (
 
 // DocumentService serves the association's document library (ADR-0019); every call runs in the scope of ctx.
 type DocumentService struct {
-	repo   ports.DocumentRepository
-	cases  ports.CaseRepository
-	roster ports.RosterWriter
-	files  ports.FilesResolver // nil until the storage is wired
-	now    func() time.Time
+	repo    ports.DocumentRepository
+	cases   ports.CaseRepository
+	roster  ports.RosterWriter
+	files   ports.FilesResolver // nil until the storage is wired
+	catalog ports.FileCatalog
+	reader  ports.DocumentReader // nil while reading is off
+	now     func() time.Time
 }
 
-func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter) *DocumentService {
-	return &DocumentService{repo: repo, cases: cases, roster: roster, now: time.Now}
+func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter,
+	catalog ports.FileCatalog,
+) *DocumentService {
+	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.
@@ -42,6 +47,10 @@ type DocumentDetail struct {
 	ports.LibraryDocument
 	Superseded bool
 	Versions   []ports.DocumentVersion
+	// ReadingAvailable says whether reading by a model is turned on.
+	ReadingAvailable bool
+	Reading          *ports.DocumentReading // the latest successful one of this version
+	CardReading      *ports.DocumentReading // the one the card was started from
 }
 
 // List returns up to limit latest versions after cursor, newest first.
@@ -106,10 +115,28 @@ func (s *DocumentService) Get(ctx context.Context, association, id uuid.UUID) (o
 			return err
 		}
 		out.UsedIn = uses[id]
-		out.Versions, err = s.repo.Versions(ctx, association, id)
+		if out.Versions, err = s.repo.Versions(ctx, association, id); err != nil {
+			return err
+		}
+		out.ReadingAvailable = s.reader != nil
+		if out.Reading, err = s.reading(ctx, association, out, nil); err != nil || out.Card.ReadingID == nil {
+			return err
+		}
+		named := uuid.UUID(*out.Card.ReadingID)
+		out.CardReading, err = s.reading(ctx, association, out, &named)
 		return err
 	})
 	return out, err
+}
+
+// reading is the successful reading of d with the id, or the latest one when id is nil; nil when there is none.
+func (s *DocumentService) reading(ctx context.Context, association uuid.UUID, d DocumentDetail, id *uuid.UUID) (*ports.DocumentReading, error) {
+	r, ok, err := s.repo.Reading(ctx, association, d.ID, id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	r.Unsaved = r.Unsaved && !d.Superseded
+	return &r, nil
 }
 
 // Upload stores a new document, or a new version of the one up.PreviousVersionID names. A previous version the
@@ -230,22 +257,36 @@ func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID)
 
 // SaveCard stores the next revision of the card of the latest version; revision is the one the person saw.
 func (s *DocumentService) SaveCard(ctx context.Context, association, id uuid.UUID, revision int, in domain.DocumentCard) (DocumentDetail, error) {
-	return s.changeCard(ctx, association, id, revision, func(card domain.DocumentCard, _ uuid.UUID) (domain.DocumentCard, bool, error) {
+	return s.changeCard(ctx, association, id, revision, func(ctx context.Context, card domain.DocumentCard, _ uuid.UUID) (domain.DocumentCard, bool, error) {
 		next, err := card.Save(in)
-		return next, true, err
+		if in.ReadingID == nil {
+			return next, true, err
+		}
+		named := uuid.UUID(*in.ReadingID)
+		_, ok, lookup := s.repo.Reading(ctx, association, id, &named)
+		if lookup != nil || ok {
+			return next, true, cmp.Or(lookup, err)
+		}
+		// Named together with whatever else is broken.
+		fields, broken := errors.AsType[*domain.CodedFieldsError](err)
+		if !broken {
+			fields = &domain.CodedFieldsError{}
+		}
+		fields.Fields = append(fields.Fields, domain.FieldIssue{Pointer: "/reading_id", Detail: "is not a reading of this document"})
+		return next, false, fields
 	})
 }
 
 // Confirm confirms one amount of the card revision the person saw.
 func (s *DocumentService) Confirm(ctx context.Context, association, id uuid.UUID, revision int, amount domain.AmountName) (DocumentDetail, error) {
-	return s.changeCard(ctx, association, id, revision, func(card domain.DocumentCard, by uuid.UUID) (domain.DocumentCard, bool, error) {
+	return s.changeCard(ctx, association, id, revision, func(_ context.Context, card domain.DocumentCard, by uuid.UUID) (domain.DocumentCard, bool, error) {
 		return card.Confirm(amount, by, s.now().UTC())
 	})
 }
 
 // changeCard runs one card change under the lock of the version's row; change reports false to store nothing.
 func (s *DocumentService) changeCard(ctx context.Context, association, id uuid.UUID, revision int,
-	change func(domain.DocumentCard, uuid.UUID) (domain.DocumentCard, bool, error),
+	change func(context.Context, domain.DocumentCard, uuid.UUID) (domain.DocumentCard, bool, error),
 ) (out DocumentDetail, err error) {
 	err = db.InScope(ctx, func(ctx context.Context) error {
 		by, err := currentMember(ctx, s.roster, association, s.now())
@@ -269,7 +310,7 @@ func (s *DocumentService) changeCard(ctx context.Context, association, id uuid.U
 		if doc.Card.Revision != revision {
 			return &domain.DomainError{Code: domain.CodeDocumentCardConflict}
 		}
-		next, changed, err := change(doc.Card, by)
+		next, changed, err := change(ctx, doc.Card, by)
 		if err != nil {
 			return err
 		}

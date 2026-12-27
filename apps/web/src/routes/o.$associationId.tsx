@@ -1,9 +1,10 @@
 import { createFileRoute, Navigate, Outlet, useMatch, useRouterState } from '@tanstack/react-router';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useListProtocols } from '@/api/gen/endpoints/governance/governance';
 import { useGetAssociationCard, useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { AssociationShell } from '@/components/app-shell';
+import { CommandSearch } from '@/features/governance/command-search';
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/o/$associationId')({
 function AssociationLayout() {
   const { associationId } = Route.useParams();
   const inSettings = useMatch({ from: '/o/$associationId/settings', shouldThrow: false }) !== undefined;
+  const [searching, setSearching] = useState(false);
   const session = useGetSession({ query: { retry: false } });
   const memberships = useAllMemberships({ enabled: session.isSuccess });
   // Asked for access only: a refusal here sends the person away from every page of the association.
@@ -63,12 +65,13 @@ function AssociationLayout() {
   }
 
   return (
-    <AssociationShell associationId={associationId} associationName={membership.association_name} notice={notice} account={
+    <AssociationShell associationId={associationId} associationName={membership.association_name} notice={notice} onSearch={() => setSearching(true)} account={
       <>
         <ViewOnlyNote associationId={associationId} className="px-3 py-1" />
         <SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />
       </>
     }>
+      <CommandSearch associationId={associationId} open={searching} onOpenChange={setSearching} />
       <Outlet />
     </AssociationShell>
   );

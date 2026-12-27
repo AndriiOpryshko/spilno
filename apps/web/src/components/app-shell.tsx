@@ -5,6 +5,8 @@ import { useState } from 'react';
 
 import { uk } from '@/i18n/uk';
 
+const shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
+
 export function BrandMark({ className }: { className?: string }) {
   return (
     <span className={cn('inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-linear-135 from-brand-from via-brand-via via-30% to-brand-to text-base font-bold text-white', className)}>
@@ -18,6 +20,8 @@ interface NavProps {
   associationName: string;
   // The sign-out button; the shell itself makes no requests.
   account?: React.ReactNode;
+  // Opens «Пошук і команди»; without it the shell offers no search.
+  onSearch?: () => void;
 }
 
 function NavLinks({ associationId }: NavProps) {
@@ -63,10 +67,14 @@ export function Sidebar(props: NavProps) {
           <p className="truncate text-[11px] opacity-65">{props.associationName}</p>
         </div>
       </Link>
-      <div className="flex items-center justify-between rounded-md bg-sidebar-accent px-3 py-2 text-[13px] opacity-65" aria-hidden>
-        <span>{uk.app.search}</span>
-        <span className="text-[11px] font-medium">⌘K</span>
-      </div>
+      {props.onSearch && (
+        <button type="button" onClick={props.onSearch} className="flex items-center justify-between rounded-md bg-sidebar-accent px-3 py-2 text-[13px] opacity-75 hover:opacity-100">
+          <span>{uk.app.search}</span>
+          <span aria-hidden className="text-[11px] font-medium">
+            {shortcut}
+          </span>
+        </button>
+      )}
       <nav className="mt-3 flex flex-col gap-1 text-[13px]">
         <NavLinks {...props} />
       </nav>
@@ -83,7 +91,12 @@ function MobileMenu(props: NavProps) {
   const [open, setOpen] = useState(false);
   return (
     <div className="bg-sidebar text-sidebar-foreground lg:hidden">
-      <div className="flex justify-end px-4 py-2">
+      <div className="flex justify-end gap-2 px-4 py-2">
+        {props.onSearch && (
+          <button type="button" onClick={props.onSearch} className="rounded-md bg-sidebar-accent px-3 py-2 text-[13px]">
+            {uk.app.search}
+          </button>
+        )}
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="rounded-md bg-sidebar-accent px-3 py-2 text-[13px]">
           {uk.shell.menu}
         </button>

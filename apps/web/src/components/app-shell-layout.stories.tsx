@@ -1,6 +1,6 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
 
@@ -26,6 +26,7 @@ const meta = {
   args: {
     associationId,
     associationName: 'ОСББ «Липки»',
+    onSearch: fn(),
     children: <h1>Протоколи</h1>,
   },
 } satisfies Meta<typeof AssociationShell>;

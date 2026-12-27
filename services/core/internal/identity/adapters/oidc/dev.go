@@ -25,7 +25,7 @@ type Dev struct {
 func CheckDevOrigin(webOrigin string) error {
 	// The value is not echoed: a URL can carry a name or a password.
 	if u, err := url.Parse(webOrigin); err != nil || !onThisMachine(u) {
-		return errors.New("SPILNO_DEV_SIGN_IN=true lets anyone sign in as anyone, so SPILNO_WEB_ORIGIN must be a localhost address: unset SPILNO_DEV_SIGN_IN, or serve on http://localhost")
+		return errors.New("SPILNO_DEV_SIGN_IN=true lets anyone sign in as anyone, so SPILNO_WEB_ORIGIN must be set to a localhost address: unset SPILNO_DEV_SIGN_IN, or serve on http://localhost")
 	}
 	return nil
 }

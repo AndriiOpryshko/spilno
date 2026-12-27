@@ -50,12 +50,28 @@ func admission(cfg config.Config, idm *identity.Module) func(context.Context, st
 	return idm.AdmitRoster(cfg.OperatorEmail)
 }
 
+// membershipsConfig adapts the governance roster to the memberships the identity context lists.
+func membershipsConfig(gov *governance.Module) identity.MembershipsConfig {
+	return identity.MembershipsConfig{
+		MembershipsOf: func(ctx context.Context, email string, date time.Time) ([]identity.RosterSeat, error) {
+			ms, err := gov.MembershipsOf(ctx, email, date)
+			out := make([]identity.RosterSeat, 0, len(ms))
+			for _, m := range ms {
+				out = append(out, identity.RosterSeat{AssociationID: m.AssociationID, Position: m.Position})
+			}
+			return out, err
+		},
+		CurrentMemberID: gov.CurrentMemberID,
+	}
+}
+
 // checkDevSignIn is what both `api` and `api check` ask before they touch the database.
 func checkDevSignIn(cfg config.Config) error {
 	if !cfg.DevSignIn {
 		return nil
 	}
-	return identity.CheckDevSignInOrigin(cfg.WebOrigin)
+	// The raw value: cfg.WebOrigin falls back to localhost, which a server with a forgotten origin would pass.
+	return identity.CheckDevSignInOrigin(os.Getenv("SPILNO_WEB_ORIGIN"))
 }
 
 // driveFiles resolves an association's Drive storage from its Google connection: nil Files when it has no
@@ -229,17 +245,7 @@ func run() error {
 	idm.EnableApprovals(identity.ApprovalConfig{SeatHead: func(ctx context.Context, association uuid.UUID, fullName, signInEmail string, termStart, termEnd time.Time, decisionID uuid.UUID) (uuid.UUID, error) {
 		return gov.SeatHead(ctx, association, governance.Person{FullName: fullName, SignInEmail: signInEmail}, governance.Term{Start: termStart, End: termEnd}, decisionID)
 	}, EndTerm: gov.EndTerm})
-	idm.EnableMemberships(identity.MembershipsConfig{
-		MembershipsOf: func(ctx context.Context, email string, date time.Time) ([]identity.RosterSeat, error) {
-			ms, err := gov.MembershipsOf(ctx, email, date)
-			out := make([]identity.RosterSeat, 0, len(ms))
-			for _, m := range ms {
-				out = append(out, identity.RosterSeat{AssociationID: m.AssociationID, Position: m.Position})
-			}
-			return out, err
-		},
-		CurrentMemberID: gov.CurrentMemberID,
-	})
+	idm.EnableMemberships(membershipsConfig(gov))
 	var gc *identity.GoogleConfig
 	if gcfg != nil {
 		gc = &identity.GoogleConfig{KeyID: gcfg.TokenKeyID, Key: gcfg.TokenKey, OAuth: gcfg.OAuth(cfg.WebOrigin + "/storage/callback")}

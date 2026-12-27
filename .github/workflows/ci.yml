@@ -138,6 +138,8 @@ jobs:
           MIGRATIONS_DATABASE_URL: postgres://spilno:spilno@postgres:5432/spilno?sslmode=disable
           DATABASE_URL: postgres://spilno_app_login:spilno_app_login@postgres:5432/spilno?sslmode=disable
           SPILNO_HOSTED: "true"
+          # The development sign-in is refused without it.
+          SPILNO_WEB_ORIGIN: http://localhost:5180
         run: |
           go build -o /tmp/api ./cmd/api
           /tmp/api > /tmp/api.log 2>&1 &
@@ -225,6 +227,7 @@ jobs:
           DATABASE_URL: postgres://spilno_app_login:spilno_app_login@localhost:5432/spilno?sslmode=disable
           # Same faked sign-in and storage as the e2e job; the load client signs in through the shim.
           SPILNO_DEV_SIGN_IN: "true"
+          SPILNO_WEB_ORIGIN: http://localhost:5180
           SPILNO_HOSTED: "true"
           SPILNO_DEV_STORAGE: "true"
           SPILNO_OPERATOR_EMAIL: operator@example.test

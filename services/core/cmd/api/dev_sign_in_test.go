@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -16,13 +17,23 @@ func TestDevSignInIsRefusedOffLocalhost(t *testing.T) {
 	t.Setenv("MIGRATIONS_DATABASE_URL", "")
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
 
-	for name, start := range map[string]func() error{
-		"api":       run,
-		"api check": func() error { return runCheck(context.Background()) },
-	} {
-		err := start()
-		if err == nil || !strings.Contains(err.Error(), "SPILNO_DEV_SIGN_IN") || !strings.Contains(err.Error(), "SPILNO_WEB_ORIGIN") {
-			t.Errorf("%s: error = %v, want a refusal naming SPILNO_DEV_SIGN_IN and SPILNO_WEB_ORIGIN", name, err)
+	refused := func(origin string) {
+		for name, start := range map[string]func() error{
+			"api":       run,
+			"api check": func() error { return runCheck(context.Background()) },
+		} {
+			err := start()
+			if err == nil || !strings.Contains(err.Error(), "SPILNO_DEV_SIGN_IN") || !strings.Contains(err.Error(), "SPILNO_WEB_ORIGIN") {
+				t.Errorf("%s, origin %s: error = %v, want a refusal naming SPILNO_DEV_SIGN_IN and SPILNO_WEB_ORIGIN", name, origin, err)
+			}
 		}
 	}
+	refused("of another host")
+	// A server that forgot the origin must not fall back to the localhost default.
+	t.Setenv("SPILNO_WEB_ORIGIN", "")
+	refused("empty")
+	if err := os.Unsetenv("SPILNO_WEB_ORIGIN"); err != nil {
+		t.Fatal(err)
+	}
+	refused("unset")
 }

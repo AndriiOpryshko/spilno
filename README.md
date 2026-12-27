@@ -37,7 +37,7 @@ mise run dev          # infra + core API (hot reload) + nbu-rates MCP server + w
 | --- | --- |
 | `DATABASE_URL` | The API's connection, as `spilno_app_login` (no `BYPASSRLS`); required, no default, the API refuses a superuser or `BYPASSRLS` role |
 | `MIGRATIONS_DATABASE_URL` | Migrations, as the database owner; required, no default |
-| `SPILNO_DEV_SIGN_IN` | `true` turns on the development sign-in shim; never on a server, refused unless `SPILNO_WEB_ORIGIN` is localhost |
+| `SPILNO_DEV_SIGN_IN` | `true` turns on the development sign-in shim; never on a server, refused unless `SPILNO_WEB_ORIGIN` is set to a localhost address (`mise.toml` sets it) |
 | `SPILNO_GOOGLE_SIGN_IN` | `true` turns Google sign-in on: the admin and the current roster sign in (hosted: the one account `SPILNO_OPERATOR_EMAIL`); needs `GOOGLE_*`, see [ADR 0007](docs/adr/0007-one-association-per-installation-by-default.md) |
 | `SPILNO_HOSTED` | Unset: one installation serves one association. `true`: many associations, through applications an оператор reviews; kept, not developed |
 | `SPILNO_OPERATOR_PASSWORD` | Turns on password sign-in for `SPILNO_OPERATOR_EMAIL`, at least 20 characters; temporary, see [ADR 0005](docs/adr/0005-temporary-operator-password-sign-in.md) |

@@ -39,6 +39,8 @@ var (
 type Consent struct {
 	OAuth    *oauth2.Config // client id and secret, endpoint, redirect URL
 	DriveURL string         // Drive API base, "https://www.googleapis.com/drive/v3" in production; no trailing slash
+	// ChooseAccount offers the account chooser; set where one association is served (repo ADR 0008).
+	ChooseAccount bool
 }
 
 // Grant is what a completed consent gives.
@@ -54,8 +56,13 @@ func (c Consent) AuthURL(state string) string {
 	cfg := *c.OAuth
 	cfg.Scopes = requiredScopes()
 	// Without offline access and a forced consent Google returns no refresh
-	// token on a repeated consent. select_account lets the person connect another account than the signed-in one.
-	return cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, oauth2.SetAuthURLParam("prompt", "select_account consent"))
+	// token on a repeated consent.
+	prompt := oauth2.ApprovalForce
+	if c.ChooseAccount {
+		// Lets the person connect another account than the signed-in one.
+		prompt = oauth2.SetAuthURLParam("prompt", "select_account consent")
+	}
+	return cfg.AuthCodeURL(state, oauth2.AccessTypeOffline, prompt)
 }
 
 // Complete exchanges the authorization code and prepares the account: reads its email, finds or creates the folder.

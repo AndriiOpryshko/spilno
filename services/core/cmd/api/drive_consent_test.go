@@ -153,7 +153,7 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 	}}
 	apiURL, uploadURL := g.srv.URL+"/drive/v3", g.srv.URL+"/upload/drive/v3"
 	// The same two calls run does: wireGoogle with the configured Drive address, then the resolver.
-	wired, err := wireGoogle(idm, gov, gc, apiURL, "")
+	wired, err := wireGoogle(idm, gov, gc, apiURL, "", true)
 	if err != nil || !wired {
 		t.Fatalf("wireGoogle: wired %v, err %v", wired, err)
 	}
@@ -210,6 +210,9 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 		t.Fatalf("startStorageConnection: status %d, want 302; body %s", status, body)
 	}
 	loc, err := url.Parse(hdr.Get("Location"))
+	if err == nil && loc.Query().Get("prompt") != "select_account consent" {
+		t.Errorf("prompt = %q, want the account choice wireGoogle was asked for", loc.Query().Get("prompt"))
+	}
 	if err != nil || loc.Query().Get("state") == "" {
 		t.Fatalf("Location %q carries no state", hdr.Get("Location"))
 	}

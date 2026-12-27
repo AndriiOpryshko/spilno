@@ -197,7 +197,7 @@ func assertNoDriveRequest(t *testing.T, drive *driveFake) {
 // holding some other scope, Then the link starts with
 // https://accounts.example.test/auth? and its query has response_type=code,
 // client_id=client-1, redirect_uri=http://127.0.0.1:8085/callback,
-// state=state-1, access_type=offline, prompt="select_account consent" and scope equal to
+// state=state-1, access_type=offline, prompt=consent and scope equal to
 // drive.file alone; and OAuth.Scopes is unchanged.
 func TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly(t *testing.T) {
 	cfg := oauthClient("https://accounts.example.test/token")
@@ -220,7 +220,7 @@ func TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly(t *testing.T)
 		"redirect_uri":  exampleRedirectURL,
 		"state":         "state-1",
 		"access_type":   "offline",
-		"prompt":        "select_account consent",
+		"prompt":        "consent",
 		"scope":         ScopeDriveFile,
 	}
 	for name, value := range want {
@@ -451,5 +451,17 @@ func TestConsent_AC7_CompleteReportsDriveFailureWithoutTokens(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Where one association is served the person also picks the account (repo ADR 0008).
+func TestConsent_AuthURLOffersTheAccountChoiceWhenAsked(t *testing.T) {
+	c := Consent{OAuth: oauthClient("https://accounts.example.test/token"), ChooseAccount: true}
+	u, err := url.Parse(c.AuthURL("state-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query()["prompt"]; len(got) != 1 || got[0] != "select_account consent" {
+		t.Errorf("prompt = %q, want select_account consent", got)
 	}
 }

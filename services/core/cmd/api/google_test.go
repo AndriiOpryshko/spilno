@@ -25,7 +25,7 @@ func wireGoogleT33Status(t *testing.T, gc *identity.GoogleConfig) (wired bool, s
 		t.Fatal(err)
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: p})
-	wired, err = wireGoogle(idm, governance.New(nil, nil, nil), gc, "http://drive.example.test/drive/v3", "")
+	wired, err = wireGoogle(idm, governance.New(nil, nil, nil), gc, "http://drive.example.test/drive/v3", "", false)
 	if err != nil {
 		t.Fatalf("wireGoogle: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestWireGoogleEnablesStorageConnectionOnlyWithConfiguration(t *testing.T) {
 
 func TestWireGoogleRefusesAnInvalidConfiguration(t *testing.T) {
 	idm := identity.New(nil)
-	_, err := wireGoogle(idm, governance.New(nil, nil, nil), &identity.GoogleConfig{KeyID: "k1", Key: make([]byte, 16), OAuth: &oauth2.Config{}}, "http://drive.example.test/drive/v3", "")
+	_, err := wireGoogle(idm, governance.New(nil, nil, nil), &identity.GoogleConfig{KeyID: "k1", Key: make([]byte, 16), OAuth: &oauth2.Config{}}, "http://drive.example.test/drive/v3", "", false)
 	if err == nil {
 		t.Errorf("wireGoogle with a 16-byte key: nil error, want the EnableGoogle error")
 	}
@@ -61,7 +61,7 @@ func TestWireGoogleRefusesAnInvalidConfiguration(t *testing.T) {
 // A consent without the Drive address fails after the code exchange (SEC-13), so the wiring refuses it.
 func TestWireGoogleRefusesAConfigurationWithoutTheDriveAddress(t *testing.T) { // AC-27
 	gc := &identity.GoogleConfig{KeyID: "k1", Key: make([]byte, 32), OAuth: &oauth2.Config{ClientID: "c", ClientSecret: "s"}}
-	wired, err := wireGoogle(identity.New(nil), governance.New(nil, nil, nil), gc, "", "")
+	wired, err := wireGoogle(identity.New(nil), governance.New(nil, nil, nil), gc, "", "", false)
 	if err == nil || wired {
 		t.Errorf("wireGoogle without a Drive address: wired %v, err %v; want false and an error", wired, err)
 	}

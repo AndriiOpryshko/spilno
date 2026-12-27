@@ -165,3 +165,11 @@ Added by hand, not by a `--reconcile` run: `listDocuments`, `uploadDocument`, `g
 `no_card` for a version whose card no person has saved. New codes `governance.document_superseded` and
 `governance.document_card_conflict` (409) are in `ErrorRegistry`. The operations use the live association-scoped paths,
 unlike the older ones of this delta. The verdict above covers run 4 only.
+
+## Addendum 2026-12-27 — protocol page (ADR-0020, T46)
+
+Added by hand, not by a `--reconcile` run: `createProtocol`, `updateProtocolMeeting`, `addAgendaItem`, `deleteAgendaItem`,
+`linkAgendaItemDocuments`, `unlinkAgendaItemDocument`; `saveAgendaItemWording` takes `description` and card values. Fields
+and bounds follow `agenda_item_documents` and `agenda_item_versions` in data-model.md; `text_card`, `outdated`,
+`changed_amounts`, `before_pdf` and `used_in` are derived on read. The new code `governance.document_in_text` (409) is named
+in the descriptions only: its example lands with its `ErrorRegistry` entry in T46. `spectral lint`: 0 errors.

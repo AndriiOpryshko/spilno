@@ -15,10 +15,12 @@ files_hint:
   - "apps/web/src/features/governance/meeting-facts.tsx"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "replaced"
 ---
 
 # T37 — Move the protocol screen to generated hooks: agenda, slots and revision conflicts
+
+> **Replaced 2026-12-27** by [T46](./T46-protocol-page.md) ([ADR-0020](../adr/0020-bind-values-in-the-decision-text-to-document-cards.md)): the protocol page. The first slice is delivered in [T37a](./T37a-ui-open-draft.md).
 
 ## Why
 

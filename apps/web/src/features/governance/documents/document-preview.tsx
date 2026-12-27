@@ -33,7 +33,8 @@ export function DocumentPreview({ associationId, file }: { associationId: string
   );
 
   return (
-    <section aria-label={t.preview} className="min-w-0 space-y-3">
+    // From lg up it is as tall as the window under the top bar and stays there while the fields scroll.
+    <section aria-label={t.preview} className="min-w-0 space-y-3 lg:sticky lg:top-8 lg:flex lg:h-[calc(100svh-7rem)] lg:flex-col lg:self-start">
       {!showable || (query.isError && !bytes) ? (
         <InlineAlert
           title={t.previewFailed}
@@ -46,16 +47,19 @@ export function DocumentPreview({ associationId, file }: { associationId: string
           }
         />
       ) : !bytes ? (
-        <div aria-busy>
+        <div aria-busy className="lg:min-h-0 lg:flex-1">
           <span className="sr-only">{t.previewLoading}</span>
-          <Skeleton className="h-[50svh] w-full rounded-lg" />
+          <Skeleton className="h-[50svh] w-full rounded-lg lg:h-full" />
         </div>
       ) : file.media_type === 'application/pdf' ? (
-        <iframe key={file.id} ref={attach} title={file.original_name} className="h-[75svh] w-full rounded-lg border bg-card" />
+        <iframe key={file.id} ref={attach} title={file.original_name} className="h-[75svh] w-full rounded-lg border bg-card lg:h-auto lg:min-h-0 lg:flex-1" />
       ) : (
-        <img key={file.id} ref={attach} alt={file.original_name} className="w-full rounded-lg border bg-card" />
+        // A tall photo scrolls inside its box, so the box takes the keyboard focus.
+        <div key={file.id} role="group" aria-label={file.original_name} tabIndex={0} className="overflow-hidden rounded-lg border bg-card lg:min-h-0 lg:overflow-y-auto">
+          <img ref={attach} alt={file.original_name} className="w-full" />
+        </div>
       )}
-      <a className="inline-block text-sm underline" href={getDownloadFileUrl(associationId, file.id)}>
+      <a className="inline-block text-sm underline lg:self-start" href={getDownloadFileUrl(associationId, file.id)}>
         {t.download}
       </a>
     </section>

@@ -48,11 +48,21 @@ async function upload(page: Page, file: Upload, label = 'Файл (PDF, JPEG а�
   await page.getByRole('button', { name: button }).click();
 }
 
+// The preview fits the window as it opens and stays in it while the page is scrolled to its end (AC-54).
+async function previewStaysInView(page: Page) {
+  const preview = page.getByRole('region', { name: 'Перегляд документа' });
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await page.evaluate('window.scrollTo(0, document.body.scrollHeight)');
+  await expect(preview).toBeInViewport({ ratio: 1 });
+}
+
 const sums = { 'Без ПДВ': /^42\s750,00$/, ПДВ: /^8\s550,00$/, Разом: /^51\s300,00$/ };
 
 test('US-14: a document is uploaded, its card filled and confirmed, then replaced by a new version', async ({ browser }) => {
   const { head } = await connected(browser, newFiling());
-  const first = await picture(head, 'roof-estimate.png');
+  // About 100 characters: the heading takes several lines and must not push the preview down.
+  const first = await picture(head, `${'roof-estimate-'.repeat(7)}final.png`);
+  await head.setViewportSize({ width: 1366, height: 650 });
   await openLibrary(head);
   await expect(head.getByText('Документів ще немає')).toBeVisible();
 
@@ -66,6 +76,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   const image = head.getByRole('img', { name: first.name });
   await expect(image).toHaveAttribute('src', /^blob:/);
   await expect(image).not.toHaveJSProperty('naturalWidth', 0);
+  await previewStaysInView(head);
 
   // Saved, then each amount confirmed on its own (AC-48–AC-50).
   await head.getByLabel('Тип').selectOption('estimate');
@@ -136,6 +147,7 @@ test('US-14: a PDF is framed beside its card from a blob URL (AC-54)', async ({ 
   const { head } = await connected(browser, newFiling());
   await openLibrary(head);
   const file = { name: 'invoice.pdf', mimeType: 'application/pdf', buffer: smallPdf('Test invoice') };
+  await head.setViewportSize({ width: 1366, height: 650 });
   await upload(head, file);
   await expect(head.getByRole('link', { name: 'Завантажити файл' })).toBeVisible();
   if (await head.evaluate<boolean>('navigator.pdfViewerEnabled')) {
@@ -144,6 +156,7 @@ test('US-14: a PDF is framed beside its card from a blob URL (AC-54)', async ({ 
     await expect(head.getByText('Не вдалося показати документ.')).toBeVisible();
     await expect(head.locator('iframe')).toHaveCount(0);
   }
+  await previewStaysInView(head);
 
   await head.context().close();
 });

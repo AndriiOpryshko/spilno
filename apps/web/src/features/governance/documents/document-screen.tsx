@@ -62,32 +62,32 @@ export function DocumentScreen({ documentId }: { documentId: string }) {
         {fallback && status === 404 && <InlineAlert title={t.notFound} action={back} />}
         {fallback && status !== 404 && <RequestFallback error={query.error} onRetry={() => void query.refetch()} action={back} />}
         {detail && !disabled && (
-          <>
-            <header className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <h1 className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
-                <StateBadge state={detail.card.amounts_state} />
-              </div>
-              <Versions associationId={associationId} detail={detail} />
-              {detail.superseded && (
-                <p className="text-sm">
-                  {t.replaced}{' '}
-                  <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: latestOf(detail.id, detail.versions) }}>
-                    {t.latest}
-                  </Link>
-                </p>
-              )}
-            </header>
-            <div className="grid gap-6 xl:grid-cols-2">
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="min-w-0 space-y-6">
+              <header className="space-y-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h1 className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
+                  <StateBadge state={detail.card.amounts_state} />
+                </div>
+                <Versions associationId={associationId} detail={detail} />
+                {detail.superseded && (
+                  <p className="text-sm">
+                    {t.replaced}{' '}
+                    <Link className="underline" to="/o/$associationId/documents/$documentId" params={{ associationId, documentId: latestOf(detail.id, detail.versions) }}>
+                      {t.latest}
+                    </Link>
+                  </p>
+                )}
+              </header>
               <CardForm
                 associationId={associationId}
                 detail={detail}
                 refetch={() => query.refetch()}
                 onUploaded={(document) => void navigate({ to: '/o/$associationId/documents/$documentId', params: { associationId, documentId: document.id } })}
               />
-              <DocumentPreview associationId={associationId} file={detail.file} />
             </div>
-          </>
+            <DocumentPreview associationId={associationId} file={detail.file} />
+          </div>
         )}
       </div>
     </>

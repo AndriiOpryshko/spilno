@@ -224,6 +224,11 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 func trashStored(ctx context.Context, files ports.FilesResolver, association uuid.UUID, folder []ports.Folder, stored []string) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
 	defer cancel()
+	return trashWithin(ctx, files, association, folder, stored)
+}
+
+// trashWithin is trashStored under the caller's deadline.
+func trashWithin(ctx context.Context, files ports.FilesResolver, association uuid.UUID, folder []ports.Folder, stored []string) error {
 	var store ports.Files
 	err := db.InScope(ctx, func(ctx context.Context) (err error) {
 		store, err = resolveFiles(ctx, files, association)
@@ -282,12 +287,17 @@ const storageCleanupTimeout = 30 * time.Second
 // removeOrphan deletes an uploaded file whose record failed with cause, best effort. When the record may have been
 // committed after all, the file stays. Both are logged with the storage id only.
 func removeOrphan(ctx context.Context, store ports.Files, id string, cause error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
+	defer cancel()
+	removeOrphanWithin(ctx, store, id, cause)
+}
+
+// removeOrphanWithin is removeOrphan under the caller's deadline.
+func removeOrphanWithin(ctx context.Context, store ports.Files, id string, cause error) {
 	if errors.Is(cause, db.ErrCommitUnknown) {
 		slog.ErrorContext(ctx, "keep the uploaded file: its record may be committed", "storage_file_id", id)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
-	defer cancel()
 	if err := store.Remove(ctx, id); err != nil {
 		slog.ErrorContext(ctx, "remove the orphan uploaded file failed", "storage_file_id", id, "error", err)
 	}

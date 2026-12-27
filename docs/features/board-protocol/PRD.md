@@ -31,6 +31,7 @@ Traceability and deliberate decisions:
 - Deliberate simplification (clarify-prd, 2026-10-24): the draft lifecycle and the signed scan get a naive first cut — an uploaded signed scan means the protocol was adopted (AC-14); reading the scan is Stage 2 (AC-14d); stricter rules can follow once the first protocols run through the system.
 - Stage 1 rescoped by product owner, 2026-10-25: «суть — AI помічник, який складе чернетку, ну і саме ведення документу. Не обов'язково перевірки всякі робити на цьому етапі. Головне чернетка: я перевірив, може підправив; внутрішнє голосування чисто щоб глянути що заходить; можна вернутися назад у чернетку та перезапустити голосування. Потім я друкую, підписуємо і закидую скан.» Consequences: conversational drafting and pre-fill (US-12, US-09) move into Stage 1; blocking checks, overrides, dated rules, scan reading and the export move to Stage 2 (§3); any current член правління edits a draft (AC-03b dropped); withdrawal is in scope (US-13); a handwritten correction on the signed paper is recorded as a note and does not stop the lock (AC-15); the protocol number is reserved at the first print copy and never reused (AC-14c, AC-14b, AC-37).
 - Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D.
+- A model fills the card, product owner, 2026-12-27: Gemini reads a document only when a person presses a button, and its values reach the card only when a person saves them (US-16, [ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)).
 
 ## 2. Goals
 
@@ -135,6 +136,11 @@ Traceability and deliberate decisions:
 **As a** член правління
 **I want** to start a protocol with a date, add its items and documents, and write each decision with the sums taken from confirmed cards, all on one page
 **So that** I never prepare a справа first, and a sum in the text always agrees with its document
+
+### US-16: Let a model fill the card from the document  _(Stage 1)_
+**As a** член правління
+**I want** a model to read an estimate, invoice, contract or act and fill in the card form beside it
+**So that** I check values against the document instead of typing them, and nothing I did not accept reaches a protocol
 
 ## 5. Acceptance criteria
 
@@ -451,6 +457,76 @@ Traceability and deliberate decisions:
 **When** a член правління deletes it, on its page or in the «Документи» list, and confirms
 **Then** the document is gone with all its versions and cards, all or nothing, and then its files go to the trash of the association's Google Drive, where they can be restored for 30 days; a failure to move a file there does not bring the document back. It is refused, and the screen names the protocols whose items hold the document (for a source of an earlier value or of an assistant turn, a справа behind a protocol outside чернетка, or a withdrawn protocol it says in general that the document is used), while any version is linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to a справа that an item of a protocol outside чернетка was started from; a link made at the same moment never ends on a deleted document; a document of another association is answered as if it did not exist, and a person who is not a current член правління is refused as in AC-19
 
+### AC-69 (US-16) — happy path
+**Given** the card of the latest version of a PDF with text, a scan or a photo, and reading turned on
+**When** a член правління presses «Заповнити з документа»
+**Then** the file is sent to Google and the form is filled with what the document says: type, number, date, counterparty, subject, term and the sums; a value that is not in the document leaves its field as it was; «Ваш опис» is never filled; the (i) beside the button says that the file goes to Google. Without the press no file is sent, also after an upload or for a new version
+
+### AC-70 (US-16) — domain invariant
+**Given** a form filled by the model
+**When** nobody has pressed «Зберегти»
+**Then** the card, the library and every protocol text are unchanged; «Зберегти» stores the values as that person's change, and the sums still wait for «Підтвердити» (AC-49). A model never saves or confirms
+
+### AC-71 (US-16) — domain invariant
+**Given** a card or form that already has values
+**When** a член правління presses «Заповнити з документа»
+**Then** a window first asks «Замінити всі» or «Лише порожні» and says that a confirmed sum, if it changes, has to be confirmed again; closing it sends nothing. «Замінити всі» replaces only what the model found; «Лише порожні» changes no filled field. The three amounts are replaced or filled together, never mixed from two sources; an unchanged confirmed sum stays confirmed
+
+### AC-72 (US-16) — happy path
+**Given** a value taken from the model
+**When** a член правління sees it on the form or later on the saved card
+**Then** the field is marked «Заповнила модель» until a person changes the value; what the model proposed and what the person saved are both kept
+
+### AC-73 (US-16) — domain invariant
+**Given** a document with several possible totals, a sum in another currency, or digits that cannot be read for certain
+**When** the model reads it
+**Then** all three sums keep what the form had and the reason is shown beside them; the other fields are filled. Sums are taken as printed: another ПДВ rate, or a ПДВ that differs from the computed one, opens «Ввести вручну» with the printed values, and sums that do not add up are shown with the difference (AC-50), never corrected
+
+### AC-74 (US-16) — error
+**Given** no key, an error or a limit of Google, or a document nothing could be read from
+**When** a член правління opens the card or asks for a reading
+**Then** the button is inactive with the reason on (i), or the screen says what happened and whether to try again, and does not blame the file when Google refused the request itself; the form keeps everything and can be filled by hand. One reading takes at most 60 seconds
+
+### AC-75 (US-16) — domain invariant
+**Given** 100 readings by the association in the last 24 hours, or a reading of the same version still running
+**When** a член правління asks for one more
+**Then** the system refuses, says why, and sends nothing to Google
+
+### AC-76 (US-16) — error
+**Given** a reading in progress
+**When** the page is closed, or the document is changed, replaced or deleted meanwhile
+**Then** after closing, the finished reading is offered on the card without a new request to Google until the card is saved or confirmed; a card saved meanwhile is not overwritten (AC-51); of a replaced version the result is not offered; of a deleted document nothing is kept
+
+### AC-77 (US-16) — authorization
+**Given** a person who is not a current член правління, a document of another association, or a document whose text gives orders to the model
+**When** a reading is asked for
+**Then** the first two are refused as in AC-52 and nothing is sent to Google; the text of a document is only data: the answer passes the checks of a hand-typed card and changes nothing by itself
+
+### AC-78 (US-16) — happy path
+**Given** a PDF that holds two or more different documents, for example an invoice and an estimate
+**When** the model reads it
+**Then** the form stays as it was, and the screen names every document found, with its type, number, sum and pages, and offers «Розділити»; closing changes nothing, the offer stays, and the card can still be filled by hand
+
+### AC-79 (US-16) — domain invariant
+**Given** the offer to split
+**When** a член правління checks or moves the page borders and presses «Розділити»
+**Then** the library gets one document per part, each with its own file of those pages, and the original is deleted with its card, its file going to the trash of Google Drive for 30 days; all or nothing. Every page has to belong to some document, and one page may belong to two. One window then shows all the new documents together (AC-82). A part whose borders were moved, or that the model found but could not read, has an empty card and can be read again
+
+### AC-80 (US-16) — error
+**Given** a photo, a document with earlier versions, or a document a protocol rests on
+**When** the model finds several documents in it, or a split is asked for
+**Then** a photo and a document with earlier versions are not split, and the screen says to upload the documents separately; in a чернетка every item that rested on the original rests on all the new documents; a split is refused, with the reason, while the text of a чернетка holds a value of the original or a protocol outside чернетка uses it
+
+### AC-81 (US-16) — authorization
+**Given** a person who is not a current член правління, or a document of another association
+**When** a split is asked for
+**Then** it is refused as in AC-52 and no file is created
+
+### AC-82 (US-16) — happy path
+**Given** the window that opens after a split
+**When** a член правління checks the documents and presses «Зберегти картки й підтвердити суми»
+**Then** every document is there with its own card, filled by the model and editable, its sums and its own pages; before the press nothing is saved or confirmed. The press saves every card and confirms the sums it shows, by the rules of a hand-typed card (AC-48, AC-50, AC-51). A card without a total, or whose sums do not add up, is saved without a confirmation, an empty card is not saved, and the window says so before the press. A refusal is shown at its document and stops no other; what was typed stays, and the next press does only the rest. Leaving the window loses no document; afterwards each is an ordinary document, and «Назад до протоколу» leads to the protocol the split started from
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).
@@ -589,6 +665,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
 | Signed-copy and case-document upload | files up to 20 MB, PDF / JPEG / PNG; p95 ≤ 3 s for 20 MB | upload-duration metric; rejected-size count |
 | Print copy (PDF) rendering | p95 ≤ 5 s | request-duration metric |
 | Proposed protocol from a conversation | p95 ≤ 30 s from request to filled draft | proposal-duration metric in the service telemetry |
+| Reading a document by a model | at most 60 s, then an error; p95 ≤ 20 s | duration of readings, stored with each |
 | Integrity of locked protocols | 0 changes to text, meeting facts or signed copy after lock | periodic fingerprint comparison of every locked protocol, alert on mismatch |
 | Durability of the registry | RPO ≤ 24 h (nightly backup), RTO ≤ 4 h; restore verified quarterly | nightly backup log + quarterly restore drill record |
 | Retention | locked and withdrawn protocols, print copies and scans kept ≥ 5 years, never hard-deleted | storage policy |
@@ -604,7 +681,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
   - Rewriting history: someone edits a locked protocol to cover a decision → refused; corrections only through a new referencing decision; integrity check alerts on any mismatch (AC-17, §6).
   - The poll passed off as the meeting's vote: a poll tally is presented as an absentee board decision → the poll is labelled informal everywhere, never printed and never pre-fills the meeting facts (AC-41).
   - Wrong signed copy: a scan of a different protocol is uploaded → the scan, the meeting facts, the uploader and the time are kept for audit (AC-14); reading the scan is Stage 2 (AC-14d).
-  - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28).
+  - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28). The same holds for a card filled by a model: a person saves it and confirms the sum (AC-70, AC-77).
   - Malicious upload: an uploaded file carries active content → only document and image formats are accepted by content, files are served for download, and the preview shows them only as a PDF or an image, never as a page (AC-54).
 - **Security review:** Required — new authorization boundary and new personal data.
 

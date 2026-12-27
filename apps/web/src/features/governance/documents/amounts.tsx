@@ -1,7 +1,7 @@
 // The sums of a card: the card form and the window of a protocol's text share them.
 import { useState } from 'react';
 
-import type { DocumentAmountConfirmationAmount, DocumentCard, DocumentCardInput, DocumentKind } from '@/api/gen/model';
+import type { DocumentAmountConfirmationAmount, DocumentCard, DocumentCardInput, DocumentKind, DocumentReading } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
@@ -46,8 +46,18 @@ const toKopiyky = (input: string) => {
 // null for an empty field, undefined for text that is not an amount.
 export const readAmount = (text: string) => (text.trim() ? toKopiyky(text) : null);
 
-export const toInput = (revision: number, v: Values): DocumentCardInput => ({
-  card_revision: revision,
+// The fields that cannot be read in the card form inside `form`: an amount that is not money, and a partly typed date,
+// which reads as '' (and fires no change) and must not be saved as «no date».
+export function unreadFields(values: Values, form: ParentNode | null) {
+  const fields: string[] = amounts.filter((name) => readAmount(values[name]) === undefined).map((name) => `${name}_kopiyky`);
+  if (form?.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) fields.push('document_date');
+  return fields;
+}
+
+// `readingId` is the reading applied to the values; without one the card keeps its own (AC-72).
+export const toInput = (base: DocumentCard, v: Values, readingId = base.reading_id): DocumentCardInput => ({
+  card_revision: base.revision,
+  reading_id: readingId,
   kind: (v.kind || null) as DocumentKind | null,
   number: v.number || null,
   document_date: v.document_date || null,
@@ -67,8 +77,8 @@ export function sumLine(v: Values) {
   return difference === 0 ? t.matches : t.differs(formatUah(Math.abs(difference) / 100));
 }
 
-// Words a refused save or confirmation. `gone` means the session or the access is, and RequestFallback navigates.
-export function cardRefusal(error: unknown) {
+// Words a refused save, confirmation or reading. `gone` means the session or the access is, and RequestFallback navigates.
+export function cardRefusal(error: unknown, otherwise = t.failed) {
   const failed = error as (ProblemError & { info?: { errors?: { pointer: string }[] } }) | null;
   const gone = failed?.status === 401 || isNoAccessProblem(failed);
   const code = failed?.info?.code ?? '';
@@ -79,7 +89,7 @@ export function cardRefusal(error: unknown) {
     if (boardOnlyText(failed)) return boardOnlyText(failed);
     if (t.refusal[code]) return t.refusal[code];
     if (failed.status === 404) return t.notFound;
-    if (failed.status !== 422) return t.failed;
+    if (failed.status !== 422) return otherwise;
     if (named.includes('amount')) return t.cannotConfirm;
     // Every named field shows its own text.
     return named.length > 0 && named.every((field) => t.fieldErrors[field]) ? undefined : t.invalid;
@@ -89,11 +99,30 @@ export function cardRefusal(error: unknown) {
 
 export type ControlProps = { id: string; 'aria-invalid'?: true; 'aria-describedby'?: string };
 
-export function Field({ id, label, error, children }: { id: string; label: string; error?: string; children: (p: ControlProps) => React.ReactNode }) {
+export function Field({
+  id,
+  label,
+  error,
+  model,
+  children,
+}: {
+  id: string;
+  label: string;
+  error?: string;
+  // The value is the one the model gave (AC-72).
+  model?: boolean;
+  children: (p: ControlProps) => React.ReactNode;
+}) {
+  const described = [error && `${id}-error`, model && `${id}-model`].filter(Boolean).join(' ');
   return (
     <div className="grid content-start gap-1.5">
       <Label htmlFor={id}>{label}</Label>
-      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-error` : undefined })}
+      {children({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': described || undefined })}
+      {model && (
+        <p id={`${id}-model`} className="text-xs text-muted-foreground">
+          {t.fromModel}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-[13px] text-destructive">
           {error}
@@ -106,14 +135,58 @@ export function Field({ id, label, error, children }: { id: string; label: strin
 // ПДВ 20% inside the total, half a kopiyka up.
 const vatOf = (total: number) => Math.floor((total + 3) / 6);
 
-const saysVat = (card: DocumentCard) => card.vat.amount_kopiyky !== null;
-// Three fields for a stored card that one «Сума до сплати» cannot show: neither total only nor exactly 20% ПДВ.
-const needsManual = ({ net, vat, total }: DocumentCard) => {
-  if (net.amount_kopiyky === null && vat.amount_kopiyky === null) return false;
-  if (total.amount_kopiyky === null) return true;
-  const tax = vatOf(total.amount_kopiyky);
-  return vat.amount_kopiyky !== tax || net.amount_kopiyky !== total.amount_kopiyky - tax;
+// Three fields for sums that one «Сума до сплати» cannot show: neither total only nor exactly 20% ПДВ.
+const needsManual = (v: Values) => {
+  const [net, vat, total] = amounts.map((name) => readAmount(v[name]));
+  if (net === null && vat === null) return false;
+  if (total == null) return true;
+  const tax = vatOf(total);
+  return vat !== tax || net !== total - tax;
 };
+
+// The model's sums as the form writes them, the three together; none when it says why it could not read them.
+// A printed ПДВ that is exactly the 20% of the total gives «Без ПДВ»: the card opens as one sum (AC-73).
+const readSums = (r: DocumentReading) => {
+  const { vat_kopiyky: vat, total_kopiyky: total } = r;
+  let net = r.net_kopiyky;
+  if (r.amounts_issue || (net === null && vat === null && total === null)) return undefined;
+  if (net === null && vat !== null && total !== null && vat === vatOf(total)) net = total - vat;
+  return { net: writeAmount(net), vat: writeAmount(vat), total: writeAmount(total) };
+};
+
+const readTexts = ['kind', 'number', 'document_date', 'counterparty', 'subject', 'due_text'] as const;
+
+// «Замінити всі» ('all') takes what the reading has; «Лише порожні» ('empty') fills empty fields only (AC-71).
+// «Ваш опис» is never touched.
+export function applyReading(values: Values, reading: DocumentReading, mode: 'all' | 'empty'): Values {
+  const next = { ...values };
+  for (const name of readTexts) {
+    const read = reading[name];
+    if (read && (mode === 'all' || !values[name].trim())) next[name] = read;
+  }
+  const sums = readSums(reading);
+  return sums && (mode === 'all' || amounts.every((name) => !values[name].trim())) ? { ...next, ...sums } : next;
+}
+
+// Amounts are the same when their kopiyky are, however they are typed.
+export const sameValue = (name: keyof Values, a: string, b: string) =>
+  (amounts as string[]).includes(name) ? readAmount(a) === readAmount(b) : a === b;
+
+// A reading that found a document and none of its values.
+export const readNothing = (reading: DocumentReading) => !reading.amounts_issue && readTexts.every((name) => !reading[name]) && !readSums(reading);
+
+// The fields whose value is what the model gave (AC-72). A computed «Без ПДВ» is not the model's.
+export function modelFields(values: Values, readings: (DocumentReading | null | undefined)[]) {
+  const given = (r: DocumentReading, name: keyof Values) => {
+    if (name === 'description') return false;
+    if (name === 'net' || name === 'vat' || name === 'total') {
+      const kopiyky = r[`${name}_kopiyky`];
+      return kopiyky !== null && readAmount(values[name]) === kopiyky;
+    }
+    return !!r[name] && values[name] === r[name];
+  };
+  return new Set((Object.keys(values) as (keyof Values)[]).filter((name) => readings.some((r) => r && given(r, name))));
+}
 
 const split = (total: string, withVat: boolean) => {
   const kopiyky = readAmount(total);
@@ -122,8 +195,8 @@ const split = (total: string, withVat: boolean) => {
   return { net: writeAmount(kopiyky - vat), vat: writeAmount(vat) };
 };
 
-// The sums of a card with one confirmation for all of them (AC-49). Key it by the card revision: the mode follows
-// the stored card until the person picks another.
+// The sums of a card with one confirmation for all of them (AC-49). Key it by the card revision and the applied
+// reading: the mode follows the values it starts with until the person picks another.
 export function Sums({
   id,
   base,
@@ -134,6 +207,7 @@ export function Sums({
   readOnly,
   errorOf,
   memberName,
+  fromModel,
   onChange,
   onConfirm,
 }: {
@@ -147,11 +221,13 @@ export function Sums({
   readOnly?: boolean;
   errorOf: (field: string) => string | undefined;
   memberName: (memberId: string | null) => string | undefined;
+  fromModel?: ReadonlySet<keyof Values>;
   onChange: (patch: Partial<Values>) => void;
-  onConfirm: () => void;
+  // Without it the sums are confirmed elsewhere: the window after a split confirms all cards at once.
+  onConfirm?: () => void;
 }) {
-  const [manual, setManual] = useState(() => needsManual(base));
-  const [withVat, setWithVat] = useState(() => saysVat(base));
+  const [manual, setManual] = useState(() => needsManual(values));
+  const [withVat, setWithVat] = useState(() => readAmount(values.vat) !== null);
   const saved = fromCard(base);
   const present = amounts.map((name) => base[name]).filter((a) => a.amount_kopiyky !== null);
   const confirmed = present.length > 0 && present.every((a) => a.confirmed_at);
@@ -164,7 +240,7 @@ export function Sums({
   const off = readOnly || replaced || busy;
 
   const input = (name: AmountName) => (
-    <Field key={name} id={`${id}-${name}_kopiyky`} label={t.amount[name]} error={errorOf(`${name}_kopiyky`)}>
+    <Field key={name} id={`${id}-${name}_kopiyky`} label={t.amount[name]} error={errorOf(`${name}_kopiyky`)} model={fromModel?.has(name)}>
       {(p) => (
         <Input
           {...p}
@@ -210,8 +286,8 @@ export function Sums({
           {sumLine(values)}
         </p>
       )}
-      {!readOnly && !confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
-      {!readOnly && !confirmed && (
+      {onConfirm && !readOnly && !confirmed && !replaced && !mismatch && present.length > 0 && <p className="rounded-md bg-warning-subtle px-3 py-2 text-[13px]">{t.confirmHint}</p>}
+      {onConfirm && !readOnly && !confirmed && (
         <div className="flex items-center gap-1">
           <Button type="button" variant="outline" aria-describedby={why ? `${id}-confirm-why` : undefined} disabled={!!why || busy} onClick={onConfirm}>
             {t.confirm}

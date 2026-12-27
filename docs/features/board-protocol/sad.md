@@ -20,6 +20,11 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 <!-- Realigned 2026-10-25 to the Stage 1 rescope of PRD.md (draft → informal poll → print → signed scan). -->
 <!-- Cross-checked 2026-10-25 with sad.ao-architecture.md: withdrawn snapshots, Drive read-only + untrash, typed facts only highlighted, register start locked after the first number, registry lists signed protocols only. -->
 
+> **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):
+> reading a document into its card does not go through `TextModel` or the worker. The API calls Gemini in the request
+> behind the `DocumentReader` port, and it is rate limited: 100 readings in 24 hours per association. A file is always sent inline, so the
+> Files API copies in §11 (risk and accepted debt) no longer apply; Google keeps the request itself for 55 days.
+
 ## 1. Introduction and goals
 
 **Intent.** Stage 1 of board-protocol is the помічник протоколу's draft and the keeping of the document. A член правління describes in a conversation what the protocol should decide and attaches the case documents; the system proposes a protocol draft whose слоти рішення are pre-filled from those documents, each linked to its source and unconfirmed until a person confirms or corrects it (US-12, US-09, AC-26, AC-21). Any current член правління edits the text in spilno (AC-29). The board may run an informal попереднє голосування on the frozen wording — labelled as not the meeting's vote (AC-41) — return the draft to чернетка and start a new round (AC-05d). Marking готовий до підпису renders the PDF print copy and reserves the protocol number (AC-14c); the board signs on paper; a член правління uploads the signed scan together with the meeting facts written on the paper, which locks the protocol in the реєстр протоколів (AC-14). A draft that will not be signed is closed as знятий з розгляду with a reason (AC-35, AC-36, AC-37). Blocking checks with overrides, effective-dated правила статуту, reading the scan, required wording, warnings and the export for the ревізійна комісія are Stage 2 (PRD §1, §3).

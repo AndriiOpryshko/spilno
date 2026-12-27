@@ -139,6 +139,9 @@ func (h *Handler) SaveDocumentCard(ctx context.Context, req gen.SaveDocumentCard
 		Net: domain.Amount{Kopiyky: b.NetKopiyky}, VAT: domain.Amount{Kopiyky: b.VatKopiyky},
 		Total: domain.Amount{Kopiyky: b.TotalKopiyky},
 	}
+	if b.ReadingId != nil {
+		in.ReadingID = ptr([16]byte(*b.ReadingId))
+	}
 	if b.Kind != nil {
 		in.Kind = ptr(string(*b.Kind))
 	}
@@ -186,6 +189,108 @@ func (h *Handler) ConfirmDocumentAmount(ctx context.Context, req gen.ConfirmDocu
 	return gen.ConfirmDocumentAmount200JSONResponse(documentToAPI(doc)), nil
 }
 
+func (h *Handler) ReadDocument(ctx context.Context, req gen.ReadDocumentRequestObject) (gen.ReadDocumentResponseObject, error) {
+	// As with an upload: the file is fetched and read between the service's own transactions.
+	connected, err := h.storage(ctx, req.AssociationId)
+	if err != nil {
+		return nil, err
+	}
+	if !connected {
+		return gen.ReadDocument409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
+	}
+	doc, err := h.documents.Read(ctx, req.AssociationId, req.DocumentId)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.ReadDocument404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		problem := func(status int, detail string) gen.Problem {
+			return gen.Problem{Type: "about:blank", Title: http.StatusText(status), Status: status, Code: &de.Code, Detail: &detail}
+		}
+		switch de.Code {
+		case domain.CodeDocumentSuperseded:
+			return gen.ReadDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+		case domain.CodeReadingInProgress:
+			return gen.ReadDocument409ApplicationProblemPlusJSONResponse(problem(http.StatusConflict, "Модель уже читає цей документ")), nil
+		case domain.CodeDocumentUnreadable:
+			return gen.ReadDocument422ApplicationProblemPlusJSONResponse(problem(http.StatusUnprocessableEntity,
+				"У документі не вдалося нічого прочитати. Заповніть картку вручну")), nil
+		case domain.CodeReadingLimitReached:
+			return gen.ReadDocument429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests,
+				"За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше")), nil
+		case domain.CodeReadingUnavailable:
+			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
+				"Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше")), nil
+		case domain.CodeReadingRefused:
+			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
+				"Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну")), nil
+		case domain.CodeStorageUnavailable:
+			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
+				"Сховище файлів недоступне, спробуйте пізніше")), nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.ReadDocument200JSONResponse(documentToAPI(doc)), nil
+}
+
+func (h *Handler) SplitDocument(ctx context.Context, req gen.SplitDocumentRequestObject) (gen.SplitDocumentResponseObject, error) {
+	// As with a reading: the file is fetched, cut and stored between the service's own transactions.
+	connected, err := h.storage(ctx, req.AssociationId)
+	if err != nil {
+		return nil, err
+	}
+	if !connected {
+		return gen.SplitDocument409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
+	}
+	b := req.Body
+	in := app.Split{ReadingID: b.ReadingId, CardRevision: b.CardRevision, Parts: make([]domain.PageRange, len(b.Parts))}
+	for i, p := range b.Parts {
+		in.Parts[i] = domain.PageRange{First: p.FirstPage, Last: p.LastPage}
+	}
+	docs, err := h.documents.Split(ctx, req.AssociationId, req.DocumentId, in)
+	if errors.Is(err, domain.ErrDocumentNotFound) {
+		return gen.SplitDocument404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: documentNotFound(req.DocumentId)}, nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.SplitDocument422ApplicationProblemPlusJSONResponse(uploadProblem(nil, fields.Fields...)), nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		conflict := func(detail string) gen.SplitDocumentResponseObject {
+			return gen.SplitDocument409ApplicationProblemPlusJSONResponse{
+				Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: &de.Code, Detail: &detail,
+			}
+		}
+		switch de.Code {
+		case domain.CodeDocumentSuperseded, domain.CodeDocumentCardConflict:
+			return gen.SplitDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+		case domain.CodeDocumentNotSplittable:
+			return conflict("Цей файл не можна розділити. Завантажте документи окремо"), nil
+		case domain.CodeDocumentInUse:
+			return conflict("Документ уже використано в протоколі, тому його не можна розділити."), nil
+		case domain.CodeDocumentInText:
+			return conflict(draftConflicts[de.Code]), nil
+		case domain.CodeDocumentUnreadable:
+			return gen.SplitDocument422ApplicationProblemPlusJSONResponse{
+				Type: "about:blank", Title: http.StatusText(http.StatusUnprocessableEntity), Status: http.StatusUnprocessableEntity,
+				Code: &de.Code, Detail: ptr("Файл не вдалося розділити: він пошкоджений або захищений паролем. Завантажте документи окремо"),
+			}, nil
+		case domain.CodeStorageUnavailable:
+			return gen.SplitDocument503ApplicationProblemPlusJSONResponse{
+				StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),
+			}, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := gen.SplitDocument201JSONResponse{Items: make([]gen.LibraryDocumentDetail, len(docs))}
+	for i, d := range docs {
+		out.Items[i] = documentToAPI(d)
+	}
+	return out, nil
+}
+
 func validationFailed(issues ...domain.FieldIssue) gen.ValidationFailedApplicationProblemPlusJSONResponse {
 	return gen.ValidationFailedApplicationProblemPlusJSONResponse(uploadProblem(nil, issues...))
 }
@@ -225,6 +330,7 @@ func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
 		Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), CreatedByMemberId: d.CreatedByMemberID,
 		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, UsedIn: usedInToAPI(d.UsedIn), Versions: make([]gen.DocumentVersion, len(d.Versions)),
 	}
+	out.ReadingAvailable, out.Reading, out.CardReading = d.ReadingAvailable, readingToAPI(d.Reading), readingToAPI(d.CardReading)
 	for i, v := range d.Versions {
 		out.Versions[i] = gen.DocumentVersion{Id: v.ID, PreviousVersionId: v.PreviousVersionID, CreatedAt: v.CreatedAt.UTC()}
 	}
@@ -240,6 +346,42 @@ func cardToAPI(c domain.DocumentCard) gen.DocumentCard {
 	}
 	if c.Kind != nil {
 		out.Kind = ptr(gen.DocumentKind(*c.Kind))
+	}
+	if c.ReadingID != nil {
+		out.ReadingId = ptr(uuid.UUID(*c.ReadingID))
+	}
+	return out
+}
+
+func readingToAPI(r *ports.DocumentReading) *gen.DocumentReading {
+	if r == nil {
+		return nil
+	}
+	out := &gen.DocumentReading{
+		Id: r.ID, Number: r.Number, Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText,
+		DocumentDate: datePtr(r.DocumentDate), NetKopiyky: r.NetKopiyky, VatKopiyky: r.VATKopiyky, TotalKopiyky: r.TotalKopiyky,
+		Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.UTC(), PageCount: r.PageCount,
+		Parts: make([]gen.DocumentReadingPart, len(r.Parts)),
+	}
+	for i, p := range r.Parts {
+		part := gen.DocumentReadingPart{
+			FirstPage: p.FirstPage, LastPage: p.LastPage, Number: p.Number, Counterparty: p.Counterparty, Subject: p.Subject,
+			DueText: p.DueText, DocumentDate: datePtr(p.DocumentDate),
+			NetKopiyky: p.NetKopiyky, VatKopiyky: p.VATKopiyky, TotalKopiyky: p.TotalKopiyky,
+		}
+		if p.Kind != nil {
+			part.Kind = ptr(gen.DocumentKind(*p.Kind))
+		}
+		if p.AmountsIssue != nil {
+			part.AmountsIssue = ptr(gen.DocumentAmountsIssue(*p.AmountsIssue))
+		}
+		out.Parts[i] = part
+	}
+	if r.Kind != nil {
+		out.Kind = ptr(gen.DocumentKind(*r.Kind))
+	}
+	if r.AmountsIssue != nil {
+		out.AmountsIssue = ptr(gen.DocumentAmountsIssue(*r.AmountsIssue))
 	}
 	return out
 }

@@ -45,6 +45,9 @@ mise run dev          # infra + core API (hot reload) + nbu-rates MCP server + w
 | `SPILNO_WEB_ORIGIN` | Where the web app is served (default `http://localhost:5180`); the storage connection returns to `<origin>/storage/callback`, register that address with the Google OAuth client |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY_ID`, `GOOGLE_TOKEN_KEY` | Set all four to turn the storage connection on; without them it answers 501 |
 | `NBU_RATES_MCP_URL` | Endpoint of the [`nbu-rates`](mcp/nbu-rates/README.md) MCP server (`http://127.0.0.1:3336/mcp` from `mise.toml`); the finance context reads the official NBU rate through it. Unset or unreachable: contracts are still saved, without a hryvnia equivalent |
+| `GEMINI_API_KEY` | Gemini API key of a paid project; set, a document card can be filled by the model (the file is sent to Google, [ADR-0021](docs/features/board-protocol/adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)). Empty: reading is off |
+| `GEMINI_MODEL` | The model that reads documents, default `gemini-3.5-flash-lite` |
+| `SPILNO_DEV_READER` | `true` swaps in a reader that calls no model, for development and e2e only; refused together with `GEMINI_API_KEY` |
 | `VITE_OPERATOR_CONTACT_EMAIL` | Web build: the address an applicant is told to write to |
 
 An existing local Postgres volume needs `infra/postgres-init/01-app-role.sql` run once (or recreate the

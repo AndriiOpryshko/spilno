@@ -32,6 +32,7 @@ import { Route as OperatorApplicationsApplicationIdRouteImport } from './routes/
 import { Route as OAssociationIdCasesSplatRouteImport } from './routes/o.$associationId.cases.$'
 import { Route as OAssociationIdDocumentsIndexRouteImport } from './routes/o.$associationId.documents.index'
 import { Route as OAssociationIdDocumentsDocumentIdRouteImport } from './routes/o.$associationId.documents.$documentId'
+import { Route as OAssociationIdDocumentsSplitRouteImport } from './routes/o.$associationId.documents.split'
 import { Route as OAssociationIdProtocolsIndexRouteImport } from './routes/o.$associationId.protocols.index'
 import { Route as OAssociationIdProtocolsProtocolIdRouteImport } from './routes/o.$associationId.protocols.$protocolId'
 import { Route as OAssociationIdRegistryIndexRouteImport } from './routes/o.$associationId.registry.index'
@@ -159,6 +160,12 @@ const OAssociationIdDocumentsDocumentIdRoute =
     path: '/documents/$documentId',
     getParentRoute: () => OAssociationIdRoute,
   } as any)
+const OAssociationIdDocumentsSplitRoute =
+  OAssociationIdDocumentsSplitRouteImport.update({
+    id: '/documents/split',
+    path: '/documents/split',
+    getParentRoute: () => OAssociationIdRoute,
+  } as any)
 const OAssociationIdProtocolsIndexRoute =
   OAssociationIdProtocolsIndexRouteImport.update({
     id: '/protocols/',
@@ -207,6 +214,7 @@ export interface FileRoutesByFullPath {
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
   '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
+  '/o/$associationId/documents/split': typeof OAssociationIdDocumentsSplitRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
@@ -234,6 +242,7 @@ export interface FileRoutesByTo {
   '/operator/applications': typeof OperatorApplicationsIndexRoute
   '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
+  '/o/$associationId/documents/split': typeof OAssociationIdDocumentsSplitRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/documents': typeof OAssociationIdDocumentsIndexRoute
@@ -264,6 +273,7 @@ export interface FileRoutesById {
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
   '/o/$associationId/cases/$': typeof OAssociationIdCasesSplatRoute
   '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
+  '/o/$associationId/documents/split': typeof OAssociationIdDocumentsSplitRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
@@ -295,6 +305,7 @@ export interface FileRouteTypes {
     | '/operator/applications/'
     | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
+    | '/o/$associationId/documents/split'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/documents/'
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/operator/applications'
     | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
+    | '/o/$associationId/documents/split'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/documents'
@@ -351,6 +363,7 @@ export interface FileRouteTypes {
     | '/operator/applications/'
     | '/o/$associationId/cases/$'
     | '/o/$associationId/documents/$documentId'
+    | '/o/$associationId/documents/split'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/documents/'
@@ -534,6 +547,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OAssociationIdDocumentsDocumentIdRouteImport
       parentRoute: typeof OAssociationIdRoute
     }
+    '/o/$associationId/documents/split': {
+      id: '/o/$associationId/documents/split'
+      path: '/documents/split'
+      fullPath: '/o/$associationId/documents/split'
+      preLoaderRoute: typeof OAssociationIdDocumentsSplitRouteImport
+      parentRoute: typeof OAssociationIdRoute
+    }
     '/o/$associationId/protocols/': {
       id: '/o/$associationId/protocols/'
       path: '/protocols'
@@ -606,6 +626,7 @@ interface OAssociationIdRouteChildren {
   OAssociationIdSettingsRoute: typeof OAssociationIdSettingsRoute
   OAssociationIdCasesSplatRoute: typeof OAssociationIdCasesSplatRoute
   OAssociationIdDocumentsDocumentIdRoute: typeof OAssociationIdDocumentsDocumentIdRoute
+  OAssociationIdDocumentsSplitRoute: typeof OAssociationIdDocumentsSplitRoute
   OAssociationIdProtocolsProtocolIdRoute: typeof OAssociationIdProtocolsProtocolIdRoute
   OAssociationIdRegistryProtocolIdRoute: typeof OAssociationIdRegistryProtocolIdRoute
   OAssociationIdDocumentsIndexRoute: typeof OAssociationIdDocumentsIndexRoute
@@ -620,6 +641,7 @@ const OAssociationIdRouteChildren: OAssociationIdRouteChildren = {
   OAssociationIdCasesSplatRoute: OAssociationIdCasesSplatRoute,
   OAssociationIdDocumentsDocumentIdRoute:
     OAssociationIdDocumentsDocumentIdRoute,
+  OAssociationIdDocumentsSplitRoute: OAssociationIdDocumentsSplitRoute,
   OAssociationIdProtocolsProtocolIdRoute:
     OAssociationIdProtocolsProtocolIdRoute,
   OAssociationIdRegistryProtocolIdRoute: OAssociationIdRegistryProtocolIdRoute,

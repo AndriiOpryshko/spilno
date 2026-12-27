@@ -1,0 +1,6 @@
+file,group,kind,number,document_date,counterparty,subject,due_text,net,vat,total,amounts_issue,pages
+estimate-1.pdf,text,estimate,14,2026-12-01,ТОВ «Приклад-Сервіс»,Заміна циркуляційного насоса,10 днів,,"8 550,00","51 300,00",,
+invoice-2.png,scan,invoice,7/26,2026-11-15,ФОП Тестовий Тест,Прибирання прибудинкової території,,"10 000,00","2 000,00","12 000,00",,
+contract-3.jpg,photo,contract,,2026-10-03,ПрАТ «Зразок»,Обслуговування ліфтів,до 31.12.2027,,,,several_totals,
+two-documents-4.pdf,text,invoice,7/26,2026-12-01,ФОП Тестовий Тест,Постачання насоса,,"10 000,00","2 000,00","12 000,00",,1-1
+two-documents-4.pdf,text,estimate,15,2026-12-01,ТОВ «Приклад-Сервіс»,Монтаж насоса,10 днів,"5 000,00","1 000,00","6 000,00",,2-2

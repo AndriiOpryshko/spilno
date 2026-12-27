@@ -15,6 +15,11 @@ import type { DocumentKind } from './documentKind';
 export interface DocumentCardInput {
   /** @minimum 0 */
   card_revision: number;
+  /**
+     * The successful reading of this version the values started from; any other id is a 422 at `/reading_id`.
+     * @nullable
+     */
+  reading_id?: string | null;
   kind?: DocumentKind | null;
   /**
      * @maxLength 100

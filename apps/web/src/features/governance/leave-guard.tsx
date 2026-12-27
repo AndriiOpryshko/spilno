@@ -16,17 +16,32 @@ export function useLeaveBlocker(unsaved: () => boolean) {
   });
 }
 
-export function LeaveDialog({ blocker }: { blocker: ReturnType<typeof useLeaveBlocker> }) {
+export function LeaveDialog({
+  blocker,
+  words = t,
+  onGo,
+}: {
+  blocker: ReturnType<typeof useLeaveBlocker>;
+  // When what would be lost is not typed text.
+  words?: { title: string; text: string };
+  onGo?: () => void;
+}) {
   return (
     <Dialog open={blocker.status === 'blocked'} onOpenChange={(open) => !open && blocker.reset?.()}>
       <DialogContent>
-        <DialogTitle>{t.title}</DialogTitle>
-        <DialogDescription>{t.text}</DialogDescription>
+        <DialogTitle>{words.title}</DialogTitle>
+        <DialogDescription>{words.text}</DialogDescription>
         <DialogFooter>
           <Button variant="outline" onClick={() => blocker.reset?.()}>
             {t.stay}
           </Button>
-          <Button variant="destructive" onClick={() => blocker.proceed?.()}>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              onGo?.();
+              blocker.proceed?.();
+            }}
+          >
             {t.go}
           </Button>
         </DialogFooter>

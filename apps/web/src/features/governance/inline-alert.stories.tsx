@@ -29,4 +29,7 @@ export const NeutralWithAction: Story = {
     children: 'Документи справи c-102 ще обробляються. Чернетка з’явиться тут автоматично.',
     action: <Button variant="outline">До справ</Button>,
   },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('Чернетки протоколу ще немає');
+  },
 };

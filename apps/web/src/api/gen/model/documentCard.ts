@@ -50,4 +50,9 @@ export interface DocumentCard {
   vat: DocumentAmount;
   total: DocumentAmount;
   amounts_state: DocumentAmountsState;
+  /**
+     * The reading the person started from; null for a card typed by hand (AC-72).
+     * @nullable
+     */
+  reading_id: string | null;
 }

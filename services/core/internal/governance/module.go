@@ -19,9 +19,12 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/filesfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gdrive"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gemini"
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -57,10 +60,10 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
 	cases := app.NewCaseService(postgres.NewCases(), postgres.NewDocuments(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
 		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())
+	documents := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
@@ -147,6 +150,35 @@ func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.documents.SetFiles(files)
 	return m
 }
+
+// DocumentReader asks a model what a document says.
+type DocumentReader = ports.DocumentReader
+
+// NewGeminiReader reads documents with a model of the Gemini API (ADR-0021).
+func NewGeminiReader(apiKey, model string) (DocumentReader, error) {
+	reader, err := gemini.New(gemini.Config{APIKey: apiKey, Model: model})
+	if err != nil {
+		return nil, err
+	}
+	return reader, nil
+}
+
+// NewDevReader is a reader that calls no model, for development (SPILNO_DEV_READER=true).
+func NewDevReader() DocumentReader { return readerfake.New() }
+
+// WithReader wires the model behind readDocument; without it, or with nil, reading is off. Call it before Routes.
+func (m *Module) WithReader(reader DocumentReader) *Module {
+	m.documents.SetReader(reader)
+	return m
+}
+
+// PDFCommand is the hidden subcommand under which the module parses uploaded PDFs: a hostile file may take the whole
+// process down, so the module runs this binary again for each. A main that builds the module hands the arguments after
+// PDFCommand to RunPDFCommand before it does anything else, and exits with its result.
+const PDFCommand = pdfpages.Command
+
+// RunPDFCommand serves one such run over stdin and stdout; the result is the exit code.
+func RunPDFCommand(args []string) int { return pdfpages.RunChild(args) }
 
 // Routes attaches the context's routes to r inside their own group, validated
 // against the context's tag-pruned spec.

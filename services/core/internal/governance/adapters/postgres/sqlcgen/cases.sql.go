@@ -62,6 +62,41 @@ func (q *Queries) DeleteCaseDocumentCards(ctx context.Context, arg DeleteCaseDoc
 	return err
 }
 
+const deleteCaseDocumentReadingParts = `-- name: DeleteCaseDocumentReadingParts :exec
+DELETE FROM document_reading_parts p
+USING document_readings r, case_documents d
+WHERE p.association_id = $1 AND p.reading_id = r.id
+  AND r.association_id = p.association_id AND r.document_id = d.id
+  AND d.association_id = p.association_id AND d.case_id = $2
+`
+
+type DeleteCaseDocumentReadingPartsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+func (q *Queries) DeleteCaseDocumentReadingParts(ctx context.Context, arg DeleteCaseDocumentReadingPartsParams) error {
+	_, err := q.db.Exec(ctx, deleteCaseDocumentReadingParts, arg.AssociationID, arg.CaseID)
+	return err
+}
+
+const deleteCaseDocumentReadings = `-- name: DeleteCaseDocumentReadings :exec
+DELETE FROM document_readings r
+USING case_documents d
+WHERE r.association_id = $1 AND r.document_id = d.id
+  AND d.association_id = r.association_id AND d.case_id = $2
+`
+
+type DeleteCaseDocumentReadingsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+func (q *Queries) DeleteCaseDocumentReadings(ctx context.Context, arg DeleteCaseDocumentReadingsParams) error {
+	_, err := q.db.Exec(ctx, deleteCaseDocumentReadings, arg.AssociationID, arg.CaseID)
+	return err
+}
+
 const deleteCaseDocuments = `-- name: DeleteCaseDocuments :many
 DELETE FROM case_documents
 WHERE association_id = $1 AND case_id = $2

@@ -11,10 +11,12 @@ files_hint:
   - "services/core/go.mod"
 owner: "Andrii Opryshko"
 estimate: "M"
-status: "todo"
+status: "replaced"
 ---
 
 # T24 — Implement the Gemini TextModel adapter as the only importer of the SDK
+
+> **Replaced 2026-12-27** by [T47](./T47-gemini-reads-a-document.md) (ADR-0021): the port reads a document into a card, inline only. Text proposals come with task D.
 
 ## Why
 

@@ -1,5 +1,4 @@
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-
 import { useGetDocument } from '@/api/gen/endpoints/governance/governance';
 import type { LibraryDocumentDetail } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
@@ -95,6 +94,7 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
               <CardForm
                 associationId={associationId}
                 detail={detail}
+                protocol={protocol}
                 refetch={() => query.refetch()}
                 onUploaded={open}
               />

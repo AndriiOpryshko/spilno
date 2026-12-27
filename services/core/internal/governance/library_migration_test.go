@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -56,7 +57,7 @@ func TestLibraryShowsDocumentsFromBeforeIt(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 
-	library := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster())
+	library := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), nil)
 	err = db.InAssociation(ctx, pool, assoc, "head@example.test", func(ctx context.Context) error {
 		page, err := library.List(ctx, assoc, ports.DocumentFilter{}, 0, "")
 		if err != nil {

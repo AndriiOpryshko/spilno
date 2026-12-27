@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -65,13 +66,20 @@ func membershipsConfig(gov *governance.Module) identity.MembershipsConfig {
 	}
 }
 
-// checkDevSignIn is what both `api` and `api check` ask before they touch the database.
-func checkDevSignIn(cfg config.Config) error {
-	if !cfg.DevSignIn {
-		return nil
-	}
+// checkDevShims is what both `api` and `api check` ask before they touch the database: the development sign-in and the
+// fake reader serve only a web app on this machine.
+func checkDevShims(cfg config.Config) error {
 	// The raw value: cfg.WebOrigin falls back to localhost, which a server with a forgotten origin would pass.
-	return identity.CheckDevSignInOrigin(os.Getenv("SPILNO_WEB_ORIGIN"))
+	origin := os.Getenv("SPILNO_WEB_ORIGIN")
+	if cfg.DevSignIn {
+		if err := identity.CheckDevSignInOrigin(origin); err != nil {
+			return err
+		}
+	}
+	if cfg.DevReader && identity.CheckDevSignInOrigin(origin) != nil {
+		return errors.New("SPILNO_DEV_READER=true is a fake that makes up what a document says, so SPILNO_WEB_ORIGIN must be set to a localhost address: unset SPILNO_DEV_READER, or serve on http://localhost")
+	}
+	return nil
 }
 
 // driveFiles resolves an association's Drive storage from its Google connection: nil Files when it has no
@@ -103,7 +111,29 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 	return true, nil
 }
 
+// maxModelName is what the column of a stored reading holds.
+const maxModelName = 100
+
+// documentReader picks what reads documents: Gemini with a key, the fake of development, or nil (reading is off).
+func documentReader(cfg config.Config) (governance.DocumentReader, error) {
+	switch {
+	case cfg.DevReader && cfg.GeminiAPIKey != "":
+		return nil, errors.New("SPILNO_DEV_READER and GEMINI_API_KEY are both set; keep one reader")
+	case cfg.DevReader:
+		return governance.NewDevReader(), nil
+	case cfg.GeminiAPIKey == "":
+		return nil, nil
+	case utf8.RuneCountInString(cfg.GeminiModel) > maxModelName:
+		return nil, fmt.Errorf("GEMINI_MODEL is longer than %d characters", maxModelName)
+	}
+	return governance.NewGeminiReader(cfg.GeminiAPIKey, cfg.GeminiModel)
+}
+
 func main() {
+	// First: this run parses an uploaded file, reads no configuration and prints only its answer.
+	if len(os.Args) > 1 && os.Args[1] == governance.PDFCommand {
+		os.Exit(governance.RunPDFCommand(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == checkCommand {
 		if err := runCheck(context.Background()); err != nil {
 			fmt.Fprintln(os.Stderr, checkCommand+":", err)
@@ -129,7 +159,7 @@ func run() error {
 	defer stop()
 
 	cfg := config.Load()
-	if err := checkDevSignIn(cfg); err != nil {
+	if err := checkDevShims(cfg); err != nil {
 		return err
 	}
 	logger, shutdownOTel, err := observability.Setup(ctx, cfg.ServiceName, cfg.OTLPEndpoint != "")
@@ -257,6 +287,16 @@ func run() error {
 	if wired && !cfg.DevStorage {
 		gov.WithFiles(driveFiles(idm, gcfg.DriveAPIURL, gcfg.DriveUploadURL))
 	}
+	reader, err := documentReader(cfg)
+	if err != nil {
+		return err
+	}
+	if reader != nil {
+		gov.WithReader(reader)
+		slog.Info("document reading is on", "model", reader.Model())
+	} else {
+		slog.Info("document reading is not configured")
+	}
 	if !wired {
 		slog.Info("google connection is not configured")
 	}
@@ -311,7 +351,8 @@ func run() error {
 	case <-ctx.Done():
 		slog.Info("shutting down")
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// A reading takes up to a minute and a split longer: cut off, its answer is lost. compose.yaml waits longer still.
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
 }

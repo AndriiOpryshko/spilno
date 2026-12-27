@@ -239,16 +239,25 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
         {text}
       </Link>
     );
+    // A finished one needs no pages beside it: its ordinary page has them.
+    if (plan?.finished) {
+      const { total, amounts_state: state } = detail.card;
+      return (
+        <div className="space-y-2 rounded-lg border bg-card p-4 text-sm">
+          {/* The badge beside the name says the state; «Без сум» also says that there is no sum. */}
+          {total.amount_kopiyky !== null ? (
+            <p className="font-medium">{t.total(formatUah(total.amount_kopiyky / 100))}</p>
+          ) : (
+            state !== 'no_amounts' && <p className="font-medium">{w.savedSum}</p>
+          )}
+          <p>{link(id, w.open)}</p>
+        </div>
+      );
+    }
     const form = !plan ? (
       <p className="text-sm">
         {t.replaced} {link(detail.versions.at(-1)!.id, t.latest)}
       </p>
-    ) : plan.finished ? (
-      <div className="space-y-2 rounded-lg border bg-card p-4 text-sm">
-        <p className="font-medium">{detail.card.total.amount_kopiyky === null ? w.savedSum : t.total(formatUah(detail.card.total.amount_kopiyky / 100))}</p>
-        <p>{plan.confirmed ? w.confirmed : w.unconfirmed}</p>
-        <p>{link(id, w.open)}</p>
-      </div>
     ) : (
       <CardForm
         associationId={associationId}
@@ -297,10 +306,12 @@ export function SplitWindow({ ids, protocol }: { ids: string[]; protocol?: strin
                 <h1 ref={focusTitle} tabIndex={-1} className="text-[26px] font-semibold break-words lg:text-[28px]">
                   {w.title(ids.length)}
                 </h1>
-                <div className="flex items-start gap-1">
-                  <p className="text-sm text-muted-foreground">{w.intro}</p>
-                  <InfoHint>{w.hint}</InfoHint>
-                </div>
+                {!allDone && (
+                  <div className="flex items-start gap-1">
+                    <p className="text-sm text-muted-foreground">{w.intro}</p>
+                    <InfoHint>{w.hint}</InfoHint>
+                  </div>
+                )}
                 {!allDone && back('outline')}
               </header>
               {!canEdit && <InlineAlert tone="neutral" title={uk.association.boardOnly} />}

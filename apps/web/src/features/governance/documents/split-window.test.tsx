@@ -189,6 +189,12 @@ describe('the window after a split (AC-82)', () => {
     const open208 = within(section(A)).getByRole('link', { name: w.open });
     expect(open208.getAttribute('href')).toBe(`/o/${association}/documents/${a}?protocol=${protocol}`);
     expect(within(section(A)).queryByLabelText(t.fields.number)).toBeNull();
+    // A finished document: no pages, no state said twice, no intro; the cursor is on the end of the window.
+    expect(within(section(A)).queryByRole('region', { name: `${t.preview}: ${A}` })).toBeNull();
+    expect(within(section(A)).getByText(t.state.confirmed)).toBeInTheDocument();
+    expect(within(section(A)).queryByText(w.confirmed)).toBeNull();
+    expect(screen.queryByText(w.intro)).toBeNull();
+    expect(window.document.activeElement).toHaveTextContent(w.allDone);
     // It stays on the window; the way back is one link.
     expect(router.state.location.pathname).toBe(`/o/${association}/documents/split`);
     fireEvent.click(screen.getAllByRole('link', { name: t.backToProtocol }).at(-1)!);
@@ -208,9 +214,15 @@ describe('the window after a split (AC-82)', () => {
     fireEvent.click(screen.getByRole('button', { name: w.pressSave }));
     await waitFor(() => expect(status()).toContain(w.resultSaved(`${A}, ${B}`)));
     expect(sent()).toEqual(['save 1', 'save 2']);
-    expect(within(section(A)).getByText(w.savedSum)).toBeInTheDocument();
-    // The mismatch can still be put right here; the empty card waits.
+    // Without a sum the badge says it all.
+    expect(within(section(A)).getByText(t.state.no_amounts)).toBeInTheDocument();
+    expect(within(section(A)).queryByText(w.savedSum)).toBeNull();
+    expect(within(section(A)).queryByRole('region', { name: `${t.preview}: ${A}` })).toBeNull();
+    // The mismatch can still be put right here, beside its pages; the empty card waits.
     expect(input(B, t.amount.total)).toBeEnabled();
+    expect(within(section(B)).getByRole('region', { name: `${t.preview}: ${B}` })).toBeInTheDocument();
+    expect(screen.getByText(w.intro)).toBeInTheDocument();
+    expect(window.document.activeElement?.id).toMatch(/-end$/);
     expect(planLines()[1]).toBe(`${B}: ${w.unconfirmed}`);
     expect(screen.queryByText(w.allDone)).toBeNull();
     const button = screen.getByRole('button', { name: w.pressSave });
@@ -305,7 +317,7 @@ describe('the window after a split (AC-82)', () => {
     expect(input('№ 99', t.fields.number).value).toBe('208');
     expect(documents[a]!.card.number).toBe('99');
     fireEvent.click(within(section('№ 99')).getByRole('button', { name: t.loadCurrent }));
-    await waitFor(() => expect(within(section('№ 99')).getByText(w.savedSum)).toBeInTheDocument());
+    await waitFor(() => expect(within(section('№ 99')).getByRole('link', { name: w.open })).toBeInTheDocument());
   });
 
   it('stops when the session is gone', async () => {
@@ -373,7 +385,8 @@ describe('the window after a split (AC-82)', () => {
     open(windowPath([a, b, c]));
     await ready();
     expect(within(section(t.parts.noKind)).getByText(t.notFound)).toBeInTheDocument();
-    expect(within(section('№ 3')).getByText(w.confirmed)).toBeInTheDocument();
+    expect(within(section('№ 3')).getByText(t.state.confirmed)).toBeInTheDocument();
+    expect(within(section('№ 3')).getByRole('link', { name: w.open })).toBeInTheDocument();
     fireEvent.click(mainButton());
     expect(await screen.findByText(w.allDone)).toBeInTheDocument();
     expect(sent()).toEqual(['save 2', 'confirm 2']);

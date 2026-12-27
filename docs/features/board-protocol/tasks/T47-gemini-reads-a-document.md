@@ -78,7 +78,7 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - [x] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
 - [x] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
 - [x] A second association can neither split nor see parts
-- [ ] AC-82: the window works for two and more documents, on a phone, by keyboard and with a screen reader
+- [x] AC-82: the window works for two and more documents, on a phone, by keyboard and with a screen reader
 - [x] AC-82: a partly refused press names what is saved, keeps the typed text, and the next press sends only the rest
 - [x] A request Google refuses for its own shape is not shown as an unreadable file
 

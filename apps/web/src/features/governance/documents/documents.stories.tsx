@@ -291,6 +291,8 @@ export const SplitWindowPartlyRefused = windowStory(async (canvas) => {
 export const SplitWindowDone = windowStory(async (canvas) => {
   await pressMain(canvas);
   await expect(await canvas.findByText(win.allDone)).toBeVisible();
+  await expect(canvas.queryByText(win.intro)).toBeNull();
+  await expect(canvas.queryByRole('region', { name: new RegExp(t.preview) })).toBeNull();
 });
 export const SplitWindowReadyPhone = onPhone(SplitWindowReady);
 export const SplitWindowPartlyRefusedPhone = onPhone(SplitWindowPartlyRefused);

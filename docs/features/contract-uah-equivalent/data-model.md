@@ -39,6 +39,7 @@ For a `month` contract `uah_amount_kopiyky` is the equivalent of one month.
 | Column | Type | Null | Meaning |
 |---|---|---|---|
 | `association_id` | `UUID` | PK | one fund per association; RLS `association_isolation`, `FORCE` |
+| `has_managing_company`, `company_manages_fund` | `BOOLEAN` | no | works with a управляюча компанія; that company manages the fund. No default: every save writes both |
 | `name` | `VARCHAR(200)` | yes | the fund's name |
 | `iban`, `bank_name` | `VARCHAR(29)`, `VARCHAR(200)` | yes | the fund's account |
 | `contribution_kopiyky` | `BIGINT` | yes | contribution per m² a month, UAH |

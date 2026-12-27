@@ -562,7 +562,7 @@ sequenceDiagram
     Note over M,UI: Postcondition: records of each association only in its own space
 ```
 
-**Flow 13: saving the fund — covers AC-36, AC-37, AC-38, AC-39** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
+**Flow 13: saving the fund — covers AC-36, AC-37, AC-38, AC-39, AC-45, AC-46, AC-47** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
 
 ```mermaid
 sequenceDiagram
@@ -571,10 +571,13 @@ sequenceDiagram
     participant F as finance
     participant G as governance
     participant D as db
-    B->>W: fill «Фонд і управляюча компанія»
-    W->>F: save the fund
+    B->>W: fill «Компанія і фонд», the two flags first
+    opt a flag switched off over filled values
+        W-->>B: ask, saying what will be cleared
+    end
+    W->>F: save the fund with both flags
     Note over F,D: the identity middleware has checked who may, one association transaction
-    F->>F: validate every field at once
+    F->>F: validate every field at once, refusing and not looking up what a flag rules out
     loop each document named
         F->>G: hold the document
         G->>D: find the version and lock it until commit
@@ -653,6 +656,8 @@ sequenceDiagram
 | AC-30 | `Flow 1: filing a заявка на підключення`, `Flow 5: following and refiling an application`, `Flow 6: filing a запит на передачу` | branch | Flow 1 `alt invalid fields or term ended`; Flow 5 `else term already ended`; Flow 6 `else term ended` |
 | AC-36..AC-39 | `Flow 13: saving the fund` | flow | added 2026-12-27; AC-39's refusal is a guard step of the library's delete and split |
 | AC-34, AC-35, AC-40..AC-43 | no flow | - | added 2026-12-27: one read or upsert behind the identity guard and RLS |
+| AC-45..AC-47 | `Flow 13: saving the fund` | flow | added 2026-12-27; a flag switched off clears by the same save |
+| AC-44 | no flow | - | added 2026-12-27: web only, the open tab is in the address |
 
 Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A. Counted before US-10 and US-11.
 

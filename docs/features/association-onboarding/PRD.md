@@ -350,7 +350,7 @@ Traceability and deviations:
 
 ### AC-32 (US-10) — happy path (edit)
 **Given** the association of an installation that serves one
-**When** a член правління or the адміністратор saves another назва, ЄДРПОУ or address in «Налаштування» → «Дані ОСББ»
+**When** a член правління or the адміністратор saves another назва, ЄДРПОУ or address in «Налаштування» → «ОСББ» → «Дані ОСББ»
 **Then** the card, the list of the person's associations and the screens show the new values; no history is kept and the last save wins
 
 ### AC-32b (US-10) — authorization (edit)
@@ -370,7 +370,7 @@ Traceability and deviations:
 
 ### AC-34 (US-11) — happy path (requisites, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
 **Given** the association of an installation that serves one
-**When** a член правління or the адміністратор saves the phone, mail, IBAN and bank in «Налаштування» → «Контакти і рахунок ОСББ»
+**When** a член правління or the адміністратор saves the phone, mail, IBAN and bank in «Налаштування» → «ОСББ» → «Контакти і рахунок ОСББ»
 **Then** the system keeps them with spaces around them cut off, the phone as `+380XXXXXXXXX`, the IBAN in capitals without spaces; every value is optional, a save replaces all four (one left blank is cleared), no history is kept and the last save wins
 
 ### AC-35 (US-11) — error
@@ -380,7 +380,7 @@ Traceability and deviations:
 
 ### AC-36 (US-11) — happy path (fund)
 **Given** the association of an installation that serves one, without a fund record
-**When** a член правління or the адміністратор saves in «Фонд і управляюча компанія» the fund's name, IBAN, bank and contribution per m² a month, the company's name and ЄДРПОУ, the contract and the addendum from the document library, the addendum's date and the monthly service fee
+**When** a член правління or the адміністратор saves in «Налаштування» → «Компанія і фонд», with both flags of AC-45 on, the fund's name, IBAN, bank and contribution per m² a month, the company's name and ЄДРПОУ, the contract and the addendum from the document library, the addendum's date and the monthly service fee
 **Then** the system keeps the fund, and one finance contract holds the fee: the company as counterparty, UAH, `amount_period` «на місяць», signed on the addendum's date; the answer names it (`contract_id`)
 
 ### AC-37 (US-11) — domain invariant (one record of the fee)
@@ -390,7 +390,7 @@ Traceability and deviations:
 
 ### AC-38 (US-11) — error (fund)
 **Given** the form of AC-36
-**When** the fee is given without the date or the date without the fee, either without the company's name, or a field is broken (a name over 200 characters, IBAN, an ЄДРПОУ not of 8 digits, an amount not above zero, a document that is not in this association's library)
+**When** the fee is given without the date or the date without the fee, the association works with a company and its name is empty, or a field is broken (a name over 200 characters, IBAN, an ЄДРПОУ not of 8 digits, an amount not above zero, a document that is not in this association's library)
 **Then** the system refuses, names every broken field at once without repeating a value, and nothing is changed
 
 ### AC-39 (US-11) — domain invariant (linked documents)
@@ -400,7 +400,7 @@ Traceability and deviations:
 
 ### AC-40 (US-11) — authorization
 **Given** the association of an installation that serves one
-**When** a ревізор opens the two sections, the адміністратор off the board saves them, or a person off the roster, a ревізор or a member of a вимкнене ОСББ tries to save
+**When** a ревізор opens the requisites and the fund, the адміністратор off the board saves them, or a person off the roster, a ревізор or a member of a вимкнене ОСББ tries to save
 **Then** the ревізор only sees the values; the адміністратор saves them and can link documents, though not upload any; the others are refused (`identity.not_current_member`, `identity.board_only`, `identity.association_disabled`) and nothing changes
 
 ### AC-41 (US-11) — authorization (hosted)
@@ -411,12 +411,37 @@ Traceability and deviations:
 ### AC-42 (US-11) — cross-context (nothing filled in)
 **Given** an installation where no requisites and no fund were saved, new or upgraded
 **When** its members use spilno
-**Then** everything works as before: the two sections are empty (the API answers 200 with nulls), nothing has to be filled in, and the contracts registered earlier read as one-off (`one_off`)
+**Then** everything works as before: the requisites and the fund are empty and both flags of AC-45 are off (the API answers 200 with both `false` and every other value null), nothing has to be filled in, and the contracts registered earlier read as one-off (`one_off`)
 
 ### AC-43 (US-11) — domain invariant (isolation)
 **Given** two associations in one database
 **When** the requisites, the fund, its contract or a document link of one are read, changed or deleted in the scope of the other
 **Then** nothing of the first is visible or changed
+
+### AC-44 (US-11) — happy path (tabs of the settings)
+**Given** the association of an installation that serves one
+**When** a person opens «Налаштування»
+**Then** it is split into the tabs «ОСББ» (дані; контакти і рахунок), «Компанія і фонд», «Протоколи» and «Сховище»; the open tab is in the address (`?tab=company|protocols|storage`, none for the first), and values typed in one tab are still there after a switch to another and back. A Google consent started in the settings returns to «Сховище»; one started on the card returns to the card
+
+### AC-45 (US-11) — domain invariant (working with a company is stated)
+**Given** the fund form of «Компанія і фонд»
+**When** a член правління or the адміністратор sets «ОСББ працює з управляючою компанією» (`has_managing_company`) and «Фондом керує управляюча компанія» (`company_manages_fund`, only with the first) and saves
+**Then** both flags are kept with the fund; both are off when nothing was saved. Without a company its name, ЄДРПОУ, contract, addendum, date and fee are empty. With a company its name is required; one that does not manage the fund has no addendum, date or fee, and the association keeps the fund itself. The fund's name, IBAN, bank and contribution are optional in every combination
+
+### AC-46 (US-11) — error (a value a flag rules out)
+**Given** a save that carries a value its flags rule out (AC-45), or «Фондом керує управляюча компанія» without a company
+**When** it reaches the server
+**Then** the system refuses (422), names every such field at once without repeating a value, and nothing is changed
+
+### AC-47 (US-11) — domain invariant (switching a flag off)
+**Given** a fund with values that a flag covers
+**When** a член правління or the адміністратор switches that flag off
+**Then** the web app asks first and says what will be cleared; after confirming and saving, those values and the finance record of the fee are gone, and the library files stay and are no longer linked
+
+### AC-48 (US-11) — happy path (required fields are marked)
+**Given** the first-run form of AC-31 or a form of «Налаштування»
+**When** a person fills it in
+**Then** every field the server refuses when empty has a visible «*» and is read to assistive technology as required, and such a form shows «* обов'язкове поле»; the marks follow the state at once: the company's name while its flag is on, the addendum's date once a fee is entered and the fee once a date is entered. A form without required fields has neither
 
 ## 5.1 Error catalogue
 
@@ -499,10 +524,11 @@ Objects of another association, and another person's заявка, answer as not
 - [ ] Which findings of the [security review](./_review/security-2026-11-10.md) are still open? Default now: no High. Closed since: SEC-02 and SEC-12 (T99), SEC-04 (T57), SEC-08 (T50), SEC-13 (T112), SEC-16 (the consent state is named in the tracker's gaps); SEC-03 in part (T53: body caps and a `ReadTimeout`; still without a session check before the validator, a `WriteTimeout` and `IdleTimeout`). Open: SEC-01 (the shim logs nothing and nothing stops it in a deployment), SEC-05 (no cap on filings per account), SEC-06 (any член правління downloads the голова's signed extract: a decision for the product owner, to be written into §6.1 and SAD §8 or reversed), the rest of SEC-03; SEC-07, SEC-09 (the download name; the DER length check came with T56), SEC-10, SEC-11, SEC-14, SEC-15, SEC-17, SEC-18, SEC-19 and SEC-20. The review has not been run again after any of the three follow-ups. — owner: Andrii Opryshko, due: 2026-11-24 for SEC-01, SEC-03, SEC-05 and SEC-06; 2026-12-08 for the others (the dates of the review)
 - [ ] Should every operation advertise the 413 the API answers? Default now: `BodyLimit` answers 413 on every operation of a context; the contract names `PayloadTooLarge` on the three upload operations only, so `createAssistantTurn`, `lockProtocolWithSignedCopy` (21 MB multipart) and the JSON operations (1 MB) answer it unnamed ([api-sync-report.md](./contracts/api-sync-report.md) run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
 - [ ] Should SAD §6 Flow 10 draw the refusal of AC-27b (409 `identity.storage_has_files`)? Default now: it is a guard step inside the write transaction of the connection and the coverage row says so; no branch is drawn, on the standing decision for guard steps (api-sync-report run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
-- [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko. **Amended 2026-12-27** (T137): that form is unchanged; contacts, accounts, the fund and the managing company have their own two sections (AC-34, AC-36).
+- [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko. **Amended 2026-12-27** (T137): that form is unchanged; contacts, accounts, the fund and the managing company have their own two sections (AC-34, AC-36), since the tabs in «ОСББ» and «Компанія і фонд» (AC-44).
 - [x] Who edits the association's data there? Closed 2026-12-27 by the product owner: every current член правління and the адміністратор (AC-32, AC-32b). — owner: Andrii Opryshko
 - [x] Is a history of the association's data kept, and what of two people saving at once? Closed 2026-12-27 by the product owner: no history, the last save wins (AC-32). — owner: Andrii Opryshko
 - [x] Who keeps the association's contacts, accounts, fund and managing company, and where? Closed 2026-12-27 by the product owner: the board and the адміністратор, in «Налаштування»; the contract is kept both as a file in the library and as a record in finance (AC-34..AC-43, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). — owner: Andrii Opryshko
+- [x] Is every setting on one page, and does every association have a managing company that manages its fund? Closed 2026-12-27 by the product owner: the settings are split into tabs; working with a company and the company managing the fund are two saved flags, both off until set (AC-44..AC-47, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). — owner: Andrii Opryshko
 
 ## 9. Migration plan
 

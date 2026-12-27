@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 )
 
 // ProtocolRecord is the stored protocol aggregate (ADR-0009): the protocols row, its transitions
@@ -130,6 +132,21 @@ type ProtocolRepository interface {
 	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
 	// HasProposal reports whether the agenda item has a proposal with the id.
 	HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error)
+	// ProposalRunning reports whether a proposal of the agenda item is being made.
+	ProposalRunning(ctx context.Context, association, item uuid.UUID) (bool, error)
+	// StartProposal records a proposal as started.
+	StartProposal(ctx context.Context, association uuid.UUID, p NewProposal) error
+	// FinishProposal records the outcome of a started proposal and returns when, with the template it now refers to:
+	// none when that one was deleted meanwhile. False when the row is gone, deleted with its item.
+	FinishProposal(ctx context.Context, association, id uuid.UUID, o ProposalOutcome) (time.Time, *uuid.UUID, bool, error)
+	// OfferedProposals are the latest succeeded proposals of the protocol's items, by item, that were neither rejected
+	// nor followed by a wording. Whether their documents are still linked is the caller's to check.
+	OfferedProposals(ctx context.Context, association, protocol uuid.UUID) (map[uuid.UUID]ItemProposal, error)
+	// RejectProposal marks the proposal rejected; false when the item has none with the id.
+	RejectProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error)
+	// MakeRoom locks the protocol at revision and moves the items after position down by n; a changed protocol is a
+	// domain error governance.draft_revision_conflict and nothing moves.
+	MakeRoom(ctx context.Context, association, protocol uuid.UUID, revision, position, n int) error
 	// Unlink removes the link from the agenda item.
 	Unlink(ctx context.Context, association, item, link uuid.UUID) error
 	// DeleteItem removes the agenda item with every row it holds; domain.ErrAgendaItemVoted when a poll vote is on
@@ -139,4 +156,33 @@ type ProtocolRepository interface {
 	// is a domain error governance.draft_revision_conflict, one with a poll round or another record that must
 	// stay governance.protocol_not_deletable; the transaction is then lost.
 	DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error
+}
+
+// NewProposal is a request to a model as it starts.
+type NewProposal struct {
+	ID, ItemID uuid.UUID
+	TemplateID *uuid.UUID // the one the person picked
+	Model      string
+	Rounds     []domain.PersonRound // what the person wrote to refine; never logged
+	ByMemberID uuid.UUID
+}
+
+// ProposalOutcome is how a proposal ended; a failed one has a class and no answer.
+type ProposalOutcome struct {
+	ErrorClass                ReadErrorClass
+	TemplateID                *uuid.UUID // the one used
+	Questions                 []domain.ProposedQuestion
+	Clarifications            []string
+	InputTokens, OutputTokens int32
+	Duration                  time.Duration
+}
+
+// ItemProposal is a succeeded proposal of the texts of an item (ADR-0023).
+type ItemProposal struct {
+	ID             uuid.UUID
+	TemplateID     *uuid.UUID
+	Questions      []domain.ProposedQuestion
+	Clarifications []string
+	Rounds         []domain.PersonRound
+	FinishedAt     time.Time
 }

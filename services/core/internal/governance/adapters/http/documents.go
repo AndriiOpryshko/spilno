@@ -216,7 +216,7 @@ func (h *Handler) ReadDocument(ctx context.Context, req gen.ReadDocumentRequestO
 				"У документі не вдалося нічого прочитати. Заповніть картку вручну")), nil
 		case domain.CodeReadingLimitReached:
 			return gen.ReadDocument429ApplicationProblemPlusJSONResponse(problem(http.StatusTooManyRequests,
-				"За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше")), nil
+				"За добу вичерпано 100 запитів до моделі. Заповніть картку вручну або спробуйте пізніше")), nil
 		case domain.CodeReadingUnavailable:
 			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
 				"Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше")), nil

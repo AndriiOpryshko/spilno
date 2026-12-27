@@ -67,16 +67,19 @@ func (q *Queries) CopyReading(ctx context.Context, arg CopyReadingParams) error 
 }
 
 const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
-SELECT count(*) FROM document_readings
-WHERE association_id = $1 AND created_at > now() - interval '24 hours'
+SELECT ((SELECT count(*) FROM document_readings r
+         WHERE r.association_id = $1 AND r.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM decision_proposals p
+         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours'))::bigint
 `
 
 // A statement of its own after the lock: its snapshot sees what the previous holder committed.
+// Proposals of item texts share the limit (AC-92).
 func (q *Queries) CountReadingsOfTheDay(ctx context.Context, associationID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countReadingsOfTheDay, associationID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteCardsOfDocuments = `-- name: DeleteCardsOfDocuments :exec

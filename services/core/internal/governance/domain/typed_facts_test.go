@@ -64,6 +64,8 @@ func TestTypedFacts(t *testing.T) {
 		{"without VAT beside none", "Рахунок без ПДВ.", false, nil},
 		{"plain prose", "Доповідач: ||. Замінити насос, бо він вийшов з ладу. Кошти: ___. Власне ОСББ, АТ і сім'я.", true, nil},
 		{"beside an inserted value", "№ |5| грн", false, []found{{no, "5"}}},
+		{"fullwidth digits", "сума \uff13\uff13\uff15\uff14,\uff19\uff10", false, []found{{in, "3354,90"}}},
+		{"other scripts", "\u0665 та \U0001D7D5", false, []found{{no, "5"}, {tm, "7"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var got []found

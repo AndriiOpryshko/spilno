@@ -29,6 +29,7 @@ type DraftService struct {
 	roster    ports.RosterReader
 	actor     ports.RosterWriter
 	now       func() time.Time
+	writer    ports.DecisionWriter // nil: proposing is off
 }
 
 func NewDraftService(protocols ports.ProtocolRepository, meetings ports.MeetingRepository, cases ports.CaseRepository,
@@ -51,6 +52,11 @@ type ProtocolView struct {
 	// ItemDocuments are the documents each agenda item rests on, by the item's id (ADR-0020).
 	ItemDocuments map[uuid.UUID][]ItemDocument
 	BeforePDF     []domain.PDFIssue // empty outside draft
+	// Proposals are those a чернетка offers, by the item's id; Outdated are the items whose proposal lost a document
+	// (AC-93). ProposingAvailable says a model is configured.
+	Proposals          map[uuid.UUID]ports.ItemProposal
+	Outdated           map[uuid.UUID]bool
+	ProposingAvailable bool
 }
 
 // AddFromCase opens the meeting's draft with the справа as its first agenda item or, when the meeting has
@@ -213,6 +219,25 @@ func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec port
 	}
 	if err := s.pageOf(ctx, association, &v); err != nil {
 		return ProtocolView{}, err
+	}
+	v.ProposingAvailable = s.writer != nil
+	if domain.ProtocolState(rec.State) != domain.ProtocolDraft {
+		return v, nil
+	}
+	offered, err := s.protocols.OfferedProposals(ctx, association, rec.ID)
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	v.Proposals, v.Outdated = map[uuid.UUID]ports.ItemProposal{}, map[uuid.UUID]bool{}
+	for _, it := range rec.Items {
+		p, ok := offered[it.ID]
+		switch {
+		case !ok:
+		case restsOnLinks(p, it):
+			v.Proposals[it.ID] = p
+		default:
+			v.Outdated[it.ID] = true
+		}
 	}
 	return v, nil
 }

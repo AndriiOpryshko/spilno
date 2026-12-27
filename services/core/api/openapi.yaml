@@ -1590,7 +1590,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { document_unreadable: { $ref: "#/components/examples/DocumentUnreadable" } }
         "429":
-          description: The association used its readings of the last 24 hours (`governance.reading_limit_reached`, AC-75).
+          description: Readings and proposals of the last 24 hours reached the limit (`governance.reading_limit_reached`, AC-75, AC-92).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -3265,7 +3265,7 @@ components:
     ReadingInProgress:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.reading_in_progress, detail: Модель уже читає цей документ }
     ReadingLimitReached:
-      value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу прочитано 100 документів. Заповніть картку вручну або спробуйте пізніше }
+      value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу вичерпано 100 запитів до моделі. Заповніть картку вручну або спробуйте пізніше }
     ReadingUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_unavailable, detail: Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше }
     ReadingRefused:

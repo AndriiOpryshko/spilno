@@ -37,6 +37,7 @@ ORDER BY v.agenda_item_id, v.created_at, v.id;
 SELECT EXISTS (
     SELECT 1 FROM decision_proposals
     WHERE association_id = sqlc.arg(association_id) AND agenda_item_id = sqlc.arg(agenda_item_id) AND id = sqlc.arg(id)
+      AND state = 'succeeded'
 )::bool;
 
 -- name: InsertAgendaItemDocument :exec

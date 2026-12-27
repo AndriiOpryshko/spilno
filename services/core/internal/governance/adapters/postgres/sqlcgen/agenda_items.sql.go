@@ -328,6 +328,7 @@ const proposalOfItem = `-- name: ProposalOfItem :one
 SELECT EXISTS (
     SELECT 1 FROM decision_proposals
     WHERE association_id = $1 AND agenda_item_id = $2 AND id = $3
+      AND state = 'succeeded'
 )::bool
 `
 

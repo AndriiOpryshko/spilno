@@ -129,6 +129,14 @@ func documentReader(cfg config.Config) (governance.DocumentReader, error) {
 	return governance.NewGeminiReader(cfg.GeminiAPIKey, cfg.GeminiModel)
 }
 
+// decisionWriter is the writer of the model that reads: Gemini does both, the fake of development has its own.
+func decisionWriter(reader governance.DocumentReader) governance.DecisionWriter {
+	if writer, ok := reader.(governance.DecisionWriter); ok {
+		return writer
+	}
+	return governance.NewDevWriter()
+}
+
 func main() {
 	// First: this run parses an uploaded file, reads no configuration and prints only its answer.
 	if len(os.Args) > 1 && os.Args[1] == governance.PDFCommand {
@@ -292,10 +300,10 @@ func run() error {
 		return err
 	}
 	if reader != nil {
-		gov.WithReader(reader)
-		slog.Info("document reading is on", "model", reader.Model())
+		gov.WithReader(reader).WithWriter(decisionWriter(reader))
+		slog.Info("document reading and text proposals are on", "model", reader.Model())
 	} else {
-		slog.Info("document reading is not configured")
+		slog.Info("document reading and text proposals are not configured")
 	}
 	if !wired {
 		slog.Info("google connection is not configured")

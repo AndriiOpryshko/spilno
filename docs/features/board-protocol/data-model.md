@@ -651,14 +651,14 @@ Saved context for a proposal ([ADR-0023](./adr/0023-propose-the-item-texts-from-
 | `changed_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `decision_proposals`
-One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; a wording of another item that points at it keeps its text and loses the pointer.
+One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; a wording of another item that points at it keeps its text and loses the pointer. A deleted row no longer counts towards the 24-hour limit shared with readings, as a deleted document's readings do not.
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | |
 | `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
 | `agenda_item_id` | UUID | NOT NULL, FK → `agenda_items(id)` | |
-| `template_id` | UUID | NULL, FK → `decision_templates(id)` ON DELETE SET NULL | The one picked or used |
+| `template_id` | UUID | NULL, FK → `decision_templates(id)` ON DELETE SET NULL | The one picked while `started`, the one used when `succeeded`; NULL when it failed, none fitted or the template was deleted |
 | `state` | VARCHAR(16) | NOT NULL | `started` · `succeeded` · `failed`; `started` for over two minutes counts as failed |
 | `model` | VARCHAR(100) | NOT NULL | |
 | `questions` | JSONB | NULL | The checked answer, read whole: per question its link ids, name, three texts and remarks |

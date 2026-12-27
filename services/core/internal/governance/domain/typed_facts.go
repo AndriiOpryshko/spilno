@@ -78,7 +78,7 @@ func legalForm(w string) bool {
 	return slices.ContainsFunc([]string{"прат", "тов", "пп", "фоп", "осбб", "ат", "кп"}, func(f string) bool { return strings.EqualFold(f, w) })
 }
 
-// plain makes one kind of space, apostrophe and straight quote of the many.
+// plain makes one kind of space, apostrophe, straight quote and digit of the many.
 func plain(s string) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -88,10 +88,27 @@ func plain(s string) string {
 			return '\''
 		case strings.ContainsRune("“”„", r):
 			return '"'
+		case r > unicode.MaxASCII && unicode.IsDigit(r):
+			return asciiDigit(r)
 		}
 		return r
 	}, s)
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// asciiDigit is the digit of another script as 0 to 9: the digits of each come ten in a row, from zero.
+func asciiDigit(r rune) rune {
+	for _, x := range unicode.Digit.R16 {
+		if r >= rune(x.Lo) && r <= rune(x.Hi) {
+			return '0' + (r-rune(x.Lo))%10
+		}
+	}
+	for _, x := range unicode.Digit.R32 {
+		if r >= rune(x.Lo) && r <= rune(x.Hi) {
+			return '0' + (r-rune(x.Lo))%10
+		}
+	}
+	return r
 }
 
 // findFacts lists the facts of text in their order; «без ПДВ» is one only with withVAT.

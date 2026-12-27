@@ -262,22 +262,32 @@ func (s *DraftService) SaveWording(ctx context.Context, association, protocolID,
 		if broken != nil {
 			return broken
 		}
-		// A zero At is Postgres now(), the clock that stamps card revisions: ChangedAmounts compares the two.
-		version := ports.AgendaItemVersionRecord{
-			ID: newID(), ProtocolRevision: c.revision, Subject: subject, Description: description,
-			ProposalID: in.ProposalID, AuthorMemberID: &c.by,
-		}
-		for _, t := range []struct {
-			to        *json.RawMessage
-			fragments []domain.Fragment
-		}{{&version.Report, texts.Report}, {&version.Motion, texts.Motion}, {&version.Fragments, texts.Decision}} {
-			if *t.to, err = json.Marshal(append([]domain.Fragment{}, t.fragments...)); err != nil { // [] rather than null
-				return err
-			}
+		version, err := newWording(c, subject, description, texts, in.ProposalID)
+		if err != nil {
+			return err
 		}
 		item.Versions = append(item.Versions, version)
 		return nil
 	})
+}
+
+// newWording is a wording the person c.by made in the change c.
+func newWording(c draftChange, subject, description *string, texts domain.Texts, proposalID *uuid.UUID) (ports.AgendaItemVersionRecord, error) {
+	// A zero At is Postgres now(), the clock that stamps card revisions: ChangedAmounts compares the two.
+	version := ports.AgendaItemVersionRecord{
+		ID: newID(), ProtocolRevision: c.revision, Subject: subject, Description: description,
+		ProposalID: proposalID, AuthorMemberID: &c.by,
+	}
+	for _, t := range []struct {
+		to        *json.RawMessage
+		fragments []domain.Fragment
+	}{{&version.Report, texts.Report}, {&version.Motion, texts.Motion}, {&version.Fragments, texts.Decision}} {
+		var err error
+		if *t.to, err = json.Marshal(append([]domain.Fragment{}, t.fragments...)); err != nil { // [] rather than null
+			return version, err
+		}
+	}
+	return version, nil
 }
 
 // currentWording is the item's latest wording and its parsed texts.

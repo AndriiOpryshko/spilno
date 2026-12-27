@@ -24,7 +24,7 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 
 > **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):
 > reading a document into its card does not go through `TextModel` or the worker. The API calls Gemini in the request
-> behind the `DocumentReader` port, and it is rate limited: 100 readings in 24 hours per association. A file is always sent inline, so the
+> behind the `DocumentReader` port, and it is rate limited: 100 readings and proposals of item texts together in 24 hours per association. A file is always sent inline, so the
 > Files API copies in §11 (risk and accepted debt) no longer apply; Google keeps the request itself for 55 days.
 
 ## 1. Introduction and goals

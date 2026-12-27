@@ -20,18 +20,6 @@ func (h *Handler) RetryJob(_ context.Context, _ gen.RetryJobRequestObject) (gen.
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) ProposeAgendaItemTexts(_ context.Context, _ gen.ProposeAgendaItemTextsRequestObject) (gen.ProposeAgendaItemTextsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) RejectItemProposal(_ context.Context, _ gen.RejectItemProposalRequestObject) (gen.RejectItemProposalResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) ApplyItemProposal(_ context.Context, _ gen.ApplyItemProposalRequestObject) (gen.ApplyItemProposalResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) CopyWithdrawnProtocol(_ context.Context, _ gen.CopyWithdrawnProtocolRequestObject) (gen.CopyWithdrawnProtocolResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

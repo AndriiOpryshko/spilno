@@ -37,6 +37,10 @@ func TestDocumentReader(t *testing.T) {
 			if model != tc.model {
 				t.Errorf("model = %q, want %q", model, tc.model)
 			}
+			// Whatever reads also writes the texts of items.
+			if reader != nil && decisionWriter(reader).Model() != tc.model {
+				t.Errorf("writer = %q, want %q", decisionWriter(reader).Model(), tc.model)
+			}
 		})
 	}
 }

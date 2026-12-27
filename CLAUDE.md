@@ -91,7 +91,8 @@ All tasks run from the repo root through mise (`mise tasks` lists them):
 - One installation serves one association (repo ADR 0007): the admin `SPILNO_OPERATOR_EMAIL` and the current roster
   sign in, the ревізор changes nothing, and the association is opened on the server with `api open-association`.
   Applications, the оператор's section and the picker exist only with `SPILNO_HOSTED=true`; the e2e specs of that
-  flow run with it. The e2e specs open the public `/status` page.
+  flow run with it, signing in through the development shim; `E2E_SELF_HOSTED=1` runs only the default mode's spec,
+  against an API without `SPILNO_HOSTED` whose association was opened with `api open-association`.
 - The e2e suite seeds a signed protocol with `psql` over `E2E_OWNER_DATABASE_URL` (`apps/web/e2e/seed/`). The seed
   refuses a database not marked `ALTER DATABASE <name> SET spilno.e2e = 'on'` (undo: `RESET spilno.e2e`): mark only a
   throwaway database, seeded protocols cannot be deleted. Run the suite on a fresh database: the specs read only the

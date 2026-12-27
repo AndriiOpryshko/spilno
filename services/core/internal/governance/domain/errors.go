@@ -104,6 +104,9 @@ const (
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
+// CodeProtocolNumberTaken refuses a number another protocol holds or another protocol's PDF carries (AC-101).
+const CodeProtocolNumberTaken = "governance.protocol_number_taken"
+
 // CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
 const CodeDocumentInText = "governance.document_in_text"
 
@@ -177,6 +180,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentNotSplittable, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
+	{CodeProtocolNumberTaken, http.StatusConflict},
 	{CodeProposalInProgress, http.StatusConflict},
 	{CodeProposalOutdated, http.StatusConflict},
 	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},

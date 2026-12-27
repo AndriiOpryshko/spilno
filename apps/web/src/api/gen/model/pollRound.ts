@@ -6,7 +6,6 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { AgendaItem } from './agendaItem';
 import type { PollRoundItem } from './pollRoundItem';
 
 /**
@@ -24,7 +23,5 @@ export interface PollRound {
   closed_at: string | null;
   /** @nullable */
   closed_by_member_id: string | null;
-  /** The wording and slot values the round was opened on (poll_rounds.frozen). */
-  frozen_agenda_items: AgendaItem[];
   items: PollRoundItem[];
 }

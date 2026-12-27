@@ -6,10 +6,13 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { Job } from './job';
-import type { Protocol } from './protocol';
 
-export interface ProtocolWithJob {
-  protocol: Protocol;
-  job: Job;
+export interface ProtocolNumberInput {
+  /** @minimum 1 */
+  protocol_revision: number;
+  /**
+     * @minimum 1
+     * @maximum 999999
+     */
+  number: number;
 }

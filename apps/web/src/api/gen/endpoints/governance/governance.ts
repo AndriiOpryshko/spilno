@@ -77,9 +77,9 @@ import type {
   Protocol,
   ProtocolEditConflictResponse,
   ProtocolMeetingInput,
+  ProtocolNumberInput,
   ProtocolRevisionInput,
   ProtocolSummaryPage,
-  ProtocolWithJob,
   RegistryDecisionPage,
   SaveDecisionTemplateParams,
   SearchRegistryParams,
@@ -3420,7 +3420,7 @@ export const getGetJobUrl = (associationId: string,
 }
 
 /**
- * @summary Status of a proposal or print-copy job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
+ * @summary Status of a proposal job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
  */
 export const getJob = async (associationId: string,
     jobId: number, options?: RequestInit): Promise<getJobResponseSuccess> => {
@@ -3511,7 +3511,7 @@ export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = g
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Status of a proposal or print-copy job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
+ * @summary Status of a proposal job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
  */
 
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
@@ -4149,7 +4149,7 @@ export const getDeleteProtocolDraftUrl = (associationId: string,
 }
 
 /**
- * Only a чернетка that never took a number and never had a poll round: its items, values, conversation and
+ * Only a чернетка that never had a PDF or a poll round, with a number or without: its items, values, conversation and
  * transitions go with it. The meeting, the справи and their documents stay.
  * @summary Delete a чернетка for good (AC-44)
  */
@@ -4373,6 +4373,148 @@ export const useUpdateProtocolMeeting = <TError = globalThis.Error & { info?: Se
         TContext
       > => {
       return useMutation(getUpdateProtocolMeetingMutationOptions(options), queryClient);
+    }
+    export type setProtocolNumberResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type setProtocolNumberResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type setProtocolNumberResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type setProtocolNumberResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setProtocolNumberResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type setProtocolNumberResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type setProtocolNumberResponseSuccess = (setProtocolNumberResponse200) & {
+  headers: Headers;
+};
+export type setProtocolNumberResponseError = (setProtocolNumberResponse401 | setProtocolNumberResponse403 | setProtocolNumberResponse404 | setProtocolNumberResponse409 | setProtocolNumberResponse422) & {
+  headers: Headers;
+};
+
+export const getSetProtocolNumberUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/number`
+}
+
+/**
+ * Numbering goes on from the largest number used.
+ * @summary Give a чернетка another number (AC-101)
+ */
+export const setProtocolNumber = async (associationId: string,
+    protocolId: string,
+    protocolNumberInput: ProtocolNumberInput, options?: RequestInit): Promise<setProtocolNumberResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSetProtocolNumberUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolNumberInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: setProtocolNumberResponseError['data'], status?: number} = new globalThis.Error();
+    const data : setProtocolNumberResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: setProtocolNumberResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setProtocolNumberResponseSuccess
+}
+
+
+
+
+
+export const getSetProtocolNumberMutationKey = () => ['setProtocolNumber'] as const;
+
+export const getSetProtocolNumberMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext> => {
+
+const mutationKey = getSetProtocolNumberMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setProtocolNumber>>, SetProtocolNumberMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  setProtocolNumber(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetProtocolNumberMutationResult = NonNullable<Awaited<ReturnType<typeof setProtocolNumber>>>
+    export type SetProtocolNumberMutationBody = ProtocolNumberInput
+    export type SetProtocolNumberMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
+    export type SetProtocolNumberMutationVariables = {associationId: string;protocolId: string;data: ProtocolNumberInput}
+
+    /**
+ * @summary Give a чернетка another number (AC-101)
+ */
+export const useSetProtocolNumber = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setProtocolNumber>>,
+        TError,
+        SetProtocolNumberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetProtocolNumberMutationOptions(options), queryClient);
     }
     export type addAgendaItemResponse201 = {
   data: Protocol
@@ -6498,7 +6640,7 @@ export const useCorrectDecisionSlot = <TError = globalThis.Error & { info?: Sess
       return useMutation(getCorrectDecisionSlotMutationOptions(options), queryClient);
     }
     export type startPollRoundResponse201 = {
-  data: PollRound
+  data: Protocol
   status: 201
 }
 
@@ -6518,14 +6660,24 @@ export type startPollRoundResponse404 = {
 }
 
 export type startPollRoundResponse409 = {
-  data: ProtocolEditConflictResponse
+  data: Problem
   status: 409
+}
+
+export type startPollRoundResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type startPollRoundResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
 }
 
 export type startPollRoundResponseSuccess = (startPollRoundResponse201) & {
   headers: Headers;
 };
-export type startPollRoundResponseError = (startPollRoundResponse401 | startPollRoundResponse403 | startPollRoundResponse404 | startPollRoundResponse409) & {
+export type startPollRoundResponseError = (startPollRoundResponse401 | startPollRoundResponse403 | startPollRoundResponse404 | startPollRoundResponse409 | startPollRoundResponse422 | startPollRoundResponse503) & {
   headers: Headers;
 };
 
@@ -6539,7 +6691,10 @@ export const getStartPollRoundUrl = (associationId: string,
 }
 
 /**
- * @summary Freeze the wording as the next round of the попереднє голосування (чернетка → готовий до голосування) (AC-30, Flow 2)
+ * Lays out the PDF, stores it in the protocol's folder on Drive and opens the next round on exactly that text,
+ * all or nothing. A чернетка made before numbers were given at creation takes one here. The PDF is the entry of
+ * `print_copies` with `voided_at: null`; its bytes come from `downloadFile`.
+ * @summary «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
  */
 export const startPollRound = async (associationId: string,
     protocolId: string,
@@ -6588,7 +6743,7 @@ const res = await fetch(getStartPollRoundUrl(associationId,protocolId),
 
 export const getStartPollRoundMutationKey = () => ['startPollRound'] as const;
 
-export const getStartPollRoundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
+export const getStartPollRoundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext> => {
 
@@ -6617,13 +6772,13 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type StartPollRoundMutationResult = NonNullable<Awaited<ReturnType<typeof startPollRound>>>
     export type StartPollRoundMutationBody = ProtocolRevisionInput
-    export type StartPollRoundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number }
+    export type StartPollRoundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
     export type StartPollRoundMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
 
     /**
- * @summary Freeze the wording as the next round of the попереднє голосування (чернетка → готовий до голосування) (AC-30, Flow 2)
+ * @summary «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
  */
-export const useStartPollRound = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
+export const useStartPollRound = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof startPollRound>>,
@@ -6818,9 +6973,9 @@ export const getReturnProtocolToDraftUrl = (associationId: string,
 }
 
 /**
- * Closes the open round with its votes kept and no longer counted, voids the current print copy (copies
- * printed earlier must not be signed), keeps the reserved number.
- * @summary «Повернути в чернетку» (готовий до голосування / готовий до підпису → чернетка) (AC-05d, AC-14b, Flow 3)
+ * Closes the open round with its votes kept and no longer counted, voids the current PDF (copies printed from it
+ * must not be signed; the file stays on Drive), keeps the number.
+ * @summary «Повернути до формування» (готовий до голосування → чернетка) (AC-103, AC-05d, Flow 3)
  */
 export const returnProtocolToDraft = async (associationId: string,
     protocolId: string,
@@ -6902,7 +7057,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ReturnProtocolToDraftMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
 
     /**
- * @summary «Повернути в чернетку» (готовий до голосування / готовий до підпису → чернетка) (AC-05d, AC-14b, Flow 3)
+ * @summary «Повернути до формування» (готовий до голосування → чернетка) (AC-103, AC-05d, Flow 3)
  */
 export const useReturnProtocolToDraft = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnProtocolToDraft>>, TError,ReturnProtocolToDraftMutationVariables, TContext>, fetch?: RequestInit}
@@ -6913,142 +7068,6 @@ export const useReturnProtocolToDraft = <TError = globalThis.Error & { info?: Se
         TContext
       > => {
       return useMutation(getReturnProtocolToDraftMutationOptions(options), queryClient);
-    }
-    export type markProtocolReadyForSigningResponse202 = {
-  data: ProtocolWithJob
-  status: 202
-}
-
-export type markProtocolReadyForSigningResponse401 = {
-  data: SessionRequiredResponse
-  status: 401
-}
-
-export type markProtocolReadyForSigningResponse403 = {
-  data: MemberOrDisabledResponse
-  status: 403
-}
-
-export type markProtocolReadyForSigningResponse404 = {
-  data: NotFoundResponse
-  status: 404
-}
-
-export type markProtocolReadyForSigningResponse409 = {
-  data: Problem
-  status: 409
-}
-
-export type markProtocolReadyForSigningResponseSuccess = (markProtocolReadyForSigningResponse202) & {
-  headers: Headers;
-};
-export type markProtocolReadyForSigningResponseError = (markProtocolReadyForSigningResponse401 | markProtocolReadyForSigningResponse403 | markProtocolReadyForSigningResponse404 | markProtocolReadyForSigningResponse409) & {
-  headers: Headers;
-};
-
-export const getMarkProtocolReadyForSigningUrl = (associationId: string,
-    protocolId: string,) => {
-
-
-
-
-  return `/api/governance/associations/${associationId}/protocols/${protocolId}/ready-for-signing`
-}
-
-/**
- * @summary Mark готовий до підпису — freeze the text, reserve the number, render the print copy (AC-04, AC-21, AC-14c, AC-33, Flow 4)
- */
-export const markProtocolReadyForSigning = async (associationId: string,
-    protocolId: string,
-    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<markProtocolReadyForSigningResponseSuccess> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getMarkProtocolReadyForSigningUrl(associationId,protocolId),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(protocolRevisionInput)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: markProtocolReadyForSigningResponseError['data'], status?: number} = new globalThis.Error();
-    const data : markProtocolReadyForSigningResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const data: markProtocolReadyForSigningResponseSuccess['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as markProtocolReadyForSigningResponseSuccess
-}
-
-
-
-
-
-export const getMarkProtocolReadyForSigningMutationKey = () => ['markProtocolReadyForSigning'] as const;
-
-export const getMarkProtocolReadyForSigningMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext> => {
-
-const mutationKey = getMarkProtocolReadyForSigningMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, MarkProtocolReadyForSigningMutationVariables> = (props) => {
-          const {associationId,protocolId,data} = props ?? {};
-
-          return  markProtocolReadyForSigning(associationId,protocolId,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkProtocolReadyForSigningMutationResult = NonNullable<Awaited<ReturnType<typeof markProtocolReadyForSigning>>>
-    export type MarkProtocolReadyForSigningMutationBody = ProtocolRevisionInput
-    export type MarkProtocolReadyForSigningMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
-    export type MarkProtocolReadyForSigningMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
-
-    /**
- * @summary Mark готовий до підпису — freeze the text, reserve the number, render the print copy (AC-04, AC-21, AC-14c, AC-33, Flow 4)
- */
-export const useMarkProtocolReadyForSigning = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markProtocolReadyForSigning>>,
-        TError,
-        MarkProtocolReadyForSigningMutationVariables,
-        TContext
-      > => {
-      return useMutation(getMarkProtocolReadyForSigningMutationOptions(options), queryClient);
     }
     export type lockProtocolWithSignedCopyResponse201 = {
   data: SignedProtocol

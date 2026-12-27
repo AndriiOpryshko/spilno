@@ -12,5 +12,4 @@ export type JobKind = typeof JobKind[keyof typeof JobKind];
 
 export const JobKind = {
   governancepropose_draft: 'governance.propose_draft',
-  governancerender_print_copy: 'governance.render_print_copy',
 } as const;

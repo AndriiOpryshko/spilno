@@ -229,3 +229,6 @@ are stored.
 - Removed before it was ever implemented: `markProtocolReadyForSigning`, `ProtocolWithJob`, the job kind `governance.render_print_copy`.
 - Drive ids and links stay off the wire. In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.
 - Left for T29: `lockProtocolWithSignedCopy` still says «готовий до підпису»; it takes the scan from готовий до голосування.
+
+Merged into the live spec 2026-12-27; `startPollRound` also lists `governance.drive_not_connected` among its `409`
+examples. `setProtocolNumber` answers not implemented until the next piece of T49.

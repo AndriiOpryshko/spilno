@@ -30,7 +30,7 @@ export interface Protocol {
   /** @minimum 1 */
   revision: number;
   /**
-     * Reserved at the first print copy, never cleared (ADR-0017).
+     * Taken at creation, changeable in чернетка (ADR-0024). Null only on a чернетка made before that.
      * @nullable
      */
   number: number | null;

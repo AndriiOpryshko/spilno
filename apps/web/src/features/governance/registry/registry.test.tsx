@@ -124,7 +124,6 @@ const signed = {
       created_at: '2026-10-27T11:00:00Z',
       closed_at: '2026-10-27T12:00:00Z',
       closed_by_member_id: memberId,
-      frozen_agenda_items: [],
       items: [{ agenda_item_id: agendaItemId, tally: { for: 3, against: 1, abstain: 1 }, votes: [] }],
     },
   ],

@@ -158,7 +158,6 @@ const signed: SignedProtocol = {
       created_at: '2026-10-27T11:00:00Z',
       closed_at: '2026-10-27T12:00:00Z',
       closed_by_member_id: member,
-      frozen_agenda_items: [],
       items: [{ agenda_item_id: itemId, tally: { for: 3, against: 1, abstain: 1 }, votes: [] }],
     },
   ],

@@ -178,3 +178,11 @@ in the descriptions; its example `DocumentInText` is already in the delta. `spec
 Added by hand, not by a `--reconcile` run: `deleteDocument` (204; 409 `governance.document_in_use`, AC-68);
 `DocumentAmountConfirmation.amount` gains `all` (AC-49); `AgendaItemDocument` drops `text_card`, `text_document_id` and
 `outdated`, the text reads `document.card` (AC-59, AC-60).
+
+## Addendum 2026-12-27 — a model reads a document (ADR-0021, T47)
+
+Added by hand, not by a `--reconcile` run: `readDocument` and `DocumentReading`; `reading` and `reading_available` on
+`LibraryDocumentDetail`; `reading_id` on the card and its input. Fields and bounds follow `document_readings` in
+data-model.md; `unsaved` and `reading_available` are derived. `error_class`, tokens and the model name stay off the wire. New codes:
+`governance.reading_in_progress` (409), `governance.reading_limit_reached` (429), `governance.reading_unavailable` (503),
+`governance.document_unreadable` (422).

@@ -38,7 +38,7 @@
 | [T22](./T22-open-draft-endpoints.md) | Open a draft for a meeting from a case, get and list protocols | ports | Andrii Opryshko | L | T10, T20, T21 | done |
 | [T23](./T23-wording-slot-endpoints.md) | Edit wording and слоти рішення: save wording, add, confirm and correct slots | ports | Andrii Opryshko | L | T17, T22 | replaced by T46 |
 | [T23a](./T23a-decision-slots.md) | Confirm, correct and add слоти рішення of a draft: rules, endpoints, web components | ports | Andrii Opryshko | L | T20, T22 | done |
-| [T24](./T24-gemini-textmodel-adapter.md) | Implement the Gemini TextModel adapter as the only importer of the SDK | infra | Andrii Opryshko | M | T07, T17 | todo |
+| [T24](./T24-gemini-textmodel-adapter.md) | Implement the Gemini TextModel adapter as the only importer of the SDK | infra | Andrii Opryshko | M | T07, T17 | replaced by T47 |
 | [T25](./T25-assistant-propose-draft.md) | Take conversation turns and propose a draft in the propose_draft job | app | Andrii Opryshko | L | T04, T14, T23, T24 | todo |
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | Andrii Opryshko | L | T04, T18, T22 | todo |
 | [T27](./T27-gdocs-renderer-adapter.md) | Render the print copy from a pinned Google Docs template, with a fake Renderer | infra | Andrii Opryshko | M | T12 | todo |
@@ -61,9 +61,10 @@
 | [T43](./T43-ui-registry.md) | Build the реєстр протоколів search and the signed protocol view | ui | Andrii Opryshko | M | T07 | done |
 | [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | Andrii Opryshko | L | T25, T28, T29, T30, T31, T32, T34, T35, T36, T42, T43 | todo |
 | [T45](./T45-document-library-and-card.md) | Document library with versions and a card confirmed by hand (task A) | ports | Andrii Opryshko | L | T13, T21 | done |
-| [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | in_progress |
+| [T46](./T46-protocol-page.md) | Protocol page: date, items, documents, text with sums from cards, «Перед PDF» (task B) | ports | Andrii Opryshko | L | T45, T20, T22 | done |
+| [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document and fills the card form (task C) | ports | Andrii Opryshko | L | T45, T46 | todo |
 
-**Total:** 46 tasks, ~33.25 person-days, 12 dependency phases.
+**Total:** 47 tasks, ~33.25 person-days, 12 dependency phases.
 
 ## Delivered by association-onboarding (2026-11-18)
 

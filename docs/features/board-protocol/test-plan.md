@@ -81,6 +81,27 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC-68 | a link and a deletion at the same moment | integration (concurrent) | exactly one succeeds; no link to a removed document |
 | AC-68 | upload, delete on the page, delete in the list | e2e-through-UI | after the confirmation the document is not listed |
 
+### US-16 — a model fills the card
+
+No test, e2e or CI run reaches Gemini: a fake reader behind the port, and recorded answers of invented documents for the adapter.
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
+|---|---|---|---|
+| AC-69 happy path | a recorded answer becomes a proposal | unit (PDF, scan, photo; empty fields; a malformed answer) | values as printed; a malformed answer is an error |
+| AC-69 | an upload and a new version send nothing | integration | the fake reader was not called |
+| AC-70 domain invariant | a reading leaves the card and a draft unchanged until a save | integration + component | same card revision and text; after the save the sum is «не підтверджено» |
+| AC-71 domain invariant | replace all or only empty | unit web (table) + component | amounts move as one group; closing the window sends nothing; an equal confirmed sum stays confirmed |
+| AC-72 happy path | the mark follows the value | unit web + integration | gone after an edit; `reading_id` kept by a confirmation, absent on a new version |
+| AC-73 domain invariant | printed sums | unit (table: separators, 7 %, ПДВ off by a kopiyka, several totals, a foreign currency, `1.234`) + component | nothing guessed or recomputed; the reason is shown |
+| AC-74 error | each failure of the provider | unit (table: 400, 401, 402, 403, 429, 500, 503, timeout) + component | only 429, 500 and 503 are retried, once; the form keeps what was typed |
+| AC-75 domain invariant | the daily limit and a second reading at once | integration (concurrent) | nothing sent; a row left by a stopped process does not block for ever |
+| AC-76 error | closed, edited, replaced and deleted while reading | integration + component | offered again without a call; nothing overwritten; no row of a deleted document |
+| AC-77 authorization | another association, a former member, a document with orders | integration | the reader is not called for the first two; the third passes the ordinary checks |
+| AC-74, §6.1 | the provider's error text and the answer stay out of the log | integration (captured log) | only ids, class, duration, tokens |
+| AC-69–AC-72 | upload, read, save, confirm | e2e-through-UI | the library shows «Підтверджено» |
+
+Accuracy is measured apart, by hand, on the product owner's documents outside the repository (ADR-0021).
+
 ### US-15 — the protocol page
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |

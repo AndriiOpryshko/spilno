@@ -1099,6 +1099,40 @@
         "apps/web/src/i18n/uk.ts",
         "apps/web/e2e/"
       ]
+    },
+    {
+      "id": "T47",
+      "title": "Gemini reads a document and fills the card form",
+      "layer": "ports",
+      "deps": [
+        "T45",
+        "T46"
+      ],
+      "acs": [
+        "AC-69",
+        "AC-70",
+        "AC-71",
+        "AC-72",
+        "AC-73",
+        "AC-74",
+        "AC-75",
+        "AC-76",
+        "AC-77"
+      ],
+      "dod": "AC-69..AC-77 each have a test; a reading never changes a card or a draft before a person saves; two readings at once and the 101st of a day are refused; nothing is left of a document deleted while read; a second association reads and sees nothing; an SDK import outside adapters/gemini fails lint; no answer or provider text in the log; tests and CI use only the fake; e2e covers upload, read, save, confirm.",
+      "files_hint": [
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/.golangci.yml",
+        "services/core/cmd/api/main.go",
+        "services/core/internal/platform/config/",
+        "services/core/internal/governance/",
+        "infra/vps/compose.yaml",
+        "infra/vps/.env.example",
+        "apps/web/src/features/governance/documents/",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/"
+      ]
     }
   ]
 }

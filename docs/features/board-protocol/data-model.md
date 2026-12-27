@@ -65,6 +65,8 @@ erDiagram
     decision_slots ||--o{ slot_confirmations : "confirmed by"
     slot_values ||--o{ slot_confirmations : "confirmed"
     case_documents ||--o{ document_card_revisions : "described by"
+    case_documents ||--o{ document_readings : "read by a model"
+    document_readings |o--o{ document_card_revisions : "started from"
     case_documents |o--o{ slot_values : "source of"
 
     protocols ||--o{ assistant_turns : "converses"
@@ -360,7 +362,7 @@ Member-authorship FKs (`created_by_member_id`, `author_member_id`, `confirmed_by
 | association settings (by `association_id`) | `association_settings` revisions; `protocol_registers` counter | governance |
 | `meetings` (existing) | — (referenced by `protocols`) | governance |
 | `cases` | — (referenced by `case_documents` uploaded before the library) | governance |
-| document (the chain of `case_documents` by `previous_version_id`) | its `files`, `document_card_revisions` | governance |
+| document (the chain of `case_documents` by `previous_version_id`) | its `files`, `document_card_revisions`, `document_readings` | governance |
 | `protocols` | `protocol_transitions`, `agenda_items` → `agenda_item_versions`, `agenda_item_documents`, `decision_slots` → `slot_values`, `slot_confirmations`; `assistant_turns` → `assistant_turn_documents`; `poll_rounds` → `poll_votes`; `print_copies`; `meeting_facts` → `meeting_attendees`, `meeting_item_votes`; `protocol_snapshots` → `registry_entries` | governance |
 | `integrity_runs` | `integrity_findings` | governance |
 
@@ -517,7 +519,26 @@ Append-only (ADR-0019): every save and every confirmation inserts a full row; th
 | `net_confirmed_by_member_id`, `vat_…`, `total_…` | UUID | NULL, FK → `board_members(id)` | Carried to the next revision while the amount is unchanged (AC-49) |
 | `net_confirmed_at`, `vat_…`, `total_…` | TIMESTAMPTZ | NULL | Set together with the column above |
 | `amounts_state` | VARCHAR(16) | NOT NULL | `no_card` · `no_amounts` · `needs_review` · `confirmed`, computed in `domain` (AC-50); stored so that the library filters by it. `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that no person has saved since; `no_amounts`: a card saved by a person without amounts |
+| `reading_id` | UUID | NULL, FK → `document_readings(id)` | The reading the person started from (AC-72); carried by a confirmation, NULL on a card typed by hand and on the copy for a new version |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+#### `document_readings`
+One attempt of a model to read one version ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)). Inserted as `started`, updated once with the outcome; it never changes a card. Rows go only with their document or справа, after the card revisions.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `document_id` | UUID | NOT NULL, FK → `case_documents(id)` | The version that was read |
+| `state` | VARCHAR(16) | NOT NULL | `started` · `succeeded` · `failed`; `started` for over two minutes counts as failed |
+| `model` | VARCHAR(100) | NOT NULL | The model name asked for |
+| `kind`, `number`, `document_date`, `counterparty`, `subject`, `due_text` | as in `document_card_revisions` | NULL | NULL: not in the document |
+| `net_kopiyky`, `vat_kopiyky`, `total_kopiyky` | BIGINT | NULL | As printed; UAH only |
+| `amounts_issue` | VARCHAR(32) | NULL | `several_totals` · `other_currency` · `unreadable`; then the three amounts are NULL (AC-73) |
+| `error_class` | VARCHAR(32) | NULL | Of a failed one: a fixed word, never the provider's text |
+| `input_tokens`, `output_tokens`, `duration_ms` | INTEGER | NULL | For the price and the time |
+| `finished_at` | TIMESTAMPTZ | NULL | |
+| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who sent the file |
 
 ### governance — protocol aggregate
 
@@ -734,6 +755,8 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_case_documents_previous_version` | `case_documents (previous_version_id)` | "Has this version been superseded?" (AC-09, Flow 3) |
 | `idx_case_documents_association_created` *(CONCURRENTLY)* | `case_documents (association_id, created_at DESC, id DESC)` | Library listing, cursor pagination (AC-45, AC-53) |
 | `uq_document_card_revisions_document_revision` | `document_card_revisions (document_id, revision)` | Latest card of a version; refuses a second writer (AC-51) |
+| `idx_document_readings_document_created` | `document_readings (document_id, created_at DESC, id DESC)` | Latest reading of a version, one that is still running (AC-75, AC-76) |
+| `idx_document_readings_association_created` | `document_readings (association_id, created_at)` | Readings of the last 24 hours (AC-75) |
 | `uq_protocols_meeting_not_withdrawn` *(partial)* | `protocols (meeting_id) WHERE state <> 'withdrawn'` | Find the meeting's existing draft and block a second one (AC-03c, Flow 1) |
 | `idx_protocols_meeting_id` | `protocols (meeting_id)` | FK; withdrawn drafts of a meeting (AC-39 copy) |
 | `idx_protocols_association_state_created` | `(association_id, state, created_at DESC, id DESC)` | Drafts list by state; nightly sha256 check over documents of open drafts (Flow 3 note) |
@@ -760,7 +783,7 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |
 
-**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
+**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_document_card_revisions_reading`, `idx_document_readings_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
 
 **Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
@@ -801,6 +824,9 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 28 | `20261227130000_create_agenda_item_documents` | + RLS policy; UPDATE revoked from `spilno_app` |
 | 29 | `20261227130001_backfill_agenda_item_documents` | Links the newest version of each справа document to the items of open protocols (AC-66); ids from `uuidv7()`. Down is a no-op, 28 drops the rows |
 | 30 | `20261227130002_add_agenda_item_versions_description` | Nullable column, no backfill |
+| 31 | `20261227140000_create_document_readings` | + RLS policy |
+| 32 | `20261227140001_add_document_card_revisions_reading_id` | Nullable column, no backfill |
+| 33 | `20261227140002_create_idx_document_card_revisions_reading` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

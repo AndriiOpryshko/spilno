@@ -34,6 +34,11 @@ export interface DocumentCardInput {
      */
   counterparty?: string | null;
   /**
+     * @nullable
+     * @pattern ^[0-9]{8}$
+     */
+  counterparty_code?: string | null;
+  /**
      * @maxLength 500
      * @nullable
      */

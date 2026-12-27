@@ -8,7 +8,9 @@
  */
 import type { AgendaItemDocument } from './agendaItemDocument';
 import type { DecisionSlot } from './decisionSlot';
+import type { ItemProposal } from './itemProposal';
 import type { TextFragment } from './textFragment';
+import type { TextFragments } from './textFragments';
 
 export interface AgendaItem {
   id: string;
@@ -31,6 +33,17 @@ export interface AgendaItem {
   description: string | null;
   /** In the order they were linked. */
   documents: AgendaItemDocument[];
+  /** «Розгляд»; empty when never written (AC-95). */
+  report_fragments: TextFragments;
+  /** «Запропонував»; empty when never written (AC-95). */
+  motion_fragments: TextFragments;
+  /**
+     * The latest succeeded proposal while it is offered (AC-93), so a later failed one leaves it offered; null
+     * otherwise and outside чернетка.
+     */
+  proposal: ItemProposal | null;
+  /** A proposal is not offered because one of its documents left the item (AC-93). */
+  outdated_proposal: boolean;
   fragments: TextFragment[];
   /**
      * Author of the current wording version; null = помічник протоколу (AC-29).

@@ -20,6 +20,8 @@ ticket: ""
 > that rule understandable: the page showed the document's sum in one place and refused it in another. An unconfirmed
 > sum is marked «не підтверджено» and stopped by «Перед PDF».
 
+> **Amended 2026-12-27** by [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md): a text may also hold a sum computed from cards; an item has three texts.
+
 ## Context
 
 After [ADR-0019](./0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md) the confirmed sum lives

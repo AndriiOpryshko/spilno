@@ -16,7 +16,9 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
   const index = items.findIndex((i) => i.id === issue.agenda_item_id);
   const linked = items[index]?.documents.find((d) => d.id === issue.item_document_id);
   const where = [index >= 0 && uk.protocolPage.item(index + 1), linked && documentTitle(linked.document)].filter(Boolean).join(', ');
-  const text = [where, t.kind[issue.kind]].filter(Boolean).join(': ');
+  // No document to blame: a computed sum came to zero or less, or cannot be counted.
+  const sum = issue.kind === 'value_missing' && issue.agenda_item_id && !issue.item_document_id;
+  const text = [where, sum ? t.computedMissing : t.kind[issue.kind]].filter(Boolean).join(': ');
   return { text, documentId: linked?.document.id };
 }
 

@@ -37,6 +37,7 @@ type Module struct {
 	files     *app.FileService
 	cases     *app.CaseService
 	documents *app.DocumentService
+	proposals *app.ProposalService
 	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
@@ -74,11 +75,14 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), caseStore,
 		docs, settings, postgres.NewRoster(), postgres.NewRoster())
 	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
+	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster())
+	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
+		Templates: templates, Proposals: proposals,
 	}, hasStorage, access)
-	m.handler, m.roster, m.files, m.cases, m.documents = handler, roster, files, cases, documents
+	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
 	return m
 }
 
@@ -166,12 +170,13 @@ func NewDriveResolver(conns GoogleConnections, notConnected error, apiURL, uploa
 	}
 }
 
-// WithFiles wires the storage behind downloadFile, addCaseDocument and uploadDocument; without it they answer 503
+// WithFiles wires the storage behind downloadFile, addCaseDocument, uploadDocument and the model operations; without it they answer 503
 // governance.storage_unavailable. Call it before Routes.
 func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.files.SetFiles(files)
 	m.cases.SetFiles(files)
 	m.documents.SetFiles(files)
+	m.proposals.SetFiles(files)
 	return m
 }
 
@@ -193,6 +198,19 @@ func NewDevReader() DocumentReader { return readerfake.New() }
 // WithReader wires the model behind readDocument; without it, or with nil, reading is off. Call it before Routes.
 func (m *Module) WithReader(reader DocumentReader) *Module {
 	m.documents.SetReader(reader)
+	return m
+}
+
+// DecisionWriter asks a model for the texts of an agenda item.
+type DecisionWriter = ports.DecisionWriter
+
+// NewDevWriter is a writer that calls no model, for development (SPILNO_DEV_READER=true).
+func NewDevWriter() DecisionWriter { return readerfake.NewWriter() }
+
+// WithWriter wires the model behind proposeAgendaItemTexts; without it, or with nil, proposing is off. Call it before
+// Routes.
+func (m *Module) WithWriter(writer DecisionWriter) *Module {
+	m.proposals.SetWriter(writer)
 	return m
 }
 

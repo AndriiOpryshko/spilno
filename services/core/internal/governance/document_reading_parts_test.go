@@ -21,6 +21,7 @@ type partJSON struct {
 	Last    int     `json:"last_page"`
 	Kind    *string `json:"kind"`
 	Number  *string `json:"number"`
+	Code    *string `json:"counterparty_code"`
 	Date    *string `json:"document_date"`
 	Subject *string `json:"subject"`
 	DueText *string `json:"due_text"`

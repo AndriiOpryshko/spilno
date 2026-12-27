@@ -214,6 +214,7 @@ type caseEnv struct {
 	cookies        map[string]*http.Cookie
 	files          *caseDrive
 	reader         *readerfake.Reader
+	writer         *spyWriter // wired when reading is
 	headA, headB   uuid.UUID
 	foreignCase    uuid.UUID // B's справа
 	foreignDoc     uuid.UUID // B's document of it
@@ -327,6 +328,10 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 	e := &caseEnv{pool: pool, a: a, b: b, cookies: map[string]*http.Cookie{}, files: &caseDrive{data: map[string][]byte{}}}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess).WithFiles(func(context.Context, uuid.UUID) (governance.Files, error) { return e.files, nil }).
 		WithReader(reader)
+	if reader != nil {
+		e.writer = &spyWriter{Writer: readerfake.NewWriter()}
+		gov.WithWriter(e.writer)
+	}
 	gov.EnableHosted()
 	e.gov = gov
 	r := httpapi.NewRouter()

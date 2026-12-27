@@ -3,6 +3,7 @@ import { useId } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FundForm } from '@/features/finance/fund-form';
+import { DecisionTemplates } from '@/features/governance/settings/decision-templates';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
 import { RequisitesForm } from '@/features/identity/association/requisites-form';
@@ -28,6 +29,11 @@ function SettingsPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const { selfHosted } = useRights(associationId);
   const protocol = <SettingsForm key={associationId} associationId={associationId} />;
+  const templates = (
+    <Section title={uk.decisionTemplates.title}>
+      <DecisionTemplates key={associationId} associationId={associationId} />
+    </Section>
+  );
 
   if (!selfHosted) {
     return (
@@ -37,6 +43,7 @@ function SettingsPage() {
           <p className="text-sm text-muted-foreground">{uk.settings.intro}</p>
         </header>
         {protocol}
+        {templates}
       </div>
     );
   }
@@ -52,7 +59,12 @@ function SettingsPage() {
       </div>
     ),
     company: <FundForm key={associationId} associationId={associationId} />,
-    protocols: protocol,
+    protocols: (
+      <div className="space-y-8">
+        {protocol}
+        {templates}
+      </div>
+    ),
     storage: <StorageLine associationId={associationId} fromSettings />,
   };
   return (

@@ -22,10 +22,10 @@ This order wins over the task map below.
 | **A** · [T45](./T45-document-library-and-card.md) | Library, versions, card by hand, amounts confirmed separately | the document screen of T36 |
 | **B** · [T46](./T46-protocol-page.md) | Protocol page: «Новий протокол», items, several documents per item, text by hand with sums from cards, «Перед PDF»; «Справа» leaves the menu | T17, T23, T37, T38, the needs-review event of T21 |
 | **C** · [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document on request and fills the card form; a person saves and confirms ([ADR-0021](../adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)) | T24; nothing of T14, reading runs in the request |
-| **D** | Gemini proposes the decision text with sums from confirmed cards only | T25, T39, the fact validator of T17 |
+| **D** · [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the name and the three texts of an item from its documents, a comment and a template; sums are card values or computed from them by spilno ([ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)) | T25, T39, the fact validator of T17 |
 | **E** | Number and PDF; first decide how edits in the Google Doc agree with confirmed sums | T27, T28, the printing part of T41. Freezes the sums the text shows (ADR-0020) |
 
-The files of D and E are written when each one starts; it then marks the tasks it takes over as replaced.
+The file of E is written when it starts; it then marks the tasks it takes over as replaced.
 Postponed: T26 and T40 (poll), T30 (withdrawal), T32 (nightly check), T33 (backup).
 
 ## Task map

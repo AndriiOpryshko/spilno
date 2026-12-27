@@ -1,0 +1,175 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+)
+
+// TemplateService keeps the decision templates of an association (AC-90); every call runs on the
+// transaction in ctx.
+type TemplateService struct {
+	repo      ports.TemplateRepository
+	documents ports.DocumentRepository
+	roster    ports.RosterWriter
+	now       func() time.Time
+}
+
+func NewTemplateService(repo ports.TemplateRepository, documents ports.DocumentRepository, roster ports.RosterWriter) *TemplateService {
+	return &TemplateService{repo: repo, documents: documents, roster: roster, now: time.Now}
+}
+
+// Template is a decision template with its basis document in the newest version.
+type Template struct {
+	domain.DecisionTemplate
+	Basis *ports.LibraryDocument
+}
+
+// List returns every template, oldest first.
+func (s *TemplateService) List(ctx context.Context, association uuid.UUID) ([]Template, error) {
+	templates, err := s.repo.List(ctx, association)
+	if err != nil {
+		return nil, err
+	}
+	return s.withBasis(ctx, association, templates...)
+}
+
+// Create adds a template. Broken fields are a *domain.CodedFieldsError, one over the limit
+// *domain.DomainError{Code: template_limit_reached}.
+func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate) (Template, error) {
+	t, err := s.checked(ctx, association, in)
+	if err != nil {
+		return Template{}, err
+	}
+	n, err := s.repo.LockAndCount(ctx, association)
+	if err != nil {
+		return Template{}, err
+	}
+	if n >= domain.MaxDecisionTemplates {
+		return Template{}, &domain.DomainError{Code: domain.CodeTemplateLimitReached}
+	}
+	t.ID, t.Revision = newID(), 1
+	if err := s.repo.Insert(ctx, association, t); err != nil {
+		return Template{}, err
+	}
+	return s.one(ctx, association, t)
+}
+
+// Save changes the template the person saw at revision. An unknown id is domain.ErrTemplateNotFound, a stale
+// revision *domain.DomainError{Code: template_conflict}.
+func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate) (Template, error) {
+	t, err := s.checked(ctx, association, in)
+	if err != nil {
+		return Template{}, err
+	}
+	t.ID, t.Revision = id, revision
+	ok, err := s.repo.Update(ctx, association, t)
+	if err != nil {
+		return Template{}, err
+	}
+	if !ok {
+		return Template{}, s.lost(ctx, association, id)
+	}
+	t.Revision++
+	return s.one(ctx, association, t)
+}
+
+// Delete removes the template the person saw at revision; the refusals are those of Save.
+func (s *TemplateService) Delete(ctx context.Context, association, id uuid.UUID, revision int) error {
+	if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
+		return err
+	}
+	ok, err := s.repo.Delete(ctx, association, id, revision)
+	if err == nil && !ok {
+		err = s.lost(ctx, association, id)
+	}
+	return err
+}
+
+// lost says why a guarded write changed nothing: deleted meanwhile, or changed.
+func (s *TemplateService) lost(ctx context.Context, association, id uuid.UUID) error {
+	_, ok, err := s.repo.Get(ctx, association, id)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return domain.ErrTemplateNotFound
+	}
+	return &domain.DomainError{Code: domain.CodeTemplateConflict}
+}
+
+// checked is in, cleaned and authored by the signed-in member, with every broken field named at once. It holds
+// the basis document's row until the transaction ends, so a deletion at the same moment cannot win.
+func (s *TemplateService) checked(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate) (domain.DecisionTemplate, error) {
+	by, err := currentMember(ctx, s.roster, association, s.now())
+	if err != nil {
+		return in, err
+	}
+	t, issues := in.Clean()
+	if t.BasisDocumentID != nil && t.SharePart != nil && t.ShareWhole != nil {
+		ok, err := s.documents.Lock(ctx, association, *t.BasisDocumentID)
+		if err != nil {
+			return t, err
+		}
+		if !ok {
+			issues = append(issues, domain.FieldIssue{Pointer: "/basis_document_id", Detail: "is not a document of this association"})
+		}
+	}
+	if len(issues) > 0 {
+		return t, &domain.CodedFieldsError{Fields: issues}
+	}
+	t.ChangedByMemberID = by
+	return t, nil
+}
+
+func (s *TemplateService) one(ctx context.Context, association uuid.UUID, t domain.DecisionTemplate) (Template, error) {
+	out, err := s.withBasis(ctx, association, t)
+	if err != nil {
+		return Template{}, err
+	}
+	return out[0], nil
+}
+
+// withBasis reads each basis document in its newest version, as an item's documents are read (at most 20 here).
+func (s *TemplateService) withBasis(ctx context.Context, association uuid.UUID, templates ...domain.DecisionTemplate) ([]Template, error) {
+	out := make([]Template, len(templates))
+	var newest []uuid.UUID
+	for i, t := range templates {
+		out[i] = Template{DecisionTemplate: t}
+		if t.BasisDocumentID == nil {
+			continue
+		}
+		versions, err := s.documents.Versions(ctx, association, *t.BasisDocumentID)
+		if err != nil {
+			return nil, err
+		}
+		if len(versions) == 0 {
+			continue // deleted together with the template's last hold on it, between the two reads
+		}
+		// Oldest first.
+		d, ok, err := s.documents.Get(ctx, association, versions[len(versions)-1].ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[i].Basis, newest = &d, append(newest, d.ID)
+		}
+	}
+	if len(newest) == 0 {
+		return out, nil
+	}
+	uses, err := s.documents.Uses(ctx, association, newest)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range out {
+		if t.Basis != nil {
+			t.Basis.UsedIn = uses[t.Basis.ID]
+		}
+	}
+	return out, nil
+}

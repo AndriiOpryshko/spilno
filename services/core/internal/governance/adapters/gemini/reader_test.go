@@ -132,7 +132,7 @@ func TestReadSendsTheFileInline(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := ports.Reading{InputTokens: 1200, OutputTokens: 100, Documents: []domain.FoundDocument{{FirstPage: 1, LastPage: 1, Printed: domain.PrintedDocument{
-				Kind: "estimate", Number: "14", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
+				Kind: "estimate", Number: "14", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»", CounterpartyCode: "12345678",
 				Subject: "Заміна насоса", DueText: "10 днів", VAT: "8 550,00", Total: "51 300,00", Currency: "UAH",
 			}}}}
 			if !reflect.DeepEqual(got, want) {
@@ -190,8 +190,8 @@ func TestReadSendsTheFileInline(t *testing.T) {
 			}
 			list := s.Properties.Documents
 			// Gemini answers 400 to the schema with maxItems.
-			if list.MaxItems != 0 || len(list.Items.Properties) != 13 {
-				t.Errorf("maxItems %d, %d schema fields, want none and 13", list.MaxItems, len(list.Items.Properties))
+			if list.MaxItems != 0 || len(list.Items.Properties) != 14 {
+				t.Errorf("maxItems %d, %d schema fields, want none and 14", list.MaxItems, len(list.Items.Properties))
 			}
 			for name, field := range list.Items.Properties {
 				want := "[string null]"

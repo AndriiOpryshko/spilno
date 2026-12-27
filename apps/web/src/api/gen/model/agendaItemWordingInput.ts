@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { TextFragment } from './textFragment';
+import type { TextFragments } from './textFragments';
 
 export interface AgendaItemWordingInput {
   /** @minimum 1 */
@@ -23,6 +24,15 @@ export interface AgendaItemWordingInput {
      * @nullable
      */
   description: string | null;
+  /** «Розгляд»; empty when never written (AC-95). */
+  report_fragments: TextFragments;
+  /** «Запропонував»; empty when never written (AC-95). */
+  motion_fragments: TextFragments;
+  /**
+     * The proposal the person started from; null for a text written by hand. Not a proposal of this item is a 422.
+     * @nullable
+     */
+  proposal_id: string | null;
   /** @maxItems 500 */
   fragments: TextFragment[];
 }

@@ -32,6 +32,7 @@ type libCard struct {
 	Number       *string   `json:"number"`
 	Date         *string   `json:"document_date"`
 	Counterparty *string   `json:"counterparty"`
+	Code         *string   `json:"counterparty_code"`
 	Subject      *string   `json:"subject"`
 	DueText      *string   `json:"due_text"`
 	Description  *string   `json:"description"`

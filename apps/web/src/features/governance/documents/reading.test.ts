@@ -4,13 +4,13 @@ import type { DocumentReading } from '@/api/gen/model';
 
 import { applyReading, modelFields, type Values } from './amounts';
 
-const empty: Values = { kind: '', number: '', document_date: '', counterparty: '', subject: '', due_text: '', description: '', net: '', vat: '', total: '' };
+const empty: Values = { kind: '', number: '', document_date: '', counterparty: '', counterparty_code: '', subject: '', due_text: '', description: '', net: '', vat: '', total: '' };
 const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
   id: 'r',
   kind: null,
   number: null,
   document_date: null,
-  counterparty: null,
+  counterparty: null, counterparty_code: null,
   subject: null,
   due_text: null,
   net_kopiyky: null,
@@ -41,6 +41,14 @@ describe('applyReading (AC-69, AC-71, AC-73)', () => {
       expect(plain(applyReading({ ...empty, [name]: '1' }, read, 'empty'))).toEqual({ net: '', vat: '', total: '', [name]: '1' });
     }
     expect(plain(applyReading(empty, read, 'empty'))).toEqual({ net: '', vat: '', total: '51300,00' });
+  });
+
+  it('takes the ЄДРПОУ by the same two rules and marks it (AC-96)', () => {
+    const r = reading({ counterparty_code: '00000000' });
+    expect(applyReading({ ...typed, counterparty_code: '11111111' }, r, 'all').counterparty_code).toBe('00000000');
+    expect(applyReading({ ...typed, counterparty_code: '11111111' }, r, 'empty').counterparty_code).toBe('11111111');
+    expect(applyReading(empty, r, 'empty').counterparty_code).toBe('00000000');
+    expect(modelFields(applyReading(empty, r, 'all'), [r]).has('counterparty_code')).toBe(true);
   });
 
   it('keeps the sums when the reading has none or says why', () => {

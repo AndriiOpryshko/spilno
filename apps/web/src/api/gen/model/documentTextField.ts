@@ -20,4 +20,5 @@ export const DocumentTextField = {
   number: 'number',
   date: 'date',
   counterparty: 'counterparty',
+  counterparty_code: 'counterparty_code',
 } as const;

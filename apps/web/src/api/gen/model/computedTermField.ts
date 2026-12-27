@@ -6,11 +6,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { AssistantTurn } from './assistantTurn';
-import type { Job } from './job';
 
-export interface AssistantTurnAccepted {
-  turn: AssistantTurn;
-  protocol_id: string;
-  job: Job;
-}
+export type ComputedTermField = typeof ComputedTermField[keyof typeof ComputedTermField];
+
+
+export const ComputedTermField = {
+  net: 'net',
+  vat: 'vat',
+  total: 'total',
+} as const;

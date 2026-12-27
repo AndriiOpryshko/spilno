@@ -28,6 +28,8 @@ WITH items AS (
     DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = $1 AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
 ), d9 AS (
     DELETE FROM agenda_item_documents WHERE agenda_item_documents.association_id = $1 AND agenda_item_documents.agenda_item_id IN (SELECT items.id FROM items)
+), d10 AS (
+    DELETE FROM decision_proposals WHERE decision_proposals.association_id = $1 AND decision_proposals.agenda_item_id IN (SELECT items.id FROM items)
 ), d5 AS (
     DELETE FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.id IN (SELECT items.id FROM items)
 ), d6 AS (

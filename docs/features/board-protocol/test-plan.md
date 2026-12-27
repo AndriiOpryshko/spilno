@@ -49,15 +49,10 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
-| AC-26 happy path | conversation about the roof waterproofing contract creates a draft with recommended unconfirmed slots | integration (fake generator) | draft for that meeting with that item; every slot unconfirmed with its source fragment and document link; request, turns and documents kept with the draft |
-| AC-26 | member drafts a protocol from a conversation | e2e-through-UI | the proposed draft opens with the slots marked unconfirmed |
 | AC-21 domain invariant | amount and counterparty are pre-filled as «from document, unconfirmed» with the quoted fragment | integration (fake generator) | both slots carry origin «document», status unconfirmed, fragment and link |
 | AC-21 | ready-to-sign is refused while any proposed slot is unconfirmed | unit | readiness lists every unconfirmed slot |
 | AC-21 | slot origin and status are shown on the slot | component | «from document, unconfirmed» badge with a link; confirming flips it to confirmed |
 | AC-22 happy path | final-amount choice rule picks the full billed amount | unit (table: with/without VAT, superseded estimate, advance vs full, non-VAT contractor, no invoice yet) | the latest-dated full-cost document wins; the other values are listed with their documents |
-| AC-28 domain invariant | a fact in generated text outside the slots becomes a new unconfirmed slot | unit | amounts, dates, document references, names and counts outside the slots are never kept in the text |
-| AC-28 | generator text with an extra amount is turned into a slot | integration (fake generator returning a stray amount) | the stored text has no stray fact; a new unconfirmed slot holds it; members present and vote counts stay blank |
-| AC-28b domain invariant | a conversation change never overwrites a confirmed slot | unit + integration | the new value sits beside the confirmed one; the slot needs review until a member picks one |
 
 ### US-14 — document library and card
 
@@ -112,6 +107,43 @@ No test, e2e or CI run reaches Gemini: a fake reader behind the port, and record
 | AC-69–AC-72 | upload, read, save, confirm | e2e-through-UI | the library shows «Підтверджено» |
 
 Accuracy is measured apart, by hand, on the product owner's documents outside the repository (ADR-0021).
+
+### US-17 — the texts of an item are proposed
+
+No test, e2e or CI run reaches Gemini: a fake writer behind the port, and recorded answers of invented documents for the adapter.
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
+|---|---|---|---|
+| AC-26 happy path | documents, a comment and a template become three texts | unit (recorded answers) + integration + component | the request holds what the (i) names and nothing else; nothing is sent without a press |
+| AC-84 domain invariant | a proposal changes nothing until taken | integration + component | same wording, cards and revision; after «Зберегти» the wording names the proposal; a name typed before stays |
+| AC-85 domain invariant | references, computed sums, invented references | unit (table: foreign document, field the card lacks, minus, one term missing, result zero or less) + integration | only allowed references survive, others are «___» and reported; one unconfirmed term marks the sum and blocks the PDF |
+| AC-86 domain invariant | the share | unit in Go and in the web over one table (percent that differs by a kopiyka, an exact half, the largest sum) | equal results; a later change of the template changes no text |
+| AC-87 domain invariant | facts typed as text | unit (table: `3 354,90`, `№ 7`, «п'ять тисяч», «5 травня», «ТОВ «Приклад»», «без ПДВ», a date from the comment, the address from the template, plain prose) + component | each found once with its origin; plain prose is not |
+| AC-88 happy path | other documents' sums | component | every document with its sum and whether it is used |
+| AC-89 happy path | two questions applied | integration (fault injection, concurrent edit, unlink, delete) + component | items after this one with their documents, or nothing changed |
+| AC-90 happy path | templates are added, changed, deleted | integration + component | the 21st, a stale change, one area without the other and a part over the whole are refused; the basis document cannot be deleted |
+| AC-91 happy path | picked and automatic | integration + component | one or all templates are sent; an unknown name in the answer counts as none |
+| AC-92 error | each failure, too many files, the shared limit | unit (table) + integration (concurrent with a reading) + component | nothing sent over a limit; typed text stays; reasons on (i) |
+| AC-93 error | closed, edited, unlinked and deleted meanwhile | integration + component | offered again without a call, or not offered with the reason; nothing overwritten; no row of a deleted item |
+| AC-94 authorization | another association, a former member, the ревізор, orders in every input | integration | the writer is not called for the first three; the fourth passes the ordinary checks |
+| AC-94, §6.1 | texts, the comment and the provider's error stay out of the log | integration (captured log) | ids, class, counts, duration, tokens only |
+| AC-95 domain invariant | three texts of new and earlier drafts | integration (migrate over existing rows) + unit («Перед PDF», changed sums) + component | the earlier text is in «Вирішили»; all rules look at all three |
+| AC-96 happy path | ЄДРПОУ on the card | unit (8, 7, 10 digits, letters) + integration + component | kept by a confirmation, copied to a new version with the counterparty name; the refused number is not in the log |
+| AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
+| AC-26, AC-84–AC-91, AC-97 | template, documents, comment, proposal, one refinement, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
+
+Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
+
+`adapters/gemini/propose_eval_test.go`, prepared on 2026-12-27 and not run yet. CI runs only its stub tests (recorded good answers pass, spoiled ones are caught). The hand run, from `services/core`, with `GEMINI_API_KEY` in the environment and an existing folder outside the repository:
+
+```
+SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m -v -run TestProposeByHand ./internal/governance/adapters/gemini
+```
+
+- **Sent:** only the ten invented cases of the file, their 11 pages drawn as PNG by the test. `GEMINI_MODEL` picks the model; one case: `-run 'TestProposeByHand/05'`.
+- **Requests:** 10, at most 20 when each is retried once.
+- **Estimate:** about 35,000 tokens in and 30,000 out: $0.09 on `gemini-3.5-flash-lite`; on `gemini-3.8-flash` $0.14 until 2026-12-31, $0.28 from 2027-01-01 (prices of ADR-0021). With every answer at the output limit: $0.83 and $2.51 (2027).
+- **Results:** `propose-<model>-<time>.md` in that folder, the texts with the card values for a person to read. The console has pass or fail per check, tokens and times only; a failed check fails the test after all cases have run.
 
 ### US-15 — the protocol page
 

@@ -83,10 +83,18 @@ func (h *Handler) GetSignedProtocol(ctx context.Context, req gen.GetSignedProtoc
 	if err := json.Unmarshal(snap.Payload, &out); err != nil {
 		return nil, fmt.Errorf("decode snapshot of protocol %s: %w", snap.ProtocolID, err)
 	}
-	// A snapshot frozen before items had documents answers an empty list, not null.
+	// A snapshot frozen before items had documents, or three texts, answers empty lists, not null. The proposal
+	// fields it lacks already decode to their answer: none.
 	for i := range out.AgendaItems {
-		if out.AgendaItems[i].Documents == nil {
-			out.AgendaItems[i].Documents = []gen.AgendaItemDocument{}
+		it := &out.AgendaItems[i]
+		if it.Documents == nil {
+			it.Documents = []gen.AgendaItemDocument{}
+		}
+		if it.ReportFragments == nil {
+			it.ReportFragments = gen.TextFragments{}
+		}
+		if it.MotionFragments == nil {
+			it.MotionFragments = gen.TextFragments{}
 		}
 	}
 	out.ProtocolId = snap.ProtocolID

@@ -35,15 +35,17 @@ type pageDoc struct {
 }
 
 type pageItem struct {
-	ID          string              `json:"id"`
-	Position    int                 `json:"position"`
-	Subject     *string             `json:"subject"`
-	Description *string             `json:"description"`
-	Fragments   []map[string]string `json:"fragments"`
-	Slots       []json.RawMessage   `json:"slots"`
-	Author      *string             `json:"wording_author_member_id"`
-	RevisedAt   time.Time           `json:"wording_revised_at"`
-	Documents   []pageDoc           `json:"documents"`
+	ID          string            `json:"id"`
+	Position    int               `json:"position"`
+	Subject     *string           `json:"subject"`
+	Description *string           `json:"description"`
+	Report      []map[string]any  `json:"report_fragments"`
+	Motion      []map[string]any  `json:"motion_fragments"`
+	Fragments   []map[string]any  `json:"fragments"`
+	Slots       []json.RawMessage `json:"slots"`
+	Author      *string           `json:"wording_author_member_id"`
+	RevisedAt   time.Time         `json:"wording_revised_at"`
+	Documents   []pageDoc         `json:"documents"`
 }
 
 type pageIssue struct {
@@ -161,7 +163,7 @@ func (e *caseEnv) word(t *testing.T, p pageProtocol, item int, subject string, f
 		fragments = []map[string]string{}
 	}
 	return e.call(t, "head", "PUT", e.itemPath(p, item)+"/wording",
-		map[string]any{"protocol_revision": p.Revision, "subject": subject, "description": nil, "fragments": fragments})
+		map[string]any{"protocol_revision": p.Revision, "subject": subject, "description": nil, "report_fragments": []any{}, "motion_fragments": []any{}, "proposal_id": nil, "fragments": fragments})
 }
 
 func text(s string) map[string]string { return map[string]string{"text": s} }
@@ -441,6 +443,7 @@ func TestSaveAgendaItemWording(t *testing.T) {
 
 	start := time.Now().Add(-time.Minute)
 	body := map[string]any{"protocol_revision": p.Revision, "subject": " Кошторис ", "description": "Мій опис",
+		"report_fragments": []any{}, "motion_fragments": []any{}, "proposal_id": nil,
 		"fragments": []map[string]string{text("На суму "), value(mine, "total"), {"meeting": "chair"}, value(mine, "number")}}
 	saved := wantPage(t, e.call(t, "head", "PUT", e.itemPath(p, 0)+"/wording", body), 200)
 	it := saved.Items[0]
@@ -591,7 +594,7 @@ func TestProtocolPageIsIsolatedBetweenAssociations(t *testing.T) {
 			"delete":  send("DELETE", at+"?protocol_revision=1", nil),
 			"link":    send("POST", at+"/documents", map[string]any{"protocol_revision": 1, "document_ids": []string{document}}),
 			"unlink":  send("DELETE", at+"/documents/"+link+"?protocol_revision=1", nil),
-			"wording": send("PUT", at+"/wording", map[string]any{"protocol_revision": 1, "subject": "x", "description": nil, "fragments": []any{}}),
+			"wording": send("PUT", at+"/wording", map[string]any{"protocol_revision": 1, "subject": "x", "description": nil, "report_fragments": []any{}, "motion_fragments": []any{}, "proposal_id": nil, "fragments": []any{}}),
 		}
 	}
 	link := a.Items[0].Documents[0].ID
@@ -633,7 +636,7 @@ func TestProtocolPageIsIsolatedBetweenAssociations(t *testing.T) {
 		t.Errorf("A's link under B's item: %d %s, want 404", got.status, got.body)
 	}
 	wantProblem(t, "wording with A's link", e.call(t, "bhead", "PUT", item+"/wording", map[string]any{
-		"protocol_revision": 1, "subject": "x", "description": nil, "fragments": []any{value(link, "total")}}), 422, "", "/fragments/0")
+		"protocol_revision": 1, "subject": "x", "description": nil, "report_fragments": []any{}, "motion_fragments": []any{}, "proposal_id": nil, "fragments": []any{value(link, "total")}}), 422, "", "/fragments/0")
 	wantProblem(t, "A's голова as B's chair", e.call(t, "bhead", "PUT", mine+"/meeting", map[string]any{
 		"protocol_revision": 1, "meeting_date": pageDay(1, 12), "chair_board_member_id": e.headA}), 422, "", "/chair_board_member_id")
 	if n := e.count(t, e.b, "agenda_item_documents"); n != 0 {

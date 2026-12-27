@@ -80,6 +80,38 @@ describe('tokens', () => {
   });
 });
 
+describe('computed sums and shares (AC-85, AC-86)', () => {
+  const two = item(linked('a', '7'), linked('b', '8'));
+  const sum = (share: { part: number; whole: number } | null = null, sign: 'plus' | 'minus' = 'plus'): TextFragment => ({
+    computed: { terms: [{ document: 'a', field: 'total', sign: 'plus' }, { document: 'b', field: 'total', sign }], share },
+  });
+
+  it('names each computation, never gives two of them one token, and reads them back', () => {
+    const tokens: Tokens = new Map();
+    const all: TextFragment[] = [
+      sum(),
+      sum(null, 'minus'),
+      sum({ part: 1, whole: 2 }),
+      sum({ part: 1, whole: 3 }),
+      sum(),
+      { share: { part: 400000, whole: 5000000 } },
+      { share: { part: 800000, whole: 10000000 } },
+      { computed: { terms: [{ document: 'a', field: 'vat', sign: 'plus' }], share: null } },
+    ];
+    const text = toText(all, tokens, two);
+    expect(text).toBe(
+      '[Сума: Кошторис № 7 + Кошторис № 8][Сума: Кошторис № 7 − Кошторис № 8][Частка від: Кошторис № 7 + Кошторис № 8]' +
+        '[Частка від: Кошторис № 7 + Кошторис № 8 (2)][Сума: Кошторис № 7 + Кошторис № 8][Частка 8,00 %][Частка 8,00 % (2)][Сума: Кошторис № 7 (ПДВ)]',
+    );
+    expect(toFragments(text, tokens)).toEqual(all);
+  });
+
+  it('keeps a name of many documents short', () => {
+    const terms = ['a', 'b', 'a', 'b', 'a'].map((document) => ({ document, field: 'total' as const, sign: 'plus' as const }));
+    expect(toText([{ computed: { terms, share: null } }], new Map(), two)).toBe('[Сума: Кошторис № 7 + Кошторис № 8 + Кошторис № 7 … (ще 2)]');
+  });
+});
+
 // `|` is the cursor after the edit; `T` and `U` stand for two tokens.
 describe('an edit that cuts into a token takes the whole token (AC-59)', () => {
   const T = '[Кошторис № 14: Сума до сплати]';

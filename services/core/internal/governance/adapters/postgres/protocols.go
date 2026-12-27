@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -35,6 +37,16 @@ func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.Prot
 		return err
 	}
 	return appendRows(ctx, q, association, p)
+}
+
+func (Protocols) HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.ProposalOfItem(ctx, sqlcgen.ProposalOfItemParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item), ID: uuidOf(proposal),
+	})
 }
 
 func (Protocols) Save(ctx context.Context, association uuid.UUID, p ports.ProtocolRecord, expectedRevision int) error {
@@ -78,6 +90,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 				ID: uuidOf(v.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), ProtocolRevision: int32(v.ProtocolRevision),
 				Subject: textOf(v.Subject), Fragments: v.Fragments, AuthorMemberID: optUUIDOf(v.AuthorMemberID),
 				CreatedAt: atOf(v.At), Description: textOf(v.Description),
+				ReportFragments: v.Report, MotionFragments: v.Motion, ProposalID: optUUIDOf(v.ProposalID),
 			}); err != nil {
 				return err
 			}
@@ -196,6 +209,130 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		}
 	}
 	return out, nil
+}
+
+func (Protocols) ProposalRunning(ctx context.Context, association, item uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.ProposalRunning(ctx, sqlcgen.ProposalRunningParams{AssociationID: uuidOf(association), AgendaItemID: uuidOf(item)})
+}
+
+func (Protocols) StartProposal(ctx context.Context, association uuid.UUID, p ports.NewProposal) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	var input []byte
+	if len(p.Rounds) > 0 {
+		if input, err = json.Marshal(p.Rounds); err != nil {
+			return err
+		}
+	}
+	return q.InsertProposal(ctx, sqlcgen.InsertProposalParams{
+		ID: uuidOf(p.ID), AssociationID: uuidOf(association), AgendaItemID: uuidOf(p.ItemID), TemplateID: optUUIDOf(p.TemplateID),
+		Model: p.Model, PersonInput: input, CreatedByMemberID: uuidOf(p.ByMemberID),
+	})
+}
+
+func (Protocols) FinishProposal(ctx context.Context, association, id uuid.UUID, o ports.ProposalOutcome) (time.Time, *uuid.UUID, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return time.Time{}, nil, false, err
+	}
+	arg := sqlcgen.FinishProposalParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id), State: "succeeded", TemplateID: optUUIDOf(o.TemplateID),
+		InputTokens:  pgtype.Int4{Int32: o.InputTokens, Valid: true},
+		OutputTokens: pgtype.Int4{Int32: o.OutputTokens, Valid: true},
+		DurationMs:   pgtype.Int4{Int32: int32(o.Duration.Milliseconds()), Valid: true}, // under a minute
+	}
+	if o.ErrorClass != "" {
+		arg.State, arg.ErrorClass = "failed", pgtype.Text{String: string(o.ErrorClass), Valid: true}
+	} else {
+		if arg.Questions, err = json.Marshal(o.Questions); err != nil {
+			return time.Time{}, nil, false, err
+		}
+		if arg.Clarifications, err = json.Marshal(o.Clarifications); err != nil {
+			return time.Time{}, nil, false, err
+		}
+	}
+	r, err := q.FinishProposal(ctx, arg)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, nil, false, nil
+	}
+	if err != nil {
+		return time.Time{}, nil, false, err
+	}
+	return r.FinishedAt.Time.UTC(), optUUIDPtr(r.TemplateID), true, nil
+}
+
+func (Protocols) OfferedProposals(ctx context.Context, association, protocol uuid.UUID) (map[uuid.UUID]ports.ItemProposal, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListOfferedProposals(ctx, sqlcgen.ListOfferedProposalsParams{
+		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol),
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]ports.ItemProposal, len(rows))
+	for _, r := range rows {
+		p := ports.ItemProposal{
+			ID: uuid.UUID(r.ID.Bytes), TemplateID: optUUIDPtr(r.TemplateID), Clarifications: []string{},
+			FinishedAt: r.FinishedAt.Time.UTC(),
+		}
+		for _, stored := range []struct {
+			raw []byte
+			to  any
+		}{{r.Questions, &p.Questions}, {r.Clarifications, &p.Clarifications}, {r.PersonInput, &p.Rounds}} {
+			if len(stored.raw) == 0 {
+				continue
+			}
+			if err := json.Unmarshal(stored.raw, stored.to); err != nil {
+				return nil, fmt.Errorf("proposal %s: %w", p.ID, err)
+			}
+		}
+		out[uuid.UUID(r.AgendaItemID.Bytes)] = p
+	}
+	return out, nil
+}
+
+func (Protocols) RejectProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := q.RejectProposal(ctx, sqlcgen.RejectProposalParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item), ID: uuidOf(proposal),
+	})
+	return n == 1, err
+}
+
+func (Protocols) MakeRoom(ctx context.Context, association, protocol uuid.UUID, revision, position, n int) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	a, p := uuidOf(association), uuidOf(protocol)
+	locked, err := q.LockProtocolAtRevision(ctx, sqlcgen.LockProtocolAtRevisionParams{
+		AssociationID: a, ID: p, Revision: int32(revision), //nolint:gosec // the revision the protocol was read at
+	})
+	if err != nil {
+		return err
+	}
+	if len(locked) == 0 {
+		return &domain.DomainError{Code: domain.CodeRevisionConflict}
+	}
+	// position and n stay within int16: the caller checks the last position they make.
+	if err := q.NegatePositionsAfter(ctx, sqlcgen.NegatePositionsAfterParams{
+		AssociationID: a, ProtocolID: p, Position: int16(position), //nolint:gosec
+	}); err != nil {
+		return err
+	}
+	return q.RestorePositions(ctx, sqlcgen.RestorePositionsParams{AssociationID: a, ProtocolID: p, Shift: int16(n)}) //nolint:gosec
 }
 
 func (Protocols) Unlink(ctx context.Context, association, item, link uuid.UUID) error {
@@ -318,6 +455,7 @@ func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r 
 			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
 			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
 			Description: textPtr(v.Description),
+			Report:      v.ReportFragments, Motion: v.MotionFragments, ProposalID: optUUIDPtr(v.ProposalID),
 		})
 	}
 

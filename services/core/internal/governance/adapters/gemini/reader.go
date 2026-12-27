@@ -1,4 +1,4 @@
-// Package gemini is the ports.DocumentReader on the Gemini API (ADR-0021). It is the only importer of the SDK.
+// Package gemini is the ports.DocumentReader and ports.DecisionWriter on the Gemini API (ADR-0021, ADR-0023). It is the only importer of the SDK.
 //
 // No error of the SDK leaves this package, wrapped or logged: its constructor errors print the configuration with
 // the key, and its request errors quote the request or the answer.
@@ -116,18 +116,37 @@ func (r *Reader) Model() string { return r.model }
 
 // Read sends the file inline and returns what the model says is printed in it. Every failure is a *ports.ReadError.
 func (r *Reader) Read(ctx context.Context, mediaType string, data []byte) (ports.Reading, error) {
-	response, err := r.generate(ctx, mediaType, data)
+	said, err := r.ask(ctx, []*genai.Part{genai.NewPartFromBytes(data, mediaType)}, instruction, schema(), maxOutputTokens)
+	if err != nil {
+		return ports.Reading{}, err
+	}
+	return reading(said)
+}
+
+// said is the text of an answer and what it cost.
+type said struct {
+	text    string
+	in, out int
+}
+
+func (s said) failed(class ports.ReadErrorClass) *ports.ReadError {
+	return &ports.ReadError{Class: class, InputTokens: s.in, OutputTokens: s.out}
+}
+
+// ask sends the parts, once more after a passing failure, and returns the text of the answer.
+func (r *Reader) ask(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32) (said, error) {
+	response, err := r.generate(ctx, parts, system, answerSchema, maxTokens)
 	if retryable(err) && r.wait(ctx) {
-		response, err = r.generate(ctx, mediaType, data)
+		response, err = r.generate(ctx, parts, system, answerSchema, maxTokens)
 	}
 	if err != nil {
-		return ports.Reading{}, &ports.ReadError{Class: classify(ctx, err)}
+		return said{}, &ports.ReadError{Class: classify(ctx, err)}
 	}
-	return answer(response)
+	return textOf(response)
 }
 
 // generate is one request: no RetryOptions and no continuation, so the SDK sends it once.
-func (r *Reader) generate(ctx context.Context, mediaType string, data []byte) (response *genai.GenerateContentResponse, err error) {
+func (r *Reader) generate(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32) (response *genai.GenerateContentResponse, err error) {
 	// The SDK panics on a JSON answer of an unexpected shape.
 	defer func() {
 		if recover() != nil {
@@ -135,12 +154,12 @@ func (r *Reader) generate(ctx context.Context, mediaType string, data []byte) (r
 		}
 	}()
 	return r.models.GenerateContent(ctx, r.model,
-		[]*genai.Content{genai.NewContentFromParts([]*genai.Part{genai.NewPartFromBytes(data, mediaType)}, genai.RoleUser)},
+		[]*genai.Content{genai.NewContentFromParts(parts, genai.RoleUser)},
 		&genai.GenerateContentConfig{
-			SystemInstruction:     &genai.Content{Parts: []*genai.Part{{Text: instruction}}},
+			SystemInstruction:     &genai.Content{Parts: []*genai.Part{{Text: system}}},
 			ResponseMIMEType:      "application/json",
-			ResponseJsonSchema:    schema(),
-			MaxOutputTokens:       maxOutputTokens,
+			ResponseJsonSchema:    answerSchema,
+			MaxOutputTokens:       maxTokens,
 			AutomaticContinuation: new(false),
 		})
 }
@@ -206,16 +225,14 @@ func classifyStatus(api genai.APIError) ports.ReadErrorClass {
 	return ports.ReadProvider
 }
 
-// answer reads the response by hand: the SDK's Text() writes to the standard logger.
-func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
-	var out ports.Reading
+// textOf reads the response by hand: the SDK's Text() writes to the standard logger.
+func textOf(response *genai.GenerateContentResponse) (said, error) {
+	var out said
 	if usage := response.UsageMetadata; usage != nil {
-		out.InputTokens = int(usage.PromptTokenCount)
-		out.OutputTokens = int(usage.CandidatesTokenCount) + int(usage.ThoughtsTokenCount)
+		out.in = int(usage.PromptTokenCount)
+		out.out = int(usage.CandidatesTokenCount) + int(usage.ThoughtsTokenCount)
 	}
-	failed := func(class ports.ReadErrorClass) (ports.Reading, error) {
-		return ports.Reading{}, &ports.ReadError{Class: class, InputTokens: out.InputTokens, OutputTokens: out.OutputTokens}
-	}
+	failed := func(class ports.ReadErrorClass) (said, error) { return said{}, out.failed(class) }
 	if feedback := response.PromptFeedback; feedback != nil && feedback.BlockReason != "" {
 		return failed(ports.ReadBlocked)
 	}
@@ -240,19 +257,27 @@ func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
 			}
 		}
 	}
+	out.text = text.String()
+	return out, nil
+}
+
+// reading is what a reading's answer says.
+func reading(answer said) (ports.Reading, error) {
+	out := ports.Reading{InputTokens: answer.in, OutputTokens: answer.out}
 	// null leaves a string empty and a page 0, which mean absent.
 	type printed struct {
-		Kind         string `json:"kind"`
-		Number       string `json:"number"`
-		DocumentDate string `json:"document_date"`
-		Counterparty string `json:"counterparty"`
-		Subject      string `json:"subject"`
-		DueText      string `json:"due_text"`
-		Net          string `json:"net"`
-		VAT          string `json:"vat"`
-		Total        string `json:"total"`
-		Currency     string `json:"currency"`
-		AmountsIssue string `json:"amounts_issue"`
+		Kind             string `json:"kind"`
+		Number           string `json:"number"`
+		DocumentDate     string `json:"document_date"`
+		Counterparty     string `json:"counterparty"`
+		CounterpartyCode string `json:"counterparty_code"`
+		Subject          string `json:"subject"`
+		DueText          string `json:"due_text"`
+		Net              string `json:"net"`
+		VAT              string `json:"vat"`
+		Total            string `json:"total"`
+		Currency         string `json:"currency"`
+		AmountsIssue     string `json:"amounts_issue"`
 	}
 	var answered struct {
 		Documents []struct {
@@ -261,8 +286,8 @@ func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
 			LastPage  int `json:"last_page"`
 		} `json:"documents"`
 	}
-	if err := json.Unmarshal([]byte(text.String()), &answered); err != nil {
-		return failed(ports.ReadMalformed)
+	if err := json.Unmarshal([]byte(answer.text), &answered); err != nil {
+		return ports.Reading{}, answer.failed(ports.ReadMalformed)
 	}
 	for _, d := range answered.Documents {
 		out.Documents = append(out.Documents, domain.FoundDocument{

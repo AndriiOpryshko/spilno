@@ -19,7 +19,7 @@ const (
 	readTimeout = 55 * time.Second
 	// recordTimeout is apart from readTimeout: a reading that ran out of time is still recorded.
 	recordTimeout = 4 * time.Second
-	// readingsPerDay is the limit of one association in any 24 hours (AC-75).
+	// readingsPerDay is the limit of readings and proposals of one association in any 24 hours (AC-75, AC-92).
 	readingsPerDay = 100
 	// readStorage is the class of a reading whose file could not be taken from the storage.
 	readStorage ports.ReadErrorClass = "storage"
@@ -65,12 +65,8 @@ func (s *DocumentService) Read(ctx context.Context, association, id uuid.UUID) (
 		return s.Get(ctx, association, id)
 	case ports.ReadUnreadable:
 		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeDocumentUnreadable}
-	case ports.ReadRefused, ports.ReadRequest:
-		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeReadingRefused}
-	case readStorage:
-		return DocumentDetail{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
-	return DocumentDetail{}, &domain.DomainError{Code: domain.CodeReadingUnavailable}
+	return DocumentDetail{}, modelFailed(outcome.ErrorClass)
 }
 
 // startReading checks the member, the version and the limits and records the reading as started.

@@ -10,10 +10,12 @@ files_hint:
   - "apps/web/src/features/governance/protocol-screen.tsx"
 owner: "Andrii Opryshko"
 estimate: "M"
-status: "todo"
+status: "replaced"
 ---
 
 # T39 — Add the помічник протоколу conversation panel with job polling
+
+> **Replaced 2026-12-27** by [T48](./T48-gemini-proposes-the-item-texts.md) ([ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): a comment and a button on the item instead of a conversation; no job, no panel.
 
 ## Why
 

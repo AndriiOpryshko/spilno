@@ -1,0 +1,403 @@
+package domain
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+// What a model proposes for the texts of an item and the checks of it (ADR-0023). Everything a model answers is
+// data: a reference is kept only when the item has what it names.
+
+// PieceKind says what a Piece of a model's text is.
+type PieceKind string
+
+// Kinds of pieces.
+const (
+	PieceText         PieceKind = "text"
+	PieceValue        PieceKind = "value"         // a value of a document card
+	PieceSum          PieceKind = "sum"           // card sums added or subtracted, and optionally the share
+	PieceSharePercent PieceKind = "share_percent" // the percent of the template's areas
+	PieceBasis        PieceKind = "basis"         // number or date of the template's basis document
+	PieceMeeting      PieceKind = "meeting"       // date or chair
+)
+
+// Piece is one piece of a text as a model writes and reads it: documents are named D1, D2, never by id.
+type Piece struct {
+	Kind     PieceKind   `json:"kind"`
+	Text     string      `json:"text,omitempty"`
+	Document string      `json:"document,omitempty"`
+	Field    string      `json:"field,omitempty"` // of a value, a basis or a meeting fact
+	Terms    []PieceTerm `json:"terms,omitempty"`
+	Share    bool        `json:"share,omitempty"` // the sum is multiplied by the template's share
+}
+
+// PieceTerm is one card sum of a PieceSum.
+type PieceTerm struct {
+	Document string `json:"document"`
+	Field    string `json:"field"` // net, vat or total
+	Sign     string `json:"sign"`  // plus or minus
+}
+
+// RawQuestion is one question as a model writes it.
+type RawQuestion struct {
+	Documents []string `json:"documents"`
+	Name      string   `json:"name,omitempty"`
+	Report    []Piece  `json:"report"`
+	Motion    []Piece  `json:"motion"`
+	Decision  []Piece  `json:"decision"`
+}
+
+// RawAnswer is a model's answer, not yet checked.
+type RawAnswer struct {
+	Template       string        `json:"template"` // T1, "" for none
+	Questions      []RawQuestion `json:"questions"`
+	Clarifications []string      `json:"clarifications"`
+}
+
+// LabelledDocument is a document of the item under the name a model knows it by.
+type LabelledDocument struct {
+	Label string // D1
+	Link  string // id of the link between the item and the document; never sent
+	Card  DocumentCard
+}
+
+// LabelledTemplate is a decision template under the name a model knows it by.
+type LabelledTemplate struct {
+	Label    string // T1
+	Template DecisionTemplate
+	// BasisNumber and BasisDate are of the card of the basis document, nil when there is none.
+	BasisNumber *string
+	BasisDate   *time.Time
+}
+
+func (t LabelledTemplate) share() *Share {
+	if t.Template.SharePart == nil || t.Template.ShareWhole == nil {
+		return nil
+	}
+	return &Share{Part: *t.Template.SharePart, Whole: *t.Template.ShareWhole}
+}
+
+// ProposalSource is what the item really has, to check an answer against.
+type ProposalSource struct {
+	Documents []LabelledDocument
+	Templates []LabelledTemplate
+	HasName   bool
+	Comment   string
+	Rounds    []PersonRound // of this request and the earlier ones
+}
+
+// RemarkKind is where a fact typed as text was found, or that a reference was thrown out.
+type RemarkKind string
+
+// Kinds of remarks.
+const (
+	RemarkInDescription RemarkKind = "in_description"
+	RemarkInTemplate    RemarkKind = "in_template"
+	RemarkNowhere       RemarkKind = "nowhere"
+	RemarkBadReference  RemarkKind = "bad_reference"
+)
+
+// The parts of a question a remark can be about.
+const (
+	PartSubject  = "subject"
+	PartReport   = "report"
+	PartMotion   = "motion"
+	PartDecision = "decision"
+)
+
+// Remark is a fact that stands as plain text, or a reference left as «___»; Text is nil for the latter.
+type Remark struct {
+	Part string     `json:"part"`
+	Kind RemarkKind `json:"kind"`
+	Text *string    `json:"text"`
+}
+
+// ProposedQuestion is one checked question; Documents are link ids.
+type ProposedQuestion struct {
+	Name      *string  `json:"name"`
+	Documents []string `json:"documents"`
+	Texts     Texts    `json:"texts"`
+	Remarks   []Remark `json:"remarks"`
+}
+
+// Proposal is a checked answer. Questions and Clarifications are stored as jsonb; no slice of it is nil.
+type Proposal struct {
+	TemplateID     *[16]byte // the one used
+	Questions      []ProposedQuestion
+	Clarifications []string
+}
+
+// ErrMalformedAnswer is an answer nothing can be proposed from. It carries none of its content.
+var ErrMalformedAnswer = errors.New("malformed answer of the model")
+
+// Unknown stands where a text does not know something.
+const Unknown = "___"
+
+const (
+	maxQuestions      = 10
+	maxClarifications = 3
+	maxClarification  = 300
+	maxFragments      = 500   // TextFragments of the contract
+	maxFragmentText   = 10000 // TextFragment.text of the contract
+)
+
+// CheckAnswer turns a model's answer into a proposal that passes CheckWording: a reference the item cannot fill is
+// replaced by «___» and reported, and so is every fact typed as text (AC-85, AC-87). The error is ErrMalformedAnswer.
+func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
+	out := Proposal{Clarifications: []string{}}
+	if len(raw.Questions) < 1 || len(raw.Questions) > maxQuestions {
+		return Proposal{}, ErrMalformedAnswer
+	}
+	var used *LabelledTemplate
+	for i := range src.Templates {
+		if src.Templates[i].Label == raw.Template {
+			used = &src.Templates[i]
+			id := used.Template.ID
+			out.TemplateID = &id
+		}
+	}
+	sources := factSources(src, used)
+
+	for i, q := range raw.Questions {
+		pq := ProposedQuestion{Documents: []string{}, Remarks: []Remark{}}
+		var docs []LabelledDocument // of this question
+		add := func(label string) (LabelledDocument, bool) {
+			n := slices.IndexFunc(src.Documents, func(d LabelledDocument) bool { return d.Label == label })
+			if n < 0 {
+				return LabelledDocument{}, false
+			}
+			d := src.Documents[n]
+			if link := strings.ToLower(d.Link); !slices.Contains(pq.Documents, link) {
+				pq.Documents = append(pq.Documents, link)
+				docs = append(docs, d)
+			}
+			return d, true
+		}
+		for _, label := range q.Documents {
+			add(label)
+		}
+		text := func(part string, pieces []Piece) []Fragment {
+			var fragments []Fragment
+			bad := false
+			for _, p := range pieces {
+				f, ok := fragmentOf(p, used, add)
+				if !ok {
+					f = Fragment{Text: Unknown}
+					if !bad {
+						pq.Remarks = append(pq.Remarks, Remark{Part: part, Kind: RemarkBadReference})
+						bad = true
+					}
+				}
+				fragments = append(fragments, f)
+			}
+			return fragments
+		}
+		texts := Texts{
+			Report: text(PartReport, q.Report), Motion: text(PartMotion, q.Motion), Decision: text(PartDecision, q.Decision),
+		}
+		var name *string
+		if i > 0 || !src.HasName {
+			line := strings.Join(strings.Fields(clean(q.Name)), " ")
+			name = &line
+		}
+		name, _, texts, err := CheckWording(name, nil, texts, pq.Documents, nil)
+		if err != nil {
+			return Proposal{}, ErrMalformedAnswer
+		}
+		for _, t := range []*[]Fragment{&texts.Report, &texts.Motion, &texts.Decision} {
+			if len(*t) > maxFragments || slices.ContainsFunc(*t, func(f Fragment) bool {
+				return utf8.RuneCountInString(f.Text) > maxFragmentText
+			}) {
+				return Proposal{}, ErrMalformedAnswer
+			}
+			if *t == nil {
+				*t = []Fragment{}
+			}
+		}
+		if !slices.ContainsFunc(texts.Decision, Fragment.isValue) && strings.TrimSpace(typedText(texts.Decision)) == "" {
+			return Proposal{}, ErrMalformedAnswer
+		}
+		pq.Name, pq.Texts = name, texts
+
+		vat := slices.ContainsFunc(docs, func(d LabelledDocument) bool {
+			return d.Card.VAT.Kopiyky != nil && *d.Card.VAT.Kopiyky > 0
+		})
+		subject := ""
+		if name != nil {
+			subject = *name
+		}
+		for _, p := range []struct{ part, text string }{
+			{PartSubject, subject}, {PartReport, typedText(texts.Report)},
+			{PartMotion, typedText(texts.Motion)}, {PartDecision, typedText(texts.Decision)},
+		} {
+			pq.Remarks = append(pq.Remarks, sources.remarks(p.part, p.text, vat)...)
+		}
+		out.Questions = append(out.Questions, pq)
+	}
+
+	for _, c := range raw.Clarifications {
+		if c = strings.TrimSpace(clean(c)); c != "" && len(out.Clarifications) < maxClarifications {
+			out.Clarifications = append(out.Clarifications, cutAtWord(c, maxClarification))
+		}
+	}
+	return out, nil
+}
+
+// fragmentOf is the fragment a piece stands for; false when the item or the template cannot fill it.
+func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (LabelledDocument, bool)) (Fragment, bool) {
+	sum := func(field TextField) bool { return field == FieldNet || field == FieldVAT || field == FieldTotal }
+	var share *Share
+	if used != nil {
+		share = used.share()
+		if share != nil && share.broken() != "" {
+			share = nil
+		}
+	}
+	switch p.Kind {
+	case PieceText:
+		return Fragment{Text: clean(p.Text)}, true
+	case PieceValue:
+		d, ok := document(p.Document)
+		if !ok || CardValueMissing(d.Card, TextField(p.Field)) {
+			return Fragment{}, false
+		}
+		return Fragment{Document: d.Link, Field: TextField(p.Field)}, true
+	case PieceSum:
+		if len(p.Terms) < 1 || len(p.Terms) > maxComputedTerms || p.Share && share == nil {
+			return Fragment{}, false
+		}
+		c := Computed{}
+		if p.Share {
+			copied := *share
+			c.Share = &copied
+		}
+		var terms []SumTerm
+		for _, t := range p.Terms {
+			d, ok := document(t.Document)
+			field := TextField(t.Field)
+			if !ok || !sum(field) || t.Sign != "plus" && t.Sign != "minus" || CardValueMissing(d.Card, field) {
+				return Fragment{}, false
+			}
+			c.Terms = append(c.Terms, ComputedTerm{Document: d.Link, Field: field, Sign: t.Sign})
+			terms = append(terms, SumTerm{d.Card.amount(AmountName(field)).Kopiyky, t.Sign})
+		}
+		if ComputeSum(terms, c.Share) == nil {
+			return Fragment{}, false
+		}
+		if len(c.Terms) == 1 && c.Share == nil && c.Terms[0].Sign == "plus" {
+			return Fragment{Document: c.Terms[0].Document, Field: c.Terms[0].Field}, true
+		}
+		return Fragment{Computed: &c}, true
+	case PieceSharePercent:
+		if share == nil {
+			return Fragment{}, false
+		}
+		copied := *share
+		return Fragment{Share: &copied}, true
+	case PieceBasis:
+		switch {
+		case used == nil:
+		case p.Field == "number" && used.BasisNumber != nil:
+			return Fragment{Text: clean(*used.BasisNumber)}, true
+		case p.Field == "date" && used.BasisDate != nil:
+			return Fragment{Text: used.BasisDate.Format(textDate)}, true
+		}
+	case PieceMeeting:
+		if p.Field == "date" || p.Field == "chair" {
+			return Fragment{Meeting: p.Field}, true
+		}
+	}
+	return Fragment{}, false
+}
+
+// textDate is how a date is written in a text.
+const textDate = "02.01.2006"
+
+// clean removes what cannot be stored.
+func clean(s string) string { return strings.ReplaceAll(strings.ToValidUTF8(s, ""), "\x00", "") }
+
+// cutAtWord shortens s to at most max characters, at a space when there is one.
+func cutAtWord(s string, max int) string {
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	cut := string(runes[:max+1])
+	if i := strings.LastIndexByte(cut, ' '); i > 0 {
+		return strings.TrimSpace(cut[:i])
+	}
+	return string(runes[:max])
+}
+
+// PiecesOf writes a stored text the way a model reads it; labels maps link ids in lower case to D1, D2. What a
+// model has no piece for, a slot or the list of those present, reads as «___».
+func PiecesOf(fragments []Fragment, labels map[string]string) []Piece {
+	out := []Piece{}
+	unknown := Piece{Kind: PieceText, Text: Unknown}
+	for _, f := range fragments {
+		p := unknown
+		switch {
+		case f.Text != "":
+			p = Piece{Kind: PieceText, Text: f.Text}
+		case f.Meeting == "date" || f.Meeting == "chair":
+			p = Piece{Kind: PieceMeeting, Field: f.Meeting}
+		case f.Share != nil:
+			p = Piece{Kind: PieceSharePercent}
+		case f.Computed != nil:
+			p = Piece{Kind: PieceSum, Share: f.Computed.Share != nil}
+			for _, t := range f.Computed.Terms {
+				label := labels[strings.ToLower(t.Document)]
+				if label == "" {
+					p = unknown
+					break
+				}
+				p.Terms = append(p.Terms, PieceTerm{Document: label, Field: string(t.Field), Sign: t.Sign})
+			}
+		case labels[strings.ToLower(f.Document)] != "":
+			p = Piece{Kind: PieceValue, Document: labels[strings.ToLower(f.Document)], Field: string(f.Field)}
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// PersonAnswer is an answer to a question of the model (AC-97).
+type PersonAnswer struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
+}
+
+// PersonRound is what a person wrote for one «Оновити пропозицію».
+type PersonRound struct {
+	Answers []PersonAnswer `json:"answers,omitempty"`
+	Change  string         `json:"change,omitempty"` // «Що змінити»
+}
+
+// maxPersonInput is the most characters of all rounds together.
+const maxPersonInput = 8000
+
+// AddRound appends next and drops the oldest rounds until all of them fit; the newest always stays, the contract
+// keeps one round well under the limit.
+func AddRound(rounds []PersonRound, next PersonRound) []PersonRound {
+	out := append(slices.Clone(rounds), next)
+	size := 0
+	for _, r := range out {
+		size += r.size()
+	}
+	for len(out) > 1 && size > maxPersonInput {
+		size -= out[0].size()
+		out = out[1:]
+	}
+	return out
+}
+
+func (r PersonRound) size() int {
+	n := utf8.RuneCountInString(r.Change)
+	for _, a := range r.Answers {
+		n += utf8.RuneCountInString(a.Question) + utf8.RuneCountInString(a.Answer)
+	}
+	return n
+}

@@ -96,6 +96,9 @@ type AgendaItemVersion struct {
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 	Description      pgtype.Text
+	ReportFragments  []byte
+	MotionFragments  []byte
+	ProposalID       pgtype.UUID
 }
 
 type Application struct {
@@ -287,6 +290,26 @@ type Contract struct {
 	AmountPeriod     pgtype.Text
 }
 
+type DecisionProposal struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	AgendaItemID      pgtype.UUID
+	TemplateID        pgtype.UUID
+	State             string
+	Model             string
+	Questions         []byte
+	Clarifications    []byte
+	PersonInput       []byte
+	ErrorClass        pgtype.Text
+	InputTokens       pgtype.Int4
+	OutputTokens      pgtype.Int4
+	DurationMs        pgtype.Int4
+	FinishedAt        pgtype.Timestamptz
+	RejectedAt        pgtype.Timestamptz
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+}
+
 type DecisionSlot struct {
 	ID            pgtype.UUID
 	AssociationID pgtype.UUID
@@ -294,6 +317,19 @@ type DecisionSlot struct {
 	Kind          string
 	Status        string
 	CreatedAt     pgtype.Timestamptz
+}
+
+type DecisionTemplate struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	Revision          int32
+	Name              string
+	Context           string
+	SharePart         pgtype.Int8
+	ShareWhole        pgtype.Int8
+	BasisDocumentID   pgtype.UUID
+	ChangedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
 }
 
 type DocumentCardRevision struct {
@@ -322,6 +358,7 @@ type DocumentCardRevision struct {
 	CreatedByMemberID        pgtype.UUID
 	CreatedAt                pgtype.Timestamptz
 	ReadingID                pgtype.UUID
+	CounterpartyCode         pgtype.Text
 }
 
 type DocumentReading struct {
@@ -348,26 +385,28 @@ type DocumentReading struct {
 	CreatedByMemberID pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
 	PageCount         pgtype.Int4
+	CounterpartyCode  pgtype.Text
 }
 
 type DocumentReadingPart struct {
-	ID            pgtype.UUID
-	AssociationID pgtype.UUID
-	ReadingID     pgtype.UUID
-	Position      int32
-	FirstPage     int32
-	LastPage      int32
-	Kind          pgtype.Text
-	Number        pgtype.Text
-	DocumentDate  pgtype.Date
-	Counterparty  pgtype.Text
-	Subject       pgtype.Text
-	DueText       pgtype.Text
-	NetKopiyky    pgtype.Int8
-	VatKopiyky    pgtype.Int8
-	TotalKopiyky  pgtype.Int8
-	AmountsIssue  pgtype.Text
-	CreatedAt     pgtype.Timestamptz
+	ID               pgtype.UUID
+	AssociationID    pgtype.UUID
+	ReadingID        pgtype.UUID
+	Position         int32
+	FirstPage        int32
+	LastPage         int32
+	Kind             pgtype.Text
+	Number           pgtype.Text
+	DocumentDate     pgtype.Date
+	Counterparty     pgtype.Text
+	Subject          pgtype.Text
+	DueText          pgtype.Text
+	NetKopiyky       pgtype.Int8
+	VatKopiyky       pgtype.Int8
+	TotalKopiyky     pgtype.Int8
+	AmountsIssue     pgtype.Text
+	CreatedAt        pgtype.Timestamptz
+	CounterpartyCode pgtype.Text
 }
 
 type File struct {

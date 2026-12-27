@@ -18,6 +18,8 @@ ticket: ""
 
 > **Amended 2026-12-27:** for documents a person asks to read, [ADR-0021](./0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md) replaces the shape below: the port is `DocumentReader`, the request runs in the API, files always go inline, and a person saves the result.
 
+> **Amended 2026-12-27** by [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md): texts are proposed in the request from the documents of one item.
+
 ## Context
 
 Stage 1 drafts a protocol from a conversation (AC-26, AC-28, AC-28b) and pre-fills слоти рішення from the case documents (AC-21, AC-22). The documents are Ukrainian PDFs and scans: contracts, estimates, invoices, acts. PRD §8 allows processing outside the association's own hosting only under an agreement that excludes training on the data. The association's files live in its Google Drive ([ADR-0005](./0005-store-files-in-association-owned-google-drive-folder.md)).

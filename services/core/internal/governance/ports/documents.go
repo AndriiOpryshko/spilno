@@ -17,6 +17,14 @@ type LibraryDocument struct {
 	Card              domain.DocumentCard
 	CreatedByMemberID uuid.UUID
 	CreatedAt         time.Time
+	UsedIn            []DocumentUse // newest meeting first; filled by the use cases
+}
+
+// DocumentUse is a protocol with an item that rests on the document in any version.
+type DocumentUse struct {
+	ProtocolID uuid.UUID
+	HeldAt     time.Time // of its meeting
+	State      string
 }
 
 // DocumentVersion is one version in the history of a document.
@@ -48,4 +56,8 @@ type DocumentRepository interface {
 	// AddCard appends a card revision. A revision that exists is
 	// *domain.DomainError{Code: CodeDocumentCardConflict}; the transaction is then lost.
 	AddCard(ctx context.Context, association, document uuid.UUID, card domain.DocumentCard, by uuid.UUID) error
+	// Cards returns every card revision of the documents, oldest first.
+	Cards(ctx context.Context, association uuid.UUID, documents []uuid.UUID) ([]domain.CardRevision, error)
+	// Uses returns, per document, the protocols that are not withdrawn and rest on any version of it.
+	Uses(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (map[uuid.UUID][]DocumentUse, error)
 }

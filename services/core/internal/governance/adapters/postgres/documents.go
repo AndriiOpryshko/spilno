@@ -128,6 +128,56 @@ func (Documents) AddCard(ctx context.Context, association, document uuid.UUID, c
 	return err
 }
 
+func (Documents) Cards(ctx context.Context, association uuid.UUID, documents []uuid.UUID) ([]domain.CardRevision, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListCardRevisions(ctx, sqlcgen.ListCardRevisionsParams{AssociationID: uuidOf(association), DocumentIds: uuidsOf(documents)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]domain.CardRevision, len(rows))
+	for i, r := range rows {
+		card := libraryDocumentOf(sqlcgen.ListLibraryDocumentsRow{
+			Revision: pgtype.Int4{Int32: r.Revision, Valid: true}, Kind: r.Kind, Number: r.Number, CardDate: r.CardDate,
+			Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText, Description: r.Description,
+			NetKopiyky: r.NetKopiyky, VatKopiyky: r.VatKopiyky, TotalKopiyky: r.TotalKopiyky,
+			NetConfirmedByMemberID: r.NetConfirmedByMemberID, NetConfirmedAt: r.NetConfirmedAt,
+			VatConfirmedByMemberID: r.VatConfirmedByMemberID, VatConfirmedAt: r.VatConfirmedAt,
+			TotalConfirmedByMemberID: r.TotalConfirmedByMemberID, TotalConfirmedAt: r.TotalConfirmedAt,
+			AmountsState: pgtype.Text{String: r.AmountsState, Valid: true},
+		}).Card
+		out[i] = domain.CardRevision{DocumentID: r.DocumentID.Bytes, Card: card, At: r.CreatedAt.Time}
+	}
+	return out, nil
+}
+
+func (Documents) Uses(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (map[uuid.UUID][]ports.DocumentUse, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListDocumentUses(ctx, sqlcgen.ListDocumentUsesParams{AssociationID: uuidOf(association), DocumentIds: uuidsOf(documents)})
+	if err != nil {
+		return nil, err
+	}
+	out := map[uuid.UUID][]ports.DocumentUse{}
+	for _, r := range rows {
+		id := uuid.UUID(r.DocumentID.Bytes)
+		out[id] = append(out[id], ports.DocumentUse{ProtocolID: uuid.UUID(r.ProtocolID.Bytes), HeldAt: r.HeldAt.Time, State: r.State})
+	}
+	return out, nil
+}
+
+func uuidsOf(ids []uuid.UUID) []pgtype.UUID {
+	out := make([]pgtype.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = uuidOf(id)
+	}
+	return out
+}
+
 func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument {
 	amount := func(v pgtype.Int8, by pgtype.UUID, at pgtype.Timestamptz) domain.Amount {
 		return domain.Amount{Kopiyky: int8Ptr(v), ConfirmedBy: chairPtr(by), ConfirmedAt: timestamptzPtr(at)}

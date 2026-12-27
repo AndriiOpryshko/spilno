@@ -127,7 +127,7 @@ type Upload struct {
 
 // AddDocument stores the upload as a new version in the справа, after the storage took the bytes.
 // An unknown справа is domain.ErrCaseNotFound, a previous version outside the справа
-// domain.ErrPreviousVersionInvalid, a file over the limit or not PDF/JPEG/PNG by content
+// domain.ErrPreviousVersionInvalid, a replaced one *domain.DomainError{Code: document_superseded}, a file over the limit or not PDF/JPEG/PNG by content
 // *domain.CodedFieldsError{Code: file_invalid}, an unwired or unreachable storage
 // *domain.DomainError{Code: storage_unavailable}. Everything is checked before the upload, so a refusal
 // leaves nothing in the storage.
@@ -158,6 +158,9 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 			}
 			if !ok {
 				return domain.ErrPreviousVersionInvalid
+			}
+			if err := notSuperseded(ctx, s.documents, association, *up.PreviousVersionID); err != nil {
+				return err
 			}
 		}
 		if mediaType, err = checkUpload(up); err != nil {
@@ -235,15 +238,17 @@ func caseFolder(c ports.CaseRecord) []ports.Folder {
 	}
 }
 
-// recordDocument writes the files row, the document row and the copied card in one transaction. A previous
-// version that was already replaced is accepted here: it starts a branch.
+// recordDocument writes the files row, the document row and the copied card in one transaction.
 func (s *CaseService) recordDocument(ctx context.Context, association, caseID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (doc ports.CaseDocumentRecord, err error) {
 	d := newDocument(&caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) (e error) {
 		if up.PreviousVersionID != nil {
-			// So that the copied card is the one the last concurrent save left. A row that is gone means a deleted
-			// справа, which the insert below refuses.
+			// The lock comes first: a concurrent upload or card save has committed when the check below reads. A row
+			// that is gone means a deleted справа, which the insert below refuses.
 			if _, e = s.documents.Lock(ctx, association, *up.PreviousVersionID); e != nil {
+				return e
+			}
+			if e = notSuperseded(ctx, s.documents, association, *up.PreviousVersionID); e != nil {
 				return e
 			}
 		}

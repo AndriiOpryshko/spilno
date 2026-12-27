@@ -22,6 +22,8 @@ type MeetingRepository interface {
 	Create(ctx context.Context, associationID uuid.UUID, fields domain.MeetingFields) (domain.Meeting, error)
 	// Get returns domain.ErrMeetingNotFound when the association has no meeting with the id.
 	Get(ctx context.Context, associationID, id uuid.UUID) (domain.Meeting, error)
+	// Update stores the start, the end and the головуючий of the meeting m.
+	Update(ctx context.Context, associationID uuid.UUID, m domain.Meeting) error
 	// List returns up to limit meetings ordered by created_at, then id, both
 	// descending, starting strictly after the key (from the top when nil).
 	List(ctx context.Context, associationID uuid.UUID, after *MeetingKey, limit int) ([]domain.Meeting, error)

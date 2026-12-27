@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -72,6 +73,9 @@ const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
 // CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
 const CodeDocumentInText = "governance.document_in_text"
+
+// ErrAgendaItemVoted refuses to delete an agenda item a poll vote is on; the votes are kept.
+var ErrAgendaItemVoted = errors.New("agenda item has poll votes")
 
 // DomainError is a rule violation identified only by its problem code.
 type DomainError struct {

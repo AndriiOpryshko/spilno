@@ -131,6 +131,9 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
 		return gen.AddCaseDocument422ApplicationProblemPlusJSONResponse(uploadProblem(&fields.Code, fields.Fields...)), nil
 	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeDocumentSuperseded {
+		return gen.AddCaseDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+	}
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageUnavailable {
 		return gen.AddCaseDocument503ApplicationProblemPlusJSONResponse{
 			StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),

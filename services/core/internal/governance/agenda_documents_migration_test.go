@@ -11,6 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
 
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 	"github.com/AndriiOpryshko/spilno/services/core/migrations"
 )
@@ -19,7 +22,7 @@ import (
 // schema without agenda_item_documents (version 55), migrates, and checks what the backfill linked (AC-66).
 func TestOpenProtocolsKeepTheirDocuments(t *testing.T) {
 	ctx := context.Background()
-	_, owner, a, _ := testdb.NewTwoAssociationsWithOwner(t)
+	pool, owner, a, _ := testdb.NewTwoAssociationsWithOwner(t)
 	sqlDB := stdlib.OpenDBFromPool(owner)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
@@ -44,7 +47,7 @@ func TestOpenProtocolsKeepTheirDocuments(t *testing.T) {
 	document := func(previous *uuid.UUID) uuid.UUID {
 		file, doc := id(), id()
 		exec(`INSERT INTO files (id, association_id, drive_file_id, drive_revision_id, sha256, size_bytes, media_type, original_name, uploaded_by_member_id)
-			VALUES ($1, $2, $3, 'r1', sha256('x'), 1, 'application/pdf', 'test.pdf', $4)`, file, assoc, file.String(), member)
+			VALUES ($1, $2, $3, 'r1', sha256('x'), 1, 'application/pdf', $4, $5)`, file, assoc, file.String(), doc.String()+".pdf", member)
 		exec(`INSERT INTO case_documents (id, association_id, case_id, file_id, previous_version_id, created_by_member_id)
 			VALUES ($1, $2, $3, $4, $5, $6)`, doc, assoc, caseID, file, previous, member)
 		return doc
@@ -53,8 +56,12 @@ func TestOpenProtocolsKeepTheirDocuments(t *testing.T) {
 	latest, second := document(&first), document(nil)
 
 	// protocol stores a protocol of its own meeting with one item from the справа, its wording and a слот with a value.
+	var draftProtocol uuid.UUID
 	protocol := func(state string) (item uuid.UUID) {
 		meeting, protocol, item, slot := id(), id(), id(), id()
+		if state == "draft" {
+			draftProtocol = protocol
+		}
 		exec(`INSERT INTO meetings (id, association_id, title, kind, held_at, ends_at, location, quorum_required)
 			VALUES ($1, $2, 'Test meeting', 'REGULAR', now(), now() + interval '1 hour', 'Test hall', true)`, meeting, assoc)
 		exec(`INSERT INTO protocols (id, association_id, meeting_id, state, revision, created_by_member_id)
@@ -101,6 +108,31 @@ func TestOpenProtocolsKeepTheirDocuments(t *testing.T) {
 		}
 	}
 	check()
+
+	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(), postgres.NewDocuments(),
+		app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster()), postgres.NewRoster(), postgres.NewRoster())
+	err = db.InAssociation(ctx, pool, assoc, "head@example.test", func(ctx context.Context) error {
+		v, err := drafts.Get(ctx, assoc, draftProtocol)
+		if err != nil {
+			return err
+		}
+		it := v.Protocol.Items[0]
+		var shown []string
+		for _, d := range v.ItemDocuments[it.ID] {
+			shown = append(shown, d.Document.File.Name)
+		}
+		want := []string{latest.String() + ".pdf", second.String() + ".pdf"}
+		if subject := it.Versions[len(it.Versions)-1].Subject; subject == nil || *subject != "Test subject" || !slices.Equal(shown, want) {
+			t.Errorf("opened: subject %v, documents %v, want %v", subject, shown, want)
+		}
+		if len(it.Slots) != 1 || len(it.Slots[0].Values) != 1 || *it.Slots[0].Values[0].AmountKopiyky != 100 {
+			t.Errorf("slots = %+v, want the value", it.Slots)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	raw, err := os.ReadFile("../../migrations/00057_backfill_agenda_item_documents.sql")
 	if err != nil {

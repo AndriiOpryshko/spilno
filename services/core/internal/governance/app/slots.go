@@ -28,7 +28,7 @@ func (s *DraftService) ConfirmSlot(ctx context.Context, association, protocolID,
 	if err != nil {
 		return ProtocolView{}, err
 	}
-	return s.changeSlots(ctx, association, &rec, revision, func(c slotChange) error {
+	return s.change(ctx, association, &rec, revision, func(c draftChange) error {
 		if !slices.ContainsFunc(slot.Values, func(v ports.SlotValueRecord) bool { return v.ID == valueID }) {
 			return &domain.CodedFieldsError{Code: domain.CodeSlotValueInvalid, Fields: []domain.FieldIssue{
 				{Pointer: "/slot_value_id", Detail: "is not a value of this slot"},
@@ -45,7 +45,7 @@ func (s *DraftService) CorrectSlot(ctx context.Context, association, protocolID,
 	if err != nil {
 		return ProtocolView{}, err
 	}
-	return s.changeSlots(ctx, association, &rec, revision, func(c slotChange) error {
+	return s.change(ctx, association, &rec, revision, func(c draftChange) error {
 		v, err := s.humanValue(ctx, association, rec, domain.SlotKind(slot.Kind), in, c)
 		if err != nil {
 			return err
@@ -58,15 +58,11 @@ func (s *DraftService) CorrectSlot(ctx context.Context, association, protocolID,
 
 // AddSlot adds a confirmed слот рішення with a person's value to the agenda item (AC-28).
 func (s *DraftService) AddSlot(ctx context.Context, association, protocolID, itemID uuid.UUID, kind domain.SlotKind, in domain.SlotValueInput, revision int) (ProtocolView, error) {
-	rec, err := s.record(ctx, association, protocolID)
+	rec, i, err := s.item(ctx, association, protocolID, itemID)
 	if err != nil {
 		return ProtocolView{}, err
 	}
-	i := slices.IndexFunc(rec.Items, func(it ports.AgendaItemRecord) bool { return it.ID == itemID })
-	if i < 0 {
-		return ProtocolView{}, ErrAgendaItemNotFound
-	}
-	return s.changeSlots(ctx, association, &rec, revision, func(c slotChange) error {
+	return s.change(ctx, association, &rec, revision, func(c draftChange) error {
 		v, err := s.humanValue(ctx, association, rec, kind, in, c)
 		if err != nil {
 			return err
@@ -78,25 +74,28 @@ func (s *DraftService) AddSlot(ctx context.Context, association, protocolID, ite
 	})
 }
 
-// slotChange is who changes a слот рішення, when, and the revision the change makes.
-type slotChange struct {
+// draftChange is who changes a draft, when, and the revision the change makes.
+type draftChange struct {
 	by       uuid.UUID
 	at       time.Time
 	revision int
 }
 
 // confirm records the confirmation of the value valueID of slot.
-func (c slotChange) confirm(slot *ports.SlotRecord, valueID uuid.UUID) {
+func (c draftChange) confirm(slot *ports.SlotRecord, valueID uuid.UUID) {
 	slot.Status = string(domain.SlotStatusConfirmed)
 	slot.Confirmations = append(slot.Confirmations, ports.SlotConfirmationRecord{
 		ID: newID(), SlotValueID: valueID, ProtocolRevision: c.revision, ConfirmedByMemberID: c.by, At: c.at,
 	})
 }
 
-// changeSlots runs the protocol guard for a writer who read rec at revision, lets apply change its slots and
-// saves it.
-func (s *DraftService) changeSlots(ctx context.Context, association uuid.UUID, rec *ports.ProtocolRecord, revision int,
-	apply func(slotChange) error,
+// errUnchanged is apply's answer when there is nothing to change: the draft is read and nothing is written.
+var errUnchanged = errors.New("nothing to change")
+
+// change runs the protocol guard for a writer who read rec at revision, lets apply check and change rec and saves
+// it. writes run after the save, whose guard UPDATE comes first: a writer who lost the race writes nothing.
+func (s *DraftService) change(ctx context.Context, association uuid.UUID, rec *ports.ProtocolRecord, revision int,
+	apply func(draftChange) error, writes ...func() error,
 ) (ProtocolView, error) {
 	by, err := s.member(ctx, association)
 	if err != nil {
@@ -110,12 +109,20 @@ func (s *DraftService) changeSlots(ctx context.Context, association uuid.UUID, r
 	if eff != (domain.Effects{}) {
 		return ProtocolView{}, errOutOfDraft()
 	}
-	if err := apply(slotChange{by: by, at: at, revision: p.Revision()}); err != nil {
+	switch err := apply(draftChange{by: by, at: at, revision: p.Revision()}); {
+	case errors.Is(err, errUnchanged):
+		return s.Get(ctx, association, rec.ID)
+	case err != nil:
 		return ProtocolView{}, err
 	}
 	rec.Revision = p.Revision()
 	if err := s.protocols.Save(ctx, association, *rec, revision); err != nil {
 		return ProtocolView{}, err
+	}
+	for _, write := range writes {
+		if err := write(); err != nil {
+			return ProtocolView{}, err
+		}
 	}
 	return s.Get(ctx, association, rec.ID)
 }
@@ -123,7 +130,7 @@ func (s *DraftService) changeSlots(ctx context.Context, association uuid.UUID, r
 // humanValue checks in against kind, its document against the protocol and its person against the roster,
 // and returns the value to store.
 func (s *DraftService) humanValue(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord, kind domain.SlotKind,
-	in domain.SlotValueInput, c slotChange,
+	in domain.SlotValueInput, c draftChange,
 ) (ports.SlotValueRecord, error) {
 	var fields []domain.FieldIssue
 	if err := domain.CheckSlotValue(kind, in); err != nil {
@@ -201,6 +208,19 @@ func (s *DraftService) record(ctx context.Context, association, id uuid.UUID) (p
 		return ports.ProtocolRecord{}, ErrProtocolNotFound
 	}
 	return rec, nil
+}
+
+// item is the stored protocol and the index of its agenda item with the id.
+func (s *DraftService) item(ctx context.Context, association, protocolID, itemID uuid.UUID) (ports.ProtocolRecord, int, error) {
+	rec, err := s.record(ctx, association, protocolID)
+	if err != nil {
+		return ports.ProtocolRecord{}, 0, err
+	}
+	i := slices.IndexFunc(rec.Items, func(it ports.AgendaItemRecord) bool { return it.ID == itemID })
+	if i < 0 {
+		return ports.ProtocolRecord{}, 0, ErrAgendaItemNotFound
+	}
+	return rec, i, nil
 }
 
 // slot is the stored protocol and its slot with the id, in place.

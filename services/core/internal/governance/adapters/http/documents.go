@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
@@ -54,10 +55,7 @@ func (h *Handler) ListDocuments(ctx context.Context, req gen.ListDocumentsReques
 	}
 	out := gen.ListDocuments200JSONResponse{Items: make([]gen.LibraryDocument, len(page.Items))}
 	for i, d := range page.Items {
-		out.Items[i] = gen.LibraryDocument{
-			Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), UsedIn: []gen.DocumentUse{},
-			CreatedByMemberId: d.CreatedByMemberID, CreatedAt: d.CreatedAt.UTC(),
-		}
+		out.Items[i] = libraryDocumentToAPI(d)
 	}
 	if page.NextCursor != "" {
 		out.NextCursor = &page.NextCursor
@@ -188,10 +186,27 @@ func documentNotFound(id uuid.UUID) gen.NotFoundApplicationProblemPlusJSONRespon
 	return notFound("no document with id " + id.String())
 }
 
+func libraryDocumentToAPI(d ports.LibraryDocument) gen.LibraryDocument {
+	return gen.LibraryDocument{
+		Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), UsedIn: usedInToAPI(d.UsedIn),
+		CreatedByMemberId: d.CreatedByMemberID, CreatedAt: d.CreatedAt.UTC(),
+	}
+}
+
+func usedInToAPI(uses []ports.DocumentUse) []gen.DocumentUse {
+	out := make([]gen.DocumentUse, len(uses))
+	for i, u := range uses {
+		out[i] = gen.DocumentUse{
+			ProtocolId: u.ProtocolID, MeetingDate: openapi_types.Date{Time: kyivDate(u.HeldAt)}, State: gen.ProtocolState(u.State),
+		}
+	}
+	return out
+}
+
 func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
 	out := gen.LibraryDocumentDetail{
 		Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), CreatedByMemberId: d.CreatedByMemberID,
-		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, UsedIn: []gen.DocumentUse{}, Versions: make([]gen.DocumentVersion, len(d.Versions)),
+		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, UsedIn: usedInToAPI(d.UsedIn), Versions: make([]gen.DocumentVersion, len(d.Versions)),
 	}
 	for i, v := range d.Versions {
 		out.Versions[i] = gen.DocumentVersion{Id: v.ID, PreviousVersionId: v.PreviousVersionID, CreatedAt: v.CreatedAt.UTC()}

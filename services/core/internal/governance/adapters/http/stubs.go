@@ -31,10 +31,6 @@ func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssista
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) SaveAgendaItemWording(_ context.Context, _ gen.SaveAgendaItemWordingRequestObject) (gen.SaveAgendaItemWordingResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) ListAssistantTurns(_ context.Context, _ gen.ListAssistantTurnsRequestObject) (gen.ListAssistantTurnsResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
@@ -64,30 +60,6 @@ func (h *Handler) LockProtocolWithSignedCopy(_ context.Context, _ gen.LockProtoc
 }
 
 func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequestObject) (gen.WithdrawProtocolResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) CreateProtocol(_ context.Context, _ gen.CreateProtocolRequestObject) (gen.CreateProtocolResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) UpdateProtocolMeeting(_ context.Context, _ gen.UpdateProtocolMeetingRequestObject) (gen.UpdateProtocolMeetingResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) AddAgendaItem(_ context.Context, _ gen.AddAgendaItemRequestObject) (gen.AddAgendaItemResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) DeleteAgendaItem(_ context.Context, _ gen.DeleteAgendaItemRequestObject) (gen.DeleteAgendaItemResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) LinkAgendaItemDocuments(_ context.Context, _ gen.LinkAgendaItemDocumentsRequestObject) (gen.LinkAgendaItemDocumentsResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) UnlinkAgendaItemDocument(_ context.Context, _ gen.UnlinkAgendaItemDocumentRequestObject) (gen.UnlinkAgendaItemDocumentResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
 

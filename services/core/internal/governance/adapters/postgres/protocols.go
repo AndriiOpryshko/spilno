@@ -82,6 +82,14 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 				return err
 			}
 		}
+		for _, l := range it.Links {
+			if err := q.InsertAgendaItemDocument(ctx, sqlcgen.InsertAgendaItemDocumentParams{
+				ID: uuidOf(l.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), DocumentID: uuidOf(l.DocumentID),
+				CreatedByMemberID: uuidOf(l.CreatedByMemberID),
+			}); err != nil {
+				return err
+			}
+		}
 		for _, s := range it.Slots {
 			if err := appendSlot(ctx, q, a, it.ID, s); err != nil {
 				return err
@@ -177,6 +185,28 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 	return out, nil
 }
 
+func (Protocols) Unlink(ctx context.Context, association, item, link uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.DeleteAgendaItemDocument(ctx, sqlcgen.DeleteAgendaItemDocumentParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item), ID: uuidOf(link),
+	})
+	return err
+}
+
+func (Protocols) DeleteItem(ctx context.Context, association, protocol, item uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.DeleteAgendaItem(ctx, sqlcgen.DeleteAgendaItemParams{
+		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol), ID: uuidOf(item),
+	})
+	return referenced(err, domain.ErrAgendaItemVoted)
+}
+
 func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
 	q, err := queries(ctx)
 	if err != nil {
@@ -246,6 +276,18 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlc
 			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
 			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
 			Description: textPtr(v.Description),
+		})
+	}
+
+	links, err := q.ListAgendaItemDocuments(ctx, sqlcgen.ListAgendaItemDocumentsParams{AssociationID: a, ProtocolID: pid})
+	if err != nil {
+		return ports.ProtocolRecord{}, false, err
+	}
+	for _, l := range links {
+		it := itemAt[uuid.UUID(l.AgendaItemID.Bytes)]
+		it.Links = append(it.Links, ports.ItemDocumentRecord{
+			ID: uuid.UUID(l.ID.Bytes), DocumentID: uuid.UUID(l.DocumentID.Bytes),
+			CreatedByMemberID: uuid.UUID(l.CreatedByMemberID.Bytes),
 		})
 	}
 

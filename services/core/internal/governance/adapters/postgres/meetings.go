@@ -70,6 +70,18 @@ func (s *Meetings) Get(ctx context.Context, associationID, id uuid.UUID) (domain
 	return toDomain(row), nil
 }
 
+func (s *Meetings) Update(ctx context.Context, associationID uuid.UUID, m domain.Meeting) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = q.UpdateMeeting(ctx, sqlcgen.UpdateMeetingParams{
+		HeldAt: pgtype.Timestamptz{Time: m.HeldAt, Valid: true}, EndsAt: timestamptzOf(m.EndsAt),
+		ChairBoardMemberID: chairOf(m.ChairBoardMemberID), AssociationID: uuidOf(associationID), ID: uuidOf(m.ID),
+	})
+	return err
+}
+
 func (s *Meetings) List(ctx context.Context, associationID uuid.UUID, after *ports.MeetingKey, limit int) ([]domain.Meeting, error) {
 	// limit is bounded by app.MaxPageSize, so it fits int32.
 	arg := sqlcgen.ListMeetingsParams{AssociationID: uuidOf(associationID), RowLimit: int32(limit)}

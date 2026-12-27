@@ -531,11 +531,27 @@ describe('the settings of a self-hosted installation', () => {
     expect(await screen.findByDisplayValue('Теж не збережено')).toBeVisible();
   });
 
+  it('stays on the tab the browser went back to when the other one is focused', async () => {
+    const router = open(at('/settings'));
+    await dataForm();
+    choose('company');
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
+    router.history.back();
+    await waitFor(() => expect(selected()).toEqual([uk.settingsTabs.association]));
+    // What the browser does on a return to the window: the focus is still on the tab pressed last.
+    fireEvent.focus(tab('company'));
+    await expect(waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }), { timeout: 300 })).rejects.toThrow();
+    expect(selected()).toEqual([uk.settingsTabs.association]);
+  });
+
   it('moves between the tabs with the arrow keys', async () => {
     const router = open(at('/settings'));
     await dataForm();
     tab('association').focus();
     fireEvent.keyDown(tab('association'), { key: 'ArrowRight' });
+    await waitFor(() => expect(tab('company')).toHaveFocus());
+    expect(router.state.location.search).toEqual({});
+    fireEvent.keyDown(tab('company'), { key: 'Enter' });
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
   });
 

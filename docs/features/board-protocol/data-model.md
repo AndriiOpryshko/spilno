@@ -506,7 +506,7 @@ Append-only (ADR-0019): every save and every confirmation inserts a full row; th
 | `currency` | VARCHAR(3) | NOT NULL | `UAH`, set by the app |
 | `net_confirmed_by_member_id`, `vat_…`, `total_…` | UUID | NULL, FK → `board_members(id)` | Carried to the next revision while the amount is unchanged (AC-49) |
 | `net_confirmed_at`, `vat_…`, `total_…` | TIMESTAMPTZ | NULL | Set together with the column above |
-| `amounts_state` | VARCHAR(16) | NOT NULL | `no_amounts` · `needs_review` · `confirmed`, computed in `domain` (AC-50); stored so that the library filters by it |
+| `amounts_state` | VARCHAR(16) | NOT NULL | `no_card` · `no_amounts` · `needs_review` · `confirmed`, computed in `domain` (AC-50); stored so that the library filters by it. `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that no person has saved since; `no_amounts`: a card saved by a person without amounts |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 ### governance — protocol aggregate

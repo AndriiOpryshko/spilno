@@ -14,7 +14,8 @@ const t = uk.documents;
 // The file beside its card (AC-54): the bytes shown from a blob: URL typed by the media type the server sniffed,
 // so an upload never runs as a page of spilno (ADR-0019).
 export function DocumentPreview({ associationId, file }: { associationId: string; file: FileRef }) {
-  const showable = allowedTypes.includes(file.media_type);
+  // A browser without a PDF viewer leaves the frame blank and downloads the file on its own.
+  const showable = allowedTypes.includes(file.media_type) && !(file.media_type === 'application/pdf' && navigator.pdfViewerEnabled === false);
   // A stored file never changes.
   const query = useDownloadFile(associationId, file.id, { query: { enabled: showable, retry: false, staleTime: Infinity } });
   const bytes = query.data?.data;

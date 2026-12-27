@@ -471,6 +471,16 @@ describe('the document beside the card (AC-54)', () => {
     expect(revoked).toHaveLength(created.length);
   });
 
+  it('says that a PDF cannot be shown in a browser without a PDF viewer, and fetches nothing into a frame', async () => {
+    vi.stubGlobal('navigator', Object.create(navigator, { pdfViewerEnabled: { value: false } }));
+    await openCard();
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.previewFailed);
+    expect(screen.queryByTitle('koshtorys-2.pdf')).toBeNull();
+    expect(screen.queryByRole('button', { name: t.previewRetry })).toBeNull();
+    expect(screen.getByRole('link', { name: t.download })).toBeInTheDocument();
+    expect(created).toHaveLength(0);
+  });
+
   it('shows an image with its name as the alternative text', async () => {
     const d = document(v2);
     documents = { [v2]: { ...d, file: { ...d.file, original_name: 'photo.png', media_type: 'image/png' } } };

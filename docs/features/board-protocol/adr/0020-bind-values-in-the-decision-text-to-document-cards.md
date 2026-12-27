@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted
 owner: "Andrii Opryshko"
 reviewers: []
 updated_at: "2026-12-27"
@@ -10,7 +10,7 @@ ticket: ""
 
 # 0020 — Bind values in the decision text to document cards
 
-- **Status:** Proposed (accepted with the product owner's «ок» on task B)
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Deciders:** Andrii Opryshko (product owner), with Claude
 - **Amends:** [ADR-0011](./0011-store-decision-text-as-fragments-with-slot-placeholders.md) (one more fragment kind), [ADR-0009](./0009-track-draft-lifecycle-with-states-and-revision-numbers.md) (a card change does not raise the protocol's revision)

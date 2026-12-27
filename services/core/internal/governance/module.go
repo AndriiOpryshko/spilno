@@ -67,6 +67,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
+		Templates: app.NewTemplateService(postgres.NewTemplates(), postgres.NewDocuments(), postgres.NewRoster()),
 	}, hasStorage, access)
 	return &Module{handler: handler, roster: roster, files: files, cases: cases, documents: documents}
 }

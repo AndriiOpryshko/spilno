@@ -32,22 +32,6 @@ func (h *Handler) ApplyItemProposal(_ context.Context, _ gen.ApplyItemProposalRe
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) ListDecisionTemplates(_ context.Context, _ gen.ListDecisionTemplatesRequestObject) (gen.ListDecisionTemplatesResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) CreateDecisionTemplate(_ context.Context, _ gen.CreateDecisionTemplateRequestObject) (gen.CreateDecisionTemplateResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) SaveDecisionTemplate(_ context.Context, _ gen.SaveDecisionTemplateRequestObject) (gen.SaveDecisionTemplateResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) DeleteDecisionTemplate(_ context.Context, _ gen.DeleteDecisionTemplateRequestObject) (gen.DeleteDecisionTemplateResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) CopyWithdrawnProtocol(_ context.Context, _ gen.CopyWithdrawnProtocolRequestObject) (gen.CopyWithdrawnProtocolResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

@@ -93,6 +93,14 @@ const (
 	CodeProposalInputInvalid = "governance.proposal_input_invalid"
 )
 
+// Problem codes of decision templates (ADR-0023); each is listed in ErrorRegistry.
+const (
+	// CodeTemplateConflict refuses a change or deletion made from a stale revision (AC-90).
+	CodeTemplateConflict = "governance.template_conflict"
+	// CodeTemplateLimitReached refuses a template over MaxDecisionTemplates (AC-90).
+	CodeTemplateLimitReached = "governance.template_limit_reached"
+)
+
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
@@ -172,4 +180,6 @@ var ErrorRegistry = []ErrorDef{
 	{CodeProposalInProgress, http.StatusConflict},
 	{CodeProposalOutdated, http.StatusConflict},
 	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},
+	{CodeTemplateConflict, http.StatusConflict},
+	{CodeTemplateLimitReached, http.StatusConflict},
 }

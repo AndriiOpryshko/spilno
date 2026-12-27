@@ -1487,7 +1487,8 @@ paths:
         "409":
           description: |
             `governance.document_in_use`: a version is linked to an agenda item, is the source of a decision value
-            or was given to the assistant, or its справа is behind a protocol that is no longer a draft.
+            or was given to the assistant, is the basis of a decision template, or its справа is behind a
+            protocol that is no longer a draft.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2162,6 +2163,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+              examples: { template_limit_reached: { $ref: "#/components/examples/TemplateLimitReached" } }
         "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/decision-templates/{template_id}:
     parameters:
@@ -2906,6 +2908,7 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+          examples: { template_conflict: { $ref: "#/components/examples/TemplateStale" } }
     ProtocolEditConflict:
       description: |
         `governance.draft_revision_conflict` — the draft changed since the shown revision, reload (ADR-0009);
@@ -3128,9 +3131,13 @@ components:
     ProtocolNotDeletable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: Справу або її документ використано в протоколі чи в шаблоні рішень }
     DocumentInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ уже використано в протоколі, тому його не можна видалити." }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ використовується в протоколі або в шаблоні рішень, тому його не можна видалити." }
+    TemplateStale:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_conflict, detail: "Шаблон щойно змінили. Оновіть сторінку." }
+    TemplateLimitReached:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_limit_reached, detail: "Вже є 20 шаблонів. Видаліть непотрібний, щоб додати новий." }
     DriveNotConnected:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.drive_not_connected, detail: Спершу підключіть сховище документів ОСББ }
     SettingsMissing:

@@ -171,7 +171,9 @@ SELECT (EXISTS (SELECT 1 FROM agenda_item_documents l
      OR EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = ANY(sqlc.arg(ids)::uuid[]))
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
-                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
+                WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = ANY(sqlc.arg(ids)::uuid[]))
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = sqlc.arg(association_id) AND dt.basis_document_id = ANY(sqlc.arg(ids)::uuid[])))::bool;
 
 -- name: DeleteCardsOfDocuments :exec
 DELETE FROM document_card_revisions
@@ -272,6 +274,8 @@ SELECT (EXISTS (SELECT 1 FROM slot_values v
                 WHERE v.association_id = sqlc.arg(association_id) AND v.source_document_id = sqlc.arg(document_id)::uuid)
      OR EXISTS (SELECT 1 FROM assistant_turn_documents t
                 WHERE t.association_id = sqlc.arg(association_id) AND t.case_document_id = sqlc.arg(document_id)::uuid)
+     OR EXISTS (SELECT 1 FROM decision_templates dt
+                WHERE dt.association_id = sqlc.arg(association_id) AND dt.basis_document_id = sqlc.arg(document_id)::uuid)
      OR EXISTS (SELECT 1 FROM case_documents d
                 JOIN agenda_items i ON i.case_id = d.case_id AND i.association_id = d.association_id
                 JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id

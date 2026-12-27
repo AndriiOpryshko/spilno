@@ -123,7 +123,7 @@ func (h *Handler) DeleteDocument(ctx context.Context, req gen.DeleteDocumentRequ
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeDocumentInUse {
 		return gen.DeleteDocument409ApplicationProblemPlusJSONResponse{
 			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code),
-			Detail: ptr("Документ уже використано в протоколі, тому його не можна видалити."),
+			Detail: ptr("Документ використовується в протоколі або в шаблоні рішень, тому його не можна видалити."),
 		}, nil
 	}
 	if err != nil {
@@ -267,7 +267,7 @@ func (h *Handler) SplitDocument(ctx context.Context, req gen.SplitDocumentReques
 		case domain.CodeDocumentNotSplittable:
 			return conflict("Цей файл не можна розділити. Завантажте документи окремо"), nil
 		case domain.CodeDocumentInUse:
-			return conflict("Документ уже використано в протоколі, тому його не можна розділити."), nil
+			return conflict("Документ використовується в протоколі або в шаблоні рішень, тому його не можна розділити."), nil
 		case domain.CodeDocumentInText:
 			return conflict(draftConflicts[de.Code]), nil
 		case domain.CodeDocumentUnreadable:

@@ -1187,6 +1187,7 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+              examples: { template_limit_reached: { $ref: "#/components/examples/TemplateLimitReached" } }
         "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/decision-templates/{template_id}:
     parameters:
@@ -1876,6 +1877,7 @@ components:
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
+          examples: { template_conflict: { $ref: "#/components/examples/TemplateStale" } }
     ProtocolEditConflict:
       description: |
         `governance.draft_revision_conflict` — the draft changed since the shown revision, reload (ADR-0009);
@@ -2008,7 +2010,7 @@ components:
     ProtocolNotDeletable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: Справу або її документ використано в протоколі чи в шаблоні рішень }
     ProposalInProgress:
       value: { type: about:blank, title: Conflict, status: 409, detail: "a proposal of this item is being made", code: governance.proposal_in_progress }
     ProposalOutdated:
@@ -2045,7 +2047,11 @@ components:
     DocumentNotSplittable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_not_splittable, detail: Цей файл не можна розділити. Завантажте документи окремо }
     DocumentInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ уже використано в протоколі, тому його не можна видалити. }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: Документ використовується в протоколі або в шаблоні рішень, тому його не можна видалити. }
+    TemplateStale:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_conflict, detail: "Шаблон щойно змінили. Оновіть сторінку." }
+    TemplateLimitReached:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.template_limit_reached, detail: "Вже є 20 шаблонів. Видаліть непотрібний, щоб додати новий." }
     DocumentInText:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
     DraftRevisionConflict:

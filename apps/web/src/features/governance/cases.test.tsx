@@ -6,7 +6,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAddCaseDocumentUrl, getDeleteCaseUrl, getDownloadFileUrl, getGetCaseUrl, getListCasesUrl } from '@/api/gen/endpoints/governance/governance';
+import { getAddCaseDocumentUrl, getDeleteCaseUrl, getDownloadFileUrl, getGetCaseUrl, getGetDocumentQueryKey, getListCasesUrl, getListDocumentsQueryKey } from '@/api/gen/endpoints/governance/governance';
 import { formatDate, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -80,6 +80,7 @@ let uploadAnswer: () => Response;
 let deleteAnswer: () => Response;
 let protocolIds: string[];
 let calls: string[];
+let queryClient: QueryClient;
 let uploads: Array<{ path: string; file: File | null; previous: string | null; date: string | null }>;
 let listPages: Record<string, { items: typeof cases; next_cursor: string | null }>;
 
@@ -127,7 +128,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
 }
 
 function open(initial: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [initial] }) });
   render(
     <QueryClientProvider client={queryClient}>
@@ -159,6 +160,9 @@ const openCase = async () => {
   open(casePath);
   await screen.findByRole('heading', { level: 1, name: roofTitle });
 };
+// What the library and a document card leave in the cache.
+const libraryKeys = [[...getListDocumentsQueryKey(lypky), 'pages'], getGetDocumentQueryKey(lypky, estimateV1)];
+const seedLibrary = () => libraryKeys.forEach((key) => queryClient.setQueryData(key, {}));
 
 beforeEach(() => {
   disabledFromStart = false;
@@ -290,6 +294,14 @@ describe('uploading a document (AC-09, AC-28)', () => {
     expect(uploads[0]?.path).toBe(getAddCaseDocumentUrl(lypky, roofId));
     expect(uploads[0]?.file?.name).toBe('kosztorys.pdf');
     expect(screen.queryAllByRole('alert')).toEqual([]);
+  });
+
+  it('marks the cached library and document cards stale after an upload', async () => {
+    await openCase();
+    seedLibrary();
+    attach(pdf());
+    send();
+    await waitFor(() => libraryKeys.forEach((key) => expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)));
   });
 
   it('sends no previous_version_id and no document_date for a plain upload (F4.3)', async () => {
@@ -497,6 +509,15 @@ describe('deleting a справа (AC-43)', () => {
 
     await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
     expect(deletes()).toEqual([`DELETE ${getDeleteCaseUrl(lypky, roofId)}`]);
+  });
+
+  it('drops the cached library and document cards: the documents went with the справа', async () => {
+    const router = open(casePath);
+    const dialog = await askToDelete();
+    seedLibrary();
+    fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.confirm }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+    for (const key of libraryKeys) expect(queryClient.getQueryState(key)).toBeUndefined();
   });
 
   it('deletes nothing when the person changes their mind', async () => {

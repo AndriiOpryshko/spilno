@@ -22,7 +22,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
 # T45 — Document library with versions and a card confirmed by hand

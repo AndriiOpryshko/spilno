@@ -21,7 +21,7 @@ files_hint:
   - "apps/web/e2e/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "in_progress"
 ---
 
 # T46 — Protocol page
@@ -75,14 +75,14 @@ a sum in its text is read from the confirmed card of a document.
 
 ## Definition of Done
 
-- [ ] Each AC-55–AC-67 has a test that fails without the change
-- [ ] A test runs the migrations over a database with a draft started from a справа that holds two versions of one document
+- [x] Each AC-55–AC-67 has a test that fails without the change
+- [x] A test runs the migrations over a database with a draft started from a справа that holds two versions of one document
       and a слот рішення: the draft opens with its name, the newest version and the value; a signed protocol gets no rows
-- [ ] A second association can neither see nor change any of it, including linking its document by id
-- [ ] Two concurrent changes of one protocol: exactly one succeeds; the text the loser typed stays on the screen
-- [ ] A sum confirmed on the card appears in two drafts that use the document, with «було / стало» in each
-- [ ] A new version of a replaced document is refused through a справа too
-- [ ] Stories pass the a11y check; e2e covers new protocol → upload → confirm → text → new version → changed sum → «Перед PDF»
-- [ ] The e2e specs that went through «Справи» go through the new page, none is dropped
-- [ ] No name, number, counterparty, amount or text in logs
-- [ ] `mise run lint`, `mise run test`, `mise run e2e` green
+- [x] A second association can neither see nor change any of it, including linking its document by id
+- [x] Two concurrent changes of one protocol: exactly one succeeds; the text the loser typed stays on the screen
+- [x] A sum confirmed on the card appears in two drafts that use the document, with «було / стало» in each
+- [x] A new version of a replaced document is refused through a справа too
+- [x] Stories pass the a11y check; e2e covers new protocol → upload → confirm → text → new version → changed sum → «Перед PDF»
+- [x] The e2e specs that went through «Справи» go through the new page, none is dropped
+- [x] No name, number, counterparty, amount or text in logs
+- [x] `mise run lint`, `mise run test`, `mise run e2e` green

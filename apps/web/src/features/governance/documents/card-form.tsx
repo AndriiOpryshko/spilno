@@ -1,7 +1,7 @@
 import { useIsMutating, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 
-import { getUploadDocumentMutationKey, useConfirmDocumentAmount, useListBoardMembers, useSaveDocumentCard, type UploadDocumentMutationVariables } from '@/api/gen/endpoints/governance/governance';
+import { getUploadDocumentMutationKey, useConfirmDocumentAmount, getSplitDocumentMutationKey, type SplitDocumentMutationVariables, useListBoardMembers, useSaveDocumentCard, type UploadDocumentMutationVariables } from '@/api/gen/endpoints/governance/governance';
 import { DocumentKind, type LibraryDocumentDetail } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -15,10 +15,11 @@ import { uk } from '@/i18n/uk';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import type { ProblemError } from '../upload-refusal';
-import { amounts, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
+import { amounts, applyReading, cardRefusal, type ControlProps, Field, fromCard, modelFields, readAmount, Sums, toInput, type Values } from './amounts';
 import { DocumentUpload } from './document-upload';
-import { type Draft, useReading } from './reading';
+import { changes, type Draft, useReading } from './reading';
 import { storeDocument } from './shared';
+import { SplitOffer } from './split';
 
 const t = uk.documents;
 // No maxLength here: it would cut pasted text silently; the server refuses and names the field (AC-48).
@@ -28,11 +29,16 @@ const texts = ['number', 'counterparty', 'subject', 'due_text'] as const;
 export function CardForm({
   associationId,
   detail,
+  protocol,
+  fromSplit,
   refetch,
   onUploaded,
 }: {
   associationId: string;
   detail: LibraryDocumentDetail;
+  protocol?: string;
+  // Opened as one of the documents a file was split into.
+  fromSplit?: boolean;
   refetch: () => Promise<{ isError: boolean }>;
   onUploaded: (document: LibraryDocumentDetail) => void;
 }) {
@@ -40,14 +46,20 @@ export function CardForm({
   const queryClient = useQueryClient();
   // What the person types, and the card they started from. Until the first keystroke the form follows the server;
   // from then on a refetch changes neither, so typed values stay and the old revision is sent (AC-51).
-  const [draft, setDraft] = useState<Draft>();
+  // After a split a card nobody has saved opens already filled with what the model read in it (AC-79), nothing saved.
+  const [draft, setDraft] = useState<Draft | undefined>(() => {
+    const { card, reading, superseded } = detail;
+    if (!fromSplit || superseded || card.revision > 0 || !reading?.unsaved || reading.parts.length > 0) return undefined;
+    const filled = applyReading(fromCard(card), reading, 'all');
+    return changes(fromCard(card), filled) ? { base: card, values: filled, reading, auto: filled } : undefined;
+  });
   const [unread, setUnread] = useState<string[]>([]);
   const base = draft?.base ?? detail.card;
   const saved = fromCard(base);
   const values = draft?.values ?? saved;
   const dirty = (Object.keys(saved) as (keyof Values)[]).some((name) => values[name] !== saved[name]);
 
-  const blocker = useLeaveBlocker(() => dirty);
+  const blocker = useLeaveBlocker(() => dirty && (!draft?.auto || changes(draft.auto, values)));
 
   const onSuccess = (response: { data: LibraryDocumentDetail }) => {
     storeDocument(queryClient, associationId, response);
@@ -61,6 +73,11 @@ export function CardForm({
     predicate: (m) => (m.state.variables as UploadDocumentMutationVariables | undefined)?.data.previous_version_id === detail.id,
   });
   const writing = save.isPending || confirm.isPending || uploading > 0;
+  const splitting =
+    useIsMutating({
+      mutationKey: getSplitDocumentMutationKey(),
+      predicate: (m) => (m.state.variables as SplitDocumentMutationVariables | undefined)?.documentId === detail.id,
+    }) > 0;
   const replaced = detail.superseded;
   // The roster names who confirmed. shortcut: the first 100 entries; an unnamed one shows the date only.
   const anyConfirmed = amounts.some((name) => base[name].confirmed_at);
@@ -75,7 +92,7 @@ export function CardForm({
     associationId,
     detail,
     form: { ...draft, base, values },
-    busy: writing,
+    busy: writing || splitting,
     refetch,
     onStart: reset,
     onApply: (next) => {
@@ -85,7 +102,7 @@ export function CardForm({
     },
     onLoadCurrent: () => void loadCurrent(),
   });
-  const busy = writing || read.reading;
+  const busy = writing || splitting || read.reading;
   const fromModel = modelFields(values, [draft?.reading, detail.card_reading]);
   const { gone, code, named, refusal } = cardRefusal(failed);
   const errorOf = (field: string) => {
@@ -125,6 +142,19 @@ export function CardForm({
 
   return (
     <div className="min-w-0 space-y-4">
+      {!replaced && !!detail.reading?.parts.length && (
+        <SplitOffer
+          key={detail.reading.id}
+          associationId={associationId}
+          detail={detail}
+          reading={detail.reading}
+          protocol={protocol}
+          typed={dirty}
+          busy={busy}
+          onStart={reset}
+          onLoadCurrent={() => void loadCurrent()}
+        />
+      )}
       <form noValidate onSubmit={submit} className="grid gap-4 rounded-lg border bg-card p-4">
         {read.panel}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -199,7 +229,7 @@ export function CardForm({
       <DocumentUpload
         associationId={associationId}
         previousVersionId={detail.id}
-        blocked={replaced ? t.replaced : read.reading ? t.waitReading : dirty ? t.saveBeforeVersion : undefined}
+        blocked={replaced ? t.replaced : splitting ? t.readBusy : read.reading ? t.waitReading : dirty ? t.saveBeforeVersion : undefined}
         onUploaded={onUploaded}
         onSuperseded={() => void refetch()}
       />

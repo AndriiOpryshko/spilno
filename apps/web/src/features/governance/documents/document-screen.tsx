@@ -1,4 +1,5 @@
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
+import { useCallback } from 'react';
 
 import { useGetDocument } from '@/api/gen/endpoints/governance/governance';
 import type { LibraryDocumentDetail } from '@/api/gen/model';
@@ -14,15 +15,18 @@ import { InlineAlert } from '../inline-alert';
 import { CardForm } from './card-form';
 import { DeleteDocument } from './delete-document';
 import { DocumentPreview } from './document-preview';
+import { SplitSiblings } from './split';
 import { documentTitle, ProtocolLinks, StateBadge, versionOf } from './shared';
 
 const t = uk.documents;
 
 // `protocol` is the protocol the card was opened from: the way back leads there and follows the versions.
-export function DocumentScreen({ documentId, protocol }: { documentId: string; protocol?: string }) {
+export function DocumentScreen({ documentId, protocol, split }: { documentId: string; protocol?: string; split?: string[] }) {
   const { associationId } = useParams({ from: '/o/$associationId' });
   const associationName = useAssociationName(associationId);
   const navigate = useNavigate();
+  // After a split the pressed button is gone: the cursor goes to the name of the opened document.
+  const focusTitle = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
   const query = useGetDocument(associationId, documentId, { query: { retry: false } });
   const status = (query.error as { status?: number } | null)?.status;
   // A document that is gone is not shown from the cache.
@@ -57,7 +61,7 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
             <div className="min-w-0 space-y-6">
               <header className="space-y-3">
                 <div className="flex flex-wrap items-center gap-3">
-                  <h1 className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
+                  <h1 ref={split ? focusTitle : undefined} tabIndex={split ? -1 : undefined} className="min-w-0 text-[26px] font-semibold break-words lg:text-[28px]">{documentTitle(detail)}</h1>
                   <StateBadge state={detail.card.amounts_state} />
                   <DeleteDocument
                     key={detail.id}
@@ -74,6 +78,7 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
                   />
                 </div>
                 <Versions associationId={associationId} detail={detail} protocol={protocol} />
+                {split && <SplitSiblings associationId={associationId} documentId={detail.id} split={split} protocol={protocol} />}
                 {detail.used_in.length > 0 && (
                   <p className="text-sm text-muted-foreground">
                     {t.usedInCard} <ProtocolLinks associationId={associationId} uses={detail.used_in} />
@@ -91,6 +96,8 @@ export function DocumentScreen({ documentId, protocol }: { documentId: string; p
               <CardForm
                 associationId={associationId}
                 detail={detail}
+                protocol={protocol}
+                fromSplit={split?.includes(detail.id)}
                 refetch={() => query.refetch()}
                 onUploaded={open}
               />

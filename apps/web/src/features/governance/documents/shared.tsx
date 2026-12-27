@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { formatDate, uk } from '@/i18n/uk';
 
 // «Кошторис № 14» when the card has them, the file name otherwise.
-export const documentTitle = ({ card, file }: { card: DocumentCard; file: FileRef }) =>
+export const documentTitle = ({ card, file }: { card: Pick<DocumentCard, 'kind' | 'number'>; file: FileRef }) =>
   [card.kind && uk.documents.kind[card.kind], card.number && `№ ${card.number}`].filter(Boolean).join(' ') || file.original_name;
 
 // The value once it has stopped changing: a search is not sent for every keystroke.

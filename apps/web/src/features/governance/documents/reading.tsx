@@ -25,9 +25,11 @@ export type Draft = {
   // The reading applied to these values; `unchanged` when it brought nothing new.
   reading?: DocumentReading;
   unchanged?: boolean;
+  // The values the form was opened with after a split: nobody typed them, so leaving them asks nothing.
+  auto?: Values;
 };
 
-const changes = (a: Values, b: Values) => (Object.keys(a) as (keyof Values)[]).some((name) => !sameValue(name, a[name], b[name]));
+export const changes = (a: Values, b: Values) => (Object.keys(a) as (keyof Values)[]).some((name) => !sameValue(name, a[name], b[name]));
 
 export function useReading({
   associationId,
@@ -72,6 +74,8 @@ export function useReading({
   const replaced = detail.superseded;
 
   const apply = (result: DocumentReading, mode: Mode) => {
+    // Several documents in the file: the form stays as it is and the split is offered instead (AC-78).
+    if (result.parts.length > 0) return;
     const values = applyReading(form.values, result, mode);
     onApply({ base: form.base, values, reading: result, unchanged: !changes(form.values, values) });
   };
@@ -91,7 +95,8 @@ export function useReading({
   };
 
   const offered = detail.reading;
-  const offer = !!offered?.unsaved && offered.id !== form.reading?.id && !replaced && !reading && changes(form.values, applyReading(form.values, offered, 'all'));
+  const several = offered?.parts.length ?? 0;
+  const offer = !!offered?.unsaved && several === 0 && offered.id !== form.reading?.id && !replaced && !reading && changes(form.values, applyReading(form.values, offered, 'all'));
 
   const why = !detail.reading_available ? t.readOff : replaced ? t.replaced : reading ? t.readingStatus : busy ? t.readBusy : undefined;
   const failed = read.error as ProblemError | null;
@@ -106,8 +111,8 @@ export function useReading({
         <InfoHint id={`${id}-why`}>{why ?? t.readHint}</InfoHint>
         {/* In the page before its text changes, so that the change is announced. */}
         {(detail.reading_available || form.unchanged) && (
-          <p role="status" className={reading ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
-            {reading ? t.readingStatus : form.unchanged && t.noNews}
+          <p role="status" className={reading || several ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
+            {reading ? t.readingStatus : several ? !replaced && t.parts.title(several) : form.unchanged && t.noNews}
           </p>
         )}
       </div>

@@ -203,3 +203,31 @@ export const NotSavedReading = cardStory(readable({ reading }), async (canvas) =
 export const ReadingOff = cardStory(document(second, 'needs_review'), async (canvas) => {
   await expect(canvas.getByRole('button', { name: t.read })).toBeDisabled();
 });
+
+const found = { kind: 'invoice', number: '208', document_date: '2027-01-09', counterparty: 'ТОВ «Приклад-Дах»', subject: 'Ремонт даху', due_text: null, net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 1200000, amounts_issue: null } as const;
+const several = (pageCount: number | null) =>
+  readable({
+    card: empty,
+    versions: [{ id: second, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' }],
+    reading: {
+      ...reading,
+      page_count: pageCount,
+      parts: [
+        { ...found, first_page: 1, last_page: 1 },
+        { ...found, first_page: 2, last_page: 3, kind: 'estimate', number: null, counterparty: null, total_kopiyky: null },
+      ],
+    },
+  });
+const parts = uk.documents.parts;
+export const SeveralDocuments = cardStory(several(3), async (canvas) => {
+  await expect(await canvas.findByRole('button', { name: parts.split })).toBeEnabled();
+});
+export const SplitBorderProblem = cardStory(several(3), async (canvas) => {
+  await userEvent.clear(await canvas.findByLabelText(`${parts.document(2)}, ${parts.from}`));
+  await userEvent.type(canvas.getByLabelText(`${parts.document(2)}, ${parts.from}`), '3');
+  await expect(canvas.getByText(parts.missingPages('2'))).toBeVisible();
+  await expect(canvas.getByRole('button', { name: parts.split })).toBeDisabled();
+});
+export const NotSplittable = cardStory(several(null), async (canvas) => {
+  await expect(await canvas.findByText(parts.cannotCut)).toBeVisible();
+});

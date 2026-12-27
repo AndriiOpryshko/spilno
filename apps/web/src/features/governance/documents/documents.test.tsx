@@ -13,9 +13,10 @@ import {
   getListDocumentsUrl,
   getReadDocumentUrl,
   getSaveDocumentCardUrl,
+  getSplitDocumentUrl,
   getUploadDocumentUrl,
 } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentCard, DocumentReading, LibraryDocumentDetail } from '@/api/gen/model';
+import type { DocumentCard, DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -1204,5 +1205,241 @@ describe('«Заповнити з документа» (US-16)', () => {
     fireEvent.click(readButton());
     expect(await screen.findByText(t.offer)).toBeInTheDocument();
     expect(screen.getByText(t.readFailed)).toBeInTheDocument();
+  });
+});
+
+describe('a file with several documents (AC-78–AC-81)', () => {
+  const s = t.parts;
+  const n1 = '00000000-0000-7000-8000-000000000d11';
+  const n2 = '00000000-0000-7000-8000-000000000d12';
+  const part = (first: number, last: number, over: Partial<DocumentReadingPart> = {}): DocumentReadingPart => ({
+    first_page: first,
+    last_page: last,
+    kind: 'invoice',
+    number: '208',
+    document_date: '2027-02-01',
+    counterparty: 'ТОВ «Приклад-Дах»',
+    subject: 'Ремонт даху',
+    due_text: null,
+    net_kopiyky: null,
+    vat_kopiyky: null,
+    total_kopiyky: 1200000,
+    amounts_issue: null,
+    ...over,
+  });
+  const several = (over: Partial<DocumentReading> = {}) =>
+    reading({
+      id: '00000000-0000-7000-8000-000000000e22',
+      kind: null,
+      number: null,
+      document_date: null,
+      counterparty: null,
+      subject: null,
+      vat_kopiyky: null,
+      total_kopiyky: null,
+      page_count: 3,
+      parts: [part(1, 1), part(2, 3, { kind: 'estimate', number: null, counterparty: null, total_kopiyky: null })],
+      ...over,
+    });
+  const setup = (over: Partial<LibraryDocumentDetail> = {}) => {
+    documents = { [v2]: document(v2, { card: emptyCard, reading_available: true, reading: several(), ...over }) };
+  };
+  const created = (id: string, over: Partial<DocumentReading> = {}) =>
+    document(id, { card: emptyCard, reading_available: true, reading: reading({ id: id.replace('000d', '000e'), ...over }) });
+  const splitsTo = (first = created(n1), second = created(n2, { kind: 'estimate', number: '7' })) => {
+    writeAnswer = () => {
+      documents = { [n1]: first, [n2]: second };
+      return json(201, { items: [first, second] });
+    };
+  };
+  const page = (n: number, label: string) => screen.getByLabelText(`${s.document(n)}, ${label}`) as HTMLInputElement;
+  const move = (n: number, label: string, value: string) => fireEvent.change(page(n, label), { target: { value } });
+  const splitButton = () => screen.getByRole('button', { name: s.split }) as HTMLButtonElement;
+  const offer = () => screen.getByRole('region', { name: s.title(2) });
+
+  it('names every document and leaves the form alone (AC-78)', async () => {
+    setup({ reading: null });
+    readAnswer = () => answerWith(several());
+    await openCard();
+    type(t.fields.number, '5');
+    click(t.read);
+    click(t.replaceAll);
+    await screen.findByRole('region', { name: s.title(2) });
+    const text = offer().textContent!.replace(/\s/g, ' ');
+    expect(text).toContain('1. Рахунок № 208Сума до сплати 12 000,00 грн · ТОВ «Приклад-Дах»');
+    expect(text).toContain(`2. Кошторис ${s.noNumber}${s.noSum} · ${s.noCounterparty}`);
+    expect([page(1, s.from), page(1, s.to), page(2, s.from), page(2, s.to)].map((i) => i.value)).toEqual(['1', '1', '2', '3']);
+    expect(input(t.fields.number).value).toBe('5');
+    expect(input(t.type).value).toBe('');
+    expect(screen.queryByText(t.noNews)).toBeNull();
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(screen.queryByText(t.fromModel)).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent(s.title(2));
+    expect(offer().textContent).toContain(s.cardGoes);
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ number: '5', reading_id: null }));
+  });
+
+  it('stays after a saved card, and closes and opens again without a request', async () => {
+    setup({ card: card(), reading: several({ unsaved: false }) });
+    await openCard();
+    move(1, s.to, '2');
+    const before = calls.length;
+    click(s.close);
+    expect(screen.queryByRole('button', { name: s.split })).toBeNull();
+    click(s.show);
+    expect(page(1, s.to).value).toBe('2');
+    expect(calls).toHaveLength(before);
+    await refetchCard();
+    expect(page(1, s.to).value).toBe('2');
+  });
+
+  it('is not offered on a replaced version', async () => {
+    setup({ superseded: true });
+    await openCard();
+    expect(screen.queryByRole('region', { name: s.title(2) })).toBeNull();
+  });
+
+  it('blocks a missing page and an impossible range with the reason, allows overlap and says what a moved border means', async () => {
+    setup();
+    await openCard();
+    expect(offer().textContent).not.toContain(s.cardGoes);
+    expect(screen.queryByText(s.moved)).toBeNull();
+    move(2, s.from, '3');
+    expect(screen.getByText(s.missingPages('2'))).toBeInTheDocument();
+    expect(splitButton()).toBeDisabled();
+    expect(whyOf(splitButton())).toBe(s.missingPages('2'));
+    expect(page(2, s.from)).toHaveAccessibleDescription(`${s.moved} ${s.missingPages('2')}`);
+    for (const bad of ['4', '0', '', '1.5']) {
+      move(2, s.from, bad);
+      expect(page(2, s.from)).toBeInvalid();
+      expect(page(2, s.from)).toHaveAccessibleDescription(`${s.wrongRange(3)} ${s.moved}`);
+      expect(whyOf(splitButton())).toBe(s.fixRanges);
+      expect(splitButton()).toBeDisabled();
+    }
+    move(2, s.from, '1');
+    expect(splitButton()).toBeEnabled();
+    expect(screen.getByText(s.moved)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a file that cannot be cut', { reading: several({ page_count: null }) }, s.cannotCut],
+    ['a document with versions', { versions: [v1, v2].map((id) => ({ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' })) }, s.hasVersions],
+  ])('names the documents of %s without offering to split', async (_, over, why) => {
+    setup(over);
+    await openCard();
+    expect(offer().textContent).toContain(why);
+    expect(offer().textContent).toContain('Рахунок № 208');
+    expect(offer().textContent).toContain(s.pages(2, 3));
+    expect(screen.queryByRole('button', { name: s.split })).toBeNull();
+    expect(screen.queryByLabelText(`${s.document(1)}, ${s.from}`)).toBeNull();
+  });
+
+  it('splits, opens the first document filled and not saved, and links the others; leaving asks nothing', async () => {
+    setup({ card: card() });
+    splitsTo();
+    const router = open(`${cardPath(v2)}?protocol=${v1}`);
+    await screen.findByRole('button', { name: s.split });
+    type(t.fields.number, '5');
+    move(2, s.from, '1');
+    click(s.split);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(n1)));
+    expect(calls).toContain(`POST ${getSplitDocumentUrl(association, v2)}`);
+    expect(bodies[0]).toEqual({ reading_id: several().id, card_revision: 2, parts: [{ first_page: 1, last_page: 1 }, { first_page: 1, last_page: 3 }] });
+    await waitFor(() => expect(input(t.fields.number).value).toBe('208'));
+    expect(input(t.fields.number)).toHaveAccessibleDescription(t.fromModel);
+    expect(screen.queryByText(t.offer)).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
+    expect(calls.filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: t.backToProtocol }).length).toBeGreaterThan(0);
+    const sibling = await screen.findByRole('link', { name: 'Кошторис № 7' });
+    expect(bodies).toHaveLength(1);
+
+    fireEvent.click(sibling);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(n2)));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.search).toEqual({ protocol: v1, split: `${n1},${n2}` });
+    await waitFor(() => expect(input(t.fields.number).value).toBe('7'));
+    expect(await screen.findByRole('link', { name: 'Рахунок № 208' })).toBeInTheDocument();
+  });
+
+  it('asks before leaving a filled form the person changed, and fills it only once', async () => {
+    documents = { [n1]: created(n1) };
+    const router = open(`${cardPath(n1)}?split=${n1},${n2},garbage`);
+    await screen.findByRole('button', { name: t.save });
+    expect(input(t.fields.number).value).toBe('208');
+    // The sibling that is gone is left out.
+    expect(screen.queryByRole('navigation', { name: s.siblings })).toBeNull();
+    type(t.fields.number, '');
+    await act(() => queryClient.refetchQueries({ queryKey: getGetDocumentQueryKey(association, n1) }));
+    expect(input(t.fields.number).value).toBe('');
+    void router.navigate({ to: '/o/$associationId/documents', params: { associationId: association } });
+    expect(await screen.findByRole('dialog', { name: uk.protocolPage.leave.title })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['without the split in the address', `${cardPath(n1)}`, {}],
+    ['for a saved card', `${cardPath(n1)}?split=${n1}`, { card: card({ revision: 1, number: '14' }) }],
+    ['for a broken split param', `${cardPath(n1)}?split=7`, {}],
+  ])('fills nothing by itself %s', async (_, path, over) => {
+    documents = { [n1]: { ...created(n1), ...over } };
+    open(path);
+    await screen.findByRole('button', { name: t.save });
+    expect(input(t.fields.number).value).not.toBe('208');
+  });
+
+  it('gives siblings with the same name different ones, and the file name when nothing was read', async () => {
+    const n3 = '00000000-0000-7000-8000-000000000d13';
+    const n4 = '00000000-0000-7000-8000-000000000d14';
+    documents = { [n1]: created(n1), [n2]: created(n2), [n3]: created(n3), [n4]: document(n4, { card: emptyCard }) };
+    open(`${cardPath(n1)}?split=${n1},${n2},${n3},${n4}`);
+    expect(await screen.findByRole('link', { name: 'Рахунок № 208 (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Рахунок № 208 (3)' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'koshtorys-4.pdf' })).toBeInTheDocument();
+  });
+
+  it('locks the form, reading and upload while splitting', async () => {
+    setup();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => (init?.method === 'POST' ? new Promise(() => {}) : fakeApi(url, init))));
+    await openCard();
+    click(s.split);
+    expect(await screen.findByRole('button', { name: s.splitting })).toBeDisabled();
+    expect(input(t.fields.number)).toBeDisabled();
+    expect(page(1, s.from)).toBeDisabled();
+    for (const name of [t.save, t.read, t.uploadVersion]) expect(screen.getByRole('button', { name })).toBeDisabled();
+  });
+
+  it.each([
+    [409, 'governance.document_not_splittable', undefined, s.refusal['governance.document_not_splittable']!, false],
+    [409, 'governance.document_superseded', undefined, s.refusal['governance.document_superseded']!, true],
+    [409, 'governance.document_in_text', undefined, s.refusal['governance.document_in_text']!, false],
+    [409, 'governance.document_in_use', undefined, s.refusal['governance.document_in_use']!, false],
+    [409, 'governance.document_card_conflict', undefined, s.refusal['governance.document_card_conflict']!, true],
+    [409, 'governance.drive_not_connected', undefined, uk.storage.notConnected, false],
+    [422, 'governance.document_unreadable', undefined, s.refusal['governance.document_unreadable']!, false],
+    [422, undefined, '/parts', s.badPages, false],
+    [422, undefined, '/reading_id', s.newerReading, true],
+    [503, 'governance.storage_unavailable', undefined, s.refusal['governance.storage_unavailable']!, false],
+    [404, 'governance.not_found', undefined, t.notFound, false],
+    [500, undefined, undefined, s.failed, false],
+    [0, undefined, undefined, s.failed, false],
+  ] as const)('says what happened on %i %s %s and keeps what was typed', async (status, code, pointer, text, loads) => {
+    setup();
+    writeAnswer = () => {
+      if (!status) throw new TypeError('Failed to fetch');
+      return problem(status, code, pointer ? [{ pointer, detail: 'server text' }] : undefined);
+    };
+    await openCard();
+    type(t.fields.number, '5');
+    move(1, s.to, '2');
+    click(s.split);
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByText('server text')).toBeNull();
+    expect(input(t.fields.number).value).toBe('5');
+    expect(page(1, s.to).value).toBe('2');
+    expect(splitButton()).toBeEnabled();
+    expect(!!screen.queryByRole('button', { name: t.loadCurrent })).toBe(loads);
+    const reread = () => expect(calls.filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toHaveLength(2);
+    if (status === 0 || status === 500) await waitFor(reread);
   });
 });

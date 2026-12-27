@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApplicationsRouteImport } from './routes/applications'
 import { Route as NoAccessRouteImport } from './routes/no-access'
 import { Route as OperatorRouteImport } from './routes/operator'
 import { Route as SignInRouteImport } from './routes/sign-in'
@@ -41,6 +42,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApplicationsRoute = ApplicationsRouteImport.update({
+  id: '/applications',
+  path: '/applications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NoAccessRoute = NoAccessRouteImport.update({
   id: '/no-access',
   path: '/no-access',
@@ -62,20 +68,20 @@ const StatusRoute = StatusRouteImport.update({
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApplicationsIndexRoute = ApplicationsIndexRouteImport.update({
-  id: '/applications/',
-  path: '/applications/',
-  getParentRoute: () => rootRouteImport,
+  id: '/',
+  path: '/',
+  getParentRoute: () => ApplicationsRoute,
 } as any)
 const ApplicationsApplicationIdRoute =
   ApplicationsApplicationIdRouteImport.update({
-    id: '/applications/$applicationId',
-    path: '/applications/$applicationId',
-    getParentRoute: () => rootRouteImport,
+    id: '/$applicationId',
+    path: '/$applicationId',
+    getParentRoute: () => ApplicationsRoute,
   } as any)
 const ApplicationsNewRoute = ApplicationsNewRouteImport.update({
-  id: '/applications/new',
-  path: '/applications/new',
-  getParentRoute: () => rootRouteImport,
+  id: '/new',
+  path: '/new',
+  getParentRoute: () => ApplicationsRoute,
 } as any)
 const CasesSplatRoute = CasesSplatRouteImport.update({
   id: '/cases/$',
@@ -180,6 +186,7 @@ const OAssociationIdRegistryProtocolIdRoute =
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/applications': typeof ApplicationsRouteWithChildren
   '/no-access': typeof NoAccessRoute
   '/operator': typeof OperatorRouteWithChildren
   '/sign-in': typeof SignInRoute
@@ -236,6 +243,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/applications': typeof ApplicationsRouteWithChildren
   '/no-access': typeof NoAccessRoute
   '/operator': typeof OperatorRouteWithChildren
   '/sign-in': typeof SignInRoute
@@ -266,6 +274,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/applications'
     | '/no-access'
     | '/operator'
     | '/sign-in'
@@ -321,6 +330,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/applications'
     | '/no-access'
     | '/operator'
     | '/sign-in'
@@ -350,17 +360,15 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  ApplicationsRoute: typeof ApplicationsRouteWithChildren
   NoAccessRoute: typeof NoAccessRoute
   OperatorRoute: typeof OperatorRouteWithChildren
   SignInRoute: typeof SignInRoute
   StatusRoute: typeof StatusRoute
-  ApplicationsApplicationIdRoute: typeof ApplicationsApplicationIdRoute
-  ApplicationsNewRoute: typeof ApplicationsNewRoute
   CasesSplatRoute: typeof CasesSplatRoute
   OAssociationIdRoute: typeof OAssociationIdRouteWithChildren
   SignInPasswordRoute: typeof SignInPasswordRoute
   StorageCallbackRoute: typeof StorageCallbackRoute
-  ApplicationsIndexRoute: typeof ApplicationsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -370,6 +378,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/applications': {
+      id: '/applications'
+      path: '/applications'
+      fullPath: '/applications'
+      preLoaderRoute: typeof ApplicationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/no-access': {
@@ -402,24 +417,24 @@ declare module '@tanstack/react-router' {
     }
     '/applications/': {
       id: '/applications/'
-      path: '/applications'
+      path: '/'
       fullPath: '/applications/'
       preLoaderRoute: typeof ApplicationsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ApplicationsRoute
     }
     '/applications/$applicationId': {
       id: '/applications/$applicationId'
-      path: '/applications/$applicationId'
+      path: '/$applicationId'
       fullPath: '/applications/$applicationId'
       preLoaderRoute: typeof ApplicationsApplicationIdRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ApplicationsRoute
     }
     '/applications/new': {
       id: '/applications/new'
-      path: '/applications/new'
+      path: '/new'
       fullPath: '/applications/new'
       preLoaderRoute: typeof ApplicationsNewRouteImport
-      parentRoute: typeof rootRouteImport
+      parentRoute: typeof ApplicationsRoute
     }
     '/cases/$': {
       id: '/cases/$'
@@ -550,6 +565,22 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface ApplicationsRouteChildren {
+  ApplicationsApplicationIdRoute: typeof ApplicationsApplicationIdRoute
+  ApplicationsNewRoute: typeof ApplicationsNewRoute
+  ApplicationsIndexRoute: typeof ApplicationsIndexRoute
+}
+
+const ApplicationsRouteChildren: ApplicationsRouteChildren = {
+  ApplicationsApplicationIdRoute: ApplicationsApplicationIdRoute,
+  ApplicationsNewRoute: ApplicationsNewRoute,
+  ApplicationsIndexRoute: ApplicationsIndexRoute,
+}
+
+const ApplicationsRouteWithChildren = ApplicationsRoute._addFileChildren(
+  ApplicationsRouteChildren,
+)
+
 interface OperatorRouteChildren {
   OperatorAssociationsRoute: typeof OperatorAssociationsRoute
   OperatorIndexRoute: typeof OperatorIndexRoute
@@ -603,17 +634,15 @@ const OAssociationIdRouteWithChildren = OAssociationIdRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  ApplicationsRoute: ApplicationsRouteWithChildren,
   NoAccessRoute: NoAccessRoute,
   OperatorRoute: OperatorRouteWithChildren,
   SignInRoute: SignInRoute,
   StatusRoute: StatusRoute,
-  ApplicationsApplicationIdRoute: ApplicationsApplicationIdRoute,
-  ApplicationsNewRoute: ApplicationsNewRoute,
   CasesSplatRoute: CasesSplatRoute,
   OAssociationIdRoute: OAssociationIdRouteWithChildren,
   SignInPasswordRoute: SignInPasswordRoute,
   StorageCallbackRoute: StorageCallbackRoute,
-  ApplicationsIndexRoute: ApplicationsIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

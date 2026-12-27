@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { Fragment, useState } from 'react';
+import { Fragment, useLayoutEffect, useState } from 'react';
 
 import { useFileApplication, useRefileApplication } from '@/api/gen/endpoints/identity/identity';
 import type { ApplicationFiling } from '@/api/gen/model';
@@ -80,6 +80,21 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
   const fileMutation = useFileApplication();
   const refileMutation = useRefileApplication();
   const mutation = refile ? refileMutation : fileMutation;
+
+  // /applications/new keeps this form when only `kind` changes: the typed text stays, the outcome and the file
+  // belong to the form of the previous kind.
+  const [shownKind, setShownKind] = useState(kind);
+  if (shownKind !== kind) {
+    setShownKind(kind);
+    setFiled(false);
+    setRefusal(undefined);
+    setSummary(undefined);
+    setFieldErrors({});
+    setExtract(undefined);
+  }
+  // reset() also detaches a request still in flight, so its late answer is not shown under the new kind.
+  const { reset } = fileMutation;
+  useLayoutEffect(() => reset, [kind, reset]);
 
   const set = (name: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [name]: e.target.value }));
@@ -200,7 +215,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
       {field('term_start', t.termStart, (p) => <DateField {...p} value={values.term_start} onChange={set('term_start')} />)}
       {field('term_end', t.termEnd, (p) => <DateField {...p} value={values.term_end} onChange={set('term_end')} />)}
       {field('extract', t.extract, (p) => (
-        <FileField {...p} accept=".pdf,.p7s,.asice" onChange={(e) => setExtract(e.target.files?.[0])} />
+        <FileField key={kind} {...p} accept=".pdf,.p7s,.asice" onChange={(e) => setExtract(e.target.files?.[0])} />
       ))}
       <Button type="submit" disabled={mutation.isPending}>
         {kind === 'connection' ? t.submitConnection : t.submitTransfer}

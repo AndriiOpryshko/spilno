@@ -55,7 +55,19 @@ export async function signInAs(page: Page, email: string) {
 export async function signInByButton(page: Page) {
   await page.goto('/');
   await page.getByRole('link', { name: 'Увійти' }).click();
-  await expect(page.getByRole('link', { name: 'Оператор' })).toBeVisible();
+  await operatorEntry(page);
+}
+
+export const settingsLink = (page: Page) => page.getByRole('link', { name: 'Налаштування', exact: true });
+
+// `/` lands the оператор on the picker, which links to the section, or inside their only association, where it
+// is a tab behind «Налаштування».
+async function operatorEntry(page: Page) {
+  const entry = page.getByRole('link', { name: 'Оператор', exact: true });
+  await expect(entry.or(settingsLink(page))).toBeVisible();
+  if (!(await entry.isVisible())) await settingsLink(page).click();
+  await expect(entry).toBeVisible();
+  return entry;
 }
 
 export async function sessionFor(browser: Browser, email: string) {
@@ -78,16 +90,19 @@ export async function fillFiling(page: Page, f: Partial<Filing>) {
   await text('Кінець строку повноважень (необов’язково)', f.termEnd);
 }
 
-// The заявка на підключення form the way a person reaches it, by its lasting link: the list of заявки, the picker
-// and the sidebar of an association all carry «Подати заявку на підключення». A page that is already inside an
-// association uses its sidebar; any other page enters through `/`, which lands a person without an association on
-// their заявки and a person with several (or the оператор without one) on the picker. So the form is reachable
-// whatever rosters the person is on, the оператор included.
+// The заявка на підключення form the way a person reaches it, by its lasting link: «Подати заявку на підключення»
+// on the list of заявки and the picker, the tab «Заявка на підключення» of the settings area. A page that is already
+// inside an association goes through «Налаштування»; any other page enters through `/`, which lands a person without
+// an association on their заявки and a person with several (or the оператор without one) on the picker. So the form
+// is reachable whatever rosters the person is on, the оператор included.
 export async function openConnectionForm(page: Page) {
   if (!isInsideAssociation(page)) await page.goto('/');
-  const link = page.getByRole('link', { name: 'Подати заявку на підключення' });
-  await expect(link, 'the list of заявки, the picker and the association sidebar must offer the form').toBeVisible();
-  await link.click();
+  const tab = page.getByRole('link', { name: 'Заявка на підключення', exact: true });
+  const picker = page.getByRole('link', { name: 'Подати заявку на підключення', exact: true });
+  const form = tab.or(picker).first();
+  await expect(form.or(settingsLink(page)).first(), 'the list of заявки, the picker and the settings area must offer the form').toBeVisible();
+  if (await settingsLink(page).isVisible()) await settingsLink(page).click();
+  await form.click();
   await expect(page.getByRole('heading', { name: 'Заявка на підключення' })).toBeVisible();
 }
 
@@ -131,10 +146,10 @@ export async function openReview(page: Page, applicationId: string) {
   await expect(page.getByRole('heading', { name: 'Перевірка витягу' })).toBeVisible();
 }
 
-// The оператор's section from wherever `/` lands them: the picker and an association's sidebar both link to it.
+// The оператор's section from wherever `/` lands them.
 export async function openQueue(page: Page) {
   await page.goto('/');
-  await page.getByRole('link', { name: 'Оператор' }).click();
+  await (await operatorEntry(page)).click();
   await expect(page.getByRole('heading', { name: 'Заявки та запити' })).toBeVisible();
 }
 

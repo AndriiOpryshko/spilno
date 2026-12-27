@@ -178,7 +178,8 @@ test('AC-66: a draft started from a справа opens with its name, and the ol
   const draft = await api(head).post(`${base(associationId)}/meetings/${meetingId}/agenda-items`, { data: { case_id: caseId } });
   expect(draft.status()).toBe(201);
 
-  await openSection(head, 'Протоколи');
+  // A full load: the section is already open, so a click on it would not read the list made over the API.
+  await head.goto(`/o/${associationId}/protocols`);
   await head.getByRole('link', { name: /Гідроізоляція покрівлі/ }).click();
   await expect(head.getByRole('article').getByLabel('Назва пункту')).toHaveValue('Гідроізоляція покрівлі');
   await expect(head.locator('aside').getByRole('link', { name: 'Справи' })).toHaveCount(0);

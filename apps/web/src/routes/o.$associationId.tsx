@@ -1,4 +1,4 @@
-import { createFileRoute, Navigate, Outlet, useRouterState } from '@tanstack/react-router';
+import { createFileRoute, Navigate, Outlet, useMatch, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
 import { useListProtocols } from '@/api/gen/endpoints/governance/governance';
@@ -7,6 +7,7 @@ import { AssociationShell } from '@/components/app-shell';
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
+import { SettingsShell } from '@/features/identity/shell/settings-shell';
 import { SignOutButton } from '@/features/identity/shell/sign-out-button';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 
@@ -16,6 +17,7 @@ export const Route = createFileRoute('/o/$associationId')({
 
 function AssociationLayout() {
   const { associationId } = Route.useParams();
+  const inSettings = useMatch({ from: '/o/$associationId/settings', shouldThrow: false }) !== undefined;
   const session = useGetSession({ query: { retry: false } });
   const memberships = useAllMemberships({ enabled: session.isSuccess });
   // Asked for access only: a refusal here sends the person away from every page of the association.
@@ -45,12 +47,22 @@ function AssociationLayout() {
 
   const membership = memberships.data.data.items.find((m) => m.association_id === associationId);
   // Not on this roster: the same page as for a missing association, nothing is read.
-  if (!membership) return <Navigate to="/no-access" replace />;
+  // A cached list may be older than an approval, so its refresh is awaited first.
+  if (!membership) return memberships.isFetching ? <PageSkeleton /> : <Navigate to="/no-access" replace />;
 
   const notice = disabled && !card.isPending && !card.isFetching ? <SuspendedNotice reason={reason} /> : undefined;
 
+  if (inSettings) {
+    return (
+      <SettingsShell associationId={associationId}>
+        {notice && <div className="mb-4">{notice}</div>}
+        <Outlet />
+      </SettingsShell>
+    );
+  }
+
   return (
-    <AssociationShell associationId={associationId} associationName={membership.association_name} isOperator={session.data.data.is_operator} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
+    <AssociationShell associationId={associationId} associationName={membership.association_name} notice={notice} account={<SignOutButton className="w-full text-[13px] opacity-75 hover:bg-sidebar-accent" />}>
       <Outlet />
     </AssociationShell>
   );

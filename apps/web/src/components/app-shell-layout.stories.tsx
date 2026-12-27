@@ -26,7 +26,6 @@ const meta = {
   args: {
     associationId,
     associationName: 'ОСББ «Липки»',
-    isOperator: false,
     children: <h1>Протоколи</h1>,
   },
 } satisfies Meta<typeof AssociationShell>;
@@ -75,11 +74,13 @@ export const Mobile: Story = {
     await expect(canvas.queryByRole('link', { name: 'Головна' })).toBeNull();
     // Closed: no button, but the alert of a failed sign-out stays.
     await expect(canvas.queryByRole('button', { name: 'Вийти' })).toBeNull();
+    await expect(canvas.queryByRole('link', { name: 'Налаштування' })).toBeNull();
     await expect(canvas.getByRole('alert')).toBeVisible();
     await userEvent.click(menu);
     await expect(menu).toHaveAttribute('aria-expanded', 'true');
     await expect(canvas.getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
     await expect(canvas.getByRole('link', { name: 'Протоколи' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Вийти' })).toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'Налаштування' })).toHaveAttribute('href', `/o/${associationId}/settings`);
   },
 };

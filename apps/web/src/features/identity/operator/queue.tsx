@@ -24,8 +24,8 @@ export function OperatorQueue() {
   }
   if (!query.data) return <PageSkeleton />;
   return (
-    <section className="mx-auto mt-8 flex max-w-2xl flex-col gap-3">
-      <h1 className="text-xl font-semibold">{uk.operator.queueTitle}</h1>
+    <section className="flex flex-col gap-3">
+      <h1 className="text-2xl font-semibold">{uk.operator.queueTitle}</h1>
       <ul className="flex flex-col gap-2">
         {items.map((a) => (
           <li key={a.id} className="flex items-center justify-between gap-3 rounded-md border px-3 py-2">

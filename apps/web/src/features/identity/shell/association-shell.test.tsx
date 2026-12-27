@@ -142,7 +142,7 @@ afterEach(() => {
 
 describe('the association card in the navigation (AC-04d, AC-27, AC-29)', () => {
   it('links «ОСББ» in the sidebar to the card of its own association', async () => {
-    await renderInRouter(<Sidebar associationId={sonyachnyi} associationName="ОСББ «Сонячний»" isOperator={false} />);
+    await renderInRouter(<Sidebar associationId={sonyachnyi} associationName="ОСББ «Сонячний»" />);
     const nav = screen.getByRole('complementary');
     expect(within(nav).getByRole('link', { name: 'ОСББ' }).getAttribute('href')).toBe(`/o/${sonyachnyi}/association`);
   });
@@ -150,12 +150,13 @@ describe('the association card in the navigation (AC-04d, AC-27, AC-29)', () => 
   it.each([
     ['one roster', [lypky]],
     ['several rosters', [lypky, sonyachnyi]],
-  ])('links «Мої заявки» and «Подати заявку на підключення» in the sidebar for a person on %s (AC-01, AC-05, AC-06, AC-14)', async (_label, roster) => {
+  ])('reaches «Мої заявки» and «Заявка на підключення» from the sidebar through «Налаштування» for a person on %s (AC-01, AC-05, AC-06, AC-14)', async (_label, roster) => {
     rosters = roster;
     open(`/o/${lypky}/protocols`);
-    const nav = await screen.findByRole('complementary');
-    expect((await within(nav).findByRole('link', { name: 'Мої заявки' })).getAttribute('href')).toBe('/applications');
-    expect(within(nav).getByRole('link', { name: 'Подати заявку на підключення' }).getAttribute('href')).toBe('/applications/new?kind=connection');
+    fireEvent.click(await within(await screen.findByRole('complementary')).findByRole('link', { name: 'Налаштування' }));
+    const tabs = within(await screen.findByRole('navigation', { name: 'Розділи налаштувань' }));
+    expect(tabs.getByRole('link', { name: 'Мої заявки' }).getAttribute('href')).toBe(`/applications?from=${lypky}`);
+    expect(tabs.getByRole('link', { name: 'Заявка на підключення' }).getAttribute('href')).toBe(`/applications/new?kind=connection&from=${lypky}`);
   });
 
   it('offers the card of each association next to its protocols in the picker', async () => {

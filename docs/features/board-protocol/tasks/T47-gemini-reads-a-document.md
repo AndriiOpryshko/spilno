@@ -73,11 +73,11 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - **Prompt**: the term goes to `due_text` and not into `subject`. The first real reading put «Строк виконання: 10 днів»
   into the subject and left the term empty.
 
-- [ ] Each AC-78–AC-81 has a test that fails without the change
-- [ ] A failure at any step leaves the original whole and no stray file or document; two splits at once: one succeeds
-- [ ] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
-- [ ] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
-- [ ] A second association can neither split nor see parts
+- [x] Each AC-78–AC-81 has a test that fails without the change
+- [x] A failure at any step leaves the original whole and no stray file or document; two splits at once: one succeeds
+- [x] A split and a concurrent link, new version, card save or protocol change: nothing is lost or left dangling
+- [x] A damaged, encrypted or hostile PDF is refused in bounded time; ranges out of the file and gaps are a 422
+- [x] A second association can neither split nor see parts
 
 ## Not here
 

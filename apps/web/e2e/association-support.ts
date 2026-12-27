@@ -126,7 +126,7 @@ export async function fillSettings(page: Page) {
   await page.getByLabel('Форма засідання').selectOption('Засідання правління в очній формі');
   await page.getByLabel('Хто підписує протокол').selectOption('Головуючий і секретар засідання');
   await page.getByLabel('Перший номер у реєстрі протоколів').fill('31');
-  await page.getByRole('button', { name: 'Зберегти' }).click();
+  await page.getByRole('form', { name: 'Налаштування протоколу' }).getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Налаштування збережено')).toBeVisible();
   // The settings area has no sidebar: back to the association for what follows.
   await page.getByRole('link', { name: 'До протоколів' }).click();

@@ -154,7 +154,8 @@ jobs:
           E2E_OWNER_DATABASE_URL: postgres://spilno:spilno@postgres:5432/spilno?sslmode=disable
       # The default mode (repo ADR 0007), proved on a second database and port: one API serves one mode. The app
       # login role is cluster-wide and the migrations grant its rights in every database they run on.
-      - name: Start core API without SPILNO_HOSTED and open its association
+      # The database stays empty: the spec opens the association in the browser.
+      - name: Start core API without SPILNO_HOSTED
         id: self_hosted
         # A red hosted run above does not hide this mode's result.
         if: ${{ !cancelled() && steps.api.outcome == 'success' }}
@@ -167,11 +168,7 @@ jobs:
           psql postgres://spilno:spilno@postgres:5432/spilno -v ON_ERROR_STOP=1 -c "CREATE DATABASE spilno_self_hosted"
           /tmp/api > /tmp/api-self-hosted.log 2>&1 &
           for _ in $(seq 1 30); do
-            if node -e "fetch('http://localhost:8082/system/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"; then
-              # After the start: the command migrates nothing.
-              /tmp/api open-association -name 'ОСББ Тест' -edrpou 12345678 -address 'вул. Тестова, 1' -head 'Тест Тестенко' -term-start 2025-01-01
-              exit
-            fi
+            node -e "fetch('http://localhost:8082/system/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))" && exit 0
             sleep 1
           done
           cat /tmp/api-self-hosted.log; exit 1

@@ -1,9 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
 import { StorageCallback, StorageCallbackLost, StorageLine } from './storage-line';
 
@@ -13,15 +14,18 @@ const address = 'osbb-storage@example.test';
 const json = (status: number, body: unknown, type = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': type } });
 
-const connected = { connected: true, google_account_email: address, connected_by_member_id: '00000000-0000-7000-8000-0000000000b1', connected_at: '2026-11-10T10:00:00Z' };
-const notConnected = { connected: false, google_account_email: null, connected_by_member_id: null, connected_at: null };
+const connected = { connected: true, has_files: false, google_account_email: address, connected_by_member_id: '00000000-0000-7000-8000-0000000000b1', connected_at: '2026-11-10T10:00:00Z' };
+const notConnected = { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null };
 
 // The core API may still answer 501: every test runs against a stubbed fetch.
 // Who is looking is answered here unless the test serves the memberships itself.
-function stubApi(handler: (url: string, init?: RequestInit) => Response, ownMemberships = false) {
-  const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
-    !ownMemberships && url.endsWith('/identity/memberships') ? json(200, membershipsOf(associationId)) : handler(String(url), init),
-  );
+function stubApi(handler: (url: string, init?: RequestInit) => Response, ownMemberships = false, hosted = true, position = 'member') {
+  const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/identity/session')) return json(200, { account_id: 'a1', email: 'user-1@example.test', is_operator: false, hosted });
+    if (ownMemberships || !url.endsWith('/identity/memberships')) return handler(String(url), init);
+    const own = membershipsOf(associationId);
+    return json(200, { ...own, items: own.items.map((m) => ({ ...m, position })) });
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
@@ -57,6 +61,35 @@ describe('StorageLine (AC-27, AC-09)', () => {
     expect(await screen.findByText('сховище не підключене')).toBeInTheDocument();
     const connect = screen.getByRole('link', { name: 'Підключити сховище' });
     expect(connect.getAttribute('href')).toBe(`/api/identity/associations/${associationId}/storage-connection/authorization`);
+  });
+});
+
+describe('reconnecting, where one association is served', () => {
+  const card = `/o/${associationId}/association`;
+  const reconnect = () => screen.queryByRole('link', { name: /Підключити/ });
+
+  it.each([
+    [false, uk.storage.reconnectOrChange],
+    [true, uk.storage.reconnectSame],
+  ])('with files: %s offers the same start of the consent', async (has_files, label) => {
+    stubApi(() => json(200, { ...connected, has_files }), false, false);
+    renderRoutes(card, () => <></>);
+    const link = await screen.findByRole('link', { name: label });
+    expect(link.getAttribute('href')).toBe(`/api/identity/associations/${associationId}/storage-connection/authorization`);
+    sessionStorage.clear();
+    fireEvent.click(link);
+    expect(sessionStorage.getItem('storage-flow-association-id')).toBe(associationId);
+    expect(screen.getByText(uk.storage.reconnectHint)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a ревізор', false, 'auditor', uk.storage.reconnectHint],
+    ['a board member of a hosted installation', true, 'member', uk.storage.hint],
+  ])('offers %s none', async (_, hosted, position, hint) => {
+    stubApi(() => json(200, connected), false, hosted, position);
+    renderRoutes(card, () => <></>);
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+    expect(reconnect()).toBeNull();
   });
 });
 

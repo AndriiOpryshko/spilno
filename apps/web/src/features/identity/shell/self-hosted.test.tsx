@@ -26,6 +26,7 @@ let admin: boolean;
 let position: BoardPosition | null | undefined;
 let refusal: Response | undefined;
 let calls: string[];
+let card: { name: string; edrpou: string | null; address: string | null };
 let bodies: Record<string, unknown>[];
 
 const amount = { amount_kopiyky: 100, confirmed_by_member_id: null, confirmed_at: null };
@@ -64,17 +65,25 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   const method = init?.method ?? 'GET';
   calls.push(`${method} ${path}`);
   if (method !== 'GET') {
-    bodies.push(JSON.parse(String(init?.body)));
+    const sent = JSON.parse(String(init?.body));
+    bodies.push(sent);
     if (refusal) return refusal.clone();
+    const open = path === '/api/identity/associations';
+    if (open || path === `/api/identity/associations/${association}`) {
+      card = { name: sent.association_name, edrpou: sent.edrpou, address: sent.association_address };
+      if (open) position = null;
+      return json(open ? 201 : 200, { id: association, ...card });
+    }
+    if (path === `${gov}/settings`) return json(200, { id: 's1', ...sent, next_number: 1, created_by_member_id: null, created_at: '2027-01-01T00:00:00Z' });
     return json(422, { status: 422, code: 'governance.roster_entry_invalid', errors: [{ pointer: '/position', detail: 'x' }] });
   }
   if (path === '/api/identity/session') return json(200, { account_id: person, email: 'user-1@example.test', is_operator: admin, hosted });
   if (path === '/api/identity/memberships') {
-    const items = position === undefined ? [] : [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: 'connected', board_member_id: position && person, position }];
+    const items = position === undefined ? [] : [{ association_id: association, association_name: card.name, association_state: 'connected', board_member_id: position && person, position }];
     return json(200, { items, next_cursor: null });
   }
-  if (path === `/api/identity/associations/${association}`) return json(200, { id: association, name: 'ОСББ «Липки»', edrpou: '12345678', address: 'вул. Тестова, 1', state: 'connected', head_full_name: null, connected_by_hand: false, history: [] });
-  if (path.endsWith('/storage-connection')) return json(200, { connected: false, google_account_email: null, connected_by_member_id: null, connected_at: null });
+  if (path === `/api/identity/associations/${association}`) return json(200, { id: association, ...card, state: 'connected', head_full_name: null, connected_by_hand: false, history: [] });
+  if (path.endsWith('/storage-connection')) return json(200, { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null });
   if (path === `${gov}/board-members`) return json(200, { items: [member(person, 'Перша Особа', 'member'), member(auditor, 'Ревізор Тестовий', 'auditor')], next_cursor: null });
   if (path === `${gov}/protocols`) return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: 'draft', revision: 1, number: null, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ліфт'] }], next_cursor: null });
   if (path === `${gov}/protocols/${protocolId}`) return json(200, protocol);
@@ -105,6 +114,7 @@ beforeEach(() => {
   position = 'member';
   refusal = undefined;
   calls = [];
+  card = { name: 'ОСББ «Липки»', edrpou: '12345678', address: 'вул. Тестова, 1' };
   bodies = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => fakeApi(input, init)));
 });
@@ -122,7 +132,7 @@ describe('rightsOf', () => {
   const session = (is_operator: boolean, hostedOne: boolean) => ({ account_id: person, email: 'a@example.test', is_operator, hosted: hostedOne });
   const seat = (role: BoardPosition | null) => ({ association_id: association, association_name: 'x', association_state: 'connected' as const, board_member_id: role && person, position: role });
 
-  it('gives the board both, the ревізор neither, and the admin off the board the roster and storage only', () => {
+  it('gives the board both, the ревізор neither, and the admin off the board everything but protocols and documents', () => {
     expect(rightsOf(session(false, false), seat('head'))).toEqual({ canEdit: true, canManage: true });
     expect(rightsOf(session(false, false), seat('member'))).toEqual({ canEdit: true, canManage: true });
     expect(rightsOf(session(false, false), seat('auditor'))).toEqual({ canEdit: false, canManage: false });
@@ -174,7 +184,7 @@ const surfaces: [string, string, () => Promise<unknown>, (() => unknown)[]][] = 
     'the settings',
     '/settings',
     () => screen.findByLabelText(uk.settings.meetingForm),
-    [() => button(uk.settings.save), () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
+    [() => within(screen.getByRole('form', { name: uk.settings.title })).queryByRole('button', { name: uk.settings.save }), () => (screen.getByLabelText(uk.settings.meetingForm).matches(':disabled') ? null : 'an open field')],
   ],
 ];
 
@@ -344,11 +354,11 @@ describe('what only a hosted installation has', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(at('/protocols')));
   });
 
-  it('`/` tells the admin the association is not opened yet', async () => {
+  it('`/` offers the admin to open the association', async () => {
     admin = true;
     position = undefined;
     const router = open('/');
-    expect(await screen.findByRole('heading', { name: uk.association.notOpened })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: uk.associationData.openTitle })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
   });
 
@@ -356,5 +366,160 @@ describe('what only a hosted installation has', () => {
     position = undefined;
     const router = open('/');
     await waitFor(() => expect(router.state.location.pathname).toBe('/no-access'));
+  });
+});
+
+const data = uk.associationData;
+const dataForm = async () => within(await screen.findByRole('form', { name: data.title }));
+const field = (form: ReturnType<typeof within>, name: string) => form.getByLabelText(name);
+const typeIn = (form: ReturnType<typeof within>, name: string, value: string) => fireEvent.change(field(form, name), { target: { value } });
+const problem = (status: number, code?: string, pointers: string[] = []) =>
+  json(status, { status, ...(code ? { code } : {}), detail: 'server text', errors: pointers.map((pointer) => ({ pointer, detail: 'server text' })) });
+const broken = ['/association_name', '/edrpou', '/association_address'];
+const messages = () => broken.map((p) => uk.applications.filing.fieldErrors[p.slice(1)]!);
+
+describe('the first run', () => {
+  beforeEach(() => {
+    admin = true;
+    position = undefined;
+  });
+
+  const submit = async () => {
+    const router = open('/');
+    const form = within(await screen.findByRole('form', { name: data.openTitle }));
+    typeIn(form, data.name, 'ОСББ «Нове»');
+    typeIn(form, data.edrpou, '87654321');
+    typeIn(form, data.address, 'вул. Нова, 2');
+    fireEvent.click(form.getByRole('button', { name: data.open }));
+    return { router, form };
+  };
+
+  it('asks for the three values only, lets one sign out, opens and lands in the settings', async () => {
+    const { router, form } = await submit();
+    expect(screen.getByRole('button', { name: uk.shell.signOut })).toBeInTheDocument();
+    expect(form.getAllByRole('textbox')).toHaveLength(3);
+    await waitFor(() => expect(router.state.location.pathname).toBe(at('/settings')));
+    expect(await screen.findByRole('heading', { level: 1, name: uk.nav.settings })).toBeInTheDocument();
+    expect(field(await dataForm(), data.name)).toHaveValue('ОСББ «Нове»');
+    expect(calls).toContain('POST /api/identity/associations');
+    expect(bodies).toEqual([{ association_name: 'ОСББ «Нове»', edrpou: '87654321', association_address: 'вул. Нова, 2' }]);
+  });
+
+  it('leads into the association somebody opened meanwhile', async () => {
+    refusal = problem(409, 'identity.association_already_connected');
+    const { router } = await submit();
+    position = null;
+    await waitFor(() => expect(router.state.location.pathname).toBe(at('/protocols')));
+  });
+
+  it.each([undefined, 'identity.application_invalid'])('puts a 422 (code %s) at the fields', async (code) => {
+    refusal = problem(422, code, broken);
+    await submit();
+    for (const message of messages()) expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText('server text')).toBeNull();
+  });
+
+  it.each([
+    [403, 'identity.not_operator', '/no-access'],
+    [401, 'identity.session_required', '/sign-in'],
+  ])('leaves the page on %s', async (status, code, path) => {
+    refusal = problem(status, code);
+    const { router } = await submit();
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
+  it('keeps the typed values when the request does not get through', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') throw new TypeError('network');
+      return fakeApi(input, init);
+    }));
+    const { form } = await submit();
+    expect(await screen.findByText(data.openFailed)).toBeInTheDocument();
+    expect(field(form, data.name)).toHaveValue('ОСББ «Нове»');
+  });
+});
+
+describe('the settings of a self-hosted installation', () => {
+  const save = async () => {
+    const form = await dataForm();
+    await waitFor(() => expect(form.getByRole('button', { name: data.save })).toBeEnabled());
+    fireEvent.click(form.getByRole('button', { name: data.save }));
+    return form;
+  };
+
+  it('has one h1 and three sections, behind a tab of the same name', async () => {
+    open(at('/settings'));
+    await dataForm();
+    const tabs = within(screen.getByRole('navigation', { name: uk.shell.settingsTabs }));
+    expect(tabs.getByRole('link', { name: uk.nav.settings })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([data.title, uk.settings.title, uk.storage.title]);
+    expect(await screen.findByText(uk.storage.lineNotConnected)).toBeInTheDocument();
+  });
+
+  it('corrects the data, says so and renames the association in the header', async () => {
+    open(at('/settings'));
+    typeIn(await dataForm(), data.name, 'ОСББ «Виправлене»');
+    const form = await save();
+    expect(await form.findByText(data.saved)).toBeInTheDocument();
+    expect(await screen.findByText('ОСББ «Виправлене»', { selector: 'header p' })).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ association_name: 'ОСББ «Виправлене»', edrpou: '12345678', association_address: 'вул. Тестова, 1' });
+  });
+
+  it('shows empty fields for what the card does not have', async () => {
+    card = { name: 'ОСББ «Липки»', edrpou: null, address: null };
+    open(at('/settings'));
+    const form = await dataForm();
+    expect(field(form, data.edrpou)).toHaveValue('');
+    expect(field(form, data.address)).toHaveValue('');
+  });
+
+  it('gives the ревізор the same fields off and no button', async () => {
+    position = 'auditor';
+    open(at('/settings'));
+    const form = await dataForm();
+    for (const name of [data.name, data.edrpou, data.address]) expect(field(form, name)).toBeDisabled();
+    expect(form.queryByRole('button')).toBeNull();
+  });
+
+  it.each([
+    ['board_only', () => problem(403, 'identity.board_only'), [uk.association.boardOnly]],
+    ['a taken code', () => problem(409, 'identity.association_already_connected'), [data.edrpouTaken]],
+    ['a 422', () => problem(422, undefined, broken), messages()],
+    ['a disabled association', () => problem(403, 'identity.association_disabled'), [uk.association.disabled('server text')]],
+  ])('words the refusal of a save: %s', async (_, answer, texts) => {
+    refusal = answer();
+    open(at('/settings'));
+    await save();
+    for (const text of texts) expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('leaves for sign-in on a 401', async () => {
+    refusal = problem(401, 'identity.session_required');
+    const router = open(at('/settings'));
+    await save();
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+  });
+
+  it('lets the admin off the board save the protocol settings', async () => {
+    admin = true;
+    position = null;
+    open(at('/settings'));
+    const form = within(await screen.findByRole('form', { name: uk.settings.title }));
+    await waitFor(() => expect(form.getByLabelText(uk.settings.meetingForm)).toBeEnabled());
+    fireEvent.click(form.getByRole('button', { name: uk.settings.save }));
+    expect(await form.findByText(uk.settings.saved)).toBeInTheDocument();
+  });
+
+  it('is only the protocol settings on a hosted installation', async () => {
+    hosted = true;
+    open(at('/settings'));
+    await screen.findByLabelText(uk.settings.meetingForm);
+    expect(screen.getByRole('heading', { level: 1, name: uk.settings.title })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uk.settings.title })).toBeInTheDocument();
+    expect(screen.getByText(uk.settings.intro)).toBeInTheDocument();
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
+    expect(screen.queryByRole('form', { name: data.title })).toBeNull();
+    expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);
   });
 });

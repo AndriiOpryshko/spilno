@@ -12,7 +12,7 @@ export function BrandMark({ className }: { className?: string }) {
   );
 }
 
-const soon = [uk.nav.meetings, uk.nav.documents];
+const soon = [uk.nav.meetings];
 
 interface NavProps {
   associationId: string;
@@ -29,6 +29,9 @@ function NavLinks({ associationId, isOperator, casesCount }: NavProps) {
       <Link to="/o/$associationId/cases" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
         <span>{uk.nav.cases}</span>
         {casesCount !== undefined && <span className="text-xs opacity-50">{casesCount}</span>}
+      </Link>
+      <Link to="/o/$associationId/documents" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+        {uk.nav.documents}
       </Link>
       <Link to="/o/$associationId/association" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
         {uk.nav.association}

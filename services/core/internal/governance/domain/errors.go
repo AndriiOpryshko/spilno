@@ -59,6 +59,14 @@ const CodeDriveNotConnected = "governance.drive_not_connected"
 // CodeCaseInUse refuses to delete a справа a protocol was started from (AC-43).
 const CodeCaseInUse = "governance.case_in_use"
 
+// Problem codes of the document library (ADR-0019); each is listed in ErrorRegistry.
+const (
+	// CodeDocumentSuperseded refuses to change or replace a version a newer one already replaced (AC-47).
+	CodeDocumentSuperseded = "governance.document_superseded"
+	// CodeDocumentCardConflict refuses a card change made from a stale revision (AC-51).
+	CodeDocumentCardConflict = "governance.document_card_conflict"
+)
+
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
@@ -118,5 +126,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeStorageUnavailable, http.StatusServiceUnavailable},
 	{CodeDriveNotConnected, http.StatusConflict},
 	{CodeCaseInUse, http.StatusConflict},
+	{CodeDocumentSuperseded, http.StatusConflict},
+	{CodeDocumentCardConflict, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 }

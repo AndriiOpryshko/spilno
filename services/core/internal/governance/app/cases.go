@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -22,14 +23,15 @@ const maxFileNameLen = 255
 
 // CaseService serves справи and the document versions in them; every call runs on the transaction in ctx.
 type CaseService struct {
-	repo   ports.CaseRepository
-	roster ports.RosterWriter
-	files  ports.FilesResolver // nil until the storage is wired
-	now    func() time.Time
+	repo      ports.CaseRepository
+	documents ports.DocumentRepository
+	roster    ports.RosterWriter
+	files     ports.FilesResolver // nil until the storage is wired
+	now       func() time.Time
 }
 
-func NewCaseService(repo ports.CaseRepository, roster ports.RosterWriter) *CaseService {
-	return &CaseService{repo: repo, roster: roster, now: time.Now}
+func NewCaseService(repo ports.CaseRepository, documents ports.DocumentRepository, roster ports.RosterWriter) *CaseService {
+	return &CaseService{repo: repo, documents: documents, roster: roster, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.
@@ -176,7 +178,7 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 	}
 	doc, err := s.recordDocument(ctx, association, caseID, by, mediaType, stored, up)
 	if err != nil {
-		s.removeOrphan(ctx, store, stored.ID)
+		removeOrphan(ctx, store, stored.ID, err)
 		return ports.CaseDocumentRecord{}, err
 	}
 	return doc, nil
@@ -233,24 +235,22 @@ func caseFolder(c ports.CaseRecord) []ports.Folder {
 	}
 }
 
-// recordDocument writes the files row and the document row in one transaction.
+// recordDocument writes the files row, the document row and the copied card in one transaction. A previous
+// version that was already replaced is accepted here: it starts a branch.
 func (s *CaseService) recordDocument(ctx context.Context, association, caseID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (doc ports.CaseDocumentRecord, err error) {
-	docID, err := uuid.NewV7()
-	if err != nil {
-		return doc, fmt.Errorf("document id: %w", err)
-	}
-	fileID, err := uuid.NewV7()
-	if err != nil {
-		return doc, fmt.Errorf("file id: %w", err)
-	}
+	d := newDocument(&caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) (e error) {
-		doc, e = s.repo.AddDocument(ctx, association, ports.NewCaseDocument{
-			ID: docID, FileID: fileID, CaseID: caseID,
-			PreviousVersionID: up.PreviousVersionID, DocumentDate: up.DocumentDate, ByMemberID: by,
-			DriveFileID: stored.ID, DriveRevisionID: stored.Revision,
-			SHA256: stored.SHA256, Size: stored.Size, MediaType: mediaType, Name: up.Name,
-		})
-		return e
+		if up.PreviousVersionID != nil {
+			// So that the copied card is the one the last concurrent save left. A row that is gone means a deleted
+			// справа, which the insert below refuses.
+			if _, e = s.documents.Lock(ctx, association, *up.PreviousVersionID); e != nil {
+				return e
+			}
+		}
+		if doc, e = s.repo.AddDocument(ctx, association, d); e != nil {
+			return e
+		}
+		return copyCard(ctx, s.documents, association, d)
 	})
 	return doc, err
 }
@@ -258,9 +258,13 @@ func (s *CaseService) recordDocument(ctx context.Context, association, caseID, b
 // storageCleanupTimeout bounds the storage calls that follow a finished or failed write.
 const storageCleanupTimeout = 30 * time.Second
 
-// removeOrphan deletes an uploaded file whose record was not written, best effort; a failure is logged
-// with the storage id only.
-func (s *CaseService) removeOrphan(ctx context.Context, store ports.Files, id string) {
+// removeOrphan deletes an uploaded file whose record failed with cause, best effort. When the record may have been
+// committed after all, the file stays. Both are logged with the storage id only.
+func removeOrphan(ctx context.Context, store ports.Files, id string, cause error) {
+	if errors.Is(cause, db.ErrCommitUnknown) {
+		slog.ErrorContext(ctx, "keep the uploaded file: its record may be committed", "storage_file_id", id)
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
 	defer cancel()
 	if err := store.Remove(ctx, id); err != nil {
@@ -278,7 +282,7 @@ func checkUpload(up Upload) (string, error) {
 		return "", invalid("is empty")
 	case len(up.Data) > domain.MaxDocumentSize:
 		return "", invalid("is over 20 MB")
-	case up.Name == "" || utf8.RuneCountInString(up.Name) > maxFileNameLen:
+	case up.Name == "" || utf8.RuneCountInString(up.Name) > maxFileNameLen || !utf8.ValidString(up.Name) || strings.ContainsRune(up.Name, 0):
 		return "", invalid("needs a file name of 1 to 255 characters")
 	}
 	mediaType, ok := domain.SniffDocumentMediaType(up.Data)
@@ -288,9 +292,13 @@ func checkUpload(up Upload) (string, error) {
 	return mediaType, nil
 }
 
-// member is the roster entry of the signed-in член правління.
 func (s *CaseService) member(ctx context.Context, association uuid.UUID) (uuid.UUID, error) {
-	id, ok, err := s.roster.ActorEntryID(ctx, association, kyivday.Today(s.now()))
+	return currentMember(ctx, s.roster, association, s.now())
+}
+
+// currentMember is the roster entry of the signed-in член правління.
+func currentMember(ctx context.Context, roster ports.RosterWriter, association uuid.UUID, now time.Time) (uuid.UUID, error) {
+	id, ok, err := roster.ActorEntryID(ctx, association, kyivday.Today(now))
 	if err != nil {
 		return uuid.Nil, err
 	}

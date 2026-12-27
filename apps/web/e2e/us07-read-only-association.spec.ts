@@ -46,6 +46,7 @@ test('US-07: in a disabled association every change is refused with the reason a
   expect(
     await problemOf(await api(c.head).post(`${base(c.associationId)}/cases/${someCase}/documents`, { multipart: { file: pdf } })),
   ).toMatchObject(refused);
+  expect(await problemOf(await api(c.head).post(`${base(c.associationId)}/documents`, { multipart: { file: pdf } }))).toMatchObject(refused);
   expect(
     await problemOf(await api(c.head).get(`/api/identity/associations/${c.associationId}/storage-connection/authorization`, { maxRedirects: 0 })),
   ).toMatchObject(refused);

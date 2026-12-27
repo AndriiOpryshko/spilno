@@ -11,10 +11,14 @@ files_hint:
   - "apps/web/src/features/governance/case-documents.tsx"
 owner: "Andrii Opryshko"
 estimate: "M"
-status: "done"
+status: "replaced"
 ---
 
 # T36 — Move the cases list and case screen to generated hooks with document upload
+
+> **Replaced 2026-12-27** by [T45](./T45-document-library-and-card.md): documents live in the association's library
+> ([ADR-0019](../adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The справа screens
+> built here work until task B removes them from the menu.
 
 ## Why
 

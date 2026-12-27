@@ -26,6 +26,8 @@ test('AC-28: a document is refused until the storage is connected, and any чл�
   const c = await connected(browser, newFiling());
   const refused = await problemOf(await api(c.head).post(`${base(c.associationId)}/cases/${someCase}/documents`, { multipart: { file: pdf } }));
   expect(refused).toMatchObject({ status: 409, code: 'governance.drive_not_connected', detail: expect.stringContaining('Спершу підключіть сховище документів ОСББ') });
+  const library = await problemOf(await api(c.head).post(`${base(c.associationId)}/documents`, { multipart: { file: pdf } }));
+  expect(library).toMatchObject({ status: 409, code: 'governance.drive_not_connected' });
 });
 
 test('AC-28b: the sign-in address of a член правління is refused as the storage account, nothing is connected', async ({ browser }) => {

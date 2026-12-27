@@ -260,6 +260,33 @@ type DecisionSlot struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+type DocumentCardRevision struct {
+	ID                       pgtype.UUID
+	AssociationID            pgtype.UUID
+	DocumentID               pgtype.UUID
+	Revision                 int32
+	Kind                     pgtype.Text
+	Number                   pgtype.Text
+	DocumentDate             pgtype.Date
+	Counterparty             pgtype.Text
+	Subject                  pgtype.Text
+	DueText                  pgtype.Text
+	Description              pgtype.Text
+	NetKopiyky               pgtype.Int8
+	VatKopiyky               pgtype.Int8
+	TotalKopiyky             pgtype.Int8
+	Currency                 string
+	NetConfirmedByMemberID   pgtype.UUID
+	NetConfirmedAt           pgtype.Timestamptz
+	VatConfirmedByMemberID   pgtype.UUID
+	VatConfirmedAt           pgtype.Timestamptz
+	TotalConfirmedByMemberID pgtype.UUID
+	TotalConfirmedAt         pgtype.Timestamptz
+	AmountsState             string
+	CreatedByMemberID        pgtype.UUID
+	CreatedAt                pgtype.Timestamptz
+}
+
 type File struct {
 	ID                 pgtype.UUID
 	AssociationID      pgtype.UUID

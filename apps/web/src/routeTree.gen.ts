@@ -30,6 +30,8 @@ import { Route as OAssociationIdSettingsRouteImport } from './routes/o.$associat
 import { Route as OperatorApplicationsIndexRouteImport } from './routes/operator.applications.index'
 import { Route as OperatorApplicationsApplicationIdRouteImport } from './routes/operator.applications.$applicationId'
 import { Route as OAssociationIdCasesIndexRouteImport } from './routes/o.$associationId.cases.index'
+import { Route as OAssociationIdDocumentsIndexRouteImport } from './routes/o.$associationId.documents.index'
+import { Route as OAssociationIdDocumentsDocumentIdRouteImport } from './routes/o.$associationId.documents.$documentId'
 import { Route as OAssociationIdProtocolsProtocolIdRouteImport } from './routes/o.$associationId.protocols.$protocolId'
 import { Route as OAssociationIdRegistryIndexRouteImport } from './routes/o.$associationId.registry.index'
 import { Route as OAssociationIdRegistryProtocolIdRouteImport } from './routes/o.$associationId.registry.$protocolId'
@@ -146,6 +148,18 @@ const OAssociationIdCasesIndexRoute =
     path: '/cases/',
     getParentRoute: () => OAssociationIdRoute,
   } as any)
+const OAssociationIdDocumentsIndexRoute =
+  OAssociationIdDocumentsIndexRouteImport.update({
+    id: '/documents/',
+    path: '/documents/',
+    getParentRoute: () => OAssociationIdRoute,
+  } as any)
+const OAssociationIdDocumentsDocumentIdRoute =
+  OAssociationIdDocumentsDocumentIdRouteImport.update({
+    id: '/documents/$documentId',
+    path: '/documents/$documentId',
+    getParentRoute: () => OAssociationIdRoute,
+  } as any)
 const OAssociationIdProtocolsProtocolIdRoute =
   OAssociationIdProtocolsProtocolIdRouteImport.update({
     id: '/protocols/$protocolId',
@@ -198,9 +212,11 @@ export interface FileRoutesByFullPath {
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/cases/': typeof OAssociationIdCasesIndexRoute
+  '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
   '/o/$associationId/registry/': typeof OAssociationIdRegistryIndexRoute
   '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
   '/o/$associationId/cases/$caseId/': typeof OAssociationIdCasesCaseIdIndexRoute
@@ -225,9 +241,11 @@ export interface FileRoutesByTo {
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/cases': typeof OAssociationIdCasesIndexRoute
+  '/o/$associationId/documents': typeof OAssociationIdDocumentsIndexRoute
   '/o/$associationId/registry': typeof OAssociationIdRegistryIndexRoute
   '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
   '/o/$associationId/cases/$caseId': typeof OAssociationIdCasesCaseIdIndexRoute
@@ -254,9 +272,11 @@ export interface FileRoutesById {
   '/o/$associationId/settings': typeof OAssociationIdSettingsRoute
   '/operator/applications/$applicationId': typeof OperatorApplicationsApplicationIdRoute
   '/operator/applications/': typeof OperatorApplicationsIndexRoute
+  '/o/$associationId/documents/$documentId': typeof OAssociationIdDocumentsDocumentIdRoute
   '/o/$associationId/protocols/$protocolId': typeof OAssociationIdProtocolsProtocolIdRoute
   '/o/$associationId/registry/$protocolId': typeof OAssociationIdRegistryProtocolIdRoute
   '/o/$associationId/cases/': typeof OAssociationIdCasesIndexRoute
+  '/o/$associationId/documents/': typeof OAssociationIdDocumentsIndexRoute
   '/o/$associationId/registry/': typeof OAssociationIdRegistryIndexRoute
   '/o/$associationId/cases/$caseId/protocol': typeof OAssociationIdCasesCaseIdProtocolRoute
   '/o/$associationId/cases/$caseId/': typeof OAssociationIdCasesCaseIdIndexRoute
@@ -284,9 +304,11 @@ export interface FileRouteTypes {
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications/'
+    | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/cases/'
+    | '/o/$associationId/documents/'
     | '/o/$associationId/registry/'
     | '/o/$associationId/cases/$caseId/protocol'
     | '/o/$associationId/cases/$caseId/'
@@ -311,9 +333,11 @@ export interface FileRouteTypes {
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications'
+    | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/cases'
+    | '/o/$associationId/documents'
     | '/o/$associationId/registry'
     | '/o/$associationId/cases/$caseId/protocol'
     | '/o/$associationId/cases/$caseId'
@@ -339,9 +363,11 @@ export interface FileRouteTypes {
     | '/o/$associationId/settings'
     | '/operator/applications/$applicationId'
     | '/operator/applications/'
+    | '/o/$associationId/documents/$documentId'
     | '/o/$associationId/protocols/$protocolId'
     | '/o/$associationId/registry/$protocolId'
     | '/o/$associationId/cases/'
+    | '/o/$associationId/documents/'
     | '/o/$associationId/registry/'
     | '/o/$associationId/cases/$caseId/protocol'
     | '/o/$associationId/cases/$caseId/'
@@ -512,6 +538,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OAssociationIdCasesIndexRouteImport
       parentRoute: typeof OAssociationIdRoute
     }
+    '/o/$associationId/documents/': {
+      id: '/o/$associationId/documents/'
+      path: '/documents'
+      fullPath: '/o/$associationId/documents/'
+      preLoaderRoute: typeof OAssociationIdDocumentsIndexRouteImport
+      parentRoute: typeof OAssociationIdRoute
+    }
+    '/o/$associationId/documents/$documentId': {
+      id: '/o/$associationId/documents/$documentId'
+      path: '/documents/$documentId'
+      fullPath: '/o/$associationId/documents/$documentId'
+      preLoaderRoute: typeof OAssociationIdDocumentsDocumentIdRouteImport
+      parentRoute: typeof OAssociationIdRoute
+    }
     '/o/$associationId/protocols/$protocolId': {
       id: '/o/$associationId/protocols/$protocolId'
       path: '/protocols/$protocolId'
@@ -573,9 +613,11 @@ interface OAssociationIdRouteChildren {
   OAssociationIdAssociationRoute: typeof OAssociationIdAssociationRoute
   OAssociationIdRosterRoute: typeof OAssociationIdRosterRoute
   OAssociationIdSettingsRoute: typeof OAssociationIdSettingsRoute
+  OAssociationIdDocumentsDocumentIdRoute: typeof OAssociationIdDocumentsDocumentIdRoute
   OAssociationIdProtocolsProtocolIdRoute: typeof OAssociationIdProtocolsProtocolIdRoute
   OAssociationIdRegistryProtocolIdRoute: typeof OAssociationIdRegistryProtocolIdRoute
   OAssociationIdCasesIndexRoute: typeof OAssociationIdCasesIndexRoute
+  OAssociationIdDocumentsIndexRoute: typeof OAssociationIdDocumentsIndexRoute
   OAssociationIdRegistryIndexRoute: typeof OAssociationIdRegistryIndexRoute
   OAssociationIdCasesCaseIdProtocolRoute: typeof OAssociationIdCasesCaseIdProtocolRoute
   OAssociationIdCasesCaseIdIndexRoute: typeof OAssociationIdCasesCaseIdIndexRoute
@@ -585,10 +627,13 @@ const OAssociationIdRouteChildren: OAssociationIdRouteChildren = {
   OAssociationIdAssociationRoute: OAssociationIdAssociationRoute,
   OAssociationIdRosterRoute: OAssociationIdRosterRoute,
   OAssociationIdSettingsRoute: OAssociationIdSettingsRoute,
+  OAssociationIdDocumentsDocumentIdRoute:
+    OAssociationIdDocumentsDocumentIdRoute,
   OAssociationIdProtocolsProtocolIdRoute:
     OAssociationIdProtocolsProtocolIdRoute,
   OAssociationIdRegistryProtocolIdRoute: OAssociationIdRegistryProtocolIdRoute,
   OAssociationIdCasesIndexRoute: OAssociationIdCasesIndexRoute,
+  OAssociationIdDocumentsIndexRoute: OAssociationIdDocumentsIndexRoute,
   OAssociationIdRegistryIndexRoute: OAssociationIdRegistryIndexRoute,
   OAssociationIdCasesCaseIdProtocolRoute:
     OAssociationIdCasesCaseIdProtocolRoute,

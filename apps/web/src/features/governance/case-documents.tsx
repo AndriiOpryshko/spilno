@@ -1,34 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 
-import { getDownloadFileUrl, getGetCaseQueryKey, useAddCaseDocument } from '@/api/gen/endpoints/governance/governance';
+import { getDownloadFileUrl, getGetCaseQueryKey, getListDocumentsQueryKey, useAddCaseDocument } from '@/api/gen/endpoints/governance/governance';
 import type { CaseDocument } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { FileField } from '@/components/ui/file-field';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Label } from '@/components/ui/label';
-import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { formatDate, uk } from '@/i18n/uk';
 
-import { InlineAlert } from './inline-alert';
-
-const maxBytes = 20 * 1024 * 1024;
-const maxNameLength = 255;
-const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png'];
-
-type ProblemError = { status?: number; info?: { code?: string; detail?: string } };
-
-// The version number of a document: how many documents lead to it through previous_version_id.
-function versionOf(doc: CaseDocument, all: CaseDocument[]) {
-  let n = 1;
-  let previous = doc.previous_version_id;
-  while (previous && n <= all.length) {
-    n += 1;
-    previous = all.find((d) => d.id === previous)?.previous_version_id ?? null;
-  }
-  return n;
-}
+import { underKeys, versionOf } from './documents/shared';
+import { allowedTypes, checkFile, type ProblemError, type Refusal, UploadRefusal } from './upload-refusal';
 
 // The documents of a справа with their versions, and the upload of a new one (AC-09, AC-28).
 export function CaseDocuments({ associationId, caseId, documents }: { associationId: string; caseId: string; documents: CaseDocument[] }) {
@@ -36,10 +19,18 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
   const formRef = useRef<HTMLFormElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | undefined>();
-  const [refusal, setRefusal] = useState<'choose' | 'invalid' | 'empty' | 'name' | ProblemError | undefined>();
+  const [refusal, setRefusal] = useState<Refusal | undefined>();
   const [previous, setPrevious] = useState<CaseDocument | undefined>();
   const [documentDate, setDocumentDate] = useState('');
-  const upload = useAddCaseDocument();
+  // On the hook, not on mutate: it also runs when the person has left the page. The library lists the same files.
+  const upload = useAddCaseDocument({
+    mutation: {
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: getGetCaseQueryKey(associationId, caseId) });
+        void queryClient.invalidateQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
+      },
+    },
+  });
 
   const startVersion = (doc: CaseDocument) => {
     setPrevious(doc);
@@ -58,19 +49,12 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
     e.preventDefault();
     setRefusal(undefined);
     if (!file) return setRefusal('choose');
-    // The same rule the server applies (governance.file_invalid); nothing is sent for a file it would refuse.
-    // The name is counted in characters (code points), as the server does.
-    if (file.size === 0) return setRefusal('empty');
-    const nameLength = [...file.name].length;
-    if (nameLength === 0 || nameLength > maxNameLength) return setRefusal('name');
-    if (file.size > maxBytes || !allowedTypes.includes(file.type)) return setRefusal('invalid');
+    const refused = checkFile(file);
+    if (refused) return setRefusal(refused);
     upload.mutate(
       { associationId, caseId, data: { file, ...(previous && { previous_version_id: previous.id }), ...(documentDate && { document_date: documentDate }) } },
       {
-        onSuccess: () => {
-          resetForm();
-          void queryClient.invalidateQueries({ queryKey: getGetCaseQueryKey(associationId, caseId) });
-        },
+        onSuccess: resetForm,
         onError: (err) => setRefusal((err as ProblemError) ?? {}),
       },
     );
@@ -140,23 +124,4 @@ export function CaseDocuments({ associationId, caseId, documents }: { associatio
       </form>
     </section>
   );
-}
-
-function UploadRefusal({
-  refusal,
-  associationId,
-  newVersion,
-}: {
-  refusal: 'choose' | 'invalid' | 'empty' | 'name' | ProblemError;
-  associationId: string;
-  newVersion: boolean;
-}) {
-  if (refusal === 'choose') return <InlineAlert title={newVersion ? uk.cases.chooseVersion : uk.cases.chooseFile} />;
-  if (refusal === 'empty') return <InlineAlert title={uk.cases.fileEmpty} />;
-  if (refusal === 'name') return <InlineAlert title={uk.cases.fileNameInvalid} />;
-  if (refusal === 'invalid' || refusal.info?.code === 'governance.file_invalid') return <InlineAlert title={uk.cases.fileInvalid} />;
-  const { status, info } = refusal;
-  const known =
-    (status === 403 && info?.code === 'identity.association_disabled') || (status === 409 && info?.code === 'governance.drive_not_connected');
-  return known ? <AssociationProblemNotice error={refusal} associationId={associationId} /> : <InlineAlert title={uk.cases.uploadFailed} />;
 }

@@ -2,7 +2,7 @@
 status: Draft
 owner: "Andrii Opryshko"
 reviewers: []
-updated_at: "2026-10-27"
+updated_at: "2026-12-27"
 feature_size: "L"
 stage: "07"
 ticket: ""
@@ -62,6 +62,7 @@ erDiagram
     decision_slots ||--|{ slot_values : "valued as"
     decision_slots ||--o{ slot_confirmations : "confirmed by"
     slot_values ||--o{ slot_confirmations : "confirmed"
+    case_documents ||--o{ document_card_revisions : "described by"
     case_documents |o--o{ slot_values : "source of"
 
     protocols ||--o{ assistant_turns : "converses"
@@ -348,7 +349,8 @@ Member-authorship FKs (`created_by_member_id`, `author_member_id`, `confirmed_by
 | `board_members` (one person, one term) | `board_member_revisions` | governance |
 | association settings (by `association_id`) | `association_settings` revisions; `protocol_registers` counter | governance |
 | `meetings` (existing) | — (referenced by `protocols`) | governance |
-| `cases` | `case_documents` (+ their `files`) | governance |
+| `cases` | — (referenced by `case_documents` uploaded before the library) | governance |
+| document (the chain of `case_documents` by `previous_version_id`) | its `files`, `document_card_revisions` | governance |
 | `protocols` | `protocol_transitions`, `agenda_items` → `agenda_item_versions`, `decision_slots` → `slot_values`, `slot_confirmations`; `assistant_turns` → `assistant_turn_documents`; `poll_rounds` → `poll_votes`; `print_copies`; `meeting_facts` → `meeting_attendees`, `meeting_item_votes`; `protocol_snapshots` → `registry_entries` | governance |
 | `integrity_runs` | `integrity_findings` | governance |
 
@@ -478,10 +480,33 @@ Untouched: the existing `CHECK`s, `updated_at` + trigger and `DEFAULT gen_random
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | One row per document version |
-| `case_id` | UUID | NOT NULL, FK → `cases(id)` | |
+| `case_id` | UUID | NULL since migration 25, FK → `cases(id)` | NULL: uploaded to the library (ADR-0019, AC-45). A new version keeps the value of the one it replaces |
 | `file_id` | UUID | NOT NULL, FK → `files(id)`, UNIQUE | |
 | `previous_version_id` | UUID | NULL, FK → `case_documents(id)` | A revised estimate or amendment points at the version it replaces (AC-09) |
-| `document_date` | DATE | NULL | The date written on the document — AC-22 picks the latest by this, not by upload; filled by the proposal or by hand |
+| `document_date` | DATE | NULL | The date written on the document — AC-22 picks the latest by this, not by upload; set at a справа upload. Once a card exists, `document_card_revisions.document_date` wins |
+| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+#### `document_card_revisions`
+Append-only (ADR-0019): every save and every confirmation inserts a full row; the highest `revision` is the card. No row: the card is empty (AC-46).
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `document_id` | UUID | NOT NULL, FK → `case_documents(id)` | The version the card describes |
+| `revision` | INTEGER | NOT NULL, UNIQUE with `document_id` | From 1; the concurrency guard (AC-51) |
+| `kind` | VARCHAR(16) | NULL | `estimate` · `invoice` · `contract` · `act` · `other` |
+| `number` | VARCHAR(100) | NULL | |
+| `document_date` | DATE | NULL | |
+| `counterparty` | VARCHAR(200) | NULL | May name a sole proprietor: never logged |
+| `subject` | VARCHAR(500) | NULL | |
+| `due_text` | VARCHAR(200) | NULL | «Строк виконання» as written: a date, a period or a condition |
+| `description` | VARCHAR(2000) | NULL | The person's own note |
+| `net_kopiyky`, `vat_kopiyky`, `total_kopiyky` | BIGINT | NULL | NULL: not in the document |
+| `currency` | VARCHAR(3) | NOT NULL | `UAH`, set by the app |
+| `net_confirmed_by_member_id`, `vat_…`, `total_…` | UUID | NULL, FK → `board_members(id)` | Carried to the next revision while the amount is unchanged (AC-49) |
+| `net_confirmed_at`, `vat_…`, `total_…` | TIMESTAMPTZ | NULL | Set together with the column above |
+| `amounts_state` | VARCHAR(16) | NOT NULL | `no_card` · `no_amounts` · `needs_review` · `confirmed`, computed in `domain` (AC-50); stored so that the library filters by it. `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that no person has saved since; `no_amounts`: a card saved by a person without amounts |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 ### governance — protocol aggregate
@@ -681,6 +706,8 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_cases_association_created` | `cases (association_id, created_at DESC, id DESC)` | Cases list, cursor pagination (§2 convention) |
 | `idx_case_documents_case_id` | `case_documents (case_id)` | Draft shows the case documents (AC-03); `propose_draft` downloads them (Flow 1) |
 | `idx_case_documents_previous_version` | `case_documents (previous_version_id)` | "Has this version been superseded?" (AC-09, Flow 3) |
+| `idx_case_documents_association_created` *(CONCURRENTLY)* | `case_documents (association_id, created_at DESC, id DESC)` | Library listing, cursor pagination (AC-45, AC-53) |
+| `uq_document_card_revisions_document_revision` | `document_card_revisions (document_id, revision)` | Latest card of a version; refuses a second writer (AC-51) |
 | `uq_protocols_meeting_not_withdrawn` *(partial)* | `protocols (meeting_id) WHERE state <> 'withdrawn'` | Find the meeting's existing draft and block a second one (AC-03c, Flow 1) |
 | `idx_protocols_meeting_id` | `protocols (meeting_id)` | FK; withdrawn drafts of a meeting (AC-39 copy) |
 | `idx_protocols_association_state_created` | `(association_id, state, created_at DESC, id DESC)` | Drafts list by state; nightly sha256 check over documents of open drafts (Flow 3 note) |
@@ -705,9 +732,9 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |
 
-**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
+**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
 
-**Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
+**Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
 ## Migrations (staged)
 
@@ -740,6 +767,9 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 22 | `20261027120022_create_integrity_runs` | + `integrity_findings` |
 | 23 | `20261029120000_add_idempotency_key_to_assistant_turns` | Brownfield delta on live `00019`: nullable column, no backfill (old rows have no key) — review finding 3 |
 | 24 | `20261029120001_create_uq_assistant_turns_idempotency_key` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 25 | `20261227120000_make_case_documents_case_optional` | ADR-0019: `case_id` DROP NOT NULL, no rows change |
+| 26 | `20261227120001_create_document_card_revisions` | + RLS policy; UPDATE revoked from `spilno_app` |
+| 27 | `20261227120002_create_idx_case_documents_association_created` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

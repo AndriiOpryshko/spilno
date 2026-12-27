@@ -45,6 +45,23 @@ func (q *Queries) DeleteCase(ctx context.Context, arg DeleteCaseParams) error {
 	return err
 }
 
+const deleteCaseDocumentCards = `-- name: DeleteCaseDocumentCards :exec
+DELETE FROM document_card_revisions r
+USING case_documents d
+WHERE r.association_id = $1 AND r.document_id = d.id
+  AND d.association_id = r.association_id AND d.case_id = $2
+`
+
+type DeleteCaseDocumentCardsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+func (q *Queries) DeleteCaseDocumentCards(ctx context.Context, arg DeleteCaseDocumentCardsParams) error {
+	_, err := q.db.Exec(ctx, deleteCaseDocumentCards, arg.AssociationID, arg.CaseID)
+	return err
+}
+
 const deleteCaseDocuments = `-- name: DeleteCaseDocuments :many
 DELETE FROM case_documents
 WHERE association_id = $1 AND case_id = $2
@@ -437,4 +454,21 @@ func (q *Queries) ListCases(ctx context.Context, arg ListCasesParams) ([]ListCas
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCaseDocuments = `-- name: LockCaseDocuments :exec
+SELECT id FROM case_documents
+WHERE association_id = $1 AND case_id = $2
+ORDER BY id
+FOR UPDATE
+`
+
+type LockCaseDocumentsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+func (q *Queries) LockCaseDocuments(ctx context.Context, arg LockCaseDocumentsParams) error {
+	_, err := q.db.Exec(ctx, lockCaseDocuments, arg.AssociationID, arg.CaseID)
+	return err
 }

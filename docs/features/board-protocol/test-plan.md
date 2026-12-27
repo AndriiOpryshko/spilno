@@ -57,6 +57,23 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC-28 | generator text with an extra amount is turned into a slot | integration (fake generator returning a stray amount) | the stored text has no stray fact; a new unconfirmed slot holds it; members present and vote counts stay blank |
 | AC-28b domain invariant | a conversation change never overwrites a confirmed slot | unit + integration | the new value sits beside the confirmed one; the slot needs review until a member picks one |
 
+### US-14 — document library and card
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
+|---|---|---|---|
+| AC-45 happy path | a PDF, JPEG or PNG uploaded to the library belongs to no справа and opens with an empty card | integration + component | listed first; another kind, an empty or an oversized file is refused and nothing is stored |
+| AC-46 happy path | documents of a справа from before the library are listed after the migrations | integration (migrate over existing rows) | the latest version is listed once with its earlier versions; the справа still shows it |
+| AC-47 domain invariant | a new version starts its card without date, amounts and confirmations | unit + integration | the earlier card is unchanged and read-only; replacing or changing a replaced version is refused |
+| AC-47 | two concurrent new versions of one document | integration | one succeeds, the other is refused and its stored file is removed |
+| AC-48 happy path | a card is saved with its author and time, every broken field is named at once | unit + contract | empty fields are allowed |
+| AC-49 domain invariant | changing one amount drops only its own confirmation | unit (table) | the other two keep who and when; an empty amount cannot be confirmed |
+| AC-50 domain invariant | the state of the amounts | unit (table: equal, one kopiyka off, one missing, none, no card) | «Підтверджено» only with every present amount confirmed and no difference |
+| AC-51 error | a save and a confirmation from a stale revision | integration (concurrent) + component | one wins; what the second person typed stays on the screen |
+| AC-52 authorization | another association lists, opens, saves, confirms and uploads a version | integration | nothing is listed; the answer is the same as for a missing id |
+| AC-53 happy path | search, type and «Лише непідтверджені» across pages | integration + component | newest first, no document lost or repeated between pages; `%` and `_` are plain characters |
+| AC-54 happy path | the document is shown beside the card | component | PDF and image shown; a storage failure leaves the card usable with a download link |
+| AC-45, AC-48–AC-50 | upload, fill the card, confirm the sums, find it in the library | e2e-through-UI | the library shows «Підтверджено» and the total |
+
 ### US-02 — the draft
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |

@@ -54,7 +54,7 @@ const initialValues = (slot?: DecisionSlot): Values => {
 };
 
 // "184 500,5" -> 18450050; undefined when it is not an amount of money.
-const toKopiyky = (input: string) => {
+export const toKopiyky = (input: string) => {
   const match = /^(\d+)(?:[.,](\d{1,2}))?$/.exec(input.replace(/\s/g, ''));
   if (!match) return undefined;
   const kopiyky = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));

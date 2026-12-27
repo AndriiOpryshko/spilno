@@ -130,6 +130,15 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-96 happy path | ЄДРПОУ on the card | unit (8, 7, 10 digits, letters) + integration + component | kept by a confirmation, copied to a new version with the counterparty name; the refused number is not in the log |
 | AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
 | AC-26, AC-84–AC-91, AC-97 | template, documents, comment, proposal, one refinement, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
+| AC-100 domain invariant | the next number at creation, concurrent creations, giving back the last one, an old draft without a number | integration (concurrent) | one sequence without duplicates; a deleted middle number stays a gap |
+| AC-101 domain invariant | a free, a taken and a once-printed number; the number after it; a change outside чернетка | integration + component | refused with «номер зайнятий»; the next is the largest used plus one |
+| AC-102 happy path | the PDF holds every part of the layout; long texts and tables run over pages; Ukrainian letters and typed markup | unit on the text of the file | nothing is missing, cut or read as markup; no result of a vote |
+| AC-102 | a card, requisite, setting or board changed afterwards | integration | the file and `poll_rounds.frozen` are the same |
+| AC-103 domain invariant | return, then a second PDF | integration + component | same number; old votes kept and not counted; the first PDF «недійсний» |
+| AC-104 error | storage down, a failed transaction, two presses, a card changed between the layout and the write | integration (fake storage) | one copy and one round, or a чернетка and no file |
+| AC-105 domain invariant | sums in words | unit, one shared table in Go and the web | the same words; the model sets only the flag |
+| AC-106 authorization | the ревізор, the admin off the board, a stranger, a second association | integration | refused; nothing of another association is seen |
+| AC-100–AC-103, AC-31 | number, PDF, vote, return, second PDF | e2e-through-UI | the second vote is empty and the number is the same |
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 
@@ -195,10 +204,6 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
-| AC-14c happy path | ready-to-sign freezes the text, renders the print copy and reserves the next number | integration (fake renderer) | frozen text; print copy with meeting date, form, signers, blank attendance and vote fields; next register number printed |
-| AC-14c | two drafts marked ready at the same moment get different numbers | integration (concurrent) | one sequence, no duplicates |
-| AC-33 happy path | ready-to-sign from an open poll closes the round | integration | готовий до підпису with copy and number; round 2 closed and kept; no poll result on the copy |
-| AC-14b domain invariant | an edit or a return from готовий до підпису voids the copy and keeps No 14 | unit + integration | back to чернетка; copy void and kept; warning not to sign earlier copies; No 14 kept and never given to another protocol |
 | AC-14 happy path | signed scan with the meeting facts locks the protocol | integration | підписаний; registry entry with scan, facts, uploader and time; text no longer editable |
 | AC-14 | full lifecycle: draft → poll → print → upload signed scan → registry | e2e + e2e-through-UI | the protocol appears in the registry locked with its facts |
 | AC-34 error | upload without members present or a vote count per item names every missing fact | unit + integration | not locked; every missing fact named at once; stays готовий до підпису |
@@ -259,7 +264,7 @@ The load tool already in the repo, or a load-testing tool appropriate for the st
 - Read p95 ≤ 200 ms (open a draft or a registry decision, registry search) → 10 requests/s for 5 min over a registry seeded with 300 locked protocols; assert p95 ≤ 200 ms and no errors.
 - Write p95 ≤ 500 ms (without a file) → 5 requests/s of slot confirmations and rewordings for 5 min; assert p95 ≤ 500 ms; revision conflicts are expected and not counted as errors.
 - Upload p95 ≤ 3 s for 20 MB → 20 sequential 20 MB uploads; assert p95 ≤ 3 s.
-- Print copy p95 ≤ 5 s → 20 ready-to-sign transitions against the real renderer of the test account (pre-release only); assert p95 ≤ 5 s.
+- Protocol PDF p95 ≤ 5 s → 20 presses against the real Drive of the test account (pre-release only); assert p95 ≤ 5 s.
 - Proposal p95 ≤ 30 s → 10 conversational drafts against the real text-generation service of the test account (pre-release only); assert p95 ≤ 30 s from request to filled draft.
 - Not load tests, verified elsewhere: integrity (the nightly check, integration above + production alert), RPO/RTO (quarterly restore drill, ADR-0016), availability (uptime check), retention (storage policy).
 

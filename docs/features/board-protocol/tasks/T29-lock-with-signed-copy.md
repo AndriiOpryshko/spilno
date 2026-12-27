@@ -2,7 +2,7 @@
 id: T29
 title: "Lock with the signed scan and meeting facts, and apply Drive restrictions"
 layer: "ports"
-deps: ["T19", "T28"]
+deps: ["T19", "T49"]
 acs: ["AC-14", "AC-34", "AC-15", "AC-40", "AC-16", "AC-17", "AC-41"]
 files_hint:
   - "services/core/internal/governance/app/signing.go"
@@ -18,6 +18,8 @@ status: "todo"
 ---
 
 # T29 — Lock with the signed scan and meeting facts, and apply Drive restrictions
+
+> **Amended 2026-12-27** by [ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the scan is taken from готовий до голосування against the current `print_copies` row and closes the open round; there is no готовий до підпису step. The snapshot is built from `poll_rounds.frozen`, which holds the requisites and texts as printed.
 
 ## Why
 

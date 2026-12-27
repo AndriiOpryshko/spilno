@@ -9,10 +9,12 @@ files_hint:
   - "services/core/internal/governance/adapters/gdocs/"
 owner: "Andrii Opryshko"
 estimate: "M"
-status: "todo"
+status: "replaced"
 ---
 
 # T27 — Render the print copy from a pinned Google Docs template, with a fake Renderer
+
+> **Replaced 2026-12-27** by [T49](./T49-protocol-number-pdf-and-vote.md) ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the API lays out the PDF itself; no Google Docs, no template.
 
 ## Why
 

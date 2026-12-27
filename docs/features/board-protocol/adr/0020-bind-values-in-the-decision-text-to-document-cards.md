@@ -22,6 +22,8 @@ ticket: ""
 
 > **Amended 2026-12-27** by [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md): a text may also hold a sum computed from cards; an item has three texts.
 
+> **Amended 2026-12-27** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the PDF freezes the shown values, computed sums and card revisions in `poll_rounds.frozen`; a sum may carry `in_words`.
+
 ## Context
 
 After [ADR-0019](./0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md) the confirmed sum lives

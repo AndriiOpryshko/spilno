@@ -654,7 +654,7 @@
       "layer": "ports",
       "deps": [
         "T19",
-        "T28"
+        "T49"
       ],
       "acs": [
         "AC-14",
@@ -1176,6 +1176,45 @@
         "apps/web/src/routes/",
         "apps/web/src/i18n/uk.ts",
         "apps/web/e2e/"
+      ]
+    },
+    {
+      "id": "T49",
+      "title": "Number a protocol, make its PDF and vote on it",
+      "layer": "ports",
+      "deps": [
+        "T46",
+        "T48"
+      ],
+      "acs": [
+        "AC-100",
+        "AC-101",
+        "AC-102",
+        "AC-103",
+        "AC-104",
+        "AC-105",
+        "AC-106",
+        "AC-30",
+        "AC-31",
+        "AC-32",
+        "AC-41",
+        "AC-05d",
+        "AC-05e",
+        "AC-42",
+        "AC-44",
+        "AC-64"
+      ],
+      "dod": "Every AC has a test; numbers are unique under concurrent creation; two presses make one copy, round and file; a card changed in between answers 409 and leaves nothing; what is printed never changes later; sums in words agree in Go and the web; only a board member votes, with one current vote per item, in the open round; a second association sees nothing; no text, name or requisite in the log; e2e covers number, PDF, vote, return, second PDF.",
+      "files_hint": [
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/cmd/api/",
+        "services/core/internal/governance/",
+        "services/core/internal/identity/module.go",
+        "apps/web/src/features/governance/protocols/",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/",
+        "docs/privacy.md"
       ]
     }
   ]

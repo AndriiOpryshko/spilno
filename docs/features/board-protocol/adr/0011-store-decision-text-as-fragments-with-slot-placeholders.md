@@ -20,6 +20,8 @@ ticket: ""
 
 > **Amended 2026-12-27** by [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md): two more fragment kinds; a fact in a model's text is reported to the person and does not become a слот рішення.
 
+> **Amended 2026-12-27** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): a sum may carry `in_words`.
+
 ## Context
 
 The помічник протоколу writes and rewrites the connecting text of decisions (AC-26, AC-28). That text may hold no amount, date, document reference, name or count that is not a слот рішення or a meeting fact (meeting date and головуючий from the meeting record; members present and vote counts entered from the paper with the scan); a requested change that would add one becomes a new slot to confirm (AC-28). Case documents may carry text meant to steer the proposal (PRD §6.1 abuse case "Instructions hidden in a document"). Шаблони формулювання fix wording whose slots alone may be filled (AC-23). Any number in connecting prose must equal a slot value (CONTEXT "слот рішення").

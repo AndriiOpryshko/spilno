@@ -20,6 +20,8 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 <!-- Realigned 2026-10-25 to the Stage 1 rescope of PRD.md (draft → informal poll → print → signed scan). -->
 <!-- Cross-checked 2026-10-25 with sad.ao-architecture.md: withdrawn snapshots, Drive read-only + untrash, typed facts only highlighted, register start locked after the first number, registry lists signed protocols only. -->
 
+> **Amendment 2026-12-27, task E** ([ADR-0024](./adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the API lays out the PDF itself, in the request; §6 Flow 4 and the Google Docs renderer of §5 are replaced, Flows 2 and 3 start and end with the PDF, and a number is taken when a protocol is created.
+>
 > **Amendment 2026-12-27, task D** ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): texts of an item are proposed in the request from its documents, a comment and a template, and a person takes them. The conversation, its turns and the `propose_draft` job of Flows 1 and 8 are not built.
 
 > **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):
@@ -811,12 +813,13 @@ One small virtual machine in the EU runs the whole system with docker compose, t
 | [0010](./adr/0010-evaluate-checks-on-read-and-bind-overrides-to-input-fingerprints.md) | Evaluate checks on read and bind each override to the check's input fingerprint | Deferred to Stage 2 | §5 |
 | [0011](./adr/0011-store-decision-text-as-fragments-with-slot-placeholders.md) | Store decision text as fragments with slot placeholders | Accepted (amended 2026-10-25) | §5 |
 | [0012](./adr/0012-integrate-contexts-through-synchronous-module-facades.md) | Integrate contexts through synchronous module.go facades wired in the composition root | Superseded by ADR-0014 | §5 |
-| [0013](./adr/0013-render-signing-copies-from-google-docs-templates.md) | Render print copies from Google Docs layout templates | Accepted (amended 2026-10-25) | §5 |
+| [0013](./adr/0013-render-signing-copies-from-google-docs-templates.md) | Render print copies from Google Docs layout templates | Superseded by 0024 | §5 |
 | [0014](./adr/0014-keep-board-protocol-in-governance-and-add-only-an-identity-context.md) | Keep board-protocol in governance and add only an identity context | Accepted | §4, §5 |
 | [0015](./adr/0015-scope-owned-rows-to-one-association-with-explicit-query-filters.md) | Scope owned rows to one association with an association_id column and explicit query filters, without RLS | Accepted | §4, §8 |
 | [0016](./adr/0016-back-up-postgres-nightly-off-the-vm-with-quarterly-restore-drills.md) | Back up Postgres nightly off the VM with quarterly restore drills | Accepted | §4, §7 |
 | [0017](./adr/0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md) | Reserve the protocol number at the first print copy and never reuse it | Accepted (amended 2026-10-25) | §5, §8 |
 | [0018](./adr/0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md) | Enter the meeting facts with the signed scan and refuse the lock without them | Accepted | §5, §6 |
+| [0024](./adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) | Make the protocol PDF in the request, and open the vote with it | Accepted | §5, §6 |
 
 Inline decisions below the ADR gate: web UI-architecture (SPA per repo ADR 0001, polling for slow results — §4), single-VM compose topology (§7), crosscutting conventions (§8).
 

@@ -219,3 +219,13 @@ Merged into the live spec 2026-12-27, with these corrections in both: `counterpa
 `ItemProposal` example is quoted (the YAML did not parse). With the last piece of
 T48 every new operation is implemented and `counterparty_code`, `report_fragments`, `motion_fragments` and `proposal_id`
 are stored.
+
+## Addendum 2026-12-27 — number, PDF and vote (ADR-0024, T49)
+
+- New: `setProtocolNumber` (AC-101) ← `protocols.number`, `protocol_registers.next_number`; code `governance.protocol_number_taken`.
+- Changed: `startPollRound` makes the PDF and answers the whole `Protocol` (AC-102, AC-104) ← `print_copies`, `poll_rounds`;
+  `returnProtocolToDraft` voids both (AC-103); `PollRound.frozen_agenda_items` is gone, the page shows the PDF;
+  `in_words` on a card sum and a computed sum (AC-105) ← the fragments JSON.
+- Removed before it was ever implemented: `markProtocolReadyForSigning`, `ProtocolWithJob`, the job kind `governance.render_print_copy`.
+- Drive ids and links stay off the wire. In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.
+- Left for T29: `lockProtocolWithSignedCopy` still says «готовий до підпису»; it takes the scan from готовий до голосування.

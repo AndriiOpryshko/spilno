@@ -150,6 +150,11 @@ Traceability and deliberate decisions:
 **I want** to link documents to an item, say in a line what it is about, pick a template or let the model pick one, and get the item written the way I write it by hand
 **So that** I check and correct a protocol instead of assembling it, and its sums still come from the documents
 
+### US-18: Finish a protocol, vote on it and print it  _(Stage 1)_
+**As a** член правління
+**I want** a finished protocol to become a numbered PDF that the board votes on in spilno
+**So that** everybody votes on and signs exactly the text and sums I confirmed
+
 ## 5. Acceptance criteria
 
 ### AC-42 (US-01) — domain invariant
@@ -196,6 +201,8 @@ Traceability and deliberate decisions:
 **Then** the справа and its documents disappear from spilno and its files go to the trash of the association's Google Drive; a справа that a protocol of any state was started from is not deleted, and the system says why
 
 ### AC-44 (US-02) — domain invariant
+
+> **Amended 2026-12-27** by AC-100: a number alone no longer stops the deletion; a PDF, also a voided one, or a poll round does.
 **Given** a чернетка a член правління opened by mistake or for a trial
 **When** they delete it and confirm
 **Then** the чернетка is gone for good with its text, values and conversation, while its meeting, справи and documents stay; a protocol that left чернетка, took a number or had a poll round is not deleted, and the system says why (such a draft is closed as знятий з розгляду, US-13)
@@ -211,6 +218,8 @@ Traceability and deliberate decisions:
 **Then** the system does not let the draft be marked готовий до підпису and names every missing part at once
 
 ### AC-30 (US-03) — happy path
+
+> **Amended 2026-12-27** by AC-102: the vote starts with the PDF, so nothing in it is unconfirmed.
 **Given** a draft in чернетка
 **When** a член правління starts the попереднє голосування
 **Then** the current wording is frozen as round 1 (or as the next round after a return to draft), the draft is готовий до голосування, and every current член правління sees it with the label of AC-41; slots still unconfirmed are shown as unconfirmed and do not prevent the poll
@@ -226,6 +235,8 @@ Traceability and deliberate decisions:
 **Then** the poll is labelled "Попереднє внутрішнє опитування правління — не є голосуванням засідання і не замінює його"; its tallies never appear on the print copy, never pre-fill the meeting facts entered at lock (AC-14), and appear in the реєстр протоколів only as the draft's history
 
 ### AC-05d (US-03) — domain invariant
+
+> **Amended 2026-12-27** by AC-103: outside чернетка a change is refused; the way back is only «Повернути до формування».
 **Given** a draft frozen as готовий до голосування, round 2, on which 2 members have already voted
 **When** a член правління changes a slot or the text, or chooses «повернути в чернетку»
 **Then** the draft returns to draft, round 2 is closed with its votes kept for history and no longer counted, and starting the poll again opens round 3 with no votes (AC-30)
@@ -276,16 +287,22 @@ Traceability and deliberate decisions:
 **Then** the system does not overwrite it: it shows the new value next to the confirmed one and marks the slot as needing review until a член правління confirms one of them
 
 ### AC-14c (US-06) — happy path
+
+> **Replaced 2026-12-27** by AC-100 and AC-102: the number comes with the protocol, and the PDF opens the vote.
 **Given** a draft in чернетка with every slot the system proposed confirmed or corrected by a person
 **When** a член правління marks it готовий до підпису
 **Then** the system freezes the text and renders a PDF print copy with the meeting date, the meeting form and the signers from the settings (AC-42) and blank fields for members present and the vote count per item, to fill in by hand at the meeting; a protocol without a number takes the next number of the реєстр протоколів (one sequence, no duplicates), printed on the copy
 
 ### AC-33 (US-06) — happy path
+
+> **Replaced 2026-12-27** by AC-102: the PDF is made before the vote, not after it.
 **Given** a draft готовий до голосування, round 2, with every proposed slot confirmed
 **When** a член правління marks it готовий до підпису
 **Then** the draft is готовий до підпису with its print copy and number as in AC-14c, round 2 is closed with its votes kept for history, and the print copy carries no poll result
 
 ### AC-14b (US-06) — domain invariant
+
+> **Replaced 2026-12-27** by AC-103 and AC-101.
 **Given** protocol No 14 marked готовий до підпису with a rendered print copy
 **When** a член правління changes a slot or the text, or chooses «повернути в чернетку»
 **Then** the system returns it to draft, marks the print copy void and keeps it in the history, tells them that copies printed earlier must not be signed, and the protocol keeps No 14 for its next print copy; a number, once taken, is never given to another protocol, so the register may have gaps
@@ -306,6 +323,8 @@ Traceability and deliberate decisions:
 **Then** the system requires a note describing each correction, keeps it with the scan, locks the protocol as in AC-14, and shows the note next to the frozen text in the реєстр протоколів; the frozen text is not changed, and the signed paper with its corrections prevails
 
 ### AC-40 (US-06) — domain invariant
+
+> **Amended 2026-12-27** (ADR-0024): the scan is taken from готовий до голосування, which now has a PDF; готовий до підпису is no longer a separate step. T29 words it.
 **Given** a draft in чернетка or готовий до голосування
 **When** a член правління tries to upload a signed copy
 **Then** the system refuses and says the protocol must first be marked готовий до підпису and printed
@@ -458,6 +477,8 @@ Traceability and deliberate decisions:
 **Then** the system refuses and asks to remove its values from the text first; a document that is not in the text is removed from the item only and stays in «Документи»
 
 ### AC-64 (US-15) — domain invariant
+
+> **Amended 2026-12-27** by AC-102: «Підготувати PDF» becomes «Сформувати PDF і почати голосування» and works.
 **Given** a чернетка
 **When** a член правління opens it
 **Then** «Перед PDF» names everything that is missing at once: no головуючий, no items, an item without a name or text, a document without a card or with unconfirmed sums, a value that is missing; the list stops only the PDF, never editing or saving; until printing exists (task E) «Підготувати PDF» is inactive and its (i) says why
@@ -622,6 +643,41 @@ Traceability and deliberate decisions:
 **When** it is shown
 **Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
 
+### AC-100 (US-18) — domain invariant
+**Given** saved settings with the first number of the register
+**When** a член правління creates a protocol
+**Then** it has the next number at once, one running sequence with no year; two created at the same moment get different ones. Deleting a protocol that never had a PDF gives back the last number, any other number stays a gap. A protocol made earlier without a number takes one with its PDF
+
+### AC-101 (US-18) — domain invariant
+**Given** a чернетка with a number
+**When** a член правління enters another number
+**Then** it is saved if no other protocol has it and no PDF of another protocol, a void one included, carries it; otherwise the system refuses and says the number is taken. Numbering goes on from the largest number used. Outside чернетка the number does not change. A (i) says that spilno does not know the numbers of paper protocols
+
+### AC-102 (US-18) — happy path
+**Given** a чернетка with no blocking line in «Перед PDF»
+**When** a член правління presses «Сформувати PDF і почати голосування»
+**Then** spilno makes a PDF with the number, date, form, the association's requisites, agenda, «Розгляд», «Запропонував» and «Вирішили» of every item, blank places for the present, votes and signatures, stores it in the protocol's own folder on Drive, shows it on the page and lets it be downloaded; the text closes and voting opens with no votes. Everything printed is kept as it was at that moment: a later change of a card, the requisites, the settings or the board alters neither the PDF nor the kept text. With a blocking line the button is inactive and its (i) says why
+
+### AC-103 (US-18) — domain invariant
+**Given** a protocol готовий до голосування
+**When** a член правління chooses «Повернути до формування» and confirms a warning that the vote resets and the PDF becomes void
+**Then** it is a чернетка again with the same number, the votes are kept as history and no longer counted, and the PDF is marked «недійсний» and stays on Drive. The next PDF opens a new vote with no votes. Any other change outside чернетка is refused
+
+### AC-104 (US-18) — error
+**Given** a protocol being turned into a PDF
+**When** Drive is not connected or does not answer, the page is closed, the button is pressed twice, or somebody changes the protocol or a card meanwhile
+**Then** there is never a second current PDF, vote or number; the protocol is either готовий до голосування with its PDF or still a чернетка, the screen says what happened, and pressing again works
+
+### AC-105 (US-18) — domain invariant
+**Given** a sum from a card or a computed sum in a text
+**When** the template or the comment asks for the sum in words, or a person picks «словами» while inserting it
+**Then** the words stand in brackets after the digits, «12 600,00 грн (дванадцять тисяч шістсот гривень 00 копійок)», are written by spilno and not by the model, and follow the card like the digits. Without such a wish only digits are printed
+
+### AC-106 (US-18) — authorization
+**Given** the ревізор, the admin who is not on the board, a person who is neither, or a protocol of another association
+**When** they number a protocol, make its PDF, vote or return it to forming
+**Then** the system refuses. The ревізор and the admin see the PDF, the votes and who gave them; another association's protocol, number and PDF do not exist for the caller
+
 ### Deferred to Stage 2
 
 These keep their ids and text as approved on 2026-10-24, so traceability survives; each is re-validated when Stage 2 is specified (§3).
@@ -758,7 +814,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
 | Latency p95 — read: open a draft or a registry decision, registry search | ≤ 200 ms | request-duration metric in the service telemetry |
 | Latency p95 — write without a file | ≤ 500 ms | request-duration metric in the service telemetry |
 | Signed-copy and case-document upload | files up to 20 MB, PDF / JPEG / PNG; p95 ≤ 3 s for 20 MB | upload-duration metric; rejected-size count |
-| Print copy (PDF) rendering | p95 ≤ 5 s | request-duration metric |
+| Protocol PDF, from the press to the open vote | p95 ≤ 5 s | request-duration metric |
 | Reading a document by a model | at most 60 s, then an error; p95 ≤ 20 s | duration of readings, stored with each |
 | Proposing the texts of an item | at most 60 s, then an error; p95 ≤ 30 s | duration of proposals, stored with each |
 | Integrity of locked protocols | 0 changes to text, meeting facts or signed copy after lock | periodic fingerprint comparison of every locked protocol, alert on mismatch |

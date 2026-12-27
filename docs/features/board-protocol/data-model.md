@@ -488,7 +488,7 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 | `association_id` | UUID | NOT NULL, UNIQUE | One counter per association |
 | `next_number` | INTEGER | NOT NULL | Inserted with the first settings save as `register_start_number`; while `next_number` equals the latest start value a start change rewrites it, after the first issue a change gets 409 `governance.register_start_locked` (ADR-0017) |
 
-At готовий до підпису: `UPDATE protocol_registers SET next_number = next_number + 1 WHERE association_id = $1 RETURNING next_number - 1` under the row lock, written to `protocols.number` (ADR-0017, moved from `association_settings.next_protocol_number`).
+Since ADR-0024 at the creation of a protocol, and at the PDF of an older draft without a number; a number entered by hand N sets `next_number = GREATEST(next_number, N + 1)`, deleting a never-printed draft with `next_number - 1` lowers it by one: `UPDATE protocol_registers SET next_number = next_number + 1 WHERE association_id = $1 RETURNING next_number - 1` under the row lock, written to `protocols.number` (ADR-0017, moved from `association_settings.next_protocol_number`).
 
 ### governance — meetings (existing, altered)
 
@@ -597,7 +597,7 @@ The documents a model found in one file when there are two or more ([ADR-0022](.
 | `meeting_id` | UUID | NOT NULL, FK → `meetings(id)` | Partial UNIQUE where `state <> 'withdrawn'`: one draft per meeting, more items are added to it (AC-03c); a withdrawn draft does not block a new one (AC-39) |
 | `state` | VARCHAR(32) | NOT NULL | `draft` · `ready_for_vote` · `ready_for_signing` · `signed` · `withdrawn` (ADR-0009; UI labels from CONTEXT.md) |
 | `revision` | INTEGER | NOT NULL | Bumped by every change; optimistic concurrency (ADR-0009) |
-| `number` | INTEGER | NULL, UNIQUE `(association_id, number)` | Reserved at the first print copy, never cleared (ADR-0017) |
+| `number` | INTEGER | NULL, UNIQUE `(association_id, number)` | Taken at creation, changeable in чернетка (ADR-0024); NULL only on drafts made before |
 | `copied_from_protocol_id` | UUID | NULL, FK → `protocols(id)` | "Start a new draft copied from it" (AC-39) |
 | `drive_folder_id` | VARCHAR(128) | NULL | `spilno/protocols/<protocol-id>/` |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
@@ -743,7 +743,7 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, round_number)` |
 | `round_number` | INTEGER | NOT NULL | 1, 2, 3 … (AC-30, AC-05d) |
 | `protocol_revision` | INTEGER | NOT NULL | |
-| `frozen` | JSONB | NOT NULL | Immutable copy of items, fragments and slot values at that revision — read whole |
+| `frozen` | JSONB | NOT NULL | Everything printed on the PDF of that revision: requisites, date, form, signers, board, головуючий, texts with their values and card revisions (ADR-0024) — read whole |
 | `opened_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 | `closed_at` | TIMESTAMPTZ | NULL | Set once on return to чернетка, print or withdrawal |
 | `closed_by_member_id` | UUID | NULL, FK → `board_members(id)` | |
@@ -761,11 +761,11 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | |
-| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, protocol_revision)` — `render_print_copy` idempotency key |
+| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, protocol_revision)`: a second press makes no second copy |
 | `protocol_revision` | INTEGER | NOT NULL | |
 | `number` | INTEGER | NOT NULL | The number printed on this copy |
 | `file_id` | UUID | NOT NULL, FK → `files(id)`, UNIQUE | Rendered PDF |
-| `requested_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who marked готовий до підпису |
+| `requested_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who made the PDF |
 | `voided_at` | TIMESTAMPTZ | NULL | AC-14b; kept in history |
 
 #### `meeting_facts`
@@ -920,6 +920,7 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 38 | `20261228100002_add_agenda_item_versions_report_motion` | `report_fragments`, `motion_fragments`, `proposal_id`: nullable, no backfill |
 | 39 | `20261228100003_create_idx_agenda_item_versions_proposal` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 40 | `20261228100004_add_counterparty_code` | Nullable column on cards, readings and their parts, no backfill |
+| 41 | `20261229100000_allow_deleting_numbered_drafts` | The delete trigger lets a numbered draft go; foreign keys of `print_copies` and `poll_rounds` keep a printed one. `print_copies`, `poll_rounds`, `poll_votes` and `protocol_registers` need no change |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

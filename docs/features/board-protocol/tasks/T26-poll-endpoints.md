@@ -12,10 +12,12 @@ files_hint:
   - "services/core/internal/governance/adapters/http/return_to_draft.go"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "replaced"
 ---
 
 # T26 — Start the попереднє голосування, cast own votes and return to draft
+
+> **Replaced 2026-12-27** by [T49](./T49-protocol-number-pdf-and-vote.md) ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the vote opens with the PDF, in the same request.
 
 ## Why
 

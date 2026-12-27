@@ -20,12 +20,12 @@ export function checkFile(file: File): 'invalid' | 'empty' | 'name' | undefined 
 }
 
 export function UploadRefusal({ refusal, associationId, newVersion }: { refusal: Refusal; associationId: string; newVersion: boolean }) {
-  if (refusal === 'choose') return <InlineAlert title={newVersion ? uk.cases.chooseVersion : uk.cases.chooseFile} />;
-  if (refusal === 'empty') return <InlineAlert title={uk.cases.fileEmpty} />;
-  if (refusal === 'name') return <InlineAlert title={uk.cases.fileNameInvalid} />;
-  if (refusal === 'invalid' || refusal.info?.code === 'governance.file_invalid') return <InlineAlert title={uk.cases.fileInvalid} />;
+  if (refusal === 'choose') return <InlineAlert title={newVersion ? uk.documents.chooseVersion : uk.documents.chooseFile} />;
+  if (refusal === 'empty') return <InlineAlert title={uk.documents.fileEmpty} />;
+  if (refusal === 'name') return <InlineAlert title={uk.documents.fileNameInvalid} />;
+  if (refusal === 'invalid' || refusal.info?.code === 'governance.file_invalid') return <InlineAlert title={uk.documents.fileInvalid} />;
   const { status, info } = refusal;
   const known =
     (status === 403 && info?.code === 'identity.association_disabled') || (status === 409 && info?.code === 'governance.drive_not_connected');
-  return known ? <AssociationProblemNotice error={refusal} associationId={associationId} /> : <InlineAlert title={uk.cases.uploadFailed} />;
+  return known ? <AssociationProblemNotice error={refusal} associationId={associationId} /> : <InlineAlert title={uk.documents.uploadFailed} />;
 }

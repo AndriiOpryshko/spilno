@@ -19,7 +19,7 @@ const meta = {
   title: 'Shell/Sidebar',
   component: Sidebar,
   decorators: [withRouter],
-  args: { associationId, associationName: 'ОСББ «Липки»', isOperator: false, casesCount: 4 },
+  args: { associationId, associationName: 'ОСББ «Липки»', isOperator: false },
 } satisfies Meta<typeof Sidebar>;
 
 export default meta;
@@ -30,7 +30,7 @@ export const WithAssociationCard: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('link', { name: 'ОСББ' })).toHaveAttribute('href', `/o/${associationId}/association`);
-    await expect(canvas.getByRole('link', { name: /Справи/ })).toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'Протоколи' })).toBeInTheDocument();
   },
 };
 

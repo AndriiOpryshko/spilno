@@ -1,16 +1,29 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { cn } from 'cn';
+import { Fragment } from 'react';
 
-import { getGetDocumentQueryKey, getListCasesQueryKey, getListDocumentsQueryKey } from '@/api/gen/endpoints/governance/governance';
-import type { DocumentAmountsState, FileRef, DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
+import { getGetDocumentQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
+import type { DocumentAmountsState, DocumentUse, FileRef, DocumentCard, LibraryDocumentDetail } from '@/api/gen/model';
 import { Badge } from '@/components/ui/badge';
-import { uk } from '@/i18n/uk';
+import { formatDate, uk } from '@/i18n/uk';
 
 // «Кошторис № 14» when the card has them, the file name otherwise.
 export const documentTitle = ({ card, file }: { card: DocumentCard; file: FileRef }) =>
   [card.kind && uk.documents.kind[card.kind], card.number && `№ ${card.number}`].filter(Boolean).join(' ') || file.original_name;
 
 type Version = { id: string; previous_version_id?: string | null };
+
+export function ProtocolLinks({ associationId, uses }: { associationId: string; uses: DocumentUse[] }) {
+  return uses.map((use, i) => (
+    <Fragment key={use.protocol_id}>
+      {i > 0 && ', '}
+      <Link className="underline" to="/o/$associationId/protocols/$protocolId" params={{ associationId, protocolId: use.protocol_id }}>
+        {formatDate(use.meeting_date)}
+      </Link>
+    </Fragment>
+  ));
+}
 
 // The version number of a document: how many documents lead to it through previous_version_id.
 export function versionOf(doc: Version, all: Version[]) {
@@ -45,10 +58,10 @@ export function StateBadge({ state }: { state: DocumentAmountsState }) {
 }
 
 // After a change: the answer becomes the document's cache entry; the library, the other versions and the
-// справи (they list the same files) are read again.
+// protocols are read again (a чернетка shows the values of the card). Every protocol URL starts with the list's.
 export function storeDocument(queryClient: QueryClient, associationId: string, response: { data: LibraryDocumentDetail }) {
   const detailKey = getGetDocumentQueryKey(associationId, response.data.id);
   queryClient.setQueryData(detailKey, response);
-  const stale = underKeys(getListDocumentsQueryKey(associationId), getListCasesQueryKey(associationId));
+  const stale = underKeys(getListDocumentsQueryKey(associationId), getListProtocolsQueryKey(associationId));
   void queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== detailKey[0] && stale(query) });
 }

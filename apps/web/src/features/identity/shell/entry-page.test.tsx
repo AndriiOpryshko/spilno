@@ -45,7 +45,7 @@ it('leads a newly accepted person into their association, not back to the зая
 
   accepted = true;
   fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
-  await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/cases`));
+  await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
 });
 
 // The navigation shows as soon as the address changes, while the entry page is still mounted under it.
@@ -58,7 +58,7 @@ it('decides again when «Головна» is pressed before the заявки pag
 
     accepted = true;
     fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/cases`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
   } finally {
     delete options.loader;
   }

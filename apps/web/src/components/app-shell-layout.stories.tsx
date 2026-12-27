@@ -27,8 +27,7 @@ const meta = {
     associationId,
     associationName: 'ОСББ «Липки»',
     isOperator: false,
-    casesCount: 4,
-    children: <h1>Справи</h1>,
+    children: <h1>Протоколи</h1>,
   },
 } satisfies Meta<typeof AssociationShell>;
 
@@ -38,7 +37,7 @@ type Story = StoryObj<typeof meta>;
 export const WithoutNotice: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('heading', { name: 'Справи' })).toBeInTheDocument();
+    await expect(await canvas.findByRole('heading', { name: 'Протоколи' })).toBeInTheDocument();
     await expect(canvas.getByRole('link', { name: 'ОСББ' })).toBeInTheDocument();
     await expect(canvas.queryByRole('alert')).toBeNull();
     await expect(canvas.queryByText(/Доступ призупинено/)).toBeNull();
@@ -53,8 +52,8 @@ export const WithSuspendedNotice: Story = {
     const notice = await canvas.findByRole('alert');
     await expect(notice).toHaveTextContent(`Доступ призупинено: ${reason}`);
     await expect(canvas.getAllByRole('alert')).toHaveLength(1);
-    await expect(canvas.getByRole('heading', { name: 'Справи' })).toBeInTheDocument();
-    await expect(notice.compareDocumentPosition(canvas.getByRole('heading', { name: 'Справи' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await expect(canvas.getByRole('heading', { name: 'Протоколи' })).toBeInTheDocument();
+    await expect(notice.compareDocumentPosition(canvas.getByRole('heading', { name: 'Протоколи' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await expect(canvas.getByRole('link', { name: 'ОСББ' })).toBeInTheDocument();
   },
 };
@@ -80,7 +79,7 @@ export const Mobile: Story = {
     await userEvent.click(menu);
     await expect(menu).toHaveAttribute('aria-expanded', 'true');
     await expect(canvas.getByRole('link', { name: 'Головна' })).toHaveAttribute('href', '/');
-    await expect(canvas.getByRole('link', { name: /Справи/ })).toBeInTheDocument();
+    await expect(canvas.getByRole('link', { name: 'Протоколи' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Вийти' })).toBeInTheDocument();
   },
 };

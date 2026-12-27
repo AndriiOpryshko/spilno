@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 
-import { OriginTag } from './origin-tag';
 import { StatusGlyph } from './status-glyph';
 
-// Figma: 02 Components / StatusGlyph and OriginTag.
+// Figma: 02 Components / StatusGlyph.
 const meta = { title: 'Governance/Badges' } satisfies Meta;
 
 export default meta;
@@ -18,16 +17,5 @@ export const StatusGlyphs: Story = {
         </li>
       ))}
     </ul>
-  ),
-};
-
-export const OriginTags: Story = {
-  render: () => (
-    <div className="flex gap-2">
-      <OriginTag origin="system" />
-      <OriginTag origin="ai" />
-      <OriginTag origin="human" />
-      <OriginTag origin="editing" />
-    </div>
   ),
 };

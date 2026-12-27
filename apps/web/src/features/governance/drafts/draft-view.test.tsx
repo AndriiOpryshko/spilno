@@ -99,7 +99,7 @@ function open() {
   const router = createRouter({
     routeTree: root.addChildren([
       at('/', () => <DraftView associationId={associationId} protocolId={protocolId} />),
-      at('/o/$associationId/registry', () => <p>реєстр</p>),
+      at('/o/$associationId/protocols', () => <p>протоколи</p>),
       at('/sign-in', () => <p>сторінка входу</p>),
       at('/no-access', () => <p>сторінка без доступу</p>),
     ]),
@@ -282,16 +282,16 @@ describe('deleting a чернетка (AC-44)', () => {
   };
   const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.confirm }));
 
-  it('asks first, then deletes it at the revision on screen and goes to the registry', async () => {
+  it('asks first, then deletes it at the revision on screen and goes to the protocols', async () => {
     const router = open();
     const dialog = await ask();
     expect(dialog).toHaveTextContent(remove.text);
     expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false);
     confirm(dialog);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/protocols`));
   });
 
-  it('goes to the registry although Escape is pressed while the draft is being deleted', async () => {
+  it('goes to the protocols although Escape is pressed while the draft is being deleted', async () => {
     let answer: (r: Response) => void = () => {};
     pendingDeletion = new Promise((resolve) => (answer = resolve));
     const router = open();
@@ -300,7 +300,7 @@ describe('deleting a чернетка (AC-44)', () => {
     await within(dialog).findByRole('button', { name: uk.confirmDelete.deleting });
     fireEvent.keyDown(dialog, { key: 'Escape' });
     answer(new Response(null, { status: 204 }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/protocols`));
   });
 
   it('says that the draft changed, reads it again and deletes it at the next try', async () => {
@@ -311,7 +311,7 @@ describe('deleting a чернетка (AC-44)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(remove.changed);
     await waitFor(() => expect(client.getQueryData<{ data: Protocol }>(getGetProtocolQueryKey(associationId, protocolId))?.data.revision).toBe(8));
     confirm(dialog);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/protocols`));
   });
 
   it('says why a voted-on draft stays', async () => {

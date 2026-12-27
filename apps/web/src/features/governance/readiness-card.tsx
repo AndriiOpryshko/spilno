@@ -2,13 +2,30 @@ import { cn } from 'cn';
 
 import { uk } from '@/i18n/uk';
 
-import { getReadiness, isUnconfirmedAi } from './readiness';
 import { type GlyphState, StatusGlyph } from './status-glyph';
-import type { ProtocolDraft } from './types';
+
+export interface ReadinessDraft {
+  slots: { id: string; label: string; status: 'verified' | 'needs_review' | 'not_found'; origin: 'system' | 'ai' | 'human' }[];
+  warnings: { slotId: string | null; title: string; tier: 1 | 2 | 3 }[];
+}
+
+const isUnconfirmedAi = (s: ReadinessDraft['slots'][number]) => s.origin === 'ai' && s.status !== 'verified';
+
+// Only unconfirmed AI-proposed values block (BR-11); tier-3 checks stay visible and never block.
+function getReadiness(draft: ReadinessDraft) {
+  const blockingSlots = draft.slots.filter(isUnconfirmedAi);
+  return {
+    ready: blockingSlots.length === 0,
+    total: draft.slots.length,
+    verified: draft.slots.filter((s) => s.status === 'verified').length,
+    blockingSlots,
+    advisoryWarnings: draft.warnings.filter((w) => w.tier === 3),
+  };
+}
 
 // Print gate (ReadinessCard in Figma). One segment per slot. Only unconfirmed AI-proposed values block
-// (BR-11); tier-3 checks are listed as advisory attention. Printing itself lives in TransitionActions.
-export function ReadinessCard({ draft }: { draft: ProtocolDraft }) {
+// (BR-11); tier-3 checks are listed as advisory attention.
+export function ReadinessCard({ draft }: { draft: ReadinessDraft }) {
   const readiness = getReadiness(draft);
   const label = (slotId: string | null) => draft.slots.find((s) => s.id === slotId)?.label;
 

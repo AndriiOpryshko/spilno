@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getConfirmDocumentAmountUrl,
   getDownloadFileUrl,
+  getGetProtocolQueryKey,
+  getListProtocolsQueryKey,
   getGetDocumentQueryKey,
   getGetDocumentUrl,
   getListDocumentsUrl,
@@ -259,7 +261,7 @@ describe('upload (AC-45)', () => {
   it('opens the card of the uploaded document', async () => {
     const router = open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
     expect(bodies).toEqual([{ file: 'new.pdf', previous: null }]);
@@ -268,28 +270,39 @@ describe('upload (AC-45)', () => {
   });
 
   it.each([
-    ['another kind', new File(['x'], 'a.txt', { type: 'text/plain' }), uk.cases.fileInvalid],
-    ['an empty file', new File([], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileEmpty],
-    ['over 20 MB', new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'a.pdf', { type: 'application/pdf' }), uk.cases.fileInvalid],
-    ['a long name', new File(['x'], `${'a'.repeat(256)}.pdf`, { type: 'application/pdf' }), uk.cases.fileNameInvalid],
+    ['another kind', new File(['x'], 'a.txt', { type: 'text/plain' }), t.fileInvalid],
+    ['an empty file', new File([], 'a.pdf', { type: 'application/pdf' }), t.fileEmpty],
+    ['over 20 MB', new File([new Uint8Array(20 * 1024 * 1024 + 1)], 'a.pdf', { type: 'application/pdf' }), t.fileInvalid],
+    ['no name', new File(['x'], '', { type: 'application/pdf' }), t.fileNameInvalid],
+    ['a long name', new File(['x'], `${'a'.repeat(256)}.pdf`, { type: 'application/pdf' }), t.fileNameInvalid],
   ])('refuses %s without a request', async (_, file, text) => {
     open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, file);
+    attach(t.fileLabel, file);
     click(t.upload);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     expect(bodies).toEqual([]);
   });
 
+  it('counts the name in characters like the server: 255 astral symbols go through', async () => {
+    open(listPath);
+    await screen.findByRole('link', { name: /№ 14/ });
+    attach(t.fileLabel, new File(['x'], `${'😀'.repeat(251)}.pdf`, { type: 'application/pdf' }));
+    click(t.upload);
+    await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
   it.each([
-    [413, undefined, uk.cases.fileInvalid],
+    [413, undefined, t.fileInvalid],
+    [422, 'governance.file_invalid', t.fileInvalid],
+    [403, 'identity.association_disabled', uk.association.disabled('server text')],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
     [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
   ])('explains a %i refusal of the server', async (status, code, text) => {
     uploadAnswer = () => problem(status, code);
     open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
   });
@@ -300,7 +313,7 @@ describe('upload (AC-45)', () => {
     uploadAnswer = () => new Promise<Response>((resolve) => (release = () => resolve(answer()))) as unknown as Response;
     const router = open(listPath);
     await screen.findByRole('link', { name: /№ 14/ });
-    attach(uk.cases.fileLabel, pdf());
+    attach(t.fileLabel, pdf());
     click(t.upload);
     await screen.findByRole('button', { name: t.uploading });
     await act(() => router.navigate({ to: cardPath(v2) }));
@@ -590,5 +603,73 @@ describe('the document beside the card (AC-54)', () => {
     click(t.previewRetry);
     expect(await screen.findByTitle('koshtorys-2.pdf')).toBeInTheDocument();
     expect(within(screen.getByRole('main')).queryByText(t.previewFailed)).toBeNull();
+  });
+});
+
+describe('the protocols that use a document (AC-58)', () => {
+  const p1 = '00000000-0000-7000-8000-00000000a001';
+  const p2 = '00000000-0000-7000-8000-00000000a002';
+  const protocols = `/o/${association}/protocols`;
+  const used = [
+    { protocol_id: p2, meeting_date: '2027-01-12', state: 'draft' as const },
+    { protocol_id: p1, meeting_date: '2026-12-15', state: 'signed' as const },
+  ];
+  const hrefsOf = (links: HTMLElement[]) => links.map((a) => a.getAttribute('href'));
+
+  it('shows them in the library, a link per meeting date, and a dash when there is none', async () => {
+    documents = { [v2]: document(v2, { used_in: used }), [v1]: document(v1) };
+    open(listPath);
+    const [first, second] = within(await screen.findByRole('list', { name: t.title })).getAllByRole('listitem');
+    expect(first).toHaveTextContent(`${t.usedIn}: 12.01.2027, 15.12.2026`);
+    expect(hrefsOf(within(first!).getAllByRole('link'))).toEqual([cardPath(v2), `${protocols}/${p2}`, `${protocols}/${p1}`]);
+    expect(second).toHaveTextContent(`${t.usedIn}: —`);
+  });
+
+  it('names them on the card, and nothing when there is none', async () => {
+    documents = { [v2]: document(v2, { used_in: used }) };
+    await openCard();
+    expect(screen.getByRole('link', { name: '12.01.2027' }).getAttribute('href')).toBe(`${protocols}/${p2}`);
+    expect(screen.getByRole('main')).toHaveTextContent(`${t.usedInCard} 12.01.2027, 15.12.2026`);
+    cleanup();
+    documents = { [v2]: document(v2) };
+    await openCard();
+    expect(screen.getByRole('main')).not.toHaveTextContent(t.usedInCard);
+  });
+
+  it('leads back to the protocol it was opened from, across versions and a new version', async () => {
+    const versions = [
+      { id: v1, previous_version_id: null, created_at: '2027-01-08T09:10:00Z' },
+      { id: v2, previous_version_id: v1, created_at: '2027-01-10T09:10:00Z' },
+    ];
+    documents = { [v1]: document(v1, { superseded: true, versions }), [v2]: document(v2, { versions }) };
+    const router = open(`${cardPath(v1)}?protocol=${p1}`);
+    await screen.findByRole('button', { name: t.save });
+    const back = () => screen.getByRole('link', { name: t.backToProtocol });
+    expect(back().getAttribute('href')).toBe(`${protocols}/${p1}`);
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).queryByRole('link', { name: uk.nav.documents })).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: t.latest }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(v2)));
+    expect(router.state.location.search).toEqual({ protocol: p1 });
+    await screen.findByRole('button', { name: t.save });
+    attach(t.newVersionFile, pdf());
+    click(t.uploadVersion);
+    await waitFor(() => expect(router.state.location.pathname).toBe(cardPath(uploaded)));
+    expect(router.state.location.search).toEqual({ protocol: p1 });
+    expect(back().getAttribute('href')).toBe(`${protocols}/${p1}`);
+  });
+
+  it('ignores a protocol in the address that is not an id', async () => {
+    open(`${cardPath(v2)}?protocol=../../settings`);
+    await screen.findByRole('button', { name: t.save });
+    expect(screen.queryByRole('link', { name: t.backToProtocol })).toBeNull();
+    expect(within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).getByRole('link', { name: uk.nav.documents })).toBeInTheDocument();
+  });
+
+  it('reads the protocols again after a card is saved: a чернетка shows its values', async () => {
+    await openCard();
+    const keys = [getGetProtocolQueryKey(association, p1), getListProtocolsQueryKey(association)];
+    for (const key of keys) queryClient.setQueryData(key, {});
+    click(t.save);
+    await waitFor(() => expect(keys.map((key) => queryClient.getQueryState(key)?.isInvalidated)).toEqual([true, true]));
   });
 });

@@ -12,7 +12,7 @@ import { routeTree } from '@/routeTree.gen';
 import { AssociationPicker } from './association-picker';
 
 // The association shell through the real route tree: the card in the navigation, the suspended notice
-// in the layout, the association's own name on every page, the mobile case card (AC-04d, AC-21, AC-25,
+// in the layout, the association's own name on every page (AC-04d, AC-21, AC-25,
 // AC-27, AC-29). The fake answers like the server: a вимкнене ОСББ refuses every association-scoped
 // read with 403 `identity.association_disabled` and the reason in `detail` (ADR-0007), and its
 // membership carries `association_state: disabled`.
@@ -23,14 +23,11 @@ const names: Record<string, string> = { [lypky]: 'ОСББ «Липки»', [son
 const reason = 'спір щодо складу правління';
 const principal = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false };
 
-const caseId = '00000000-0000-7000-8000-000000000c01';
-const caseTitle = 'Гідроізоляція покрівлі, будинок 1';
+const protocolId = '00000000-0000-7000-8000-00000000a001';
 
 let rosters: string[];
 let disabled: Set<string>;
 let client: QueryClient;
-// The next_cursor of the first page of the справи list: a full page of 20 has one, the last page has none.
-let casesNextCursor: string | null;
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -65,8 +62,8 @@ function fakeApi(input: RequestInfo | URL) {
       );
     }
   }
-  // The справи list and the roster are read from the API; a вимкнене ОСББ refuses them like every scoped read (ADR-0007).
-  const governance = path.match(/\/governance\/associations\/([^/]+)\/(cases|board-members|settings|protocols\/[^/]+)$/);
+  // The protocols and the roster are read from the API; a вимкнене ОСББ refuses them like every scoped read (ADR-0007).
+  const governance = path.match(/\/governance\/associations\/([^/]+)\/(protocols|board-members|settings|protocols\/[^/]+)$/);
   if (governance) {
     const id = governance[1] ?? '';
     if (disabled.has(id)) {
@@ -92,9 +89,7 @@ function fakeApi(input: RequestInfo | URL) {
         }),
       );
     }
-    return Promise.resolve(
-      json(200, { items: [{ id: caseId, title: caseTitle, created_by_member_id: principal.account_id, created_at: '2026-10-20T09:00:00Z' }], next_cursor: casesNextCursor }),
-    );
+    return Promise.resolve(json(200, { items: [], next_cursor: null }));
   }
   return Promise.resolve(json(404, {}));
 }
@@ -138,7 +133,6 @@ const suspended = async () => {
 beforeEach(() => {
   rosters = [lypky, sonyachnyi];
   disabled = new Set();
-  casesNextCursor = null;
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
@@ -158,24 +152,24 @@ describe('the association card in the navigation (AC-04d, AC-27, AC-29)', () => 
     ['several rosters', [lypky, sonyachnyi]],
   ])('links «Мої заявки» and «Подати заявку на підключення» in the sidebar for a person on %s (AC-01, AC-05, AC-06, AC-14)', async (_label, roster) => {
     rosters = roster;
-    open(`/o/${lypky}/cases`);
+    open(`/o/${lypky}/protocols`);
     const nav = await screen.findByRole('complementary');
     expect((await within(nav).findByRole('link', { name: 'Мої заявки' })).getAttribute('href')).toBe('/applications');
     expect(within(nav).getByRole('link', { name: 'Подати заявку на підключення' }).getAttribute('href')).toBe('/applications/new?kind=connection');
   });
 
-  it('offers the card of each association next to its cases in the picker', async () => {
+  it('offers the card of each association next to its protocols in the picker', async () => {
     const memberships = [membershipOf(lypky), membershipOf(sonyachnyi)] as never;
     await renderInRouter(<AssociationPicker memberships={memberships} isOperator={false} />);
     const hrefs = screen.getAllByRole('link').map((l) => l.getAttribute('href'));
     expect(hrefs).toContain(`/o/${lypky}/association`);
     expect(hrefs).toContain(`/o/${sonyachnyi}/association`);
-    expect(hrefs).toContain(`/o/${lypky}/cases`);
-    expect(hrefs).toContain(`/o/${sonyachnyi}/cases`);
+    expect(hrefs).toContain(`/o/${lypky}/protocols`);
+    expect(hrefs).toContain(`/o/${sonyachnyi}/protocols`);
   });
 
   it('opens the card from the sidebar of the association layout', async () => {
-    const router = open(`/o/${lypky}/cases`);
+    const router = open(`/o/${lypky}/protocols`);
     const nav = await screen.findByRole('complementary');
     fireEvent.click(await within(nav).findByRole('link', { name: 'ОСББ' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'ОСББ «Липки»' })).toBeInTheDocument();
@@ -186,19 +180,19 @@ describe('the association card in the navigation (AC-04d, AC-27, AC-29)', () => 
 
 describe('the suspended notice in the association layout (AC-21, AC-25)', () => {
   it('shows no notice on any page of an enabled association', async () => {
-    open(`/o/${lypky}/cases`);
-    expect(await screen.findByRole('heading', { name: 'Справи' })).toBeInTheDocument();
+    open(`/o/${lypky}/protocols`);
+    expect(await screen.findByRole('heading', { name: 'Протоколи' })).toBeInTheDocument();
     expect(await within(await screen.findByRole('complementary')).findByRole('link', { name: 'ОСББ' })).toBeInTheDocument();
     expect(screen.queryByText(/Доступ призупинено/)).toBeNull();
   });
 
   it.each([
-    ['the cases list', `/o/${lypky}/cases`],
-    ['a protocol', `/o/${lypky}/cases/c-101/protocol`],
+    ['the protocols', `/o/${lypky}/protocols`],
+    ['the documents', `/o/${lypky}/documents`],
     ['the card', `/o/${lypky}/association`],
     ['the roster', `/o/${lypky}/roster`],
     ['the settings', `/o/${lypky}/settings`],
-    ['a protocol draft', `/o/${lypky}/protocols/00000000-0000-7000-8000-00000000a001`],
+    ['a protocol draft', `/o/${lypky}/protocols/${protocolId}`],
   ])('shows «Доступ призупинено» with the reason on %s of a вимкнене ОСББ', async (_page, path) => {
     disabled.add(lypky);
     open(path);
@@ -207,8 +201,8 @@ describe('the suspended notice in the association layout (AC-21, AC-25)', () => 
 
   it('keeps the notice to the вимкнене ОСББ: the other association of the same person has none (AC-04d)', async () => {
     disabled.add(lypky);
-    open(`/o/${sonyachnyi}/cases`);
-    expect(await screen.findByRole('heading', { name: 'Справи' })).toBeInTheDocument();
+    open(`/o/${sonyachnyi}/protocols`);
+    expect(await screen.findByRole('heading', { name: 'Протоколи' })).toBeInTheDocument();
     expect(screen.queryByText(/Доступ призупинено/)).toBeNull();
   });
 
@@ -218,16 +212,16 @@ describe('the suspended notice in the association layout (AC-21, AC-25)', () => 
     expect(screen.queryByText(/Доступ призупинено/)).toBeNull();
 
     disabled.add(lypky);
-    fireEvent.click(within(screen.getByRole('complementary')).getByRole('link', { name: /Справи/ }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${lypky}/cases`));
+    fireEvent.click(within(screen.getByRole('complementary')).getByRole('link', { name: 'Протоколи' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${lypky}/protocols`));
     await suspended();
   });
 });
 
 describe('every page names its association (AC-04d)', () => {
   const pages = [
-    ['the cases page', (id: string) => `/o/${id}/cases`],
-    ['the protocol page', (id: string) => `/o/${id}/cases/c-101/protocol`],
+    ['the protocols page', (id: string) => `/o/${id}/protocols`],
+    ['the documents page', (id: string) => `/o/${id}/documents`],
     ['the roster page', (id: string) => `/o/${id}/roster`],
   ] as const;
 
@@ -250,25 +244,6 @@ describe('every page names its association (AC-04d)', () => {
   it('has dropped the strings nothing reads', () => {
     expect('osbb' in uk.app).toBe(false);
     expect('notOperator' in uk.operator).toBe(false);
-  });
-});
-
-describe('the справи count in the sidebar (AC-04d)', () => {
-  const casesLink = async () => within(await screen.findByRole('complementary')).findByRole('link', { name: /Справи/ });
-
-  it('shows the number of справи when the list is one page', async () => {
-    casesNextCursor = null;
-    open(`/o/${lypky}/cases`);
-    await waitFor(async () => expect((await casesLink()).textContent?.trim()).toMatch(/^Справи\s*1$/));
-  });
-
-  it('shows no number when the list has a next page: the first page would be a wrong count', async () => {
-    casesNextCursor = 'opaque-cursor';
-    open(`/o/${lypky}/cases`);
-    const link = await casesLink();
-    // Wait until the list itself arrived, so the absence of a number is not just a slow read.
-    expect(await screen.findByRole('link', { name: /Гідроізоляція покрівлі/ })).toBeInTheDocument();
-    expect(link.textContent?.trim()).toBe('Справи');
   });
 });
 
@@ -300,30 +275,6 @@ describe('the card is read through the generated hook and key (T78, T68)', () =>
   });
 });
 
-describe('the справа link in the list (AC-04d)', () => {
-  it('opens the case under the association, not the retired address', async () => {
-    const router = open(`/o/${lypky}/cases`);
-    const card = await screen.findByRole('link', { name: /Гідроізоляція покрівлі/ });
-    expect(card.getAttribute('href')).toBe(`/o/${lypky}/cases/${caseId}`);
-    fireEvent.click(card);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${lypky}/cases/${caseId}`));
-  });
-
-  it('carries the id of the association it is opened under', async () => {
-    open(`/o/${sonyachnyi}/cases`);
-    const card = await screen.findByRole('link', { name: /Гідроізоляція покрівлі/ });
-    expect(card.getAttribute('href')).toBe(`/o/${sonyachnyi}/cases/${caseId}`);
-  });
-});
-
-describe('the retired /cases routes keep redirecting', () => {
-  it.each(['/cases', '/cases/c-101/protocol'])('sends %s through the entry into the only association', async (path) => {
-    rosters = [lypky];
-    const router = open(path);
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${lypky}/cases`));
-  });
-});
-
 describe('a person on more than one page of memberships (AC-04d)', () => {
   it('opens the twenty-first association: the layout reads every page of memberships', async () => {
     const ids = Array.from({ length: 21 }, (_, i) => `00000000-0000-7000-8000-0000000d${String(i).padStart(4, '0')}`);
@@ -338,9 +289,9 @@ describe('a person on more than one page of memberships (AC-04d)', () => {
       return fakeApi(input);
     });
     vi.stubGlobal('fetch', fake);
-    const router = open(`/o/${last}/cases`);
+    const router = open(`/o/${last}/protocols`);
     expect((await screen.findAllByText(names[last] ?? '')).length).toBeGreaterThan(0);
-    expect(router.state.location.pathname).toBe(`/o/${last}/cases`);
+    expect(router.state.location.pathname).toBe(`/o/${last}/protocols`);
   });
 
   const twentyOne = () => {
@@ -362,11 +313,11 @@ describe('a person on more than one page of memberships (AC-04d)', () => {
 
   it('stays in the twenty-first association on the protocol page (T119, R06)', async () => {
     const last = twentyOne();
-    const router = open(`/o/${last}/cases/${caseId}/protocol`);
+    const router = open(`/o/${last}/protocols/${protocolId}`);
     expect((await screen.findAllByText(names[last] ?? '')).length).toBeGreaterThan(0);
     // The protocol screen reads the roster too; give a first-page refetch time to land and be refused.
     await new Promise((resolve) => setTimeout(resolve, 300));
-    expect(router.state.location.pathname).toBe(`/o/${last}/cases/${caseId}/protocol`);
+    expect(router.state.location.pathname).toBe(`/o/${last}/protocols/${protocolId}`);
     expect(screen.queryByText('Немає доступу')).not.toBeInTheDocument();
   });
 
@@ -385,7 +336,7 @@ describe('a person on more than one page of memberships (AC-04d)', () => {
         return fakeApi(input);
       }),
     );
-    open(`/o/${lypky}/cases`);
+    open(`/o/${lypky}/protocols`);
     expect(await screen.findByText('Не вдалося виконати запит')).toBeInTheDocument();
     expect(calls).toBeLessThanOrEqual(50);
   });

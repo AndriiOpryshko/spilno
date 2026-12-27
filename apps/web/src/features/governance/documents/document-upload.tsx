@@ -64,7 +64,7 @@ export function DocumentUpload({
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border bg-card p-4">
       <div className="space-y-2">
-        <Label htmlFor={`${id}-file`}>{previousVersionId ? t.newVersionFile : uk.cases.fileLabel}</Label>
+        <Label htmlFor={`${id}-file`}>{previousVersionId ? t.newVersionFile : t.fileLabel}</Label>
         <FileField
           id={`${id}-file`}
           accept={allowedTypes.join(',')}

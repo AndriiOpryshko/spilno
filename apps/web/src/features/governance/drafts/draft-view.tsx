@@ -35,7 +35,7 @@ export function DraftView({ associationId, protocolId }: { associationId: string
 
   const back = (
     <Button variant="outline" asChild>
-      <Link to="/o/$associationId/cases" params={{ associationId }}>
+      <Link to="/o/$associationId/protocols" params={{ associationId }}>
         {t.back}
       </Link>
     </Button>
@@ -43,7 +43,7 @@ export function DraftView({ associationId, protocolId }: { associationId: string
 
   return (
     <>
-      <TopBar crumbs={[{ label: uk.nav.cases, to: `/o/${associationId}/cases` }, { label: t.breadcrumb }]} associationName={membership?.association_name} />
+      <TopBar crumbs={[{ label: uk.nav.protocols, to: `/o/${associationId}/protocols` }, { label: t.breadcrumb }]} associationName={membership?.association_name} />
       <div className="max-w-3xl space-y-8 px-4 py-6 lg:px-8 lg:py-8">
         {query.isPending && (
           <div className="space-y-2" aria-busy>
@@ -67,7 +67,7 @@ export function DraftView({ associationId, protocolId }: { associationId: string
           <Draft
             associationId={associationId}
             protocol={protocol}
-            onDeleted={() => void navigate({ to: '/o/$associationId/registry', params: { associationId } })}
+            onDeleted={() => void navigate({ to: '/o/$associationId/protocols', params: { associationId } })}
           />
         )}
       </div>

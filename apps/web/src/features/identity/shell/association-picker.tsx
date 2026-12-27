@@ -4,7 +4,7 @@ import type { Membership } from '@/api/gen/model';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { uk } from '@/i18n/uk';
 
-export function AssociationPicker({ memberships, isOperator }: { memberships: Membership[]; isOperator: boolean }) {
+export function AssociationPicker({ memberships, isOperator, to }: { memberships: Membership[]; isOperator: boolean; to?: 'documents' }) {
   return (
     <Card className="mx-auto mt-16 max-w-md">
       <CardHeader>
@@ -13,7 +13,7 @@ export function AssociationPicker({ memberships, isOperator }: { memberships: Me
       <CardContent className="flex flex-col gap-2 text-sm">
         {memberships.map((m) => (
           <div key={m.association_id} className="flex gap-2">
-            <Link to="/o/$associationId/cases" params={{ associationId: m.association_id }} className="flex-1 rounded-md border px-3 py-2 hover:bg-accent">
+            <Link to={to ? '/o/$associationId/documents' : '/o/$associationId/protocols'} params={{ associationId: m.association_id }} className="flex-1 rounded-md border px-3 py-2 hover:bg-accent">
               {m.association_name}
             </Link>
             <Link to="/o/$associationId/association" params={{ associationId: m.association_id }} className="rounded-md border px-3 py-2 hover:bg-accent">

@@ -40,7 +40,7 @@ export function SignedProtocolView({ associationId, protocol }: { associationId:
         <p className="text-sm text-muted-foreground">{t.meetingDate(formatDate(protocol.meeting_date))}</p>
         <p className="text-sm text-muted-foreground">{uk.protocol.stateIntro.signed}</p>
         <p className="text-sm">
-          <Link className="underline underline-offset-2" to="/o/$associationId/cases" params={{ associationId }}>
+          <Link className="underline underline-offset-2" to="/o/$associationId/protocols" params={{ associationId }}>
             {t.newDecision}
           </Link>
         </p>

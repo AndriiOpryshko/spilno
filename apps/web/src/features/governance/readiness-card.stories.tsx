@@ -1,12 +1,21 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 
-import { protocols } from './mock-data';
-import { ReadinessCard } from './readiness-card';
+import { ReadinessCard, type ReadinessDraft } from './readiness-card';
 
 // Figma: 02 Components / ReadinessCard (Ready=No, Ready=Yes). Only unconfirmed AI values block (BR-11).
-const blocked = structuredClone(protocols['c-101']!);
-const confirmed = { ...structuredClone(blocked), slots: blocked.slots.map((s) => ({ ...s, status: 'verified' as const })) };
+const slot = (id: string, label: string, status: ReadinessDraft['slots'][number]['status'], origin: ReadinessDraft['slots'][number]['origin']) => ({ id, label, status, origin });
+const blocked: ReadinessDraft = {
+  slots: [
+    slot('amount', 'Сума договору', 'verified', 'ai'),
+    slot('contractor', 'Підрядник', 'needs_review', 'ai'),
+    slot('funding', 'Джерело коштів', 'not_found', 'ai'),
+    slot('term', 'Строк виконання', 'verified', 'system'),
+    slot('votes', 'Голосування', 'verified', 'human'),
+  ],
+  warnings: [{ slotId: 'amount', title: 'Перевищено поріг статуту', tier: 3 }],
+};
+const confirmed = { ...blocked, slots: blocked.slots.map((s) => ({ ...s, status: 'verified' as const })) };
 const ready = { ...confirmed, warnings: [] };
 
 const meta = {

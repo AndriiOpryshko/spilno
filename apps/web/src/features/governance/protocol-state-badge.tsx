@@ -1,9 +1,8 @@
 import { cn } from 'cn';
 
 import { Badge } from '@/components/ui/badge';
+import type { ProtocolState } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
-
-import type { ProtocolState } from './types';
 
 // Pill + dot per lifecycle state (ProtocolStateBadge in Figma, 05 Lifecycle). The text is the CONTEXT.md term.
 const look: Record<ProtocolState, { pill: string; dot: string }> = {

@@ -13,10 +13,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
-import { isDisabledProblem, useAssociationName } from '../cases-screen';
+import { isDisabledProblem, useAssociationName } from '../association';
 import { StatusGlyph } from '../status-glyph';
 import { DocumentUpload } from './document-upload';
-import { documentTitle, StateBadge } from './shared';
+import { documentTitle, ProtocolLinks, StateBadge } from './shared';
 
 const t = uk.documents;
 const searchDelayMs = 300;
@@ -105,8 +105,12 @@ export function LibraryScreen() {
         {!disabled && items.length > 0 && (
           <ul aria-label={t.title} aria-busy={query.isPlaceholderData} className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_3px_rgba(22,22,40,0.05)]">
             {items.map((d) => (
-              <li key={d.id} className="border-b last:border-b-0">
+              <li key={d.id} className="flex flex-col border-b last:border-b-0 sm:flex-row sm:items-center">
                 <DocumentRow document={d} associationId={associationId} />
+                <p className="px-4 pb-3 text-xs sm:w-52 sm:py-3">
+                  <span className="text-muted-foreground">{t.usedIn}: </span>
+                  {d.used_in.length === 0 ? '—' : <ProtocolLinks associationId={associationId} uses={d.used_in} />}
+                </p>
               </li>
             ))}
           </ul>
@@ -129,7 +133,7 @@ function DocumentRow({ document, associationId }: { document: LibraryDocument; a
     <Link
       to="/o/$associationId/documents/$documentId"
       params={{ associationId, documentId: document.id }}
-      className="flex flex-col gap-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+      className="flex min-w-0 flex-1 flex-col gap-1 px-4 py-3 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring sm:flex-row sm:items-center sm:justify-between sm:gap-3"
     >
       <span className="min-w-0 space-y-1">
         <span className="block text-sm font-medium break-words">{documentTitle(document)}</span>

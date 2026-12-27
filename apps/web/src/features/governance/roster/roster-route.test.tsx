@@ -36,7 +36,7 @@ function fakeApi(input: RequestInfo | URL): Response {
   if (path === '/identity/memberships') return json(200, { items: [membership], next_cursor: null });
   if (path === `/governance/associations/${lypky}/board-members`) return json(200, { items: [head], next_cursor: null });
   if (path === `/identity/associations/${lypky}`) return json(200, { id: lypky, name: 'ОСББ «Липки»', edrpou: '12345678', address: 'м. Київ', state: 'connected', head_full_name: head.full_name, connected_by_hand: false, history: [] });
-  if (path === '/governance/cases') return json(200, { items: [], next_cursor: null });
+  if (path === `/governance/associations/${lypky}/protocols`) return json(200, { items: [], next_cursor: null });
   return json(404, {});
 }
 

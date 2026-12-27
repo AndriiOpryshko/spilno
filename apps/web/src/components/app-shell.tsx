@@ -18,17 +18,15 @@ interface NavProps {
   associationId: string;
   associationName: string;
   isOperator: boolean;
-  casesCount?: number;
   // The sign-out button; the shell itself makes no requests.
   account?: React.ReactNode;
 }
 
-function NavLinks({ associationId, isOperator, casesCount }: NavProps) {
+function NavLinks({ associationId, isOperator }: NavProps) {
   return (
     <>
-      <Link to="/o/$associationId/cases" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
-        <span>{uk.nav.cases}</span>
-        {casesCount !== undefined && <span className="text-xs opacity-50">{casesCount}</span>}
+      <Link to="/o/$associationId/protocols" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+        {uk.nav.protocols}
       </Link>
       <Link to="/o/$associationId/documents" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
         {uk.nav.documents}

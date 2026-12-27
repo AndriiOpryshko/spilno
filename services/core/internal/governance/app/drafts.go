@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,9 +16,6 @@ import (
 
 // ErrProtocolNotFound is returned when the association has no protocol with the id.
 var ErrProtocolNotFound = errors.New("protocol not found")
-
-// ErrCaseNotFound is returned when the association has no справа with the id.
-var ErrCaseNotFound = errors.New("case not found")
 
 // DraftService opens protocol drafts from справи and reads protocols (sad Flow 1); every call runs on the
 // transaction in ctx.
@@ -52,7 +50,7 @@ type ProtocolView struct {
 
 // AddFromCase opens the meeting's draft with the справа as its first agenda item or, when the meeting has
 // a draft already, adds the справа to it as a new item (AC-03c); a справа already on it changes nothing.
-// It returns domain.ErrMeetingNotFound or ErrCaseNotFound for what the association lacks,
+// It returns domain.ErrMeetingNotFound or domain.ErrCaseNotFound for what the association lacks,
 // *domain.CodedFieldsError governance.settings_missing while the settings are incomplete (AC-42) and
 // *domain.DomainError governance.protocol_locked when the meeting's protocol is signed,
 // governance.transition_not_allowed while it is out of draft and governance.draft_revision_conflict when
@@ -67,7 +65,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		return ProtocolView{}, err
 	}
 	if !ok {
-		return ProtocolView{}, ErrCaseNotFound
+		return ProtocolView{}, domain.ErrCaseNotFound
 	}
 	if _, err := s.settings.Current(ctx, association); err != nil {
 		return ProtocolView{}, err
@@ -158,6 +156,31 @@ func (s *DraftService) Get(ctx context.Context, association, id uuid.UUID) (Prot
 		return ProtocolView{}, err
 	}
 	return s.view(ctx, association, rec, meeting)
+}
+
+// Delete removes a чернетка for good (AC-44); its meeting and справи stay. ErrProtocolNotFound when the association
+// has none with the id, *domain.DomainError governance.protocol_not_deletable when it is not a draft or has a number
+// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision.
+func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
+	rec, ok, err := s.protocols.Get(ctx, association, id)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrProtocolNotFound
+	}
+	if domain.ProtocolState(rec.State) != domain.ProtocolDraft || rec.Number != nil {
+		return &domain.DomainError{Code: domain.CodeProtocolNotDeletable}
+	}
+	by, err := s.member(ctx, association)
+	if err != nil {
+		return err
+	}
+	if err := s.protocols.DeleteDraft(ctx, association, id, expectedRevision); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "protocol draft deleted", "protocol_id", id, "member_id", by)
+	return nil
 }
 
 func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord, meeting domain.Meeting) (ProtocolView, error) {

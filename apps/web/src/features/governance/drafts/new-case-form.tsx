@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 import { getListCasesQueryKey, useCreateCase } from '@/api/gen/endpoints/governance/governance';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { InlineAlert } from '@/features/governance/inline-alert';
@@ -60,8 +60,7 @@ export function NewCaseForm({ associationId, onCreated, onClose }: { association
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle>{t.title}</DialogTitle>
-        <DialogDescription>{t.hint}</DialogDescription>
+        <DialogTitleWithHint hint={t.hint}>{t.title}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {refusal && <InlineAlert title={refusal} />}
           <div className="grid gap-1.5">

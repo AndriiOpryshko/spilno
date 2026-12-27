@@ -26,7 +26,7 @@ const (
 	folderQuery    = "name = 'spilno' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
 
 	// defaultTokenBody is what the token endpoint answers to a consent that granted everything.
-	defaultTokenBody = `{"access_token":"at-1","refresh_token":"1//refresh-token-example","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents"}`
+	defaultTokenBody = `{"access_token":"at-1","refresh_token":"1//refresh-token-example","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`
 )
 
 // answer is what a fake endpoint replies with.
@@ -176,8 +176,8 @@ func newConsent(token *tokenEndpoint, drive *driveFake) Consent {
 	return Consent{OAuth: oauthClient(token.URL), DriveURL: drive.URL}
 }
 
-// bothScopes is what every grant holds.
-func bothScopes() []string { return []string{ScopeDriveFile, ScopeDocuments} }
+// grantScopes is what every grant holds: the files spilno created and nothing else in the account.
+func grantScopes() []string { return []string{ScopeDriveFile} }
 
 func assertZeroGrant(t *testing.T, got Grant) {
 	t.Helper()
@@ -197,9 +197,9 @@ func assertNoDriveRequest(t *testing.T, drive *driveFake) {
 // holding some other scope, Then the link starts with
 // https://accounts.example.test/auth? and its query has response_type=code,
 // client_id=client-1, redirect_uri=http://127.0.0.1:8085/callback,
-// state=state-1, access_type=offline, prompt=consent and scope equal to the two
-// scopes joined by one space; and OAuth.Scopes is unchanged.
-func TestConsent_AC1_AuthURLAsksForOfflineConsentOnBothScopes(t *testing.T) {
+// state=state-1, access_type=offline, prompt=consent and scope equal to
+// drive.file alone; and OAuth.Scopes is unchanged.
+func TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly(t *testing.T) {
 	cfg := oauthClient("https://accounts.example.test/token")
 	cfg.Scopes = []string{"openid"}
 	c := Consent{OAuth: cfg, DriveURL: "https://drive.example.test/drive/v3"}
@@ -221,7 +221,7 @@ func TestConsent_AC1_AuthURLAsksForOfflineConsentOnBothScopes(t *testing.T) {
 		"state":         "state-1",
 		"access_type":   "offline",
 		"prompt":        "consent",
-		"scope":         ScopeDriveFile + " " + ScopeDocuments,
+		"scope":         ScopeDriveFile,
 	}
 	for name, value := range want {
 		if got := query[name]; len(got) != 1 || got[0] != value {
@@ -235,7 +235,7 @@ func TestConsent_AC1_AuthURLAsksForOfflineConsentOnBothScopes(t *testing.T) {
 
 // AC-2: Given the default answers, When Complete gets the code code-1, Then the
 // grant is the email osbb@example.test, the refresh token
-// 1//refresh-token-example, the two scopes and the folder folder-1; the token
+// 1//refresh-token-example, the scope and the folder folder-1; the token
 // endpoint received grant_type=authorization_code, code=code-1,
 // redirect_uri=http://127.0.0.1:8085/callback, client_id=client-1 and
 // client_secret=secret-1; Drive received, in this order, GET /drive/v3/about
@@ -255,7 +255,7 @@ func TestConsent_AC2_CompleteExchangesCodeReadsEmailAndCreatesFolder(t *testing.
 	want := Grant{
 		AccountEmail:      exampleAccountEmail,
 		RefreshToken:      exampleRefreshToken,
-		Scopes:            bothScopes(),
+		Scopes:            grantScopes(),
 		DriveRootFolderID: "folder-1",
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -346,7 +346,7 @@ func TestConsent_AC3_CompleteReusesTheFirstListedFolder(t *testing.T) {
 // AC-4: Given the token endpoint answers without refresh_token, Then Complete
 // returns ErrNoRefreshToken, the zero grant, and Drive received no request.
 func TestConsent_AC4_CompleteRejectsAnswerWithoutRefreshToken(t *testing.T) {
-	token := newTokenEndpoint(t, ok(`{"access_token":"at-1","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents"}`))
+	token := newTokenEndpoint(t, ok(`{"access_token":"at-1","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`))
 	drive := newDriveFake(t, defaultDriveAnswers())
 
 	got, err := newConsent(token, drive).Complete(t.Context(), "code-1")
@@ -359,12 +359,12 @@ func TestConsent_AC4_CompleteRejectsAnswerWithoutRefreshToken(t *testing.T) {
 }
 
 // AC-5: Given the token endpoint answers with scope equal to
-// https://www.googleapis.com/auth/drive.file only, Then Complete returns
+// openid only, Then Complete returns
 // ErrScopeNotGranted and Drive received no request; and given it answers with
-// no scope field at all, Then Complete succeeds with both scopes in the grant.
+// no scope field at all, Then Complete succeeds with drive.file in the grant.
 func TestConsent_AC5_CompleteChecksTheGrantedScopes(t *testing.T) {
-	t.Run("one scope unticked", func(t *testing.T) {
-		token := newTokenEndpoint(t, ok(`{"access_token":"at-1","refresh_token":"1//refresh-token-example","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`))
+	t.Run("drive.file unticked", func(t *testing.T) {
+		token := newTokenEndpoint(t, ok(`{"access_token":"at-1","refresh_token":"1//refresh-token-example","token_type":"Bearer","expires_in":3600,"scope":"openid"}`))
 		drive := newDriveFake(t, defaultDriveAnswers())
 
 		_, err := newConsent(token, drive).Complete(t.Context(), "code-1")
@@ -384,8 +384,8 @@ func TestConsent_AC5_CompleteChecksTheGrantedScopes(t *testing.T) {
 			t.Fatalf("Complete(%q): unexpected error %v", "code-1", err)
 		}
 
-		if !reflect.DeepEqual(got.Scopes, bothScopes()) {
-			t.Errorf("grant scopes = %q, want %q", got.Scopes, bothScopes())
+		if !reflect.DeepEqual(got.Scopes, grantScopes()) {
+			t.Errorf("grant scopes = %q, want %q", got.Scopes, grantScopes())
 		}
 	})
 }

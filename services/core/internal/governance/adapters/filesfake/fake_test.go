@@ -63,7 +63,7 @@ func assertStorageUnavailable(t *testing.T, op string, err error) {
 func TestFake_UnavailableStorageAnswersStorageUnavailableAndChangesNothing(t *testing.T) {
 	ctx := context.Background()
 	f := filesfake.New()
-	stored, err := f.Upload(ctx, "a.pdf", "application/pdf", bytes.NewReader([]byte("signed scan")))
+	stored, err := f.Upload(ctx, nil, "a.pdf", "application/pdf", bytes.NewReader([]byte("signed scan")))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestFake_UnavailableStorageAnswersStorageUnavailableAndChangesNothing(t *te
 	}
 
 	f.SetUnavailable(true)
-	_, errUp := f.Upload(ctx, "b.pdf", "application/pdf", bytes.NewReader([]byte("x")))
+	_, errUp := f.Upload(ctx, nil, "b.pdf", "application/pdf", bytes.NewReader([]byte("x")))
 	assertStorageUnavailable(t, "Upload", errUp)
 	_, errOpen := f.Open(ctx, stored.ID)
 	assertStorageUnavailable(t, "Open", errOpen)
@@ -100,7 +100,7 @@ func TestFake_WrongReportedSHA256FailsTheUploadAndStoresNothing(t *testing.T) {
 	ctx := context.Background()
 	f := filesfake.New()
 	f.ReportWrongSHA256(true)
-	got, err := f.Upload(ctx, "a.pdf", "application/pdf", bytes.NewReader([]byte("case document")))
+	got, err := f.Upload(ctx, nil, "a.pdf", "application/pdf", bytes.NewReader([]byte("case document")))
 	if !errors.Is(err, ports.ErrChecksumMismatch) {
 		t.Fatalf("Upload error = %v, want ports.ErrChecksumMismatch", err)
 	}
@@ -112,7 +112,7 @@ func TestFake_WrongReportedSHA256FailsTheUploadAndStoresNothing(t *testing.T) {
 	}
 
 	f.ReportWrongSHA256(false)
-	if _, err := f.Upload(ctx, "a.pdf", "application/pdf", bytes.NewReader([]byte("case document"))); err != nil {
+	if _, err := f.Upload(ctx, nil, "a.pdf", "application/pdf", bytes.NewReader([]byte("case document"))); err != nil {
 		t.Fatalf("Upload after the fault is off: %v", err)
 	}
 	if f.Len() != 1 {
@@ -138,11 +138,11 @@ func TestStorageUnavailableCode_IsNamedAndRegisteredAs503(t *testing.T) {
 // T127: ids are unique across instances, as Drive's are across accounts.
 func TestFake_IDsDifferAcrossInstances(t *testing.T) {
 	ctx := context.Background()
-	first, err := filesfake.New().Upload(ctx, "a.pdf", "application/pdf", bytes.NewReader([]byte("a")))
+	first, err := filesfake.New().Upload(ctx, nil, "a.pdf", "application/pdf", bytes.NewReader([]byte("a")))
 	if err != nil {
 		t.Fatalf("upload into the first fake: %v", err)
 	}
-	second, err := filesfake.New().Upload(ctx, "a.pdf", "application/pdf", bytes.NewReader([]byte("a")))
+	second, err := filesfake.New().Upload(ctx, nil, "a.pdf", "application/pdf", bytes.NewReader([]byte("a")))
 	if err != nil {
 		t.Fatalf("upload into the second fake: %v", err)
 	}

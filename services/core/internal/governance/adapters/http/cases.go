@@ -79,12 +79,28 @@ func (h *Handler) GetCase(ctx context.Context, req gen.GetCaseRequestObject) (ge
 	}
 	out := gen.GetCase200JSONResponse{
 		Id: c.ID, Title: c.Title, CreatedByMemberId: c.CreatedByMemberID, CreatedAt: c.CreatedAt.UTC(),
-		Documents: make([]gen.CaseDocument, len(c.Documents)),
+		Documents: make([]gen.CaseDocument, len(c.Documents)), ProtocolIds: c.Protocols,
 	}
 	for i, d := range c.Documents {
 		out.Documents[i] = caseDocumentToAPI(d)
 	}
 	return out, nil
+}
+
+func (h *Handler) DeleteCase(ctx context.Context, req gen.DeleteCaseRequestObject) (gen.DeleteCaseResponseObject, error) {
+	err := h.cases.Delete(ctx, req.AssociationId, req.CaseId)
+	if errors.Is(err, domain.ErrCaseNotFound) {
+		return gen.DeleteCase404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: caseNotFound(req.CaseId)}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeCaseInUse {
+		return gen.DeleteCase409ApplicationProblemPlusJSONResponse{
+			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr("За цією справою вже є протокол"),
+		}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteCase204Response{}, nil
 }
 
 func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRequestObject) (gen.AddCaseDocumentResponseObject, error) {

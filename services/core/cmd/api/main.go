@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -48,7 +49,7 @@ func driveFiles(idm *identity.Module, apiURL, uploadURL string) governance.Files
 
 // wireGoogle turns the Google connection and the storage connection operations on when the
 // configuration is present; without it both stay off and the operations answer 501.
-func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.GoogleConfig, driveURL string) (bool, error) {
+func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.GoogleConfig, driveURL, personalAccount string) (bool, error) {
 	if gc == nil {
 		return false, nil
 	}
@@ -65,11 +66,18 @@ func wireGoogle(idm *identity.Module, gov *governance.Module, gc *identity.Googl
 	if err := idm.EnableGoogle(cfg); err != nil {
 		return false, err
 	}
-	idm.EnableStorageConnection(identity.StorageConnectionConfig{Consent: google.Consent{OAuth: cfg.OAuth, DriveURL: driveURL}, Members: gov})
+	idm.EnableStorageConnection(identity.StorageConnectionConfig{Consent: google.Consent{OAuth: cfg.OAuth, DriveURL: driveURL}, Members: gov, PersonalAccount: personalAccount})
 	return true, nil
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == openAssociationCommand {
+		if err := runOpenAssociation(context.Background(), os.Args[2:], os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, openAssociationCommand+":", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		slog.Error("fatal", "err", err)
 		os.Exit(1)
@@ -141,6 +149,26 @@ func run() error {
 		}
 		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail})
 	}
+	gcfg, err := config.LoadGoogle()
+	if err != nil {
+		return err
+	}
+	personalStorage := ""
+	if cfg.GoogleSignIn {
+		if cfg.DevSignIn || cfg.OperatorPassword != "" {
+			return errors.New("SPILNO_GOOGLE_SIGN_IN is on together with SPILNO_DEV_SIGN_IN or SPILNO_OPERATOR_PASSWORD; keep one way to sign in")
+		}
+		if gcfg == nil {
+			return errors.New("SPILNO_GOOGLE_SIGN_IN needs the GOOGLE_* configuration")
+		}
+		p, err := identity.GoogleSignInProvider(*gcfg.OAuth(""), cfg.OperatorEmail, cfg.WebOrigin, "")
+		if err != nil {
+			return err
+		}
+		idm.EnableSignIn(identity.SignInConfig{Provider: p, OperatorEmail: cfg.OperatorEmail})
+		// One person runs everything here, so their own account may hold the files (repo ADR 0006).
+		personalStorage = cfg.OperatorEmail
+	}
 	gov := governance.New(pool, idm.HasStorageConnection, func(ctx context.Context) governance.Access {
 		a, ok := identity.ActorFrom(ctx)
 		return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
@@ -165,15 +193,11 @@ func run() error {
 		},
 		CurrentMemberID: gov.CurrentMemberID,
 	})
-	gcfg, err := config.LoadGoogle()
-	if err != nil {
-		return err
-	}
 	var gc *identity.GoogleConfig
 	if gcfg != nil {
 		gc = &identity.GoogleConfig{KeyID: gcfg.TokenKeyID, Key: gcfg.TokenKey, OAuth: gcfg.OAuth(cfg.WebOrigin + "/storage/callback")}
 	}
-	wired, err := wireGoogle(idm, gov, gc, gcfgDriveURL(gcfg))
+	wired, err := wireGoogle(idm, gov, gc, gcfgDriveURL(gcfg), personalStorage)
 	if err != nil {
 		return err
 	}

@@ -57,7 +57,7 @@ func TestAReconnectMakesTheNextRequestUseTheNewConnection(t *testing.T) {
 
 	ups := e.drive.uploaded()
 	last := ups[len(ups)-1]
-	if last.Auth != "Bearer at-for-1//token-new" || last.Parent != "folder-new" {
+	if last.Auth != "Bearer at-for-1//token-new" || last.Parent != "folder-new.sub.sub" {
 		t.Errorf("upload after the reconnect reached Drive as %+v, want token %q and folder %q", last, "Bearer at-for-1//token-new", "folder-new")
 	}
 	if n := e.drive.tokenRequests(); n != 2 {

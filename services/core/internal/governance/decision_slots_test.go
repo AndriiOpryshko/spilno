@@ -1,7 +1,6 @@
 package governance_test
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -10,8 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
 
 // Handler tests of confirmDecisionSlot, correctDecisionSlot, addDecisionSlot and of the order of a slot's values
@@ -76,21 +73,6 @@ func newSlotEnv(t *testing.T) *slotEnv {
 	e.older = e.seedValue(t, e.slot, 100, time.Now().Add(-2*time.Hour))
 	e.newer = e.seedValue(t, e.slot, 200, time.Now().Add(-time.Hour))
 	return e
-}
-
-func (e *slotEnv) exec(t *testing.T, sql string, args ...any) {
-	t.Helper()
-	err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.a), "seed@example.test", func(ctx context.Context) error {
-		tx, err := db.From(ctx)
-		if err != nil {
-			return err
-		}
-		_, err = tx.Exec(ctx, sql, args...)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func (e *slotEnv) seedSlot(t *testing.T, item string) string {

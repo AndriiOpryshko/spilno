@@ -12,9 +12,10 @@ import {
 } from '@/api/gen/endpoints/governance/governance';
 import type { Meeting } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectClass } from '@/components/ui/select-class';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { formatDate, uk } from '@/i18n/uk';
@@ -28,9 +29,6 @@ type ApiError = { status?: number; info?: Problem } | null | undefined;
 
 const t = uk.openDraft;
 const NEW = 'new';
-const selectClass =
-  'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive';
-
 const kyivClock = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Europe/Kyiv',
   hourCycle: 'h23',
@@ -187,8 +185,7 @@ export function OpenDraftDialog({ associationId, caseId, onOpened, onClose }: Pr
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto">
-        <DialogTitle>{t.title}</DialogTitle>
-        <DialogDescription>{t.hint}</DialogDescription>
+        <DialogTitleWithHint hint={t.hint}>{t.title}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {failure &&
             (settingsMissing ? (

@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { getGetAssociationSettingsQueryKey, useGetAssociationSettings, useSaveAssociationSettings } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationSettings } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectClass } from '@/components/ui/select-class';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -70,7 +72,13 @@ export function SettingsForm({ associationId }: { associationId: string }) {
   );
 }
 
-type Name = 'meeting_form' | 'signers' | 'register_start_number';
+type Choice = 'meeting_form' | 'signers';
+type Name = Choice | 'register_start_number';
+
+// The <select> value that opens the field for an own text; never sent.
+const OTHER = 'other';
+
+type ControlProps = Pick<React.ComponentProps<'input'>, 'id' | 'aria-invalid' | 'aria-describedby'>;
 
 function Fields({
   associationId,
@@ -85,6 +93,8 @@ function Fields({
   const save = useSaveAssociationSettings();
   // Only what the person changed is kept here; every other field follows the latest read.
   const [edits, setEdits] = useState<Partial<Record<Name, string>>>({});
+  // Fields the person switched to an own text; a saved text that is not on the list counts as one without it.
+  const [own, setOwn] = useState<Partial<Record<Choice, boolean>>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [refusal, setRefusal] = useState<string | undefined>();
   const [done, setDone] = useState(false);
@@ -101,9 +111,9 @@ function Fields({
 
   if (leavesPage(save.error)) return <RequestFallback error={save.error} onRetry={save.reset} />;
 
-  const set = (name: Name) => (e: React.ChangeEvent<HTMLInputElement>) => {
+  const edit = (name: Name, value: string) => {
     setDone(false);
-    setEdits((v) => ({ ...v, [name]: e.target.value }));
+    setEdits((v) => ({ ...v, [name]: value }));
   };
 
   const submit = (e: React.FormEvent) => {
@@ -140,45 +150,85 @@ function Fields({
     );
   };
 
-  const field = (name: Name, label: string, props?: React.ComponentProps<typeof Input>, hint?: string) => {
+  const field = (name: Name, label: string, hint: string | undefined, control: (p: ControlProps) => React.ReactNode) => {
     const error = fieldErrors[name];
     const describedBy = [error && `settings-${name}-error`, hint && `settings-${name}-hint`].filter(Boolean).join(' ');
     return (
       <div className="grid gap-1.5">
-        <Label htmlFor={`settings-${name}`}>{label}</Label>
-        <Input
-          {...props}
-          id={`settings-${name}`}
-          value={values[name]}
-          onChange={set(name)}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={describedBy || undefined}
-        />
+        <div className="flex items-center gap-1">
+          <Label htmlFor={`settings-${name}`}>{label}</Label>
+          {hint && <InfoHint id={`settings-${name}-hint`}>{hint}</InfoHint>}
+        </div>
+        {control({ id: `settings-${name}`, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy || undefined })}
         {error && (
           <p id={`settings-${name}-error`} className="text-[13px] text-destructive">
             {error}
-          </p>
-        )}
-        {hint && (
-          <p id={`settings-${name}-hint`} className="text-[13px] text-muted-foreground">
-            {hint}
           </p>
         )}
       </div>
     );
   };
 
+  const choice = (name: Choice, label: string) => {
+    const options: readonly string[] = t.options[name];
+    const isOwn = own[name] ?? (values[name] !== '' && !options.includes(values[name]));
+    return field(name, label, t.hints[name], (p) => (
+      <>
+        <select
+          {...p}
+          className={selectClass}
+          value={isOwn ? OTHER : values[name]}
+          onChange={(e) => {
+            const other = e.target.value === OTHER;
+            setOwn((v) => ({ ...v, [name]: other }));
+            edit(name, other ? '' : e.target.value);
+          }}
+        >
+          <option value="">{t.choose}</option>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+          <option value={OTHER}>{t.other}</option>
+        </select>
+        {isOwn && (
+          <Input
+            aria-label={t.ownText(label)}
+            aria-invalid={p['aria-invalid']}
+            aria-describedby={p['aria-describedby']}
+            value={values[name]}
+            onChange={(e) => {
+              // Stays an own text while it is empty or equal to a ready answer.
+              setOwn((v) => ({ ...v, [name]: true }));
+              edit(name, e.target.value);
+            }}
+          />
+        )}
+      </>
+    ));
+  };
+
   return (
     <form noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
-      {field('meeting_form', t.meetingForm)}
-      {field('signers', t.signers)}
+      {choice('meeting_form', t.meetingForm)}
+      {choice('signers', t.signers)}
       {field(
         'register_start_number',
         t.registerStart,
-        { type: 'number', min: 1, readOnly: locked },
         // After a 409 the alert above already says it.
-        locked && refusal !== t.locked ? t.locked : undefined,
+        !locked ? t.hints.register_start_number : refusal !== t.locked ? t.locked : undefined,
+        (p) => (
+          <Input
+            {...p}
+            type="number"
+            min={1}
+            readOnly={locked}
+            value={values.register_start_number}
+            onChange={(e) => edit('register_start_number', e.target.value)}
+          />
+        ),
       )}
       <Button type="submit" disabled={save.isPending} className="justify-self-start">
         {save.isPending ? t.saving : t.save}

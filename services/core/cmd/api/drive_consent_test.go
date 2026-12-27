@@ -55,7 +55,7 @@ func newConsentGoogle(t *testing.T) *consentGoogle {
 			_, _ = fmt.Fprintf(w, `{"access_token":"at-for-%s","token_type":"Bearer","expires_in":3600}`, r.PostForm.Get("refresh_token"))
 			return
 		}
-		_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"1//consent-refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/documents"}`))
+		_, _ = w.Write([]byte(`{"access_token":"at-1","refresh_token":"1//consent-refresh","token_type":"Bearer","expires_in":3600,"scope":"https://www.googleapis.com/auth/drive.file"}`))
 	})
 	mux.HandleFunc("/drive/v3/about", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -64,7 +64,16 @@ func newConsentGoogle(t *testing.T) *consentGoogle {
 	mux.HandleFunc("/drive/v3/files", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodPost {
-			_, _ = w.Write([]byte(`{"id":"folder-consent"}`))
+			// The consent creates the root folder; a folder below it is named after its parent.
+			var meta struct {
+				Parents []string `json:"parents"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&meta)
+			id := "folder-consent"
+			if len(meta.Parents) == 1 {
+				id = meta.Parents[0] + ".sub"
+			}
+			_, _ = fmt.Fprintf(w, `{"id":"%s"}`, id)
 			return
 		}
 		_, _ = w.Write([]byte(`{"files":[]}`))
@@ -144,7 +153,7 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 	}}
 	apiURL, uploadURL := g.srv.URL+"/drive/v3", g.srv.URL+"/upload/drive/v3"
 	// The same two calls run does: wireGoogle with the configured Drive address, then the resolver.
-	wired, err := wireGoogle(idm, gov, gc, apiURL)
+	wired, err := wireGoogle(idm, gov, gc, apiURL, "")
 	if err != nil || !wired {
 		t.Fatalf("wireGoogle: wired %v, err %v", wired, err)
 	}
@@ -248,8 +257,8 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.parents) != 1 || g.parents[0] != "folder-consent" {
-		t.Errorf("upload parents = %v, want [folder-consent]", g.parents)
+	if len(g.parents) != 1 || g.parents[0] != "folder-consent.sub.sub" {
+		t.Errorf("upload parents = %v, want [folder-consent.sub.sub]", g.parents)
 	}
 	for id, auth := range g.sessions {
 		if auth != "Bearer at-for-1//consent-refresh" {

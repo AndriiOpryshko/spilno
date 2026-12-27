@@ -27,7 +27,7 @@ func TestDevFilesKeepOneStoragePerAssociation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve(A): %v", err)
 	}
-	stored, err := storeA.Upload(ctx, "contract.pdf", "application/pdf", bytes.NewReader([]byte("%PDF-1.7 A only")))
+	stored, err := storeA.Upload(ctx, nil, "contract.pdf", "application/pdf", bytes.NewReader([]byte("%PDF-1.7 A only")))
 	if err != nil {
 		t.Fatalf("upload into A: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestDevFilesGiveFirstUploadsOfTwoAssociationsDistinctIDs(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolve(%s): %v", assoc, err)
 		}
-		stored, err := store.Upload(ctx, "contract.pdf", "application/pdf", bytes.NewReader([]byte("%PDF-1.7 first")))
+		stored, err := store.Upload(ctx, nil, "contract.pdf", "application/pdf", bytes.NewReader([]byte("%PDF-1.7 first")))
 		if err != nil {
 			t.Fatalf("first upload of %s: %v", assoc, err)
 		}

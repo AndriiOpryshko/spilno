@@ -25,7 +25,7 @@ func (h *Handler) AddAgendaItemFromCase(ctx context.Context, req gen.AddAgendaIt
 		return gen.AddAgendaItemFromCase404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFound("no meeting with id " + req.MeetingId.String()),
 		}, nil
-	case errors.Is(err, app.ErrCaseNotFound):
+	case errors.Is(err, domain.ErrCaseNotFound):
 		return gen.AddAgendaItemFromCase404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFound("no case with id " + req.Body.CaseId.String()),
 		}, nil
@@ -67,6 +67,26 @@ func (h *Handler) GetProtocol(ctx context.Context, req gen.GetProtocolRequestObj
 	return gen.GetProtocol200JSONResponse(p), nil
 }
 
+func (h *Handler) DeleteProtocolDraft(ctx context.Context, req gen.DeleteProtocolDraftRequestObject) (gen.DeleteProtocolDraftResponseObject, error) {
+	err := h.drafts.Delete(ctx, req.AssociationId, req.ProtocolId, int(req.Params.ProtocolRevision))
+	if errors.Is(err, app.ErrProtocolNotFound) {
+		return gen.DeleteProtocolDraft404ApplicationProblemPlusJSONResponse{
+			NotFoundApplicationProblemPlusJSONResponse: notFound("no protocol with id " + req.ProtocolId.String()),
+		}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		if detail, conflict := draftConflicts[de.Code]; conflict {
+			return gen.DeleteProtocolDraft409ApplicationProblemPlusJSONResponse{
+				Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr(detail),
+			}, nil
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.DeleteProtocolDraft204Response{}, nil
+}
+
 func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsRequestObject) (gen.ListProtocolsResponseObject, error) {
 	var state *string
 	if req.Params.State != nil {
@@ -100,7 +120,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
 			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: int32Ptr(p.Number),
-			CreatedAt: p.CreatedAt.UTC(),
+			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles,
 		}
 	}
 	if page.NextCursor != "" {
@@ -129,9 +149,10 @@ func datePtr(v *time.Time) *openapi_types.Date {
 
 // draftConflicts are the 409 refusals of a change to the meeting's draft, with their text.
 var draftConflicts = map[string]string{
-	domain.CodeProtocolLocked:   "Протокол цього засідання вже підписано.",
-	domain.CodeTransitionDenied: "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
-	domain.CodeRevisionConflict: "Чернетку щойно змінили: відкрийте її знову і повторіть.",
+	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
+	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб додати справу.",
+	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
+	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 }
 
 func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {

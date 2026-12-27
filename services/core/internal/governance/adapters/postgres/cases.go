@@ -8,9 +8,11 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
 )
 
@@ -127,13 +129,56 @@ func (Cases) AddDocument(ctx context.Context, association uuid.UUID, d ports.New
 		doc.PreviousVersionID = uuidOf(*d.PreviousVersionID)
 	}
 	if err := q.InsertCaseDocument(ctx, doc); err != nil {
-		return ports.CaseDocumentRecord{}, err
+		return ports.CaseDocumentRecord{}, referenced(err, domain.ErrCaseNotFound) // deleted during the upload
 	}
 	r, err := q.GetCaseDocument(ctx, sqlcgen.GetCaseDocumentParams{AssociationID: uuidOf(association), ID: uuidOf(d.ID)})
 	if err != nil {
 		return ports.CaseDocumentRecord{}, err
 	}
 	return documentOf(sqlcgen.ListCaseDocumentsRow(r)), nil
+}
+
+func (Cases) Protocols(ctx context.Context, association, caseID uuid.UUID) ([]uuid.UUID, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListCaseProtocols(ctx, sqlcgen.ListCaseProtocolsParams{AssociationID: uuidOf(association), CaseID: uuidOf(caseID)})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, len(rows))
+	for i, id := range rows {
+		out[i] = uuid.UUID(id.Bytes)
+	}
+	return out, nil
+}
+
+func (Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	inUse := &domain.DomainError{Code: domain.CodeCaseInUse}
+	files, err := q.DeleteCaseDocuments(ctx, sqlcgen.DeleteCaseDocumentsParams{AssociationID: uuidOf(association), CaseID: uuidOf(id)})
+	if err != nil {
+		return nil, referenced(err, inUse)
+	}
+	stored, err := q.DeleteFiles(ctx, sqlcgen.DeleteFilesParams{AssociationID: uuidOf(association), Ids: files})
+	if err != nil {
+		return nil, referenced(err, inUse)
+	}
+	err = q.DeleteCase(ctx, sqlcgen.DeleteCaseParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	return stored, referenced(err, inUse)
+}
+
+// referenced puts refusal in place of a foreign key violation: a deleted row is still referred to, or a new one
+// refers to a row that is gone.
+func referenced(err, refusal error) error {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
+		return refusal
+	}
+	return err
 }
 
 func documentOf(r sqlcgen.ListCaseDocumentsRow) ports.CaseDocumentRecord {

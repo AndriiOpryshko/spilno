@@ -71,7 +71,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 			ID: uuidOf(it.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), CaseID: optUUIDOf(it.CaseID),
 			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID),
 		}); err != nil {
-			return err
+			return referenced(err, domain.ErrCaseNotFound) // the only row here that may go meanwhile
 		}
 		for _, v := range it.Versions {
 			if err := q.InsertAgendaItemVersion(ctx, sqlcgen.InsertAgendaItemVersionParams{
@@ -171,9 +171,29 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		out[i] = ports.ProtocolSummary{
 			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
 			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
+			CaseTitles: r.CaseTitles,
 		}
 	}
 	return out, nil
+}
+
+func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	locked, err := q.LockProtocolAtRevision(ctx, sqlcgen.LockProtocolAtRevisionParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id), Revision: int32(expectedRevision),
+	})
+	if err != nil {
+		return err
+	}
+	if len(locked) == 0 {
+		return &domain.DomainError{Code: domain.CodeRevisionConflict}
+	}
+	return referenced(q.DeleteProtocolDraft(ctx, sqlcgen.DeleteProtocolDraftParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id),
+	}), &domain.DomainError{Code: domain.CodeProtocolNotDeletable})
 }
 
 // load reads the rest of the aggregate of the root row r; rootErr is the error of reading r.

@@ -146,6 +146,7 @@ var readOnlyOperations = map[string]string{
 // (TestEveryAssociationMultipartOperationIsOutsideIO walks the contract).
 var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/cases/{case_id}/documents":             true, // addCaseDocument
+	"DELETE /governance/associations/{association_id}/cases/{case_id}":                     true, // deleteCase
 	"GET /governance/associations/{association_id}/files/{file_id}":                        true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                      true, // completeStorageConnection
 	"POST /governance/associations/{association_id}/meetings/{meeting_id}/assistant-turns": true, // createAssistantTurn

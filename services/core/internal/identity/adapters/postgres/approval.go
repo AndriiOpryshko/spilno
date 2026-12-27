@@ -97,7 +97,7 @@ func (s *Approvals) Approve(ctx context.Context, req ports.ApprovalRequest, deci
 				}
 				return err
 			}
-			if err := endPreviousHead(ctx, q, end, assocID, assoc.ConfirmedByDecisionID, app.ApplicantEmail, filing.TermStart.Time, decisionID); err != nil {
+			if err := endPreviousHead(ctx, q, end, assocID, assoc, app.ApplicantEmail, filing.TermStart.Time, decisionID); err != nil {
 				return err
 			}
 		} else if err := q.CreateAssociation(ctx, sqlcgen.CreateAssociationParams{
@@ -136,25 +136,39 @@ func (s *Approvals) Approve(ctx context.Context, req ports.ApprovalRequest, deci
 }
 
 // endPreviousHead ends the whole entry of the голова confirmed by the earlier approval the day before
-// the new term starts, never before the entry's own first day. Nothing ends when no approval
-// confirmed a голова or when it is the applicant, who is re-seated.
-func endPreviousHead(ctx context.Context, q *sqlcgen.Queries, end ports.EndTermFunc, assocID uuid.UUID, confirmedBy pgtype.UUID, applicantEmail string, termStart time.Time, decisionID uuid.UUID) error {
-	if !confirmedBy.Valid {
-		return nil
+// the new term starts, never before the entry's own first day. The applicant's entry never ends: they are re-seated.
+// An association opened on the server (repo ADR 0006) has a code and no approval: there it is whoever the roster has
+// as голова. One set up by hand before onboarding has neither, and nobody's term ends (AC-19c).
+func endPreviousHead(ctx context.Context, q *sqlcgen.Queries, end ports.EndTermFunc, assocID uuid.UUID, assoc sqlcgen.GetAssociationForApprovalRow, applicantEmail string, termStart time.Time, decisionID uuid.UUID) error {
+	var heads []sqlcgen.ListHeadsOnRow
+	switch {
+	case assoc.ConfirmedByDecisionID.Valid:
+		prev, err := q.GetEntryOfDecision(ctx, sqlcgen.GetEntryOfDecisionParams{AssociationID: pgUUID(assocID), DecisionID: assoc.ConfirmedByDecisionID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		heads = append(heads, sqlcgen.ListHeadsOnRow{BoardMemberID: prev.BoardMemberID, SignInEmail: prev.SignInEmail, TermStart: prev.TermStart})
+	case assoc.Edrpou.Valid:
+		var err error
+		heads, err = q.ListHeadsOn(ctx, sqlcgen.ListHeadsOnParams{AssociationID: pgUUID(assocID), OnDate: pgtype.Date{Time: termStart, Valid: true}})
+		if err != nil {
+			return err
+		}
 	}
-	prev, err := q.GetEntryOfDecision(ctx, sqlcgen.GetEntryOfDecisionParams{AssociationID: pgUUID(assocID), DecisionID: confirmedBy})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+	for _, h := range heads {
+		if strings.EqualFold(h.SignInEmail, applicantEmail) {
+			continue
+		}
+		date := termStart.AddDate(0, 0, -1)
+		if date.Before(h.TermStart.Time) {
+			date = h.TermStart.Time
+		}
+		if err := end(ctx, assocID, h.BoardMemberID.Bytes, date, decisionID); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
-	}
-	if strings.EqualFold(prev.SignInEmail, applicantEmail) {
-		return nil
-	}
-	date := termStart.AddDate(0, 0, -1)
-	if date.Before(prev.TermStart.Time) {
-		date = prev.TermStart.Time
-	}
-	return end(ctx, assocID, prev.BoardMemberID.Bytes, date, decisionID)
+	return nil
 }

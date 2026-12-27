@@ -67,7 +67,7 @@ func digest(b []byte) string {
 
 func upload(t *testing.T, f ports.Files, b []byte) ports.StoredFile {
 	t.Helper()
-	got, err := f.Upload(context.Background(), "scan.pdf", mediaPDF, bytes.NewReader(b))
+	got, err := f.Upload(context.Background(), nil, "scan.pdf", mediaPDF, bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
@@ -123,7 +123,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 	t.Run("upload hashes a body that arrives in small reads", func(t *testing.T) {
 		h := newHarness(t)
 		b := body(3 << 20)
-		got, err := h.Files.Upload(context.Background(), "big.pdf", mediaPDF, iotest.HalfReader(bytes.NewReader(b)))
+		got, err := h.Files.Upload(context.Background(), nil, "big.pdf", mediaPDF, iotest.HalfReader(bytes.NewReader(b)))
 		if err != nil {
 			t.Fatalf("Upload: %v", err)
 		}
@@ -246,7 +246,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		h := newHarness(t)
 		broken := errors.New("client went away")
 		r := io.MultiReader(bytes.NewReader(body(1000)), iotest.ErrReader(broken))
-		_, err := h.Files.Upload(context.Background(), "cut.pdf", mediaPDF, r)
+		_, err := h.Files.Upload(context.Background(), nil, "cut.pdf", mediaPDF, r)
 		if !errors.Is(err, broken) {
 			t.Fatalf("Upload(broken body) error = %v, want it to wrap %v", err, broken)
 		}
@@ -256,7 +256,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		h := newHarness(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		_, err := h.Files.Upload(ctx, "late.pdf", mediaPDF, bytes.NewReader(body(10)))
+		_, err := h.Files.Upload(ctx, nil, "late.pdf", mediaPDF, bytes.NewReader(body(10)))
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Upload(cancelled ctx) error = %v, want context.Canceled", err)
 		}

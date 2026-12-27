@@ -41,6 +41,7 @@ type StorageConnections struct {
 	members     StorageMembers
 	connections *GoogleConnections
 	repo        ports.GoogleConnectionRepository
+	personal    string // the one member address that may hold the storage; empty: none
 
 	now    func() time.Time
 	inTx   func(ctx context.Context, fn func(ctx context.Context) error) error
@@ -60,6 +61,9 @@ func (s *StorageConnections) SetClock(now func() time.Time) { s.now = now }
 func (s *StorageConnections) SetTransactor(inTx func(ctx context.Context, fn func(ctx context.Context) error) error) {
 	s.inTx = inTx
 }
+
+// AllowPersonal lets the member with this address keep the association's files on their own account.
+func (s *StorageConnections) AllowPersonal(email string) { s.personal = strings.TrimSpace(email) }
 
 // Start returns the consent link; its single-use state is bound to the account and the association.
 func (s *StorageConnections) Start(account, association uuid.UUID) (string, error) {
@@ -103,8 +107,10 @@ func (s *StorageConnections) Complete(ctx context.Context, account, association 
 	if err != nil {
 		return ports.GoogleConnection{}, err
 	}
+	granted := strings.TrimSpace(grant.AccountEmail)
+	allowed := s.personal != "" && strings.EqualFold(granted, s.personal)
 	for _, a := range addrs {
-		if strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(grant.AccountEmail)) {
+		if !allowed && strings.EqualFold(strings.TrimSpace(a), granted) {
 			return ports.GoogleConnection{}, &domain.CodedError{Code: domain.CodeStorageAccountPersonal}
 		}
 	}

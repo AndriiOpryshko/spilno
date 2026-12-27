@@ -56,6 +56,12 @@ const CodeStorageUnavailable = "governance.storage_unavailable"
 // Google Drive storage; it is listed in ErrorRegistry.
 const CodeDriveNotConnected = "governance.drive_not_connected"
 
+// CodeCaseInUse refuses to delete a справа a protocol was started from (AC-43).
+const CodeCaseInUse = "governance.case_in_use"
+
+// CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
+const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
+
 // DomainError is a rule violation identified only by its problem code.
 type DomainError struct {
 	Code string
@@ -111,4 +117,6 @@ var ErrorRegistry = []ErrorDef{
 	{CodeTransitionDenied, http.StatusConflict},
 	{CodeStorageUnavailable, http.StatusServiceUnavailable},
 	{CodeDriveNotConnected, http.StatusConflict},
+	{CodeCaseInUse, http.StatusConflict},
+	{CodeProtocolNotDeletable, http.StatusConflict},
 }

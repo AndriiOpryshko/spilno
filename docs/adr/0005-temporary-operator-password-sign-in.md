@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0006 where Google sign-in is configured
 date: 2026-12-24
 ---
 

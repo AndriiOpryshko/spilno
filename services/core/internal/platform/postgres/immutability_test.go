@@ -18,7 +18,8 @@ const (
 	snapshot = "00000000-0000-7000-8000-0000000000d1"
 )
 
-// ADR-0007: a signed snapshot is append-only and no protocol is ever deleted, whatever the app does.
+// ADR-0007: a signed snapshot is append-only and no protocol but a чернетка without a number is ever deleted,
+// whatever the app does.
 func TestProtocolRecordsAreImmutable(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
@@ -53,5 +54,37 @@ func TestProtocolRecordsAreImmutable(t *testing.T) {
 				t.Fatalf("want restrict_violation (23001), got %v", err)
 			}
 		})
+	}
+}
+
+// ADR-0007, amended 2026-12-27: the trigger lets a чернетка go only while it has no number.
+func TestOnlyADraftWithoutANumberIsDeletable(t *testing.T) {
+	ctx := context.Background()
+	pool := testdb.New(t)
+	for _, q := range []string{
+		`INSERT INTO board_members (id, association_id) VALUES ('` + member + `', '` + assoc + `')`,
+		`INSERT INTO meetings (id, title, held_at, association_id) VALUES ('` + meeting + `', 'Test meeting', now(), '` + assoc + `')`,
+		`INSERT INTO protocols (id, association_id, meeting_id, state, revision, created_by_member_id)
+			VALUES ('` + protocol + `', '` + assoc + `', '` + meeting + `', 'draft', 1, '` + member + `')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatalf("seed: %v\n%s", err, q)
+		}
+	}
+	remove := `DELETE FROM protocols WHERE id = '` + protocol + `'`
+	for _, set := range []string{"state = 'draft', number = 14", "state = 'ready_for_vote', number = NULL", "state = 'withdrawn', number = NULL"} {
+		if _, err := pool.Exec(ctx, `UPDATE protocols SET `+set); err != nil {
+			t.Fatal(err)
+		}
+		var pgErr *pgconn.PgError
+		if _, err := pool.Exec(ctx, remove); !errors.As(err, &pgErr) || pgErr.Code != "23001" {
+			t.Errorf("%s: want restrict_violation (23001), got %v", set, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE protocols SET state = 'draft', number = NULL`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, remove); err != nil {
+		t.Errorf("a draft without a number: %v", err)
 	}
 }

@@ -12,6 +12,7 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { CaseDocuments } from './case-documents';
+import { DeleteCase } from './delete-case';
 import { NewCaseForm } from './drafts/new-case-form';
 import { OpenDraftDialog } from './drafts/open-draft-dialog';
 import { StatusGlyph } from './status-glyph';
@@ -143,9 +144,14 @@ export function CaseScreen({ caseId }: { caseId: string }) {
             </Link>
           </p>
           {detail && (
-            <Button className="mt-2" onClick={() => setOpening(true)}>
-              {uk.openDraft.action}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <Button onClick={() => setOpening(true)}>{uk.openDraft.action}</Button>
+              <DeleteCase
+                associationId={associationId}
+                detail={detail}
+                onDeleted={() => void navigate({ to: '/o/$associationId/cases', params: { associationId } })}
+              />
+            </div>
           )}
         </header>
         {opening && (

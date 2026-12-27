@@ -150,6 +150,16 @@ Traceability and deliberate decisions:
 **When** a член правління opens a draft for the same meeting from another справа, or asks for one in the conversation
 **Then** the system adds the справа as a new agenda item to the existing draft instead of opening a second one, and no lifecycle rule blocks adding items while it is a draft
 
+### AC-43 (US-02) — domain invariant
+**Given** a справа a член правління created by mistake or no longer needs
+**When** they delete it and confirm
+**Then** the справа and its documents disappear from spilno and its files go to the trash of the association's Google Drive; a справа that a protocol of any state was started from is not deleted, and the system says why
+
+### AC-44 (US-02) — domain invariant
+**Given** a чернетка a член правління opened by mistake or for a trial
+**When** they delete it and confirm
+**Then** the чернетка is gone for good with its text, values and conversation, while its meeting and справи stay; a protocol that left чернетка, took a number or had a poll round is not deleted, and the system says why (such a draft is closed as знятий з розгляду, US-13)
+
 ### AC-29 (US-02) — happy path
 **Given** a draft for a meeting whose головуючий is another member
 **When** a current член правління rewords a sentence of the draft in spilno

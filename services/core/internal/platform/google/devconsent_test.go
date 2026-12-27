@@ -40,7 +40,7 @@ func TestDevConsentCompletionYieldsTheAccountOfTheCode(t *testing.T) { // AC-27,
 	if grant.RefreshToken == "" || grant.DriveRootFolderID == "" {
 		t.Errorf("grant = %+v, want a refresh token and a root folder", grant)
 	}
-	for _, scope := range []string{ScopeDriveFile, ScopeDocuments} {
+	for _, scope := range []string{ScopeDriveFile} {
 		if !slices.Contains(grant.Scopes, scope) {
 			t.Errorf("scopes %v lack %s", grant.Scopes, scope)
 		}

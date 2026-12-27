@@ -42,10 +42,11 @@ type CasePage struct {
 	NextCursor string
 }
 
-// CaseWithDocuments is a справа and all its document versions.
+// CaseWithDocuments is a справа, all its document versions and the protocols started from it.
 type CaseWithDocuments struct {
 	ports.CaseRecord
 	Documents []ports.CaseDocumentRecord
+	Protocols []uuid.UUID // started from the справа, newest first
 }
 
 // Create opens a справа for the signed-in член правління. A bad title is *domain.ValidationError.
@@ -107,7 +108,11 @@ func (s *CaseService) Get(ctx context.Context, association, id uuid.UUID) (CaseW
 	if err != nil {
 		return CaseWithDocuments{}, err
 	}
-	return CaseWithDocuments{CaseRecord: c, Documents: docs}, nil
+	protocols, err := s.repo.Protocols(ctx, association, id)
+	if err != nil {
+		return CaseWithDocuments{}, err
+	}
+	return CaseWithDocuments{CaseRecord: c, Documents: docs, Protocols: protocols}, nil
 }
 
 // Upload is a document as the caller sent it.
@@ -129,17 +134,21 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 		by        uuid.UUID
 		mediaType string
 		store     ports.Files
+		folder    []ports.Folder
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
 		if by, err = s.member(ctx, association); err != nil {
 			return err
 		}
-		if _, ok, err := s.repo.Get(ctx, association, caseID); err != nil {
+		c, ok, err := s.repo.Get(ctx, association, caseID)
+		if err != nil {
 			return err
-		} else if !ok {
+		}
+		if !ok {
 			return domain.ErrCaseNotFound
 		}
+		folder = caseFolder(c)
 		if up.PreviousVersionID != nil {
 			ok, err := s.repo.HasDocument(ctx, association, caseID, *up.PreviousVersionID)
 			if err != nil {
@@ -158,7 +167,7 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 	if err != nil {
 		return ports.CaseDocumentRecord{}, err
 	}
-	stored, err := store.Upload(ctx, up.Name, mediaType, bytes.NewReader(up.Data))
+	stored, err := store.Upload(ctx, folder, up.Name, mediaType, bytes.NewReader(up.Data))
 	if errors.Is(err, ports.ErrChecksumMismatch) {
 		return ports.CaseDocumentRecord{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
@@ -171,6 +180,57 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 		return ports.CaseDocumentRecord{}, err
 	}
 	return doc, nil
+}
+
+// Delete removes the справа with its documents and then moves its files to the storage's trash. An unknown справа
+// is domain.ErrCaseNotFound, one a protocol was started from *domain.DomainError{Code: case_in_use}. The storage
+// comes last and best effort: a failure there leaves files behind, never a справа without them.
+func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) error {
+	var (
+		stored []string
+		folder []ports.Folder
+	)
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		c, ok, err := s.repo.Get(ctx, association, id)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return domain.ErrCaseNotFound
+		}
+		folder = caseFolder(c)
+		stored, err = s.repo.Delete(ctx, association, id)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
+	defer cancel()
+	var store ports.Files
+	err = db.InScope(ctx, func(ctx context.Context) (err error) {
+		store, err = resolveFiles(ctx, s.files, association)
+		return err
+	})
+	if err != nil && len(stored) == 0 {
+		return nil // no storage and no files: nothing to clean
+	}
+	if err == nil {
+		// With no files too: an upload that failed leaves its folder.
+		err = store.TrashFolder(ctx, folder, stored)
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "trash the files of a deleted case failed", "case_id", id, "storage_file_ids", stored, "error", err)
+	}
+	return nil
+}
+
+// caseFolder is where the documents of the справа live, named for a person who looks at the storage itself.
+func caseFolder(c ports.CaseRecord) []ports.Folder {
+	return []ports.Folder{
+		{Key: "cases", Name: "Справи"},
+		{Key: "case:" + c.ID.String(), Name: kyivday.Today(c.CreatedAt).Format(time.DateOnly) + " " + c.Title},
+	}
 }
 
 // recordDocument writes the files row and the document row in one transaction.
@@ -195,13 +255,13 @@ func (s *CaseService) recordDocument(ctx context.Context, association, caseID, b
 	return doc, err
 }
 
-// orphanRemoveTimeout bounds the cleanup of an uploaded file after a failed write.
-const orphanRemoveTimeout = 30 * time.Second
+// storageCleanupTimeout bounds the storage calls that follow a finished or failed write.
+const storageCleanupTimeout = 30 * time.Second
 
 // removeOrphan deletes an uploaded file whose record was not written, best effort; a failure is logged
 // with the storage id only.
 func (s *CaseService) removeOrphan(ctx context.Context, store ports.Files, id string) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), orphanRemoveTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), storageCleanupTimeout)
 	defer cancel()
 	if err := store.Remove(ctx, id); err != nil {
 		slog.ErrorContext(ctx, "remove the orphan uploaded file failed", "storage_file_id", id, "error", err)

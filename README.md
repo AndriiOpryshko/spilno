@@ -38,6 +38,7 @@ mise run dev          # infra + core API (hot reload) + nbu-rates MCP server + w
 | `DATABASE_URL` | The API's connection, as `spilno_app_login` (no `BYPASSRLS`); required, no default, the API refuses a superuser or `BYPASSRLS` role |
 | `MIGRATIONS_DATABASE_URL` | Migrations, as the database owner; required, no default |
 | `SPILNO_DEV_SIGN_IN` | `true` turns on the development sign-in shim; never on a server |
+| `SPILNO_GOOGLE_SIGN_IN` | `true` lets the one Google account `SPILNO_OPERATOR_EMAIL` sign in; needs `GOOGLE_*`, see [ADR 0006](docs/adr/0006-one-google-account-signs-in-and-holds-the-files.md) |
 | `SPILNO_OPERATOR_PASSWORD` | Turns on password sign-in for `SPILNO_OPERATOR_EMAIL`, at least 20 characters; temporary, see [ADR 0005](docs/adr/0005-temporary-operator-password-sign-in.md) |
 | `SPILNO_OPERATOR_EMAIL` | Address of the оператор who reviews applications |
 | `SPILNO_WEB_ORIGIN` | Where the web app is served (default `http://localhost:5180`); the storage connection returns to `<origin>/storage/callback`, register that address with the Google OAuth client |
@@ -61,7 +62,7 @@ scripts/deploy-vps.sh   # build, start, exit 1 unless the API and its database a
 
 `.github/workflows/deploy-vps.yml` runs the same script on a self-hosted runner on the VM, only for `main` and only
 when the repository variable `DEPLOY_ENABLED` is `true`. Never run `docker compose down -v` there: `-v` deletes the
-database. Known gaps: only the оператор can sign in (`OPERATOR_PASSWORD`), and no backups (board-protocol ADR-0016 is not built).
+database. Known gaps: only the оператор can sign in (`GOOGLE_SIGN_IN` or `OPERATOR_PASSWORD`), and no backups (board-protocol ADR-0016 is not built).
 
 ## Tasks
 

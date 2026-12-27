@@ -18,8 +18,9 @@ import (
 )
 
 const (
+	// ScopeDriveFile reaches only the files spilno itself created, for Drive and for Docs alike. No wider scope is
+	// asked: "documents" would open every document of the account.
 	ScopeDriveFile = "https://www.googleapis.com/auth/drive.file"
-	ScopeDocuments = "https://www.googleapis.com/auth/documents"
 
 	// RootFolderName is the Drive folder spilno keeps an association's files in.
 	RootFolderName = "spilno"
@@ -44,7 +45,7 @@ type Consent struct {
 type Grant struct {
 	AccountEmail      string // the Google account that gave the consent
 	RefreshToken      string
-	Scopes            []string // ScopeDriveFile, ScopeDocuments
+	Scopes            []string // ScopeDriveFile
 	DriveRootFolderID string   // the spilno folder
 }
 
@@ -88,9 +89,9 @@ func (c Consent) Complete(ctx context.Context, code string) (Grant, error) {
 	}, nil
 }
 
-func requiredScopes() []string { return []string{ScopeDriveFile, ScopeDocuments} }
+func requiredScopes() []string { return []string{ScopeDriveFile} }
 
-// grantsRequiredScopes reports whether the token answer grants both scopes.
+// grantsRequiredScopes reports whether the token answer grants the scopes.
 // An answer without a scope field grants what was asked (RFC 6749 §5.1).
 func grantsRequiredScopes(token *oauth2.Token) bool {
 	scope, ok := token.Extra("scope").(string)

@@ -3,7 +3,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getAddDecisionSlotUrl, getCorrectDecisionSlotUrl, getDownloadFileUrl, getGetProtocolQueryKey, getGetProtocolUrl } from '@/api/gen/endpoints/governance/governance';
+import { getAddDecisionSlotUrl, getCorrectDecisionSlotUrl, getDeleteProtocolDraftUrl, getDownloadFileUrl, getGetProtocolQueryKey, getGetProtocolUrl } from '@/api/gen/endpoints/governance/governance';
 import type { BoardMember, DecisionSlot, Protocol } from '@/api/gen/model';
 import { formatDate, uk } from '@/i18n/uk';
 
@@ -82,6 +82,12 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     written.push(sent);
     return Promise.resolve(sent === protocol.revision ? json(201, {}) : problem(409, 'governance.draft_revision_conflict'));
   }
+  if (init?.method === 'DELETE') {
+    if (pendingDeletion) return pendingDeletion;
+    const sent = Number(new URL(String(input), 'http://localhost').searchParams.get('protocol_revision'));
+    if (path !== getDeleteProtocolDraftUrl(associationId, protocolId, { protocol_revision: sent }).split('?')[0]) return Promise.resolve(json(404, {}));
+    return Promise.resolve(sent === protocol.revision ? (deletion?.clone() ?? new Response(null, { status: 204 })) : problem(409, 'governance.draft_revision_conflict'));
+  }
   if (path === getGetProtocolUrl(associationId, protocolId)) return later(failure?.clone() ?? json(200, protocol));
   return Promise.resolve(json(404, {}));
 }
@@ -92,6 +98,7 @@ function open() {
   const router = createRouter({
     routeTree: root.addChildren([
       at('/', () => <DraftView associationId={associationId} protocolId={protocolId} />),
+      at('/o/$associationId/registry', () => <p>реєстр</p>),
       at('/sign-in', () => <p>сторінка входу</p>),
       at('/no-access', () => <p>сторінка без доступу</p>),
     ]),
@@ -107,7 +114,12 @@ function open() {
 }
 const loaded = () => screen.findByRole('heading', { level: 1, name: uk.draft.title });
 
+let deletion: Response | undefined;
+let pendingDeletion: Promise<Response> | undefined;
+
 beforeEach(() => {
+  deletion = undefined;
+  pendingDeletion = undefined;
   protocol = base;
   failure = undefined;
   calls = [];
@@ -180,7 +192,8 @@ describe('the slots (B8)', () => {
     protocol = { ...base, state: 'ready_for_signing' };
     open();
     await loaded();
-    expect(screen.queryByRole('button')).toBeNull();
+    const names = [uk.draft.addSlot, uk.draft.correct].join('|');
+    expect(screen.queryAllByRole('button', { name: new RegExp(names) })).toEqual([]);
   });
 });
 
@@ -256,5 +269,66 @@ describe('a form opened before someone else wrote (review T37a)', () => {
     save();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(written).toEqual([7, 8]);
+  });
+});
+
+describe('deleting a чернетка (AC-44)', () => {
+  const remove = uk.draft.remove;
+  const ask = async () => {
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: remove.action }));
+    return screen.findByRole('dialog');
+  };
+  const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole('button', { name: uk.confirmDelete.confirm }));
+
+  it('asks first, then deletes it at the revision on screen and goes to the registry', async () => {
+    const router = open();
+    const dialog = await ask();
+    expect(dialog).toHaveTextContent(remove.text);
+    expect(calls.some((c) => c.startsWith('DELETE'))).toBe(false);
+    confirm(dialog);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+  });
+
+  it('goes to the registry although Escape is pressed while the draft is being deleted', async () => {
+    let answer: (r: Response) => void = () => {};
+    pendingDeletion = new Promise((resolve) => (answer = resolve));
+    const router = open();
+    const dialog = await ask();
+    confirm(dialog);
+    await within(dialog).findByRole('button', { name: uk.confirmDelete.deleting });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    answer(new Response(null, { status: 204 }));
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+  });
+
+  it('says that the draft changed, reads it again and deletes it at the next try', async () => {
+    const router = open();
+    const dialog = await ask();
+    protocol = { ...base, revision: 8 };
+    confirm(dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(remove.changed);
+    await waitFor(() => expect(client.getQueryData<{ data: Protocol }>(getGetProtocolQueryKey(associationId, protocolId))?.data.revision).toBe(8));
+    confirm(dialog);
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${associationId}/registry`));
+  });
+
+  it('says why a voted-on draft stays', async () => {
+    deletion = problem(409, 'governance.protocol_not_deletable');
+    open();
+    const dialog = await ask();
+    confirm(dialog);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(remove.blocked);
+  });
+
+  it.each([{ number: 14 }, { state: 'ready_for_signing' as const }])('is off with the reason for %o', async (change) => {
+    protocol = { ...base, ...change };
+    open();
+    await loaded();
+    const button = screen.getByRole('button', { name: remove.action });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAccessibleDescription(remove.blocked);
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });

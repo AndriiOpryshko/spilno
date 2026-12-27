@@ -16,6 +16,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/kyivday"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 )
 
@@ -62,6 +64,7 @@ var (
 type caseUpload struct {
 	Name, MediaType string
 	Data            []byte
+	Path            []ports.Folder
 }
 
 // caseDrive is a ports.Files that keeps what it was given and hands out storage ids of its own.
@@ -74,7 +77,23 @@ type caseDrive struct {
 	wrongSHA    bool     // Upload fails with ports.ErrChecksumMismatch and keeps nothing
 	removeErr   error    // Remove fails with it and keeps the file
 	removed     []string // storage ids Remove was asked for
-	onUpload    func()   // runs after the bytes are stored, before Upload returns
+	trashed     []caseTrash
+	trashErr    error  // TrashFolder fails with it
+	badRevision bool   // hands out a revision id the files row cannot hold, so the insert fails
+	onUpload    func() // runs after the bytes are stored, before Upload returns
+}
+
+// caseTrash is one TrashFolder call.
+type caseTrash struct {
+	Path  []ports.Folder
+	Files []string
+}
+
+func (d *caseDrive) TrashFolder(_ context.Context, path []ports.Folder, files []string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.trashed = append(d.trashed, caseTrash{path, files})
+	return d.trashErr
 }
 
 var _ ports.Files = (*caseDrive)(nil)
@@ -91,7 +110,7 @@ func (d *caseDrive) handedOut() []string {
 	return append([]string(nil), d.ids...)
 }
 
-func (d *caseDrive) Upload(_ context.Context, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	d.mu.Lock()
 	unavailable, wrongSHA := d.unavailable, d.wrongSHA
 	d.mu.Unlock()
@@ -109,9 +128,12 @@ func (d *caseDrive) Upload(_ context.Context, name, mediaType string, body io.Re
 	defer d.mu.Unlock()
 	n := len(d.uploads) + 1
 	id, rev := fmt.Sprintf("gdrv-case-file-%d-%s", n, uuid.NewString()), fmt.Sprintf("gdrv-case-rev-%d-%s", n, uuid.NewString())
+	if d.badRevision {
+		rev += strings.Repeat("x", 200)
+	}
 	d.data[id] = b
 	d.ids = append(d.ids, id, rev)
-	d.uploads = append(d.uploads, caseUpload{Name: name, MediaType: mediaType, Data: b})
+	d.uploads = append(d.uploads, caseUpload{Name: name, MediaType: mediaType, Data: b, Path: path})
 	sum := sha256.Sum256(b)
 	if d.onUpload != nil {
 		hook := d.onUpload
@@ -647,6 +669,18 @@ func TestAddCaseDocumentStoresVersionsThroughFiles(t *testing.T) {
 		t.Fatalf("uploads reaching the storage = %d (%+v), want exactly kosztorys.pdf with the uploaded bytes", len(ups), ups)
 	}
 
+	// Each справа has its own folder, named so that a person finds it on the Drive.
+	opened0 := decodeCase[struct {
+		CreatedAt time.Time `json:"created_at"`
+	}](t, e.open(t, "head", e.a, c.ID))
+	wantPath := []ports.Folder{
+		{Key: "cases", Name: "Справи"},
+		{Key: "case:" + c.ID, Name: kyivday.Today(opened0.CreatedAt).Format(time.DateOnly) + " " + caseTitle1},
+	}
+	if !slices.Equal(ups[0].Path, wantPath) {
+		t.Errorf("folder = %+v, want %+v", ups[0].Path, wantPath)
+	}
+
 	// A newer version, with no date: a new row naming the previous version; the null date stays on the wire.
 	revised := append(append([]byte(nil), casePDF...), []byte("revised estimate")...)
 	v2 := e.upload(t, "head", e.a, c.ID, "kosztorys-v2.pdf", "application/pdf", revised, map[string]string{"previous_version_id": d1.ID})
@@ -944,16 +978,6 @@ func (e *caseEnv) openTransactions(t *testing.T) int {
 	return n
 }
 
-// deleteCase removes a справа behind the service's back, so the document insert that follows an upload fails.
-func (e *caseEnv) deleteCase(t *testing.T, assoc, id uuid.UUID) {
-	t.Helper()
-	e.seed(t, assoc, func(ctx context.Context, tx db.DBTX) {
-		if _, err := tx.Exec(ctx, `DELETE FROM cases WHERE id = $1`, id); err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
 // captureLog routes the default slog logger into the returned buffer for the test.
 func captureLog(t *testing.T) *syncBuffer {
 	t.Helper()
@@ -1013,7 +1037,7 @@ func TestAddCaseDocumentRemovesTheUploadedFileWhenTheWriteFails(t *testing.T) {
 	c := e.mustCreate(t, "head", e.a, caseTitle1)
 	e.connectStorage(t, uuid.MustParse(e.a))
 
-	e.files.onUpload = func() { e.deleteCase(t, uuid.MustParse(e.a), uuid.MustParse(c.ID)) }
+	e.files.badRevision = true
 	got := e.upload(t, "head", e.a, c.ID, "kosztorys.pdf", "application/pdf", casePDF, nil)
 	if got.status < 500 || got.status > 599 {
 		t.Fatalf("upload whose insert fails: status = %d, want a 5xx problem; body %s", got.status, got.body)
@@ -1036,7 +1060,7 @@ func TestAddCaseDocumentLogsAFailedRemovalWithTheStorageIDOnly(t *testing.T) {
 	logs := captureLog(t)
 
 	e.files.removeErr = errors.New("drive is down")
-	e.files.onUpload = func() { e.deleteCase(t, uuid.MustParse(e.a), uuid.MustParse(c.ID)) }
+	e.files.badRevision = true
 	got := e.upload(t, "head", e.a, c.ID, "secret-kosztorys.pdf", "application/pdf", casePDF, nil)
 	if got.status < 500 || got.status > 599 {
 		t.Fatalf("upload whose insert and removal fail: status = %d, want 5xx; body %s", got.status, got.body)
@@ -1113,4 +1137,136 @@ func TestOversizeChunkedBodiesAnswer413(t *testing.T) {
 	if n := len(e.files.uploaded()); n != 0 {
 		t.Errorf("uploads reaching the storage = %d, want 0", n)
 	}
+}
+
+// AC-43: a справа without a protocol goes with its documents, and its files go to the storage's trash.
+func TestDeleteCase(t *testing.T) {
+	del := func(t *testing.T, e *caseEnv, assoc, id string) caseResp {
+		return e.json(t, "head", "DELETE", caseBase(assoc)+"/"+id, "")
+	}
+	withDocuments := func(t *testing.T) (*caseEnv, caseJSON) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		v1 := decodeCase[caseDoc](t, e.upload(t, "head", e.a, c.ID, "a.pdf", "application/pdf", casePDF, nil))
+		if got := e.upload(t, "head", e.a, c.ID, "b.pdf", "application/pdf", casePDF, map[string]string{"previous_version_id": v1.ID}); got.status != http.StatusCreated {
+			t.Fatalf("second version: status = %d; body %s", got.status, got.body)
+		}
+		return e, c
+	}
+	rows := func(t *testing.T, e *caseEnv) [3]int {
+		return [3]int{e.count(t, e.a, "cases"), e.count(t, e.a, "case_documents"), e.count(t, e.a, "files")}
+	}
+
+	t.Run("deletes the documents and trashes the folder", func(t *testing.T) {
+		e, c := withDocuments(t)
+		other := e.mustCreate(t, "head", e.a, "Ліфт")
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if got := rows(t, e); got != [3]int{1, 0, 0} {
+			t.Errorf("cases, documents, files = %v, want only the other справа left", got)
+		}
+		if got := e.open(t, "head", e.a, other.ID); got.status != http.StatusOK {
+			t.Errorf("the other справа: status = %d, want 200", got.status)
+		}
+		ids := e.files.handedOut()
+		want := []string{ids[0], ids[2]} // file ids; the odd ones are revisions
+		if len(e.files.trashed) != 1 || !slices.Equal(e.files.trashed[0].Path, e.files.uploaded()[0].Path) ||
+			!slices.Equal(slices.Sorted(slices.Values(e.files.trashed[0].Files)), slices.Sorted(slices.Values(want))) {
+			t.Errorf("trashed = %+v, want the folder of the uploads and files %v", e.files.trashed, want)
+		}
+	})
+	t.Run("an empty справа needs no storage", func(t *testing.T) {
+		e := newCaseEnv(t)
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		e.files.trashErr = &domain.DomainError{Code: domain.CodeStorageUnavailable}
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+	})
+	t.Run("an empty справа takes the folder of a failed upload with it", func(t *testing.T) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if len(e.files.trashed) != 1 || len(e.files.trashed[0].Path) != 2 || len(e.files.trashed[0].Files) != 0 {
+			t.Errorf("trashed = %+v, want the folder of the справа alone", e.files.trashed)
+		}
+	})
+	t.Run("an upload that the deletion overtakes finds no справа", func(t *testing.T) {
+		e := newCaseEnv(t)
+		e.connectStorage(t, uuid.MustParse(e.a))
+		c := e.mustCreate(t, "head", e.a, caseTitle1)
+		e.files.onUpload = func() {
+			if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+				t.Errorf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+			}
+		}
+		if got := e.upload(t, "head", e.a, c.ID, "a.pdf", "application/pdf", casePDF, nil); got.status != http.StatusNotFound {
+			t.Errorf("addCaseDocument: status = %d, want 404; body %s", got.status, got.body)
+		}
+		if len(e.files.removed) != 1 {
+			t.Errorf("removed = %v, want the uploaded file gone from the storage", e.files.removed)
+		}
+	})
+	t.Run("a storage failure does not bring the справа back", func(t *testing.T) {
+		e, c := withDocuments(t)
+		e.files.trashErr = &domain.DomainError{Code: domain.CodeStorageUnavailable}
+		if got := del(t, e, e.a, c.ID); got.status != http.StatusNoContent {
+			t.Fatalf("deleteCase: status = %d, want 204; body %s", got.status, got.body)
+		}
+		if got := rows(t, e); got != [3]int{} {
+			t.Errorf("cases, documents, files = %v, want none", got)
+		}
+	})
+	t.Run("refuses a справа with a protocol and changes nothing", func(t *testing.T) {
+		e, c := withDocuments(t)
+		aid := uuid.MustParse(e.a)
+		protocols := func() []string {
+			return decodeCase[struct {
+				IDs []string `json:"protocol_ids"`
+			}](t, e.open(t, "head", e.a, c.ID)).IDs
+		}
+		if got := protocols(); got == nil || len(got) != 0 {
+			t.Errorf("protocol_ids = %#v, want an empty list before there is a protocol", got)
+		}
+		protocol := uuid.Must(uuid.NewV7())
+		e.seed(t, aid, func(ctx context.Context, tx db.DBTX) {
+			meeting := uuid.Must(uuid.NewV7())
+			for _, q := range []struct {
+				sql  string
+				args []any
+			}{
+				{`INSERT INTO meetings (id, association_id, title, held_at) VALUES ($1, $2, 'Засідання', now())`, []any{meeting, aid}},
+				{`INSERT INTO protocols (id, association_id, meeting_id, state, revision, created_by_member_id) VALUES ($1, $2, $3, 'draft', 1, $4)`, []any{protocol, aid, meeting, e.headA}},
+				{`INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position) VALUES ($1, $2, $3, $4, 1)`, []any{uuid.Must(uuid.NewV7()), aid, protocol, c.ID}},
+			} {
+				if _, err := tx.Exec(ctx, q.sql, q.args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		if got := protocols(); !slices.Equal(got, []string{protocol.String()}) {
+			t.Errorf("protocol_ids = %v, want %s: the screen says why the справа cannot be deleted", got, protocol)
+		}
+		got := del(t, e, e.a, c.ID)
+		if got.status != http.StatusConflict || got.code() != "governance.case_in_use" {
+			t.Fatalf("deleteCase: status = %d code = %q, want 409 governance.case_in_use; body %s", got.status, got.code(), got.body)
+		}
+		if got := rows(t, e); got != [3]int{1, 2, 2} || len(e.files.trashed) != 0 {
+			t.Errorf("cases, documents, files = %v, trashed = %+v, want everything kept", got, e.files.trashed)
+		}
+	})
+	t.Run("another association's справа is not found", func(t *testing.T) {
+		e := newCaseEnv(t)
+		if got := del(t, e, e.a, e.foreignCase.String()); got.status != http.StatusNotFound {
+			t.Fatalf("deleteCase: status = %d, want 404; body %s", got.status, got.body)
+		}
+		if n := e.count(t, e.b, "cases"); n != 1 {
+			t.Errorf("B's cases = %d, want 1", n)
+		}
+	})
 }

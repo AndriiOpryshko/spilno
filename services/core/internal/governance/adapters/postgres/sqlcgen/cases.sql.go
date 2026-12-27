@@ -31,6 +31,82 @@ func (q *Queries) CaseHasDocument(ctx context.Context, arg CaseHasDocumentParams
 	return column_1, err
 }
 
+const deleteCase = `-- name: DeleteCase :exec
+DELETE FROM cases WHERE association_id = $1 AND id = $2
+`
+
+type DeleteCaseParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) DeleteCase(ctx context.Context, arg DeleteCaseParams) error {
+	_, err := q.db.Exec(ctx, deleteCase, arg.AssociationID, arg.ID)
+	return err
+}
+
+const deleteCaseDocuments = `-- name: DeleteCaseDocuments :many
+DELETE FROM case_documents
+WHERE association_id = $1 AND case_id = $2
+RETURNING file_id
+`
+
+type DeleteCaseDocumentsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+func (q *Queries) DeleteCaseDocuments(ctx context.Context, arg DeleteCaseDocumentsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteCaseDocuments, arg.AssociationID, arg.CaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var file_id pgtype.UUID
+		if err := rows.Scan(&file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteFiles = `-- name: DeleteFiles :many
+DELETE FROM files
+WHERE association_id = $1 AND id = ANY($2::uuid[])
+RETURNING drive_file_id
+`
+
+type DeleteFilesParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) DeleteFiles(ctx context.Context, arg DeleteFilesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deleteFiles, arg.AssociationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var drive_file_id string
+		if err := rows.Scan(&drive_file_id); err != nil {
+			return nil, err
+		}
+		items = append(items, drive_file_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getCase = `-- name: GetCase :one
 SELECT id, title, created_by_member_id, created_at FROM cases
 WHERE association_id = $1 AND id = $2
@@ -268,6 +344,40 @@ func (q *Queries) ListCaseDocuments(ctx context.Context, arg ListCaseDocumentsPa
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listCaseProtocols = `-- name: ListCaseProtocols :many
+SELECT p.id FROM protocols p
+WHERE p.association_id = $1
+  AND EXISTS (SELECT 1 FROM agenda_items a
+              WHERE a.association_id = p.association_id AND a.protocol_id = p.id AND a.case_id = $2)
+ORDER BY p.created_at DESC, p.id DESC
+`
+
+type ListCaseProtocolsParams struct {
+	AssociationID pgtype.UUID
+	CaseID        pgtype.UUID
+}
+
+// Served by idx_agenda_items_case_id.
+func (q *Queries) ListCaseProtocols(ctx context.Context, arg ListCaseProtocolsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listCaseProtocols, arg.AssociationID, arg.CaseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

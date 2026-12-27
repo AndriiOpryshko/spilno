@@ -33,8 +33,13 @@ future is decided later.
   after the first file another account cannot be connected (`identity.storage_has_files`).
 - Applications, the оператор's section and the association picker are off in the API and the web app
   (`404 identity.hosted_only`).
-- With more than one association in the database the API refuses to start, names `SPILNO_HOSTED=true` and changes
-  nothing. `api open-association` refuses a second association. `api check` runs the same check without migrating.
+- With more than one association in the database the API refuses to start and names `SPILNO_HOSTED=true`. A direct
+  start applies pending schema migrations first; association data is untouched. `api check`, which the deploy script
+  runs before it, does the same check and changes nothing. `api open-association` refuses a second association.
+- A roster entry never changes between the board and the ревізор (`422 governance.roster_entry_invalid` on
+  `/position`): its latest position applies to the whole term. End it and add a new one.
+- Also changed with `SPILNO_HOSTED=true`: a Google account that is not let in now lands on `/no-access`, with a link
+  to sign in with another account, instead of a `401`.
 - Co-owners as viewers are not in the first version.
 
 The storage and `drive.file` decisions of ADR 0006 stay.

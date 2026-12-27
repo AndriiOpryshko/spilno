@@ -4,21 +4,25 @@ import { expect, test } from '@playwright/test';
 
 import {
   api,
-  attachDocument,
   base,
   connected,
   connectStorage,
+  createCase,
   disabled,
+  documentFileField,
   enableAs,
   fileIdsOf,
+  fillSettings,
   meetingTitles,
   memberIdOf,
-  openNewCase,
+  newProtocol,
+  openSection,
   problemOf,
   reasonText,
   scheduleMeeting,
   seedSignedProtocol,
   suspendedText,
+  uploadDocument,
 } from './association-support';
 import { daysAgo, newEmail, newFiling, openCard } from './support';
 
@@ -36,7 +40,8 @@ test('US-07: in a disabled association every change is refused with the reason a
   const operator = await disabled(browser, c);
   const refused = { status: 403, code: 'identity.association_disabled', detail: reasonText };
 
-  // A meeting, the roster, the settings, a draft, a document and the storage connection are all refused.
+  // A meeting, the roster, the settings, a protocol, a справа, a document and the storage connection are all refused.
+  expect(await problemOf(await api(c.head).post(`${base(c.associationId)}/protocols`, { data: { meeting_date: '2027-01-12' } }))).toMatchObject(refused);
   expect(await problemOf(await scheduleMeeting(c.head, c.associationId, 'Під час вимкнення'))).toMatchObject(refused);
   expect(await problemOf(await api(c.head).put(`${base(c.associationId)}/settings`, { data: { meeting_form: 'x', signers: 'y', register_start_number: 1 } }))).toMatchObject(refused);
   expect(
@@ -67,12 +72,13 @@ test('AC-26: a member of a вимкнене ОСББ opens the реєстр and 
   await expect(c.head.getByText(/^Сховище документів:/)).toBeVisible();
 
   // The files reach the storage the way a member puts them there; the signed protocol over them is seeded.
-  const caseId = await openNewCase(c.head, c.associationId, 'Ремонт даху');
   for (const file of [scan, printCopy, draft]) {
-    await attachDocument(c.head, file);
-    await expect(c.head.getByRole('link', { name: file.name })).toBeVisible();
+    await openSection(c.head, 'Документи');
+    await uploadDocument(c.head, file);
+    await expect(c.head.getByRole('heading', { level: 1, name: file.name })).toBeVisible();
   }
-  const files = await fileIdsOf(c.head, c.associationId, caseId);
+  const files = await fileIdsOf(c.head, c.associationId);
+  const caseId = await createCase(c.head, c.associationId, 'Ремонт даху');
   seedSignedProtocol({
     association: c.associationId,
     member: await memberIdOf(c.head, c.associationId),
@@ -105,15 +111,17 @@ test('AC-26: a member of a вимкнене ОСББ opens the реєстр and 
   expect(unpinned).toMatchObject({ status: 403, code: 'identity.association_disabled', detail: reasonText });
 });
 
-test('AC-28: attaching a document to a справа names the missing storage and leads to connecting it', async ({ browser }) => {
+test('AC-28: a document uploaded into a protocol item names the missing storage and leads to connecting it', async ({ browser }) => {
   const c = await connected(browser, newFiling());
-  await openNewCase(c.head, c.associationId, 'Заміна ліфта');
-  await attachDocument(c.head, pdf, 409); // no storage is connected yet
+  await fillSettings(c.head);
+  await newProtocol(c.head, '2027-01-12');
+  await uploadDocument(c.head, pdf, 409); // no storage is connected yet
 
   const refusal = c.head.getByRole('alert');
   await expect(refusal.getByText('Спершу підключіть сховище документів ОСББ')).toBeVisible();
   await expect(refusal.getByText('Підключити сховище може будь-який член правління')).toBeVisible();
-  await expect(c.head.getByText('У справі ще немає документів. Додайте перший файл нижче.')).toBeVisible();
+  await expect(c.head.getByLabel(documentFileField)).toBeVisible();
+  await expect(c.head.getByText('Документів ще немає')).toBeVisible();
 
   await refusal.getByRole('link', { name: 'Підключити сховище' }).click();
   await expect(c.head).toHaveURL(new RegExp(`/o/${c.associationId}/association`));

@@ -120,17 +120,28 @@ export async function addBoardMember(page: Page, member: { fullName: string; ema
   await expect(rosterEntry(page, member.fullName).getByText('член правління', { exact: true })).toBeVisible();
 }
 
-// No screen creates a справа yet, so the spec makes one through the API and opens it from the list.
-export async function openNewCase(page: Page, associationId: string, title: string) {
-  const res = await api(page).post(`${base(associationId)}/cases`, { data: { title } });
-  expect(res.status(), 'the справа is created').toBe(201);
-  const { id } = (await res.json()) as { id: string };
-  // A справи list that is already on the screen does not re-read on a click on its own link.
-  await page.reload();
-  await page.getByRole('link', { name: 'Справи' }).click();
-  await page.getByRole('link', { name: title }).click();
-  await expect(page.getByRole('heading', { name: title })).toBeVisible();
-  return id;
+// «Налаштування», which a protocol cannot be started without (AC-42).
+export async function fillSettings(page: Page) {
+  await page.getByRole('link', { name: 'Налаштування', exact: true }).click();
+  await page.getByLabel('Форма засідання').selectOption('Засідання правління в очній формі');
+  await page.getByLabel('Хто підписує протокол').selectOption('Головуючий і секретар засідання');
+  await page.getByLabel('Перший номер у реєстрі протоколів').fill('31');
+  await page.getByRole('button', { name: 'Зберегти' }).click();
+  await expect(page.getByText('Налаштування збережено')).toBeVisible();
+}
+
+export const openSection = (page: Page, name: 'Протоколи' | 'Документи') => page.locator('aside').getByRole('link', { name, exact: true }).click();
+
+// «Новий протокол» from the list; the page of the чернетка opens.
+export async function newProtocol(page: Page, date: string, chair?: string) {
+  await openSection(page, 'Протоколи');
+  await page.getByRole('button', { name: 'Новий протокол' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Дата засідання').fill(date);
+  if (chair) await dialog.getByLabel('Головуючий (необов’язково)').selectOption({ label: chair });
+  await dialog.getByRole('button', { name: 'Створити й відкрити' }).click();
+  await expect(page).toHaveURL(/\/protocols\/[^/]+$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Протокол засідання правління' })).toBeVisible();
 }
 
 export interface Upload {
@@ -139,23 +150,31 @@ export interface Upload {
   buffer: Buffer;
 }
 
-// The upload is asserted to land (201); a spec whose subject is a refusal names the status it expects instead.
-export async function attachDocument(page: Page, file: Upload, expected = 201) {
-  await page.getByLabel('Файл (PDF, JPEG або PNG, до 20 МБ)').setInputFiles(file);
-  const answer = page.waitForResponse(
-    (r) => r.request().method() === 'POST' && /\/cases\/[^/]+\/documents$/.test(new URL(r.url()).pathname),
-  );
-  await page.getByRole('button', { name: 'Додати документ' }).click();
+export const documentFileField = 'Файл (PDF, JPEG або PNG, до 20 МБ)';
+
+// The upload form of the library and of a protocol item. It is asserted to land (201); a spec whose subject is a
+// refusal names the status it expects instead.
+export async function uploadDocument(page: Page, file: Upload, expected = 201) {
+  await page.getByLabel(documentFileField).setInputFiles(file);
+  const answer = page.waitForResponse((r) => r.request().method() === 'POST' && /\/documents$/.test(new URL(r.url()).pathname));
+  await page.getByRole('button', { name: 'Завантажити документ' }).click();
   const response = await answer;
   expect(response.status(), `document upload answered ${response.status()}`).toBe(expected);
 }
 
-// The ids of the files behind the documents of a справа, by file name.
-export async function fileIdsOf(page: Page, associationId: string, caseId: string) {
-  const body = (await (await api(page).get(`${base(associationId)}/cases/${caseId}`)).json()) as {
-    documents: { file: { id: string; original_name: string } }[];
+// No screen creates a справа; what is left of it is reached through the API (AC-43, AC-66).
+export async function createCase(page: Page, associationId: string, title: string) {
+  const res = await api(page).post(`${base(associationId)}/cases`, { data: { title } });
+  expect(res.status(), 'the справа is created').toBe(201);
+  return ((await res.json()) as { id: string }).id;
+}
+
+// The ids of the files behind the documents of the library, by file name.
+export async function fileIdsOf(page: Page, associationId: string) {
+  const body = (await (await api(page).get(`${base(associationId)}/documents`)).json()) as {
+    items: { file: { id: string; original_name: string } }[];
   };
-  return Object.fromEntries(body.documents.map((d) => [d.file.original_name, d.file.id]));
+  return Object.fromEntries(body.items.map((d) => [d.file.original_name, d.file.id]));
 }
 
 export interface SignedSeed {

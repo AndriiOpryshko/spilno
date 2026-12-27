@@ -29,13 +29,13 @@ test('AC-04d: two windows of one person hold two associations and keep them afte
   await fileAndConfirm(first, fa);
   await approveApplication(browser, await applicationIdOf(first, fa.name), checkFor(fa));
   await first.goto('/');
-  await expect(first).toHaveURL(/\/o\/[^/]+\/cases/);
+  await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
   await expect(first.getByRole('link', { name: 'Подати заявку на підключення' })).toBeVisible();
   await fileAndConfirm(first, fb);
 
   // AC-05: they follow it from inside the association, by the sidebar link to their заявки.
   await first.goto('/');
-  await expect(first).toHaveURL(/\/o\/[^/]+\/cases/);
+  await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
   await first.getByRole('link', { name: 'Мої заявки' }).click();
   await first.getByRole('link', { name: fb.name, exact: true }).click();
   await expect(first.getByText(/^очікує розгляду з/)).toBeVisible();
@@ -91,7 +91,7 @@ test('AC-07: someone off the roster is denied the same way whether the associati
     expect(real, who).toMatchObject({ status: 403, code: 'identity.not_current_member' });
     expect(real, `${who}: the same answer for a missing association`).toEqual(missing);
 
-    for (const path of ['cases', 'association']) {
+    for (const path of ['protocols', 'documents', 'association']) {
       await page.goto(`/o/${c.associationId}/${path}`);
       await expect(page.getByRole('heading', { name: noAccess }), `${who} ${path}`).toBeVisible();
       await expect(page.getByText(c.f.name)).toHaveCount(0);
@@ -137,7 +137,7 @@ test('AC-16b: the оператор sees the queue and no association records', a
   // The role alone opens no association: the same denial as for anyone off the roster (AC-07).
   const before = await problemOf(await api(operator).get(`${base(foreign.associationId)}/board-members`));
   expect(before).toMatchObject({ status: 403, code: 'identity.not_current_member' });
-  await operator.goto(`/o/${foreign.associationId}/cases`);
+  await operator.goto(`/o/${foreign.associationId}/protocols`);
   await expect(operator.getByRole('heading', { name: noAccess })).toBeVisible();
   await openQueue(operator);
 });

@@ -64,14 +64,16 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 		}
 		return m.linked(ctx, association, documents)
 	}
+	// Everything that can delete a document is built on these two, so none deletes past the check.
+	docs, caseStore := postgres.Documents{Linked: linked}, postgres.Cases{Linked: linked}
 	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
-	cases := app.NewCaseService(postgres.Cases{Linked: linked}, postgres.NewDocuments(), postgres.NewRoster())
+	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster())
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
-	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(),
-		postgres.NewDocuments(), settings, postgres.NewRoster(), postgres.NewRoster())
-	documents := app.NewDocumentService(postgres.Documents{Linked: linked}, postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
+	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), caseStore,
+		docs, settings, postgres.NewRoster(), postgres.NewRoster())
+	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,

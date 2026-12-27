@@ -4,8 +4,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 RETURNING *;
 
 -- name: UpdateContractTerms :exec
--- Only for the fund's own contract, which is in UAH: the equivalent columns stay empty.
-UPDATE contracts SET counterparty = $3, amount_cents = $4, currency = $5, signed_at = $6, ends_at = $7, amount_period = $8
+-- Only for the fund's own contract: its currency (UAH), period and lack of an end never change.
+UPDATE contracts SET counterparty = $3, amount_cents = $4, signed_at = $5
 WHERE id = $1 AND association_id = $2;
 
 -- name: DeleteContract :exec

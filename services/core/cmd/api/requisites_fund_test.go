@@ -110,13 +110,13 @@ func (e *installation) upload(cookie *http.Cookie, previous string) string {
 
 type contractList struct {
 	Items []struct {
-		ID           string `json:"id"`
-		Counterparty string `json:"counterparty"`
-		AmountCents  int64  `json:"amount_cents"`
-		Currency     string `json:"currency"`
-		SignedAt     string `json:"signed_at"`
-		EndsAt       *string
-		AmountPeriod string `json:"amount_period"`
+		ID           string  `json:"id"`
+		Counterparty string  `json:"counterparty"`
+		AmountCents  int64   `json:"amount_cents"`
+		Currency     string  `json:"currency"`
+		SignedAt     string  `json:"signed_at"`
+		EndsAt       *string `json:"ends_at"`
+		AmountPeriod string  `json:"amount_period"`
 	} `json:"items"`
 }
 
@@ -164,12 +164,16 @@ func TestAssociationFund(t *testing.T) {
 		e.refusedAs(409, "governance.document_in_use", "DELETE", "/governance/associations/"+e.id+"/documents/"+id, head, nil)
 	}
 
-	in["service_fee_kopiyky"], in["managing_company_name"] = 60000, "Other company"
+	in["service_fee_kopiyky"], in["managing_company_name"], in["agreement_signed_on"] = 60000, "Other company", "2026-02-01"
 	got = e.answer("PUT", path, head, in)
 	if got["contract_id"] != contractID {
 		t.Errorf("an edit changed the contract: %v, want %s", got["contract_id"], contractID)
 	}
-	if list = contracts(); len(list.Items) != 1 || list.Items[0].AmountCents != 60000 || list.Items[0].Counterparty != "Other company" {
+	// What PUT answers without reading back is what is stored.
+	wantValues(t, e.answer("GET", path, auditor, nil), got)
+	if list = contracts(); len(list.Items) != 1 || list.Items[0].ID != contractID || list.Items[0].AmountCents != 60000 ||
+		list.Items[0].Counterparty != "Other company" || list.Items[0].SignedAt != "2026-02-01" || list.Items[0].EndsAt != nil ||
+		list.Items[0].Currency != "UAH" || list.Items[0].AmountPeriod != "month" {
 		t.Errorf("contracts after the edit = %+v", list.Items)
 	}
 

@@ -44,6 +44,7 @@ func TestFundNormalize(t *testing.T) {
 	if !slices.Equal(fieldsOf(v), want) || strings.Contains(v.Error(), long) {
 		t.Errorf("fields = %v, want %v", fieldsOf(v), want)
 	}
+	tooMuch, most := int64(100000000000000), int64(99999999999999)
 	for name, c := range map[string]struct {
 		f    Fund
 		want []string
@@ -52,6 +53,11 @@ func TestFundNormalize(t *testing.T) {
 		"date alone": {Fund{AgreementSignedOn: &day}, []string{FieldServiceFee, FieldManagingCompanyName}},
 		"both":       {Fund{ServiceFeeKopiyky: &fee, AgreementSignedOn: &day, ManagingCompanyName: "Test company"}, nil},
 		"neither":    {Fund{}, nil},
+		"at most":    {Fund{ContributionKopiyky: &most}, nil},
+		"too much": {Fund{ContributionKopiyky: &tooMuch, ServiceFeeKopiyky: &tooMuch, AgreementSignedOn: &day, ManagingCompanyName: "Test company"},
+			[]string{FieldContribution, FieldServiceFee}},
+		"NUL": {Fund{Name: "a\x00", BankName: "\x00", ManagingCompanyName: "a\x00b"},
+			[]string{FieldName, FieldBankName, FieldManagingCompanyName}},
 	} {
 		if _, v := c.f.Normalize(); !slices.Equal(fieldsOf(v), c.want) {
 			t.Errorf("%s: fields = %v, want %v", name, fieldsOf(v), c.want)

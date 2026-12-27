@@ -93,9 +93,8 @@ func (s *Funds) UpdateContract(ctx context.Context, id uuid.UUID, t domain.Contr
 	}
 	return q.UpdateContractTerms(ctx, sqlcgen.UpdateContractTermsParams{
 		ID: optUUID(&id), AssociationID: associationID(ctx),
-		Counterparty: t.Counterparty, AmountCents: t.AmountCents, Currency: string(t.Currency),
-		SignedAt: pgtype.Date{Time: t.SignedAt, Valid: true}, EndsAt: toDate(t.EndsAt),
-		AmountPeriod: optText(string(t.AmountPeriod)),
+		Counterparty: t.Counterparty, AmountCents: t.AmountCents,
+		SignedAt: pgtype.Date{Time: t.SignedAt, Valid: true},
 	})
 }
 

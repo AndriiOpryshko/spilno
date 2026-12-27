@@ -48,14 +48,27 @@ func TestFundIsScopedToItsAssociation(t *testing.T) {
 		if linked, err := repo.LinksDocument(ctx, uuid.MustParse(a), []uuid.UUID{document}); err != nil || linked {
 			t.Errorf("A's link as B = %v, %v", linked, err)
 		}
+		otherFee, otherDay := fee+1, day.AddDate(0, 1, 0)
+		other := domain.Fund{Name: "Other fund", ManagingCompanyName: "Other company", ServiceFeeKopiyky: &otherFee, AgreementSignedOn: &otherDay}
+		if err := repo.SaveFund(asA, other); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.UpdateContract(asA, contract, other.ServiceContract()); err != nil {
+			t.Fatal(err)
+		}
 		if err := repo.DeleteContract(asA, contract); err != nil {
 			t.Fatal(err)
 		}
 	})
 	inAssoc(t, pool, a, func(ctx context.Context) {
 		got, err := repo.Fund(ctx)
-		if err != nil || got.Name != "Test fund" || got.ServiceFeeKopiyky == nil || *got.ServiceFeeKopiyky != fee {
+		if err != nil || got.Name != "Test fund" || got.ServiceFeeKopiyky == nil || *got.ServiceFeeKopiyky != fee ||
+			got.AgreementSignedOn == nil || !got.AgreementSignedOn.Equal(day) {
 			t.Errorf("A's fund = %+v, %v", got, err)
+		}
+		c, err := postgres.NewContracts().Get(ctx, contract)
+		if err != nil || c.Counterparty != "Test company" {
+			t.Errorf("A's contract = %+v, %v", c, err)
 		}
 		if linked, err := repo.LinksDocument(ctx, uuid.MustParse(a), []uuid.UUID{uuid.New(), document}); err != nil || !linked {
 			t.Errorf("A's link = %v, %v; want it", linked, err)

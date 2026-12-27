@@ -116,6 +116,17 @@ func TestContractAnswersCarryTheSameUahEquivalent(t *testing.T) {
 	wantEq(t, "list", list.Items[0].UAHEquivalent, eurAt5053)
 }
 
+// The equivalent of a monthly amount is that of one month; a period the contract does not know is refused.
+func TestContractAmountPeriod(t *testing.T) {
+	srv, _, _ := newGuardedEnv(t, finance.Config{Rates: &fakeRates{decimal: "50.5311"}})
+	base := contractsURL(srv, assocID)
+	withPeriod := func(p string) string { return strings.Replace(eurBody, "{", `{"amount_period":"`+p+`",`, 1) }
+	do(t, "POST", base, withPeriod("year"), http.StatusUnprocessableEntity, nil)
+	var created contractEq
+	do(t, "POST", base, withPeriod("month"), http.StatusCreated, &created)
+	wantEq(t, "monthly", created.UAHEquivalent, eurAt5053)
+}
+
 // AC-05: a contract created while the rate was unreadable gets its equivalent on demand,
 // and every later answer carries it.
 func TestResolveContractUahEquivalentStoresTheEquivalent(t *testing.T) {

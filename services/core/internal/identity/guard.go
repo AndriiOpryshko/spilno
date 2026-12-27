@@ -66,8 +66,7 @@ var errHandlerRefused = errors.New("identity: handler answered 4xx or 5xx")
 // оператор; any other path with {association_id} needs a current roster entry there and runs in
 // db.InAssociation; every other path passes through. Unless EnableHosted was called, the applications and the
 // оператор's operations answer 404 and the admin reaches the installation's association without a roster entry;
-// with it, opening and editing the association, its requisites and
-// its fund answer 404.
+// with it, opening and editing the association, its requisites and its fund answer 404.
 func (m *Module) Guard(roster Membership) func(http.Handler) http.Handler {
 	m.applications.UseRoster(onRoster{roster})
 	return func(next http.Handler) http.Handler {

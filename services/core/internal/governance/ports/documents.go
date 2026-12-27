@@ -73,8 +73,6 @@ type ReadingOutcome struct {
 
 // DocumentRepository stores the library on the transaction in ctx (db.InAssociation).
 type DocumentRepository interface {
-	// Hold reports whether the version exists and keeps it until the transaction ends.
-	Hold(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// List returns up to limit latest versions, newest first, strictly after the key (from the top when nil).
 	List(ctx context.Context, association uuid.UUID, filter DocumentFilter, after *MeetingKey, limit int) ([]LibraryDocument, error)
 	// Get returns false when the association has no document version with the id.

@@ -203,7 +203,7 @@ func (q *Queries) SetContractUAHEquivalent(ctx context.Context, arg SetContractU
 }
 
 const updateContractTerms = `-- name: UpdateContractTerms :exec
-UPDATE contracts SET counterparty = $3, amount_cents = $4, currency = $5, signed_at = $6, ends_at = $7, amount_period = $8
+UPDATE contracts SET counterparty = $3, amount_cents = $4, signed_at = $5
 WHERE id = $1 AND association_id = $2
 `
 
@@ -212,23 +212,17 @@ type UpdateContractTermsParams struct {
 	AssociationID pgtype.UUID
 	Counterparty  string
 	AmountCents   int64
-	Currency      string
 	SignedAt      pgtype.Date
-	EndsAt        pgtype.Date
-	AmountPeriod  pgtype.Text
 }
 
-// Only for the fund's own contract, which is in UAH: the equivalent columns stay empty.
+// Only for the fund's own contract: its currency (UAH), period and lack of an end never change.
 func (q *Queries) UpdateContractTerms(ctx context.Context, arg UpdateContractTermsParams) error {
 	_, err := q.db.Exec(ctx, updateContractTerms,
 		arg.ID,
 		arg.AssociationID,
 		arg.Counterparty,
 		arg.AmountCents,
-		arg.Currency,
 		arg.SignedAt,
-		arg.EndsAt,
-		arg.AmountPeriod,
 	)
 	return err
 }

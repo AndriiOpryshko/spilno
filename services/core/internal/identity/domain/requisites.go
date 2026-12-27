@@ -39,7 +39,11 @@ func (r Requisites) Normalize() (Requisites, error) {
 		}
 		r.IBAN = iban
 	}
-	if r.BankName != "" && !runeLenBetween(r.BankName, 1, 200) {
+	switch {
+	// Postgres takes no NUL in a text.
+	case strings.ContainsRune(r.BankName, 0):
+		broken("/bank_name", "must not contain the NUL character")
+	case r.BankName != "" && !runeLenBetween(r.BankName, 1, 200):
 		broken("/bank_name", "must be 1 to 200 characters")
 	}
 	if len(issues) > 0 {

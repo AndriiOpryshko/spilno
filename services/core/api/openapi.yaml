@@ -1405,7 +1405,7 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: A protocol, of any state, was started from the справа and rests on its documents (`governance.case_in_use`).
+          description: A protocol, of any state, was started from the справа and rests on its documents, or the association's fund links one of them (`governance.case_in_use`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1616,7 +1616,8 @@ paths:
         "409":
           description: |
             `governance.document_in_use`: a version is linked to an agenda item, is the source of a decision value
-            or was given to the assistant, or its справа is behind a protocol that is no longer a draft.
+            or was given to the assistant, its справа is behind a protocol that is no longer a draft, or the
+            association's fund links it.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -3122,9 +3123,9 @@ components:
     ProtocolNotDeletable:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол або її документ зазначено в даних фонду ОСББ }
     DocumentInUse:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ уже використано в протоколі, тому його не можна видалити." }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_use, detail: "Документ уже використано в протоколі або зазначено в даних фонду ОСББ, тому його не можна видалити." }
     DriveNotConnected:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.drive_not_connected, detail: Спершу підключіть сховище документів ОСББ }
     SettingsMissing:

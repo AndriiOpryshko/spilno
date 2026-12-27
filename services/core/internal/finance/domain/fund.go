@@ -24,6 +24,9 @@ const (
 	FieldAmountPeriod          = "amount_period"
 )
 
+// maxAmountKopiyky is the bound the sums of the documents have.
+const maxAmountKopiyky int64 = 99999999999999
+
 // Fund is an association's fund, the company that manages the building and the agreement with it. An empty or nil
 // value is one that is not given.
 type Fund struct {
@@ -49,6 +52,11 @@ func (f Fund) Normalize() (Fund, *ValidationError) {
 	v := &ValidationError{}
 	text := func(s *string, field string) {
 		*s = strings.TrimSpace(*s)
+		// Postgres takes no NUL in a text.
+		if strings.ContainsRune(*s, 0) {
+			v.Add(field, "must not contain the NUL character")
+			return
+		}
 		if isBlank(*s) {
 			*s = ""
 		}
@@ -67,15 +75,20 @@ func (f Fund) Normalize() (Fund, *ValidationError) {
 		f.IBAN = iban
 	}
 	if f.ManagingCompanyEDRPOU = strings.TrimSpace(f.ManagingCompanyEDRPOU); f.ManagingCompanyEDRPOU != "" &&
-		(len(f.ManagingCompanyEDRPOU) != 8 || !allDigits(f.ManagingCompanyEDRPOU)) {
+		(len(f.ManagingCompanyEDRPOU) != 8 || !digitsOnly(f.ManagingCompanyEDRPOU)) {
 		v.Add(FieldManagingCompanyEDRPOU, "must be 8 digits")
 	}
-	if f.ContributionKopiyky != nil && *f.ContributionKopiyky <= 0 {
-		v.Add(FieldContribution, "must be greater than 0")
+	amount := func(a *int64, field string) {
+		switch {
+		case a == nil:
+		case *a <= 0:
+			v.Add(field, "must be greater than 0")
+		case *a > maxAmountKopiyky:
+			v.Add(field, fmt.Sprintf("must be at most %d", maxAmountKopiyky))
+		}
 	}
-	if f.ServiceFeeKopiyky != nil && *f.ServiceFeeKopiyky <= 0 {
-		v.Add(FieldServiceFee, "must be greater than 0")
-	}
+	amount(f.ContributionKopiyky, FieldContribution)
+	amount(f.ServiceFeeKopiyky, FieldServiceFee)
 	switch {
 	case f.ServiceFeeKopiyky == nil && f.AgreementSignedOn == nil:
 		return f, v
@@ -104,7 +117,7 @@ func (f Fund) ServiceContract() ContractTerms {
 // normalizeIBAN is identity's rule (contexts share no domain code): ISO 13616, where U and A read as 30 and 10.
 func normalizeIBAN(s string) (string, bool) {
 	s = strings.ToUpper(strings.Join(strings.Fields(s), ""))
-	if len(s) != 29 || !strings.HasPrefix(s, "UA") || !allDigits(s[2:]) {
+	if len(s) != 29 || !strings.HasPrefix(s, "UA") || !digitsOnly(s[2:]) {
 		return "", false
 	}
 	rem := 0
@@ -112,8 +125,4 @@ func normalizeIBAN(s string) (string, bool) {
 		rem = (rem*10 + int(c-'0')) % 97
 	}
 	return s, rem == 1
-}
-
-func allDigits(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool { return r < '0' || r > '9' }) < 0
 }

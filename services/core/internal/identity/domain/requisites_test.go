@@ -30,7 +30,7 @@ func TestRequisitesNormalize(t *testing.T) {
 		// one digit changed, another country, too short, too long, a letter in the account
 		"/iban": {"UA983000000000000000000000002", "PL983000000000000000000000001", testIBAN[:28], testIBAN + "0",
 			"UA98300000000000000000000000A"},
-		"/bank_name": {strings.Repeat("б", 201)},
+		"/bank_name": {strings.Repeat("б", 201), "Test\x00Bank", "\x00"},
 	} {
 		for _, v := range values {
 			r := map[string]Requisites{"/phone": {Phone: v}, "/email": {Email: v}, "/iban": {IBAN: v}, "/bank_name": {BankName: v}}[pointer]

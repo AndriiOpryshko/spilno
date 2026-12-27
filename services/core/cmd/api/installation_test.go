@@ -853,6 +853,10 @@ func TestInstallationAssociationIsCorrected(t *testing.T) {
 	}
 	e.refusedAs(403, "identity.association_disabled", "PUT", path, head, association("A", "87654321", "B"))
 	e.refusedAs(403, "identity.association_disabled", "PUT", path, admin, association("A", "87654321", "B"))
+	for _, p := range []string{path + "/requisites", "/finance/associations/" + e.id + "/fund"} {
+		e.refusedAs(403, "identity.association_disabled", "PUT", p, head, map[string]any{})
+		e.refusedAs(403, "identity.association_disabled", "PUT", p, admin, map[string]any{})
+	}
 
 	// A second row with the code, as only a database that once served many can hold.
 	if _, err := e.pool.Exec(t.Context(), `UPDATE associations SET state = 'connected' WHERE id = $1`, e.id); err != nil {

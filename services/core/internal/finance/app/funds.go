@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -26,21 +28,30 @@ func (s *FundService) Get(ctx context.Context) (domain.Fund, error) { return s.r
 // as *domain.ValidationError.
 func (s *FundService) Save(ctx context.Context, in domain.Fund) (domain.Fund, error) {
 	f, v := in.Normalize()
-	for _, d := range []struct {
+	documents := []struct {
 		field string
 		id    *uuid.UUID
-	}{{domain.FieldContractDocument, f.ContractDocumentID}, {domain.FieldAgreementDocument, f.AgreementDocumentID}} {
-		if d.id == nil {
-			continue
+	}{{domain.FieldContractDocument, f.ContractDocumentID}, {domain.FieldAgreementDocument, f.AgreementDocumentID}}
+	// Held in ascending id order, the order the document library locks them in: another order can deadlock.
+	var ids []uuid.UUID
+	for _, d := range documents {
+		if d.id != nil {
+			ids = append(ids, *d.id)
 		}
-		found := false
-		if s.hold != nil {
-			var err error
-			if found, err = s.hold(ctx, ports.AssociationFrom(ctx), *d.id); err != nil {
-				return domain.Fund{}, err
-			}
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return bytes.Compare(a[:], b[:]) })
+	found := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		if s.hold == nil {
+			break
 		}
-		if !found {
+		var err error
+		if found[id], err = s.hold(ctx, ports.AssociationFrom(ctx), id); err != nil {
+			return domain.Fund{}, err
+		}
+	}
+	for _, d := range documents {
+		if d.id != nil && !found[*d.id] {
 			v.Add(d.field, "is not a document of the library")
 		}
 	}
@@ -76,5 +87,5 @@ func (s *FundService) Save(ctx context.Context, in domain.Fund) (domain.Fund, er
 			return domain.Fund{}, err
 		}
 	}
-	return s.repo.Fund(ctx)
+	return f, nil
 }

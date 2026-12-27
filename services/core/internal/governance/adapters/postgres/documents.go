@@ -76,6 +76,7 @@ func (Documents) Lock(ctx context.Context, association, id uuid.UUID) (bool, err
 	return err == nil, err
 }
 
+// Hold reports whether the version exists and keeps it until the transaction ends.
 func (Documents) Hold(ctx context.Context, association, id uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {

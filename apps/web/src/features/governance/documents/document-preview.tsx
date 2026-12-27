@@ -25,7 +25,8 @@ export function DocumentPreview({ associationId, file }: { associationId: string
     (element: HTMLIFrameElement | HTMLImageElement | null) => {
       if (!element || !bytes) return;
       const url = URL.createObjectURL(new Blob([bytes], { type: file.media_type }));
-      element.src = url;
+      // Chromium's PDF viewer opens its thumbnails by default, leaving the page too small to read beside the card.
+      element.src = file.media_type === 'application/pdf' ? `${url}#navpanes=0` : url;
       return () => URL.revokeObjectURL(url);
     },
     [bytes, file.media_type],

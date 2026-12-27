@@ -464,11 +464,11 @@ describe('the document beside the card (AC-54)', () => {
     await openCard();
     const frame = await screen.findByTitle('koshtorys-2.pdf');
     expect(frame.tagName).toBe('IFRAME');
-    await waitFor(() => expect(frame.getAttribute('src')).toBe(`blob:${created.length - 1}`));
+    await waitFor(() => expect(frame.getAttribute('src')).toBe(`blob:${created.length - 1}#navpanes=0`));
     expect(created.at(-1)).toContain('application/pdf');
     expect(screen.getByRole('link', { name: t.download }).getAttribute('href')).toBe(getDownloadFileUrl(association, documents[v2]!.file.id));
     cleanup();
-    expect(revoked).toHaveLength(created.length);
+    expect(revoked).toEqual(created.map((_, i) => `blob:${i}`));
   });
 
   it('says that a PDF cannot be shown in a browser without a PDF viewer, and fetches nothing into a frame', async () => {
@@ -486,7 +486,7 @@ describe('the document beside the card (AC-54)', () => {
     documents = { [v2]: { ...d, file: { ...d.file, original_name: 'photo.png', media_type: 'image/png' } } };
     await openCard();
     const image = await screen.findByRole('img', { name: 'photo.png' });
-    await waitFor(() => expect(image.getAttribute('src')).toMatch(/^blob:/));
+    await waitFor(() => expect(image.getAttribute('src')).toBe(`blob:${created.length - 1}`));
     expect(created.at(-1)).toContain('image/png');
   });
 

@@ -38,7 +38,11 @@ type Fragment struct {
 }
 
 // Texts are the three texts of an agenda item (AC-95); Decision is «Вирішили».
-type Texts struct{ Report, Motion, Decision []Fragment }
+type Texts struct {
+	Report   []Fragment `json:"report"`
+	Motion   []Fragment `json:"motion"`
+	Decision []Fragment `json:"decision"`
+}
 
 // All is every fragment of the three texts, for the rules that look at any of them.
 func (t Texts) All() []Fragment { return slices.Concat(t.Report, t.Motion, t.Decision) }

@@ -1,0 +1,309 @@
+package domain
+
+import (
+	"cmp"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+// The search of facts typed as plain text (AC-87). It goes by form and leans to reporting too much: a missed
+// number is worse than an extra remark.
+//
+// shortcut: a person's or a company's name without quotes or a legal form is not recognised, nor is a wrong word;
+// the screen says the text has to be read.
+// shortcut: number words compare as written, so another case form of the same number is «nowhere».
+
+type typedFact struct {
+	at    int
+	words string
+	// keys are the normalised forms: the first is the fact itself, the rest are looser ones a source also gives.
+	keys []string
+}
+
+var (
+	months = wordValues(
+		"січень січня січні січнем", "лютий лютого лютому лютим", "березень березня березні березнем",
+		"квітень квітня квітні квітнем", "травень травня травні травнем", "червень червня червні червнем",
+		"липень липня липні липнем", "серпень серпня серпні серпнем", "вересень вересня вересні вереснем",
+		"жовтень жовтня жовтні жовтнем", "листопад листопада листопаді листопадом", "грудень грудня грудні груднем",
+	)
+	numberWords = func() map[string]int {
+		words := []string{
+			"один одна одне одно одного однієї одній одному одним одною однією одну одні одних одними",
+			"два дві двох двом двома двоє", "три трьох трьом трьома троє",
+			"чотири чотирьох чотирьом чотирма четверо", "п'ятеро шестеро семеро восьмеро дев'ятеро десятеро",
+			"шість шести шістьох шістьом шістьма шістьома", "сім семи сімох сімом сіма сьома",
+			"вісім восьми вісьмох вісьмом вісьма вісьмома",
+			"сорок сорока дев'яносто дев'яноста сто ста двісті двохсот триста трьохсот чотириста чотирьохсот",
+			"п'ятсот п'ятисот шістсот шестисот сімсот семисот вісімсот восьмисот дев'ятсот дев'ятисот",
+			"тисяча тисячі тисячу тисяч тисячею тисячам тисячами тисячах",
+			"мільйон мільйона мільйони мільйонів мільйонам мільйонами мільярд мільярда мільярди мільярдів",
+		}
+		// The numbers that decline as «п'ять» does.
+		for _, stem := range strings.Fields("п'ят дев'ят десят одинадцят дванадцят тринадцят чотирнадцят п'ятнадцят шістнадцят сімнадцят вісімнадцят дев'ятнадцят двадцят тридцят") {
+			words = append(words, stem+"ь "+stem+"и "+stem+"ьох "+stem+"ьом "+stem+"ьма "+stem+"ьома")
+		}
+		for _, stem := range strings.Fields("п'ятдесят шістдесят сімдесят вісімдесят") {
+			words = append(words, stem+" "+stem+"и "+stem+"ьох "+stem+"ьом "+stem+"ьма "+stem+"ьома")
+		}
+		return wordValues(words...)
+	}()
+
+	numericDate = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})`)
+	wordedDate  = regexp.MustCompile(`[«"]?(\d{1,2})[»"]?(?:-?го)? (\p{L}+)(?: (\d{4})(?: ?(?:року|р\.))?)?`)
+	monthAlone  = regexp.MustCompile(`(\p{L}+)(?: (\d{4})(?: ?(?:року|році|рік|р\.))?)?`)
+	legalName   = regexp.MustCompile(`(ПрАТ|ТОВ|ПП|ФОП|ОСББ|АТ|КП) (\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2})`)
+	noVAT       = regexp.MustCompile(`(?i)без (?:урахування )?пдв`)
+	number      = regexp.MustCompile(`(?:№ ?)?(\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,/–-]\d+)*)( ?%| відсотк\p{L}*| процент\p{L}*)?`)
+	word        = regexp.MustCompile(`\p{L}+(?:'\p{L}+)*`)
+)
+
+// wordValues maps every word of the n-th line to n, from 1.
+func wordValues(lines ...string) map[string]int {
+	out := map[string]int{}
+	for i, line := range lines {
+		for _, w := range strings.Fields(line) {
+			out[w] = i + 1
+		}
+	}
+	return out
+}
+
+func legalForm(w string) bool {
+	return slices.ContainsFunc([]string{"прат", "тов", "пп", "фоп", "осбб", "ат", "кп"}, func(f string) bool { return strings.EqualFold(f, w) })
+}
+
+// plain makes one kind of space, apostrophe and straight quote of the many.
+func plain(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsSpace(r):
+			return ' '
+		case strings.ContainsRune("’ʼ‘`′", r):
+			return '\''
+		case strings.ContainsRune("“”„", r):
+			return '"'
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+// findFacts lists the facts of text in their order; «без ПДВ» is one only with withVAT.
+func findFacts(text string, withVAT bool) []typedFact {
+	s := plain(text)
+	rest := []byte(s) // what is found is masked, so that a date is not also three numbers
+	var out []typedFact
+	take := func(from, to int, keys ...string) {
+		out = append(out, typedFact{from, cutAtWord(s[from:to], 500), keys})
+		for i := from; i < to; i++ {
+			rest[i] = '|'
+		}
+	}
+	each := func(re *regexp.Regexp, found func(m []int, group func(int) string)) {
+		current := string(rest)
+		for _, m := range re.FindAllStringSubmatchIndex(current, -1) {
+			found(m, func(n int) string {
+				if m[2*n] < 0 {
+					return ""
+				}
+				return current[m[2*n]:m[2*n+1]]
+			})
+		}
+	}
+	atoi := func(v string) int { n, _ := strconv.Atoi(v); return n }
+	date := func(from, to, day, month int, year string) {
+		dayKey, monthKey := fmt.Sprintf("d:%02d-%02d", month, day), fmt.Sprintf("m:%02d", month)
+		if year == "" {
+			take(from, to, dayKey, monthKey)
+			return
+		}
+		y := atoi(year)
+		if len(year) == 2 {
+			y += 2000
+		}
+		take(from, to, fmt.Sprintf("d:%d-%02d-%02d", y, month, day), dayKey, fmt.Sprintf("%s-%d", monthKey, y), monthKey)
+	}
+
+	each(numericDate, func(m []int, g func(int) string) {
+		if g(1) != "" {
+			date(m[0], m[1], atoi(g(3)), atoi(g(2)), g(1))
+		} else {
+			date(m[0], m[1], atoi(g(4)), atoi(g(5)), g(6))
+		}
+	})
+	each(wordedDate, func(m []int, g func(int) string) {
+		if month := months[strings.ToLower(g(2))]; month > 0 {
+			date(m[0], m[1], atoi(g(1)), month, g(3))
+		}
+	})
+
+	name := func(from, to int, form, value string) {
+		value = strings.ToLower(plain(strings.NewReplacer("«", " ", "»", " ", `"`, " ").Replace(value)))
+		if value == "" {
+			return
+		}
+		if form == "" {
+			take(from, to, "name:"+value)
+		} else {
+			take(from, to, "name:"+strings.ToLower(form)+" "+value, "name:"+value)
+		}
+	}
+	for _, q := range quoted(string(rest)) {
+		from, form := q[0], ""
+		before := strings.TrimSuffix(s[:from], " ")
+		if last := before[strings.LastIndexByte(before, ' ')+1:]; legalForm(last) {
+			from, form = len(before)-len(last), last
+		}
+		name(from, q[1], form, s[q[0]:q[1]])
+	}
+	each(legalName, func(m []int, g func(int) string) {
+		if r, _ := utf8.DecodeLastRuneInString(s[:m[0]]); !unicode.IsLetter(r) {
+			name(m[0], m[1], g(1), g(2))
+		}
+	})
+	each(monthAlone, func(m []int, g func(int) string) {
+		month := months[strings.ToLower(g(1))]
+		switch {
+		case month == 0:
+		case g(2) == "":
+			take(m[0], m[1], fmt.Sprintf("m:%02d", month))
+		default:
+			take(m[0], m[1], fmt.Sprintf("m:%02d-%s", month, g(2)), fmt.Sprintf("m:%02d", month))
+		}
+	})
+	if withVAT {
+		each(noVAT, func(m []int, _ func(int) string) { take(m[0], m[1], "no_vat") })
+	}
+	each(number, func(m []int, g func(int) string) {
+		value := g(1)
+		key := "n:" + strings.ReplaceAll(value, " ", "")
+		if hundredths, ok := ParsePrintedAmount(value); ok {
+			key = "n:" + strconv.FormatInt(hundredths, 10)
+		}
+		if g(2) != "" {
+			key += "%"
+		}
+		take(m[0], m[1], key)
+	})
+
+	// Number words next to each other are one number.
+	current := string(rest)
+	from, to := -1, -1
+	var run []string
+	flush := func() {
+		if run != nil {
+			take(from, to, "w:"+strings.Join(run, " "))
+			run = nil
+		}
+	}
+	for _, m := range word.FindAllStringIndex(current, -1) {
+		w := strings.ToLower(current[m[0]:m[1]])
+		if numberWords[w] == 0 {
+			flush()
+			continue
+		}
+		if run != nil && current[to:m[0]] != " " && current[to:m[0]] != "-" {
+			flush()
+		}
+		if run == nil {
+			from = m[0]
+		}
+		run, to = append(run, w), m[1]
+	}
+	flush()
+
+	slices.SortStableFunc(out, func(a, b typedFact) int { return cmp.Compare(a.at, b.at) })
+	return out
+}
+
+// quoted are the outermost spans in «» or "", as byte ranges.
+func quoted(s string) [][2]int {
+	var out [][2]int
+	depth, from, straight := 0, 0, -1
+	for i, r := range s {
+		switch {
+		case r == '«':
+			if depth == 0 {
+				from = i
+			}
+			depth++
+		case r == '»' && depth > 0:
+			if depth--; depth == 0 {
+				out, straight = append(out, [2]int{from, i + len("»")}), -1
+			}
+		case r == '"' && depth == 0:
+			if straight < 0 {
+				straight = i
+			} else {
+				out, straight = append(out, [2]int{straight, i + 1}), -1
+			}
+		}
+	}
+	return out
+}
+
+type knownFacts struct{ description, template map[string]bool }
+
+// factSources are the facts a person has given: in the comment, answers and wishes, and in the template used.
+func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
+	known := knownFacts{map[string]bool{}, map[string]bool{}}
+	add := func(into map[string]bool, texts ...string) {
+		for _, text := range texts {
+			for _, f := range findFacts(text, true) {
+				for _, key := range f.keys {
+					into[key] = true
+				}
+			}
+		}
+	}
+	add(known.description, src.Comment)
+	for _, r := range src.Rounds {
+		add(known.description, r.Change)
+		for _, a := range r.Answers {
+			add(known.description, a.Answer)
+		}
+	}
+	if used == nil {
+		return known
+	}
+	add(known.template, used.Template.Name, used.Template.Context)
+	if used.BasisNumber != nil {
+		add(known.template, *used.BasisNumber)
+	}
+	if used.BasisDate != nil {
+		add(known.template, used.BasisDate.Format(textDate))
+	}
+	if share := used.share(); share != nil {
+		// An area in hundredths is the same integer as a printed number read into hundredths.
+		known.template["n:"+strconv.FormatInt(share.Part, 10)] = true
+		known.template["n:"+strconv.FormatInt(share.Whole, 10)] = true
+	}
+	return known
+}
+
+// remarks are the facts of one text, each once.
+func (k knownFacts) remarks(part, text string, withVAT bool) []Remark {
+	var out []Remark
+	seen := map[string]bool{}
+	for _, f := range findFacts(text, withVAT) {
+		if seen[f.keys[0]] {
+			continue
+		}
+		seen[f.keys[0]] = true
+		kind := RemarkNowhere
+		switch {
+		case k.description[f.keys[0]]:
+			kind = RemarkInDescription
+		case k.template[f.keys[0]]:
+			kind = RemarkInTemplate
+		}
+		out = append(out, Remark{Part: part, Kind: kind, Text: &f.words})
+	}
+	return out
+}

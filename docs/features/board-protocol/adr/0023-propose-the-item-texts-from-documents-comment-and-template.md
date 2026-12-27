@@ -74,6 +74,9 @@ Shape:
   leave the person to find which message holds the text, and most questions are answered once by a template.
 - **Answer.** One to ten questions, each with its documents, a name and the three texts. A reference is kept only when it names a
   document of this item and a field its card holds; anything else becomes `___` and is reported.
+  Each text is a list of pieces of one flat shape with a `kind`: `text`, `value` (a card field), `sum` (card sums, plus or minus, `share` or not),
+  `share_percent`, `basis` (number or date of the template's basis document), `meeting` (date or chair). A document of the item that a text
+  refers to and the question did not list is added to its documents.
 - **Facts in plain text.** `domain` looks for digits, months, number words, names in «» and after a legal form (ТОВ, ПП, ФОП, ОСББ), and
   «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A name of a
   person without a legal form is not recognised.

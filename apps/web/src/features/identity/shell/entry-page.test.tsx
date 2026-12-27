@@ -48,8 +48,8 @@ it('leads a newly accepted person into their association, not back to the зая
   await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
 });
 
-// The navigation shows as soon as the address changes, while the entry page is still mounted under it.
-it('decides again when «Головна» is pressed before the заявки page has loaded', async () => {
+// The entry page stays mounted while the next one loads; the frame with «Головна» is not up yet, the address bar is.
+it('decides again when the person returns to `/` before the заявки page has loaded', async () => {
   const { options } = ApplicationsRoute;
   options.loader = () => new Promise(() => {});
   try {
@@ -57,7 +57,7 @@ it('decides again when «Головна» is pressed before the заявки pag
     await waitFor(() => expect(router.state.location.pathname).toBe('/applications'));
 
     accepted = true;
-    fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
+    void router.navigate({ to: '/' });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
   } finally {
     delete options.loader;

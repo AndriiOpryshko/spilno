@@ -21,7 +21,7 @@ const missingId = '0198a0a0-0000-7000-8000-00000000dead';
 
 test('AC-04d: two windows of one person hold two associations and keep them after reloads', async ({ browser }) => {
   // AC-04d's own Given: the first заявка is approved, so the person is a current член of one association, and `/`
-  // opens it. The second заявка is filed from inside it, by the sidebar link (AC-01: «whether or not they are a
+  // opens it. The second заявка is filed from inside it, through «Налаштування» (AC-01: «whether or not they are a
   // член правління of another association»).
   const fa = newFiling();
   const fb = newFiling();
@@ -30,12 +30,13 @@ test('AC-04d: two windows of one person hold two associations and keep them afte
   await approveApplication(browser, await applicationIdOf(first, fa.name), checkFor(fa));
   await first.goto('/');
   await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
-  await expect(first.getByRole('link', { name: 'Подати заявку на підключення' })).toBeVisible();
+  await expect(first.getByRole('link', { name: 'Налаштування', exact: true })).toBeVisible();
   await fileAndConfirm(first, fb);
 
-  // AC-05: they follow it from inside the association, by the sidebar link to their заявки.
+  // AC-05: they follow it from inside the association, through «Налаштування» to their заявки.
   await first.goto('/');
   await expect(first).toHaveURL(/\/o\/[^/]+\/protocols/);
+  await first.getByRole('link', { name: 'Налаштування', exact: true }).click();
   await first.getByRole('link', { name: 'Мої заявки' }).click();
   await first.getByRole('link', { name: fb.name, exact: true }).click();
   await expect(first.getByText(/^очікує розгляду з/)).toBeVisible();
@@ -142,8 +143,8 @@ test('AC-16b: the оператор sees the queue and no association records', a
   await openQueue(operator);
 });
 
-// The оператор files a заявка by the lasting link: on the picker, in the list of заявки or in the sidebar of the
-// one association they sit in, so the spec holds on a fresh database and on a reused one alike.
+// The оператор files a заявка by the lasting link: on the picker, in the list of заявки or behind «Налаштування»
+// in the one association they sit in, so the spec holds on a fresh database and on a reused one alike.
 test('AC-16c: the оператор decides nothing they filed themselves', async ({ browser }) => {
   const f = newFiling();
   const operator = await sessionFor(browser, operatorEmail);
@@ -165,7 +166,7 @@ test('AC-16b: an оператор who is a член правління works in 
   // `/` lands the оператор in the association, or on the picker when another run seated them elsewhere too.
   const operator = await sessionFor(browser, operatorEmail);
   await operator.goto('/');
-  await expect(operator.getByRole('link', { name: 'Оператор' })).toBeVisible();
+  await expect(operator.getByRole('link', { name: 'Оператор' }).or(operator.getByRole('link', { name: 'Налаштування', exact: true }))).toBeVisible();
   const picked = operator.getByRole('link', { name: own.f.name, exact: true });
   if (await picked.isVisible()) await picked.click();
   await expect(operator).toHaveURL(new RegExp(`/o/${own.associationId}/`));

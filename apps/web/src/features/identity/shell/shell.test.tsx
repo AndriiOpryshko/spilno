@@ -131,26 +131,15 @@ describe('the operator entry navigates inside the app (AC-16)', () => {
     expect(router.state.location.pathname).toBe('/operator');
   });
 
-  it('opens the section from the sidebar without leaving the page', async () => {
-    const router = await renderWithOperatorSection(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" isOperator />);
-    fireEvent.click(screen.getByRole('link', { name: 'Оператор' }));
-    expect(await screen.findByText('Розділ оператора')).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/operator');
-  });
 });
 
 describe('Sidebar', () => {
   it('names the association it belongs to and keeps the id in the protocols link', async () => {
-    await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" isOperator={false} />);
+    await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" />);
     const nav = screen.getByRole('complementary');
     expect(within(nav).getByText('ОСББ «Липки»')).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Протоколи' }).getAttribute('href')).toContain(`/o/${lypky}/protocols`);
     expect(within(nav).queryByRole('link', { name: 'Оператор' })).toBeNull();
-  });
-
-  it('shows the operator link only to the operator', async () => {
-    await renderInRouter(<Sidebar associationId={lypky} associationName="ОСББ «Липки»" isOperator />);
-    expect(screen.getByRole('link', { name: 'Оператор' }).getAttribute('href')).toBe('/operator');
   });
 });
 

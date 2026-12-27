@@ -5,8 +5,8 @@ export const uk = {
   hint: 'Підказка',
   confirmDelete: { confirm: 'Видалити', deleting: 'Видаляємо…', cancel: 'Скасувати' },
   app: { name: 'Спільно', search: 'Пошук і команди' },
-  nav: { protocols: 'Протоколи', association: 'ОСББ', roster: 'Правління', registry: 'Реєстр протоколів', meetings: 'Збори', documents: 'Документи', settings: 'Налаштування', soon: 'Незабаром' },
-  shell: { home: 'Головна', back: 'Назад', menu: 'Меню', signOut: 'Вийти', siteNav: 'Навігація сайту' },
+  nav: { protocols: 'Протоколи', association: 'ОСББ', roster: 'Правління', registry: 'Реєстр протоколів', documents: 'Документи', settings: 'Налаштування' },
+  shell: { home: 'Головна', back: 'Назад', menu: 'Меню', signOut: 'Вийти', siteNav: 'Навігація сайту', toProtocols: 'До протоколів', settingsTabs: 'Розділи налаштувань' },
   association: {
     signInTitle: 'Вхід до Спільно',
     signIn: 'Увійти',
@@ -330,7 +330,7 @@ export const uk = {
     },
   },
   settings: {
-    title: 'Налаштування',
+    title: 'Налаштування протоколу',
     intro: 'Ці дані потрібні для протоколів правління.',
     meetingForm: 'Форма засідання',
     signers: 'Хто підписує протокол',

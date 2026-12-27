@@ -128,6 +128,8 @@ export async function fillSettings(page: Page) {
   await page.getByLabel('Перший номер у реєстрі протоколів').fill('31');
   await page.getByRole('button', { name: 'Зберегти' }).click();
   await expect(page.getByText('Налаштування збережено')).toBeVisible();
+  // The settings area has no sidebar: back to the association for what follows.
+  await page.getByRole('link', { name: 'До протоколів' }).click();
 }
 
 export const openSection = (page: Page, name: 'Протоколи' | 'Документи') => page.locator('aside').getByRole('link', { name, exact: true }).click();

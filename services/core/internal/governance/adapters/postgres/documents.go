@@ -108,7 +108,7 @@ func (Documents) CopyReading(ctx context.Context, association, source uuid.UUID,
 	return q.CopyReading(ctx, sqlcgen.CopyReadingParams{
 		ID: uuidOf(r.ID), AssociationID: uuidOf(association), SourceID: uuidOf(source), DocumentID: uuidOf(r.DocumentID),
 		Kind: textOf(p.Kind), Number: textOf(p.Number), DocumentDate: optDateOf(p.DocumentDate),
-		Counterparty: textOf(p.Counterparty), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
+		Counterparty: textOf(p.Counterparty), CounterpartyCode: textOf(p.CounterpartyCode), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
 		NetKopiyky: int8Of(p.NetKopiyky), VatKopiyky: int8Of(p.VATKopiyky), TotalKopiyky: int8Of(p.TotalKopiyky),
 		AmountsIssue: textOf(p.AmountsIssue), CreatedByMemberID: uuidOf(r.ByMemberID),
 	})
@@ -153,7 +153,7 @@ func (Documents) AddCard(ctx context.Context, association, document uuid.UUID, c
 		ID: uuidOf(id), AssociationID: uuidOf(association), DocumentID: uuidOf(document),
 		Revision: int32(c.Revision), // one more than the stored int4
 		Kind:     textOf(c.Kind), Number: textOf(c.Number), DocumentDate: optDateOf(c.DocumentDate),
-		Counterparty: textOf(c.Counterparty), Subject: textOf(c.Subject), DueText: textOf(c.DueText),
+		Counterparty: textOf(c.Counterparty), CounterpartyCode: textOf(c.CounterpartyCode), Subject: textOf(c.Subject), DueText: textOf(c.DueText),
 		Description: textOf(c.Description),
 		NetKopiyky:  int8Of(c.Net.Kopiyky), VatKopiyky: int8Of(c.VAT.Kopiyky), TotalKopiyky: int8Of(c.Total.Kopiyky),
 		NetConfirmedByMemberID: chairOf(c.Net.ConfirmedBy), NetConfirmedAt: timestamptzOf(c.Net.ConfirmedAt),
@@ -180,7 +180,7 @@ func (Documents) Cards(ctx context.Context, association uuid.UUID, documents []u
 	for i, r := range rows {
 		card := libraryDocumentOf(sqlcgen.ListLibraryDocumentsRow{
 			Revision: pgtype.Int4{Int32: r.Revision, Valid: true}, Kind: r.Kind, Number: r.Number, CardDate: r.CardDate,
-			Counterparty: r.Counterparty, Subject: r.Subject, DueText: r.DueText, Description: r.Description,
+			Counterparty: r.Counterparty, CounterpartyCode: r.CounterpartyCode, Subject: r.Subject, DueText: r.DueText, Description: r.Description,
 			NetKopiyky: r.NetKopiyky, VatKopiyky: r.VatKopiyky, TotalKopiyky: r.TotalKopiyky,
 			NetConfirmedByMemberID: r.NetConfirmedByMemberID, NetConfirmedAt: r.NetConfirmedAt,
 			VatConfirmedByMemberID: r.VatConfirmedByMemberID, VatConfirmedAt: r.VatConfirmedAt,
@@ -294,7 +294,7 @@ func (Documents) Reading(ctx context.Context, association, document uuid.UUID, i
 			FirstPage: int(p.FirstPage), LastPage: int(p.LastPage),
 			ReadingProposal: domain.ReadingProposal{
 				Kind: textPtr(p.Kind), Number: textPtr(p.Number), DocumentDate: datePtr(p.DocumentDate),
-				Counterparty: textPtr(p.Counterparty), Subject: textPtr(p.Subject), DueText: textPtr(p.DueText),
+				Counterparty: textPtr(p.Counterparty), CounterpartyCode: textPtr(p.CounterpartyCode), Subject: textPtr(p.Subject), DueText: textPtr(p.DueText),
 				NetKopiyky: int8Ptr(p.NetKopiyky), VATKopiyky: int8Ptr(p.VatKopiyky), TotalKopiyky: int8Ptr(p.TotalKopiyky),
 				AmountsIssue: textPtr(p.AmountsIssue),
 			},
@@ -309,7 +309,7 @@ func (Documents) Reading(ctx context.Context, association, document uuid.UUID, i
 		ID: uuid.UUID(r.ID.Bytes), Unsaved: r.Unsaved, FinishedAt: r.FinishedAt.Time, Parts: parts, PageCount: pageCount,
 		ReadingProposal: domain.ReadingProposal{
 			Kind: textPtr(r.Kind), Number: textPtr(r.Number), DocumentDate: datePtr(r.DocumentDate),
-			Counterparty: textPtr(r.Counterparty), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
+			Counterparty: textPtr(r.Counterparty), CounterpartyCode: textPtr(r.CounterpartyCode), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
 			NetKopiyky: int8Ptr(r.NetKopiyky), VATKopiyky: int8Ptr(r.VatKopiyky), TotalKopiyky: int8Ptr(r.TotalKopiyky),
 			AmountsIssue: textPtr(r.AmountsIssue),
 		},
@@ -360,7 +360,7 @@ func (Documents) FinishReading(ctx context.Context, association, id uuid.UUID, o
 	n, err := q.FinishReading(ctx, sqlcgen.FinishReadingParams{
 		AssociationID: uuidOf(association), ID: uuidOf(id), State: state, ErrorClass: errorClass,
 		Kind: textOf(p.Kind), Number: textOf(p.Number), DocumentDate: optDateOf(p.DocumentDate),
-		Counterparty: textOf(p.Counterparty), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
+		Counterparty: textOf(p.Counterparty), CounterpartyCode: textOf(p.CounterpartyCode), Subject: textOf(p.Subject), DueText: textOf(p.DueText),
 		NetKopiyky: int8Of(p.NetKopiyky), VatKopiyky: int8Of(p.VATKopiyky), TotalKopiyky: int8Of(p.TotalKopiyky),
 		AmountsIssue: textOf(p.AmountsIssue),
 		InputTokens:  pgtype.Int4{Int32: o.InputTokens, Valid: true},
@@ -381,7 +381,7 @@ func (Documents) FinishReading(ctx context.Context, association, id uuid.UUID, o
 			// At most domain.MaxDocumentsInFile parts, and domain.PlaceParts keeps the pages within int32.
 			Position: int32(i + 1), FirstPage: int32(part.FirstPage), LastPage: int32(part.LastPage), //nolint:gosec
 			Kind: textOf(part.Kind), Number: textOf(part.Number), DocumentDate: optDateOf(part.DocumentDate),
-			Counterparty: textOf(part.Counterparty), Subject: textOf(part.Subject), DueText: textOf(part.DueText),
+			Counterparty: textOf(part.Counterparty), CounterpartyCode: textOf(part.CounterpartyCode), Subject: textOf(part.Subject), DueText: textOf(part.DueText),
 			NetKopiyky: int8Of(part.NetKopiyky), VatKopiyky: int8Of(part.VATKopiyky), TotalKopiyky: int8Of(part.TotalKopiyky),
 			AmountsIssue: textOf(part.AmountsIssue),
 		})
@@ -408,7 +408,7 @@ func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument 
 	if r.Revision.Valid {
 		card = domain.DocumentCard{
 			Revision: int(r.Revision.Int32), Kind: textPtr(r.Kind), Number: textPtr(r.Number),
-			Counterparty: textPtr(r.Counterparty), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
+			Counterparty: textPtr(r.Counterparty), CounterpartyCode: textPtr(r.CounterpartyCode), Subject: textPtr(r.Subject), DueText: textPtr(r.DueText),
 			Description: textPtr(r.Description), DocumentDate: datePtr(r.CardDate),
 			Net:   amount(r.NetKopiyky, r.NetConfirmedByMemberID, r.NetConfirmedAt),
 			VAT:   amount(r.VatKopiyky, r.VatConfirmedByMemberID, r.VatConfirmedAt),

@@ -75,7 +75,7 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 	}
 	d := domain.PrintedDocument{
 		Kind: "estimate", Number: "14", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
-		Subject: "Заміна циркуляційного насоса", DueText: "10 днів", Total: "51 300,00", VAT: "8 550,00", Currency: "UAH",
+		CounterpartyCode: "12345678", Subject: "Заміна циркуляційного насоса", DueText: "10 днів", Total: "51 300,00", VAT: "8 550,00", Currency: "UAH",
 	}
 	switch scenario {
 	case "several_totals":
@@ -114,11 +114,11 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 		}
 		found = []domain.FoundDocument{
 			{FirstPage: 1, LastPage: 1, Printed: domain.PrintedDocument{
-				Kind: "invoice", Number: "7/26", DocumentDate: "2026-12-01", Counterparty: "ФОП Тестовий Тест",
+				Kind: "invoice", Number: "7/26", DocumentDate: "2026-12-01", Counterparty: "ФОП Тестовий Тест", CounterpartyCode: "87654321",
 				Subject: "Постачання насоса", Net: "10 000,00", VAT: "2 000,00", Total: "12 000,00", Currency: "UAH",
 			}},
 			{FirstPage: second, LastPage: second, Printed: domain.PrintedDocument{
-				Kind: "estimate", Number: "15", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»",
+				Kind: "estimate", Number: "15", DocumentDate: "2026-12-01", Counterparty: "ТОВ «Приклад-Сервіс»", CounterpartyCode: "12345678",
 				Subject: "Монтаж насоса", DueText: "10 днів", Net: "5 000,00", VAT: "1 000,00", Total: "6 000,00", Currency: "UAH",
 			}},
 		}

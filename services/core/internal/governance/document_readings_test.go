@@ -24,6 +24,7 @@ type readingJSON struct {
 	Number       *string `json:"number"`
 	Date         *string `json:"document_date"`
 	Counterparty *string `json:"counterparty"`
+	Code         *string `json:"counterparty_code"`
 	Net          *int64  `json:"net_kopiyky"`
 	VAT          *int64  `json:"vat_kopiyky"`
 	Total        *int64  `json:"total_kopiyky"`

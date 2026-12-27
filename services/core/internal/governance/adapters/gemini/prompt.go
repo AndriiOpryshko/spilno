@@ -13,6 +13,7 @@ kind: estimate, invoice, contract, act or other.
 number: the number of the document, without "№".
 document_date: the date of the document itself, as YYYY-MM-DD.
 counterparty: the other side, meaning the supplier or contractor, never the condominium (ОСББ).
+counterparty_code: the ЄДРПОУ of that other side, exactly 8 digits. Never a РНОКПП or ІПН, the 10-digit tax number of a person: use null then.
 subject: short, in the document's own words: what is bought or done, never a term.
 due_text: the term, as written (строк or термін виконання, поставки or дії, for example "Строк виконання: 10 днів"). A term always goes here and never into subject.
 net (the sum "без ПДВ"), vat ("ПДВ") and total (the sum to be paid): the printed strings of digits, without the currency.
@@ -30,17 +31,18 @@ func schema() map[string]any {
 		return field
 	}
 	properties := map[string]any{
-		"kind":          text("type of the document", "estimate", "invoice", "contract", "act", "other"),
-		"number":        text("number without №"),
-		"document_date": text("YYYY-MM-DD"),
-		"counterparty":  text("supplier or contractor"),
-		"subject":       text("short subject"),
-		"due_text":      text("term as written"),
-		"net":           text("sum without VAT, as printed"),
-		"vat":           text("VAT, as printed"),
-		"total":         text("total to pay, as printed"),
-		"currency":      text("ISO code"),
-		"amounts_issue": text("why the sums are null", "several_totals", "other_currency", "unreadable"),
+		"kind":              text("type of the document", "estimate", "invoice", "contract", "act", "other"),
+		"number":            text("number without №"),
+		"document_date":     text("YYYY-MM-DD"),
+		"counterparty":      text("supplier or contractor"),
+		"counterparty_code": text("ЄДРПОУ, 8 digits"),
+		"subject":           text("short subject"),
+		"due_text":          text("term as written"),
+		"net":               text("sum without VAT, as printed"),
+		"vat":               text("VAT, as printed"),
+		"total":             text("total to pay, as printed"),
+		"currency":          text("ISO code"),
+		"amounts_issue":     text("why the sums are null", "several_totals", "other_currency", "unreadable"),
 	}
 	page := func(description string) map[string]any {
 		return map[string]any{"type": "integer", "description": description}
@@ -50,8 +52,8 @@ func schema() map[string]any {
 	document := map[string]any{
 		"type":       "object",
 		"properties": properties,
-		"required": []any{"first_page", "last_page", "kind", "number", "document_date", "counterparty", "subject",
-			"due_text", "net", "vat", "total", "currency", "amounts_issue"},
+		"required": []any{"first_page", "last_page", "kind", "number", "document_date", "counterparty",
+			"counterparty_code", "subject", "due_text", "net", "vat", "total", "currency", "amounts_issue"},
 	}
 	return map[string]any{
 		"type":       "object",

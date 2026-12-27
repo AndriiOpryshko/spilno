@@ -242,17 +242,18 @@ func answer(response *genai.GenerateContentResponse) (ports.Reading, error) {
 	}
 	// null leaves a string empty and a page 0, which mean absent.
 	type printed struct {
-		Kind         string `json:"kind"`
-		Number       string `json:"number"`
-		DocumentDate string `json:"document_date"`
-		Counterparty string `json:"counterparty"`
-		Subject      string `json:"subject"`
-		DueText      string `json:"due_text"`
-		Net          string `json:"net"`
-		VAT          string `json:"vat"`
-		Total        string `json:"total"`
-		Currency     string `json:"currency"`
-		AmountsIssue string `json:"amounts_issue"`
+		Kind             string `json:"kind"`
+		Number           string `json:"number"`
+		DocumentDate     string `json:"document_date"`
+		Counterparty     string `json:"counterparty"`
+		CounterpartyCode string `json:"counterparty_code"`
+		Subject          string `json:"subject"`
+		DueText          string `json:"due_text"`
+		Net              string `json:"net"`
+		VAT              string `json:"vat"`
+		Total            string `json:"total"`
+		Currency         string `json:"currency"`
+		AmountsIssue     string `json:"amounts_issue"`
 	}
 	var answered struct {
 		Documents []struct {

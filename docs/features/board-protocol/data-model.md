@@ -545,7 +545,7 @@ Append-only (ADR-0019): every save and every confirmation inserts a full row; th
 | `number` | VARCHAR(100) | NULL | |
 | `document_date` | DATE | NULL | |
 | `counterparty` | VARCHAR(200) | NULL | May name a sole proprietor: never logged |
-| `counterparty_code` | VARCHAR(8) | NULL | ЄДРПОУ, eight digits; a person's ten-digit number is refused in `app` and never logged (AC-96) |
+| `counterparty_code` | VARCHAR(8) | NULL | ЄДРПОУ, eight digits; the contract pattern and `domain` refuse any other form, a person's ten-digit number among them, and never repeat it (AC-96); the API's answer to the pattern does not word why, the form does |
 | `subject` | VARCHAR(500) | NULL | |
 | `due_text` | VARCHAR(200) | NULL | «Строк виконання» as written: a date, a period or a condition |
 | `description` | VARCHAR(2000) | NULL | The person's own note |

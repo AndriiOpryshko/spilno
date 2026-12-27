@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { CheckForm } from './check-form';
 
@@ -43,9 +44,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
-const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
 
 describe('CheckForm required marks', () => {
   it('marks every field but the checkbox', () => {

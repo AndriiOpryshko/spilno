@@ -46,7 +46,7 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
     setFieldErrors({});
     setRefusal(undefined);
     // A partly typed date reads as '' and must not be saved as «no end».
-    if (e.currentTarget.querySelector<HTMLInputElement>('#roster-term_end')?.validity.badInput) return setFieldErrors({ term_end: uk.fund.partialDate });
+    if (e.currentTarget.querySelector<HTMLInputElement>('#roster-term_end')?.validity.badInput) return setFieldErrors({ term_end: uk.partialDate });
     const data = {
       full_name: values.full_name,
       sign_in_email: values.sign_in_email || null,

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { OperatorAssociations } from './associations';
 
@@ -82,9 +83,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-
-const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
-const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
 
 describe('OperatorAssociations', () => {
   it('marks the reason of the opened disable form, keeping its name', async () => {

@@ -3,6 +3,7 @@ import { expect, userEvent, within } from 'storybook/test';
 
 import { uk } from '@/i18n/uk';
 import { recordDecorator, stubRecord } from '@/test/record-story';
+import { starsIn } from '@/test/required-marks';
 
 import { FundForm } from './fund-form';
 
@@ -98,7 +99,7 @@ export const ReadOnly: Story = {
     await expect(canvas.getByRole('checkbox', { name: t.hasCompany })).toBeDisabled();
     await expect(canvas.queryByText(uk.requiredNote)).not.toBeInTheDocument();
     await expect(canvasElement.querySelector('[aria-required]')).toBeNull();
-    await expect(canvasElement.querySelectorAll('span[aria-hidden]:not(svg)')).toHaveLength(0);
+    await expect(starsIn(canvasElement)).toBe(0);
     for (const name of [uk.associationData.save, t.pick, t.change, t.remove]) await expect(canvas.queryByRole('button', { name })).not.toBeInTheDocument();
   },
 };

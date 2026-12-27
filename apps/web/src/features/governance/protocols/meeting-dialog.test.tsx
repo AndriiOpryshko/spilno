@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Protocol } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
+import { starsIn } from '@/test/required-marks';
 
 import { MeetingDialog } from './meeting-dialog';
 
@@ -29,7 +30,7 @@ describe('MeetingDialog required mark', () => {
     );
     const dialog = screen.getByRole('dialog');
     expect(Array.from(dialog.querySelectorAll('[aria-required]'))).toEqual([screen.getByLabelText(uk.protocols.dialog.date)]);
-    expect(dialog.querySelectorAll('span[aria-hidden]:not(svg)')).toHaveLength(1);
+    expect(starsIn(dialog)).toBe(1);
     expect(screen.getByText(uk.requiredNote)).toBeInTheDocument();
   });
 });

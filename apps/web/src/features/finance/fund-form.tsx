@@ -59,7 +59,7 @@ function unread(v: Values, form: HTMLFormElement) {
     if (readAmount(v[name]) === undefined) errors[name] = t.fieldErrors[name];
   }
   // A partly typed date reads as '' and must not be saved as «no date».
-  if (form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) errors.agreement_signed_on = t.partialDate;
+  if (form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) errors.agreement_signed_on = uk.partialDate;
   return errors;
 }
 

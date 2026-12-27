@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApplicationReview } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { ReviewPage } from './review-page';
 
@@ -107,6 +108,7 @@ async function renderPage() {
   });
   render(<RouterProvider router={router} />);
   await screen.findAllByText(/введено заявником/);
+  return client;
 }
 
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
@@ -117,9 +119,6 @@ async function openReject() {
   const dialog = await screen.findByRole('dialog');
   return { dialog, confirm: within(dialog).getByRole('button', { name: /Відхилити/ }), reason: within(dialog).getByLabelText(/Причина/) };
 }
-
-const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
-const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
 
 beforeEach(() => {
   review = pending;
@@ -155,7 +154,7 @@ describe('DecisionPanel on the review page', () => {
   });
 
   it('marks the document only while the names differ, and the rejection reason always', async () => {
-    await renderPage();
+    const client = await renderPage();
     const panel = () => documentField().closest('div')!.parentElement!;
     await screen.findByRole('button', { name: 'Схвалити' });
     expect(documentField()).not.toHaveAttribute('aria-required');
@@ -166,12 +165,12 @@ describe('DecisionPanel on the review page', () => {
     expect(reason).toHaveAttribute('aria-required', 'true');
     expect(starsIn(dialog)).toBe(1);
     expect(within(dialog).getByText(uk.requiredNote)).toBeInTheDocument();
-    cleanup();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
 
+    // The warning comes to the page that is already open, as after the check is recorded.
     review = { ...pending, warnings: [{ kind: 'name_mismatch', differing: [] }] as unknown as ApplicationReview['warnings'] };
-    await renderPage();
-    await screen.findByRole('button', { name: 'Схвалити' });
-    expect(documentField()).toHaveAttribute('aria-required', 'true');
+    await client.invalidateQueries();
+    await waitFor(() => expect(documentField()).toHaveAttribute('aria-required', 'true'));
     expect(starsIn(panel())).toBe(1);
     expect(within(panel()).getByText(uk.requiredNote)).toBeInTheDocument();
   });

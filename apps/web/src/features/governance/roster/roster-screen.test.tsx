@@ -8,6 +8,7 @@ import { getCreateBoardMemberUrl, getListBoardMembersUrl, getUpdateBoardMemberUr
 import type { AssociationCard, BoardMember } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { RosterScreen } from './roster-screen';
 
@@ -276,9 +277,6 @@ describe('RosterScreen: the mark follows the decision effect and kind (AC-20, AC
   });
 });
 
-const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
-const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
-
 describe('RosterScreen: required marks', () => {
   it('marks the name and the term start; an ended entry has no term start, so only the name', async () => {
     await renderScreen();
@@ -437,7 +435,7 @@ describe('RosterScreen: change a член правління (AC-09)', () => {
     Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
     fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
     expect(end).toHaveAttribute('aria-invalid', 'true');
-    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.fund.partialDate);
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.partialDate);
     expect(writes()).toEqual([]);
 
     Object.defineProperty(end, 'validity', { value: { badInput: false } });

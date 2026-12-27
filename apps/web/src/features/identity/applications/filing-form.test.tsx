@@ -4,6 +4,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { FilingForm } from './filing-form';
 
@@ -52,9 +53,6 @@ async function renderForm(kind: Kind) {
   render(<RouterProvider router={router} />);
   await screen.findByRole('button', { name: /Подати/ });
 }
-
-const starsIn = (element: Element) => element.querySelectorAll('span[aria-hidden]:not(svg)').length;
-const markedIn = (element: Element) => Array.from(element.querySelectorAll('[aria-required="true"]'), (c) => (c as HTMLInputElement).labels?.[0]?.textContent);
 
 function fillValid() {
   fireEvent.change(screen.getByLabelText(/ЄДРПОУ/), { target: { value: '12345678' } });
@@ -108,7 +106,7 @@ describe('FilingForm', () => {
     Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
     submit();
     expect(end).toHaveAttribute('aria-invalid', 'true');
-    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.fund.partialDate);
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.partialDate);
     expect(screen.getByRole('alert')).toHaveTextContent(uk.applications.invalid('Кінець строку'));
     expect(fetchMock).not.toHaveBeenCalled();
 

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardPosition } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
+import { starsIn } from '@/test/required-marks';
 
 import { rightsOf } from './use-rights';
 
@@ -400,7 +401,6 @@ describe('what only a hosted installation has', () => {
   });
 });
 
-const stars = (formElement: HTMLElement) => formElement.querySelectorAll('span[aria-hidden]:not(svg)').length;
 const data = uk.associationData;
 const dataForm = async () => within(await screen.findByRole('form', { name: data.title }));
 const field = (form: ReturnType<typeof within>, name: string) => form.getByLabelText(name);
@@ -429,7 +429,7 @@ describe('the first run', () => {
 
   it('asks for the three values only, lets one sign out, opens and lands in the settings', async () => {
     const { router, form, element } = await submit();
-    expect(stars(element)).toBe(3);
+    expect(starsIn(element)).toBe(3);
     expect(within(element).getByText(uk.requiredNote)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: uk.shell.signOut })).toBeInTheDocument();
     expect(form.getAllByRole('textbox')).toHaveLength(3);
@@ -716,7 +716,7 @@ describe('the requisites and the fund in the settings', () => {
     save(form);
     expect(await form.findByText(f.fieldErrors.contribution_kopiyky)).toBeInTheDocument();
     expect(form.getByText(f.fieldErrors.service_fee_kopiyky)).toBeInTheDocument();
-    expect(form.getByText(f.partialDate)).toBeInTheDocument();
+    expect(form.getByText(uk.partialDate)).toBeInTheDocument();
     expect(bodies).toEqual([]);
   });
 
@@ -952,7 +952,7 @@ describe('the requisites and the fund in the settings', () => {
     await waitFor(() => expect(note().length).toBeGreaterThan(0));
     const element = screen.getByRole('form', { name: f.title });
     expect(element.querySelector('[aria-required]')).toBeNull();
-    expect(stars(element)).toBe(0);
+    expect(starsIn(element)).toBe(0);
   });
 
   const marked = (form: ReturnType<typeof within>, names: string[]) => names.map((name) => form.getByLabelText(name).getAttribute('aria-required') === 'true');
@@ -965,7 +965,7 @@ describe('the requisites and the fund in the settings', () => {
     const element = await screen.findByRole('form', { name: title });
     const form = within(element);
     await waitFor(() => expect(marked(form, names)).toEqual(names.map(() => true)));
-    expect(stars(element)).toBe(names.length);
+    expect(starsIn(element)).toBe(names.length);
     expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
     cleanup();
     position = 'auditor';
@@ -973,7 +973,7 @@ describe('the requisites and the fund in the settings', () => {
     const read = within(await screen.findByRole('form', { name: title }));
     await waitFor(() => expect(read.getByLabelText(names[0]!)).toBeDisabled());
     expect(marked(read, names)).toEqual(names.map(() => false));
-    expect(stars(screen.getByRole('form', { name: title }))).toBe(0);
+    expect(starsIn(screen.getByRole('form', { name: title }))).toBe(0);
     expect(read.queryByText(uk.requiredNote)).toBeNull();
   });
 

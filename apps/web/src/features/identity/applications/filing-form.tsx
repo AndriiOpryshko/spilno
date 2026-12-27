@@ -99,9 +99,9 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
   const set = (name: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [name]: e.target.value }));
 
-  const refuseExtract = () => {
-    setFieldErrors({ extract: t.fieldErrors.extract ?? t.fieldInvalid });
-    setSummary(uk.applications.invalid(t.fieldNames.extract ?? ''));
+  const refuseField = (name: string, text: string) => {
+    setFieldErrors({ [name]: text });
+    setSummary(uk.applications.invalid(t.fieldNames[name] ?? ''));
   };
 
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -112,8 +112,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
     setFiled(false);
     // A partly typed date reads as '' and must not be sent as «no end».
     if (e.currentTarget.querySelector<HTMLInputElement>('#filing-term_end')?.validity.badInput) {
-      setFieldErrors({ term_end: uk.fund.partialDate });
-      setSummary(uk.applications.invalid(t.fieldNames.term_end ?? ''));
+      refuseField('term_end', uk.partialDate);
       return;
     }
     // A refused file is never sent: the other fields go without it, the server names what else is broken
@@ -138,7 +137,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
         if (knownRefusalMessage(problem)) {
           setRefusal(problem);
         } else if ((err as { status?: number }).status === 413) {
-          refuseExtract();
+          refuseField('extract', t.fieldErrors.extract ?? t.fieldInvalid);
         } else if (problem.errors?.length) {
           const reported = problem.errors.map((x) => x.pointer.replace(/^\//, '')).filter((name) => name in t.fieldNames);
           // The server leaves /extract out when the multipart file is empty next to other errors.

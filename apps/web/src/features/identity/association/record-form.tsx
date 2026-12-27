@@ -93,7 +93,12 @@ export function RecordForm<Values extends Record<string, string | boolean>>({ la
 
   const set = <K extends keyof Values>(name: K, value: Values[K]) => {
     setDone(false);
-    setEdits((v) => ({ ...v, [name]: value }));
+    setEdits((v) => {
+      const next = { ...v, [name]: value };
+      // The saved value is no edit and must follow the next read; during a save `current` is still the old one.
+      if (!save.isPending && value === current[name]) delete next[name];
+      return next;
+    });
   };
 
   return (

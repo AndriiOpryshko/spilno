@@ -773,6 +773,39 @@ describe('the requisites and the fund in the settings', () => {
     expect(flag(form, f.hasCompany)).not.toBeChecked();
   });
 
+  it('lets a flag ticked and unticked again follow the next read', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(flag(form, f.hasCompany));
+    // Somebody else saves a company meanwhile.
+    fund = { ...stored, contract_id: 'c1' };
+    await router.options.context.queryClient.refetchQueries();
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeChecked());
+    expect(field(form, f.companyName)).toHaveValue(stored.managing_company_name);
+    expect(await sent(form)).toEqual(stored);
+  });
+
+  it('keeps a value typed back to the old one while the save is in flight', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await held;
+      return fakeApi(input, init);
+    }));
+    open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.email, 'new@example.test');
+    save(form);
+    await waitFor(() => expect(form.getByRole('button', { name: uk.settings.save })).toBeDisabled());
+    typeIn(form, r.email, 'old@example.test');
+    answer();
+    expect(await form.findByText(r.saved)).toBeInTheDocument();
+    expect(field(form, r.email)).toHaveValue('old@example.test');
+  });
+
   it('asks before clearing the fund part, keeps everything on cancel and until the save', async () => {
     fund = { ...stored, contract_id: 'c1' };
     const form = await openFund();

@@ -5,6 +5,15 @@ export const uk = {
   hint: 'Підказка',
   confirmDelete: { confirm: 'Видалити', deleting: 'Видаляємо…', cancel: 'Скасувати' },
   app: { name: 'Спільно', search: 'Пошук і команди' },
+  search: {
+    hint: 'Відкриває сторінки, протоколи й документи та створює новий протокол. Стрілки вибирають рядок, Enter відкриває його.',
+    placeholder: 'Сторінка, протокол або документ',
+    commands: 'Команди',
+    pages: 'Сторінки',
+    loading: 'Шукаємо…',
+    nothing: 'Нічого не знайдено',
+    failed: 'Не вдалося знайти все. Спробуйте ще раз.',
+  },
   nav: { protocols: 'Протоколи', association: 'ОСББ', roster: 'Правління', registry: 'Реєстр протоколів', documents: 'Документи', settings: 'Налаштування' },
   shell: { home: 'Головна', back: 'Назад', menu: 'Меню', signOut: 'Вийти', siteNav: 'Навігація сайту', toProtocols: 'До протоколів', settingsTabs: 'Розділи налаштувань', viewOnly: 'Лише перегляд', adminViewOnly: 'Протоколи й документи: лише перегляд' },
   association: {

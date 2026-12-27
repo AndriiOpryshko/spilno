@@ -20,6 +20,8 @@ function slotText(slot: DecisionSlot | undefined) {
 function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: SignedProtocol) {
   if ('text' in fragment) return fragment.text;
   if ('slot' in fragment) return slotText(item.slots.find((s) => s.id === fragment.slot));
+  // No signed text holds a document value yet: T46 shows them in drafts, a later task freezes them.
+  if ('document' in fragment) return t.noValue;
   if (fragment.meeting === 'date') return formatDate(protocol.meeting.meeting_date);
   if (fragment.meeting === 'chair') return t.chair;
   return t.present(protocol.meeting_facts.present_member_ids.length);

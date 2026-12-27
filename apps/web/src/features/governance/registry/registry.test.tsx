@@ -75,7 +75,7 @@ const signed = {
     {
       id: agendaItemId,
       position: 1,
-      case_id: null,
+      case_id: null, description: null, documents: [],
       subject: 'Про затвердження договору на гідроізоляцію покрівлі',
       fragments: [{ text: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],
       wording_author_member_id: memberId,
@@ -213,7 +213,7 @@ afterEach(() => {
 describe('protocols that are not signed yet, on the registry page', () => {
   const summary = (n: number, state: string, titles: string[]) => ({
     id: `00000000-0000-7000-8000-00000000090${n}`, meeting_id: '00000000-0000-7000-8000-000000000f01', meeting_date: '2027-01-15',
-    state, revision: 1, number: null, created_at: `2026-12-2${n}T10:00:00Z`, case_titles: titles,
+    state, revision: 1, number: null, created_at: `2026-12-2${n}T10:00:00Z`, case_titles: titles, agenda_subjects: titles,
   });
   const section = () => screen.findByRole('region', { name: uk.registry.drafts.title });
 

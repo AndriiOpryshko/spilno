@@ -91,3 +91,47 @@ VALUES (
     sqlc.narg(net_confirmed_by_member_id), sqlc.narg(net_confirmed_at), sqlc.narg(vat_confirmed_by_member_id),
     sqlc.narg(vat_confirmed_at), sqlc.narg(total_confirmed_by_member_id), sqlc.narg(total_confirmed_at),
     sqlc.arg(amounts_state), sqlc.arg(created_by_member_id));
+
+-- name: ListDocumentUses :many
+-- For each requested document, the protocols (withdrawn ones left out) with an item linked to any ancestor or
+-- descendant version of it, newest meeting first. UNION stops a cycle.
+WITH RECURSIVE older AS (
+    SELECT a.id AS requested_id, a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = sqlc.arg(association_id) AND a.id = ANY(sqlc.arg(document_ids)::uuid[])
+    UNION
+    SELECT older.requested_id, b.id, b.previous_version_id FROM case_documents b
+    JOIN older ON b.id = older.previous_version_id
+    WHERE b.association_id = sqlc.arg(association_id)
+), newer AS (
+    SELECT n.id AS requested_id, n.id FROM case_documents n
+    WHERE n.association_id = sqlc.arg(association_id) AND n.id = ANY(sqlc.arg(document_ids)::uuid[])
+    UNION
+    SELECT newer.requested_id, m.id FROM case_documents m
+    JOIN newer ON m.previous_version_id = newer.id
+    WHERE m.association_id = sqlc.arg(association_id)
+), chain AS (
+    SELECT older.requested_id, older.id FROM older
+    UNION
+    SELECT newer.requested_id, newer.id FROM newer
+)
+SELECT u.document_id, u.protocol_id, u.held_at, u.state
+FROM (
+    SELECT DISTINCT chain.requested_id AS document_id, p.id AS protocol_id, m.held_at, p.state
+    FROM chain
+    JOIN agenda_item_documents l ON l.document_id = chain.id AND l.association_id = sqlc.arg(association_id)
+    JOIN agenda_items i ON i.id = l.agenda_item_id AND i.association_id = l.association_id
+    JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+    JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+    WHERE p.state <> 'withdrawn'
+) u
+ORDER BY u.document_id, u.held_at DESC, u.protocol_id DESC;
+
+-- name: ListCardRevisions :many
+-- Every card revision of the documents, oldest first.
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+       c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
+FROM document_card_revisions c
+WHERE c.association_id = sqlc.arg(association_id) AND c.document_id = ANY(sqlc.arg(document_ids)::uuid[])
+ORDER BY c.created_at, c.id;

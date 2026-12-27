@@ -83,6 +83,12 @@ func (h *Handler) GetSignedProtocol(ctx context.Context, req gen.GetSignedProtoc
 	if err := json.Unmarshal(snap.Payload, &out); err != nil {
 		return nil, fmt.Errorf("decode snapshot of protocol %s: %w", snap.ProtocolID, err)
 	}
+	// A snapshot frozen before items had documents answers an empty list, not null.
+	for i := range out.AgendaItems {
+		if out.AgendaItems[i].Documents == nil {
+			out.AgendaItems[i].Documents = []gen.AgendaItemDocument{}
+		}
+	}
 	out.ProtocolId = snap.ProtocolID
 	out.Number = int32(snap.Number)
 	out.MeetingDate = openapi_types.Date{Time: snap.MeetingDate}

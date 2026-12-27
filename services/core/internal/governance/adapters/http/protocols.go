@@ -120,7 +120,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
 			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: int32Ptr(p.Number),
-			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles,
+			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
 		}
 	}
 	if page.NextCursor != "" {
@@ -172,6 +172,7 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		RosterInForce: make([]gen.BoardMember, len(v.Roster)),
 		AgendaItems:   make([]gen.AgendaItem, len(r.Items)),
 		Documents:     make([]gen.CaseDocument, len(v.Documents)),
+		BeforePdf:     []gen.BeforePdfIssue{}, // filled by the next piece of T46
 		// Poll rounds and print copies arrive with board-protocol T26 and T28.
 		PollRounds:  []gen.PollRound{},
 		PrintCopies: []gen.PrintCopy{},
@@ -213,7 +214,7 @@ func agendaItemToAPI(it ports.AgendaItemRecord) (gen.AgendaItem, error) {
 	}
 	cur := it.Versions[len(it.Versions)-1]
 	out := gen.AgendaItem{
-		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject,
+		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description, Documents: []gen.AgendaItemDocument{},
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),
 	}

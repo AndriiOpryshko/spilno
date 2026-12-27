@@ -11,6 +11,60 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteAgendaItem = `-- name: DeleteAgendaItem :execrows
+WITH items AS (
+    SELECT agenda_items.id FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.protocol_id = $2 AND agenda_items.id = $3
+), slots AS (
+    SELECT decision_slots.id FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.agenda_item_id IN (SELECT items.id FROM items)
+), d1 AS (
+    DELETE FROM slot_confirmations WHERE slot_confirmations.association_id = $1 AND slot_confirmations.slot_id IN (SELECT slots.id FROM slots)
+), d2 AS (
+    DELETE FROM slot_values WHERE slot_values.association_id = $1 AND slot_values.slot_id IN (SELECT slots.id FROM slots)
+), d3 AS (
+    DELETE FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.id IN (SELECT slots.id FROM slots)
+), d4 AS (
+    DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = $1 AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d5 AS (
+    DELETE FROM agenda_item_documents WHERE agenda_item_documents.association_id = $1 AND agenda_item_documents.agenda_item_id IN (SELECT items.id FROM items)
+)
+DELETE FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.id IN (SELECT items.id FROM items)
+`
+
+type DeleteAgendaItemParams struct {
+	AssociationID pgtype.UUID
+	ProtocolID    pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// One statement, like DeleteProtocolDraft; the row count is that of the item. Poll votes are not deleted: their
+// foreign key refuses the statement.
+func (q *Queries) DeleteAgendaItem(ctx context.Context, arg DeleteAgendaItemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAgendaItem, arg.AssociationID, arg.ProtocolID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteAgendaItemDocument = `-- name: DeleteAgendaItemDocument :execrows
+DELETE FROM agenda_item_documents
+WHERE association_id = $1 AND agenda_item_id = $2 AND id = $3
+`
+
+type DeleteAgendaItemDocumentParams struct {
+	AssociationID pgtype.UUID
+	AgendaItemID  pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) DeleteAgendaItemDocument(ctx context.Context, arg DeleteAgendaItemDocumentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAgendaItemDocument, arg.AssociationID, arg.AgendaItemID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertAgendaItem = `-- name: InsertAgendaItem :exec
 
 INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id)
@@ -41,12 +95,39 @@ func (q *Queries) InsertAgendaItem(ctx context.Context, arg InsertAgendaItemPara
 	return err
 }
 
+const insertAgendaItemDocument = `-- name: InsertAgendaItemDocument :exec
+INSERT INTO agenda_item_documents (id, association_id, agenda_item_id, document_id, created_by_member_id)
+VALUES ($1, $2, $3, $4,
+        $5)
+ON CONFLICT DO NOTHING
+`
+
+type InsertAgendaItemDocumentParams struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	AgendaItemID      pgtype.UUID
+	DocumentID        pgtype.UUID
+	CreatedByMemberID pgtype.UUID
+}
+
+// A document the item already has stays as it is (ADR-0020).
+func (q *Queries) InsertAgendaItemDocument(ctx context.Context, arg InsertAgendaItemDocumentParams) error {
+	_, err := q.db.Exec(ctx, insertAgendaItemDocument,
+		arg.ID,
+		arg.AssociationID,
+		arg.AgendaItemID,
+		arg.DocumentID,
+		arg.CreatedByMemberID,
+	)
+	return err
+}
+
 const insertAgendaItemVersion = `-- name: InsertAgendaItemVersion :exec
 INSERT INTO agenda_item_versions (id, association_id, agenda_item_id, protocol_revision, subject, fragments,
-                                  author_member_id, created_at)
+                                  author_member_id, created_at, description)
 VALUES ($1, $2, $3, $4,
         $5, $6, $7,
-        COALESCE($8::timestamptz, now()))
+        COALESCE($8::timestamptz, now()), $9)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -59,6 +140,7 @@ type InsertAgendaItemVersionParams struct {
 	Fragments        []byte
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	Description      pgtype.Text
 }
 
 func (q *Queries) InsertAgendaItemVersion(ctx context.Context, arg InsertAgendaItemVersionParams) error {
@@ -71,12 +153,62 @@ func (q *Queries) InsertAgendaItemVersion(ctx context.Context, arg InsertAgendaI
 		arg.Fragments,
 		arg.AuthorMemberID,
 		arg.CreatedAt,
+		arg.Description,
 	)
 	return err
 }
 
+const listAgendaItemDocuments = `-- name: ListAgendaItemDocuments :many
+SELECT l.id, l.agenda_item_id, l.document_id, l.created_by_member_id, l.created_at
+FROM agenda_item_documents l
+JOIN agenda_items i ON i.id = l.agenda_item_id AND i.association_id = l.association_id
+WHERE l.association_id = $1 AND i.protocol_id = $2
+ORDER BY l.created_at, l.id
+`
+
+type ListAgendaItemDocumentsParams struct {
+	AssociationID pgtype.UUID
+	ProtocolID    pgtype.UUID
+}
+
+type ListAgendaItemDocumentsRow struct {
+	ID                pgtype.UUID
+	AgendaItemID      pgtype.UUID
+	DocumentID        pgtype.UUID
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+}
+
+// The links of every item of the protocol in the order they were made: rows of one transaction share
+// created_at, their uuid v7 ids keep the order.
+func (q *Queries) ListAgendaItemDocuments(ctx context.Context, arg ListAgendaItemDocumentsParams) ([]ListAgendaItemDocumentsRow, error) {
+	rows, err := q.db.Query(ctx, listAgendaItemDocuments, arg.AssociationID, arg.ProtocolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgendaItemDocumentsRow
+	for rows.Next() {
+		var i ListAgendaItemDocumentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgendaItemID,
+			&i.DocumentID,
+			&i.CreatedByMemberID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgendaItemVersions = `-- name: ListAgendaItemVersions :many
-SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at
+SELECT v.id, v.agenda_item_id, v.protocol_revision, v.subject, v.fragments, v.author_member_id, v.created_at, v.description
 FROM agenda_item_versions v
 JOIN agenda_items i ON i.id = v.agenda_item_id AND i.association_id = v.association_id
 WHERE v.association_id = $1 AND i.protocol_id = $2
@@ -96,6 +228,7 @@ type ListAgendaItemVersionsRow struct {
 	Fragments        []byte
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	Description      pgtype.Text
 }
 
 // Every wording of the protocol's items, oldest first per item. Served by
@@ -117,6 +250,7 @@ func (q *Queries) ListAgendaItemVersions(ctx context.Context, arg ListAgendaItem
 			&i.Fragments,
 			&i.AuthorMemberID,
 			&i.CreatedAt,
+			&i.Description,
 		); err != nil {
 			return nil, err
 		}

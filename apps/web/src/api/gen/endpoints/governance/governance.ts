@@ -26,6 +26,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AgendaItemDocumentsInput,
   AgendaItemFromCaseInput,
   AgendaItemWordingInput,
   AssistantTurnAccepted,
@@ -43,6 +44,7 @@ import type {
   CaseInput,
   CasePage,
   DecisionSlotInput,
+  DeleteAgendaItemParams,
   DeleteProtocolDraftParams,
   DocumentAmountConfirmation,
   DocumentCardConflictResponse,
@@ -61,6 +63,7 @@ import type {
   MeetingPage,
   MemberOrDisabledResponse,
   NewMeeting,
+  NewProtocolInput,
   NotCurrentMemberResponse,
   NotFoundResponse,
   PayloadTooLargeResponse,
@@ -69,6 +72,7 @@ import type {
   Problem,
   Protocol,
   ProtocolEditConflictResponse,
+  ProtocolMeetingInput,
   ProtocolRevisionInput,
   ProtocolSummaryPage,
   ProtocolWithJob,
@@ -80,6 +84,7 @@ import type {
   SlotConfirmationInput,
   SlotCorrectionInput,
   StorageUnavailableResponse,
+  UnlinkAgendaItemDocumentParams,
   UnprocessableEntityResponse,
   ValidationFailedResponse,
   WithdrawalInput
@@ -3378,6 +3383,142 @@ export const useRetryJob = <TError = globalThis.Error & { info?: SessionRequired
       > => {
       return useMutation(getRetryJobMutationOptions(options), queryClient);
     }
+    export type createProtocolResponse201 = {
+  data: Protocol
+  status: 201
+}
+
+export type createProtocolResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type createProtocolResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type createProtocolResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type createProtocolResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type createProtocolResponseSuccess = (createProtocolResponse201) & {
+  headers: Headers;
+};
+export type createProtocolResponseError = (createProtocolResponse401 | createProtocolResponse403 | createProtocolResponse409 | createProtocolResponse422) & {
+  headers: Headers;
+};
+
+export const getCreateProtocolUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols`
+}
+
+/**
+ * Creates the meeting and its чернетка with one empty agenda item in one transaction. The meeting is titled
+ * «Засідання правління»; its time of day is not asked and never shown.
+ * @summary Start a protocol from a meeting date (AC-55)
+ */
+export const createProtocol = async (associationId: string,
+    newProtocolInput: NewProtocolInput, options?: RequestInit): Promise<createProtocolResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCreateProtocolUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(newProtocolInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: createProtocolResponseError['data'], status?: number} = new globalThis.Error();
+    const data : createProtocolResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: createProtocolResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createProtocolResponseSuccess
+}
+
+
+
+
+
+export const getCreateProtocolMutationKey = () => ['createProtocol'] as const;
+
+export const getCreateProtocolMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProtocol>>, TError,CreateProtocolMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createProtocol>>, TError,CreateProtocolMutationVariables, TContext> => {
+
+const mutationKey = getCreateProtocolMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createProtocol>>, CreateProtocolMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  createProtocol(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateProtocolMutationResult = NonNullable<Awaited<ReturnType<typeof createProtocol>>>
+    export type CreateProtocolMutationBody = NewProtocolInput
+    export type CreateProtocolMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }
+    export type CreateProtocolMutationVariables = {associationId: string;data: NewProtocolInput}
+
+    /**
+ * @summary Start a protocol from a meeting date (AC-55)
+ */
+export const useCreateProtocol = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProtocol>>, TError,CreateProtocolMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createProtocol>>,
+        TError,
+        CreateProtocolMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateProtocolMutationOptions(options), queryClient);
+    }
     export type listProtocolsResponse200 = {
   data: ProtocolSummaryPage
   status: 200
@@ -3820,6 +3961,713 @@ export const useDeleteProtocolDraft = <TError = globalThis.Error & { info?: Sess
       > => {
       return useMutation(getDeleteProtocolDraftMutationOptions(options), queryClient);
     }
+    export type updateProtocolMeetingResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type updateProtocolMeetingResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type updateProtocolMeetingResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type updateProtocolMeetingResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type updateProtocolMeetingResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type updateProtocolMeetingResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type updateProtocolMeetingResponseSuccess = (updateProtocolMeetingResponse200) & {
+  headers: Headers;
+};
+export type updateProtocolMeetingResponseError = (updateProtocolMeetingResponse401 | updateProtocolMeetingResponse403 | updateProtocolMeetingResponse404 | updateProtocolMeetingResponse409 | updateProtocolMeetingResponse422) & {
+  headers: Headers;
+};
+
+export const getUpdateProtocolMeetingUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/meeting`
+}
+
+/**
+ * A changed date moves the start and the end of the meeting by the same number of days. A головуючий who is not
+ * on the board on the date is a 422 at `/chair_board_member_id`.
+ * @summary Change the meeting date or головуючий of a чернетка (AC-56)
+ */
+export const updateProtocolMeeting = async (associationId: string,
+    protocolId: string,
+    protocolMeetingInput: ProtocolMeetingInput, options?: RequestInit): Promise<updateProtocolMeetingResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getUpdateProtocolMeetingUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolMeetingInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: updateProtocolMeetingResponseError['data'], status?: number} = new globalThis.Error();
+    const data : updateProtocolMeetingResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: updateProtocolMeetingResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as updateProtocolMeetingResponseSuccess
+}
+
+
+
+
+
+export const getUpdateProtocolMeetingMutationKey = () => ['updateProtocolMeeting'] as const;
+
+export const getUpdateProtocolMeetingMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProtocolMeeting>>, TError,UpdateProtocolMeetingMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof updateProtocolMeeting>>, TError,UpdateProtocolMeetingMutationVariables, TContext> => {
+
+const mutationKey = getUpdateProtocolMeetingMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateProtocolMeeting>>, UpdateProtocolMeetingMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  updateProtocolMeeting(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateProtocolMeetingMutationResult = NonNullable<Awaited<ReturnType<typeof updateProtocolMeeting>>>
+    export type UpdateProtocolMeetingMutationBody = ProtocolMeetingInput
+    export type UpdateProtocolMeetingMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type UpdateProtocolMeetingMutationVariables = {associationId: string;protocolId: string;data: ProtocolMeetingInput}
+
+    /**
+ * @summary Change the meeting date or головуючий of a чернетка (AC-56)
+ */
+export const useUpdateProtocolMeeting = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateProtocolMeeting>>, TError,UpdateProtocolMeetingMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof updateProtocolMeeting>>,
+        TError,
+        UpdateProtocolMeetingMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateProtocolMeetingMutationOptions(options), queryClient);
+    }
+    export type addAgendaItemResponse201 = {
+  data: Protocol
+  status: 201
+}
+
+export type addAgendaItemResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type addAgendaItemResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type addAgendaItemResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type addAgendaItemResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type addAgendaItemResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type addAgendaItemResponseSuccess = (addAgendaItemResponse201) & {
+  headers: Headers;
+};
+export type addAgendaItemResponseError = (addAgendaItemResponse401 | addAgendaItemResponse403 | addAgendaItemResponse404 | addAgendaItemResponse409 | addAgendaItemResponse422) & {
+  headers: Headers;
+};
+
+export const getAddAgendaItemUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items`
+}
+
+/**
+ * @summary Add an empty item at the end of a чернетка (AC-57)
+ */
+export const addAgendaItem = async (associationId: string,
+    protocolId: string,
+    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<addAgendaItemResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getAddAgendaItemUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolRevisionInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: addAgendaItemResponseError['data'], status?: number} = new globalThis.Error();
+    const data : addAgendaItemResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: addAgendaItemResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as addAgendaItemResponseSuccess
+}
+
+
+
+
+
+export const getAddAgendaItemMutationKey = () => ['addAgendaItem'] as const;
+
+export const getAddAgendaItemMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAgendaItem>>, TError,AddAgendaItemMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof addAgendaItem>>, TError,AddAgendaItemMutationVariables, TContext> => {
+
+const mutationKey = getAddAgendaItemMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof addAgendaItem>>, AddAgendaItemMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  addAgendaItem(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AddAgendaItemMutationResult = NonNullable<Awaited<ReturnType<typeof addAgendaItem>>>
+    export type AddAgendaItemMutationBody = ProtocolRevisionInput
+    export type AddAgendaItemMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type AddAgendaItemMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
+
+    /**
+ * @summary Add an empty item at the end of a чернетка (AC-57)
+ */
+export const useAddAgendaItem = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAgendaItem>>, TError,AddAgendaItemMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof addAgendaItem>>,
+        TError,
+        AddAgendaItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getAddAgendaItemMutationOptions(options), queryClient);
+    }
+    export type deleteAgendaItemResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type deleteAgendaItemResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteAgendaItemResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteAgendaItemResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteAgendaItemResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type deleteAgendaItemResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type deleteAgendaItemResponseSuccess = (deleteAgendaItemResponse200) & {
+  headers: Headers;
+};
+export type deleteAgendaItemResponseError = (deleteAgendaItemResponse401 | deleteAgendaItemResponse403 | deleteAgendaItemResponse404 | deleteAgendaItemResponse409 | deleteAgendaItemResponse422) & {
+  headers: Headers;
+};
+
+export const getDeleteAgendaItemUrl = (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    params: DeleteAgendaItemParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}`
+}
+
+/**
+ * Its documents stay in the library. Positions are not reused, so clients number the items by order.
+ * @summary Delete an item of a чернетка with its text, description and earlier values (AC-57)
+ */
+export const deleteAgendaItem = async (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    params: DeleteAgendaItemParams, options?: RequestInit): Promise<deleteAgendaItemResponseSuccess> => {
+
+  const res = await fetch(getDeleteAgendaItemUrl(associationId,protocolId,agendaItemId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteAgendaItemResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteAgendaItemResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteAgendaItemResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as deleteAgendaItemResponseSuccess
+}
+
+
+
+
+
+export const getDeleteAgendaItemMutationKey = () => ['deleteAgendaItem'] as const;
+
+export const getDeleteAgendaItemMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAgendaItem>>, TError,DeleteAgendaItemMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAgendaItem>>, TError,DeleteAgendaItemMutationVariables, TContext> => {
+
+const mutationKey = getDeleteAgendaItemMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAgendaItem>>, DeleteAgendaItemMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,params} = props ?? {};
+
+          return  deleteAgendaItem(associationId,protocolId,agendaItemId,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAgendaItemMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAgendaItem>>>
+
+    export type DeleteAgendaItemMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type DeleteAgendaItemMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;params: DeleteAgendaItemParams}
+
+    /**
+ * @summary Delete an item of a чернетка with its text, description and earlier values (AC-57)
+ */
+export const useDeleteAgendaItem = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAgendaItem>>, TError,DeleteAgendaItemMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAgendaItem>>,
+        TError,
+        DeleteAgendaItemMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteAgendaItemMutationOptions(options), queryClient);
+    }
+    export type linkAgendaItemDocumentsResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type linkAgendaItemDocumentsResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type linkAgendaItemDocumentsResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type linkAgendaItemDocumentsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type linkAgendaItemDocumentsResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type linkAgendaItemDocumentsResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type linkAgendaItemDocumentsResponseSuccess = (linkAgendaItemDocumentsResponse200) & {
+  headers: Headers;
+};
+export type linkAgendaItemDocumentsResponseError = (linkAgendaItemDocumentsResponse401 | linkAgendaItemDocumentsResponse403 | linkAgendaItemDocumentsResponse404 | linkAgendaItemDocumentsResponse409 | linkAgendaItemDocumentsResponse422) & {
+  headers: Headers;
+};
+
+export const getLinkAgendaItemDocumentsUrl = (associationId: string,
+    protocolId: string,
+    agendaItemId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/documents`
+}
+
+/**
+ * All or none. A document the item already rests on, in any version, is skipped. An id the association does not
+ * have is a 422 at `/document_ids/<index>`, the same for a missing and a foreign one.
+ * @summary Rest an item on documents of the library (AC-58)
+ */
+export const linkAgendaItemDocuments = async (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    agendaItemDocumentsInput: AgendaItemDocumentsInput, options?: RequestInit): Promise<linkAgendaItemDocumentsResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getLinkAgendaItemDocumentsUrl(associationId,protocolId,agendaItemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(agendaItemDocumentsInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: linkAgendaItemDocumentsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : linkAgendaItemDocumentsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: linkAgendaItemDocumentsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as linkAgendaItemDocumentsResponseSuccess
+}
+
+
+
+
+
+export const getLinkAgendaItemDocumentsMutationKey = () => ['linkAgendaItemDocuments'] as const;
+
+export const getLinkAgendaItemDocumentsMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkAgendaItemDocuments>>, TError,LinkAgendaItemDocumentsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof linkAgendaItemDocuments>>, TError,LinkAgendaItemDocumentsMutationVariables, TContext> => {
+
+const mutationKey = getLinkAgendaItemDocumentsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof linkAgendaItemDocuments>>, LinkAgendaItemDocumentsMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,data} = props ?? {};
+
+          return  linkAgendaItemDocuments(associationId,protocolId,agendaItemId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type LinkAgendaItemDocumentsMutationResult = NonNullable<Awaited<ReturnType<typeof linkAgendaItemDocuments>>>
+    export type LinkAgendaItemDocumentsMutationBody = AgendaItemDocumentsInput
+    export type LinkAgendaItemDocumentsMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type LinkAgendaItemDocumentsMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;data: AgendaItemDocumentsInput}
+
+    /**
+ * @summary Rest an item on documents of the library (AC-58)
+ */
+export const useLinkAgendaItemDocuments = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof linkAgendaItemDocuments>>, TError,LinkAgendaItemDocumentsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof linkAgendaItemDocuments>>,
+        TError,
+        LinkAgendaItemDocumentsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getLinkAgendaItemDocumentsMutationOptions(options), queryClient);
+    }
+    export type unlinkAgendaItemDocumentResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type unlinkAgendaItemDocumentResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type unlinkAgendaItemDocumentResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type unlinkAgendaItemDocumentResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type unlinkAgendaItemDocumentResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type unlinkAgendaItemDocumentResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type unlinkAgendaItemDocumentResponseSuccess = (unlinkAgendaItemDocumentResponse200) & {
+  headers: Headers;
+};
+export type unlinkAgendaItemDocumentResponseError = (unlinkAgendaItemDocumentResponse401 | unlinkAgendaItemDocumentResponse403 | unlinkAgendaItemDocumentResponse404 | unlinkAgendaItemDocumentResponse409 | unlinkAgendaItemDocumentResponse422) & {
+  headers: Headers;
+};
+
+export const getUnlinkAgendaItemDocumentUrl = (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    itemDocumentId: string,
+    params: UnlinkAgendaItemDocumentParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/documents/${itemDocumentId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/documents/${itemDocumentId}`
+}
+
+/**
+ * Refused with 409 `governance.document_in_text` while the current text of the item holds a value of the document.
+ * @summary Remove a document from an item; it stays in the library (AC-63)
+ */
+export const unlinkAgendaItemDocument = async (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    itemDocumentId: string,
+    params: UnlinkAgendaItemDocumentParams, options?: RequestInit): Promise<unlinkAgendaItemDocumentResponseSuccess> => {
+
+  const res = await fetch(getUnlinkAgendaItemDocumentUrl(associationId,protocolId,agendaItemId,itemDocumentId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: unlinkAgendaItemDocumentResponseError['data'], status?: number} = new globalThis.Error();
+    const data : unlinkAgendaItemDocumentResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: unlinkAgendaItemDocumentResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as unlinkAgendaItemDocumentResponseSuccess
+}
+
+
+
+
+
+export const getUnlinkAgendaItemDocumentMutationKey = () => ['unlinkAgendaItemDocument'] as const;
+
+export const getUnlinkAgendaItemDocumentMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkAgendaItemDocument>>, TError,UnlinkAgendaItemDocumentMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof unlinkAgendaItemDocument>>, TError,UnlinkAgendaItemDocumentMutationVariables, TContext> => {
+
+const mutationKey = getUnlinkAgendaItemDocumentMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof unlinkAgendaItemDocument>>, UnlinkAgendaItemDocumentMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,itemDocumentId,params} = props ?? {};
+
+          return  unlinkAgendaItemDocument(associationId,protocolId,agendaItemId,itemDocumentId,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UnlinkAgendaItemDocumentMutationResult = NonNullable<Awaited<ReturnType<typeof unlinkAgendaItemDocument>>>
+
+    export type UnlinkAgendaItemDocumentMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type UnlinkAgendaItemDocumentMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;itemDocumentId: string;params: UnlinkAgendaItemDocumentParams}
+
+    /**
+ * @summary Remove a document from an item; it stays in the library (AC-63)
+ */
+export const useUnlinkAgendaItemDocument = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof unlinkAgendaItemDocument>>, TError,UnlinkAgendaItemDocumentMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof unlinkAgendaItemDocument>>,
+        TError,
+        UnlinkAgendaItemDocumentMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUnlinkAgendaItemDocumentMutationOptions(options), queryClient);
+    }
     export type listAssistantTurnsResponse200 = {
   data: AssistantTurnPage
   status: 200
@@ -4038,7 +4886,8 @@ export const getSaveAgendaItemWordingUrl = (associationId: string,
 
 /**
  * Any current член правління may edit. Saves a new wording version with its author and time; every
- * slot keeps its value and source. A draft готовий до голосування / готовий до підпису returns to
+ * slot keeps its value and source. A `document` or `slot` that is not of this item is a 422 at
+ * `/fragments/<index>`. A draft готовий до голосування / готовий до підпису returns to
  * чернетка: the open round closes, the print copy is voided, the number stays.
  * @summary Reword an agenda item's subject and text (AC-29, AC-05d, AC-14b, Flows 1, 3)
  */

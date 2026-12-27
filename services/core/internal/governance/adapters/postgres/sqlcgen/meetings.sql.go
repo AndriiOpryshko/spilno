@@ -138,3 +138,32 @@ func (q *Queries) ListMeetings(ctx context.Context, arg ListMeetingsParams) ([]M
 	}
 	return items, nil
 }
+
+const updateMeeting = `-- name: UpdateMeeting :execrows
+UPDATE meetings
+SET held_at = $1, ends_at = $2, chair_board_member_id = $3
+WHERE association_id = $4 AND id = $5
+`
+
+type UpdateMeetingParams struct {
+	HeldAt             pgtype.Timestamptz
+	EndsAt             pgtype.Timestamptz
+	ChairBoardMemberID pgtype.UUID
+	AssociationID      pgtype.UUID
+	ID                 pgtype.UUID
+}
+
+// updated_at is set by the table's trigger.
+func (q *Queries) UpdateMeeting(ctx context.Context, arg UpdateMeetingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateMeeting,
+		arg.HeldAt,
+		arg.EndsAt,
+		arg.ChairBoardMemberID,
+		arg.AssociationID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}

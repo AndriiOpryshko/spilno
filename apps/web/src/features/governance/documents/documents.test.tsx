@@ -47,6 +47,7 @@ const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
 });
 const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): LibraryDocumentDetail => ({
   id,
+  used_in: [],
   file: {
     id: id.replace('000d0', '000700'),
     original_name: `koshtorys-${id.slice(-1)}.pdf`,

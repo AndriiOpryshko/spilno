@@ -1619,6 +1619,7 @@ components:
             draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
             protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
             transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+            document_in_text: { $ref: "#/components/examples/DocumentInText" }
 
   examples:
     SessionRequired:
@@ -1730,6 +1731,8 @@ components:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
     CaseInUse:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: За цією справою вже є протокол }
+    DocumentInText:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
     DraftRevisionConflict:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.draft_revision_conflict, detail: Чернетку змінено, оновіть сторінку }
     ProtocolLocked:

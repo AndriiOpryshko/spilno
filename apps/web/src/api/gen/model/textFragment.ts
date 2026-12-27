@@ -6,12 +6,18 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { DocumentTextField } from './documentTextField';
 
 /**
- * ADR-0011 — a plain text fragment, a slot placeholder, or a meeting fact.
+ * ADR-0011, ADR-0020 — a plain text fragment, a slot placeholder, a meeting fact, or a value of a document card.
  */
 export type TextFragment = {
+  /** @maxLength 10000 */
   text: string;
+} | {
+  /** An `AgendaItemDocument.id` of the same item. */
+  document: string;
+  field: DocumentTextField;
 } | {
   slot: string;
 } | {

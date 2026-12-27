@@ -17,6 +17,8 @@ export interface ProtocolSummary {
   /** @nullable */
   number: number | null;
   created_at: string;
-  /** Titles of the справи on the agenda, in agenda order. */
+  /** Titles of the справи on the agenda, in agenda order. The page shows `agenda_subjects` instead. */
   case_titles: string[];
+  /** Names of the items that have one, in agenda order. */
+  agenda_subjects: string[];
 }

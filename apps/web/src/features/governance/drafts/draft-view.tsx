@@ -168,6 +168,8 @@ function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: Protoc
     }
     return value.text_value ?? uk.decisionSlot.noValue;
   }
+  // Document values are shown by the protocol page that replaces this view (T46).
+  if ('document' in fragment) return uk.decisionSlot.noValue;
   if (fragment.meeting === 'date') return formatDate(protocol.meeting.meeting_date);
   if (fragment.meeting === 'chair') return protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name ?? t.noChair;
   // Who is present is known only after the meeting.

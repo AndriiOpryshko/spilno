@@ -48,6 +48,7 @@ const document = (id: string, state: DocumentAmountsState, superseded = false): 
     created_at: '2027-01-10T09:10:00Z',
   },
   card: card(state),
+  used_in: [],
   created_by_member_id: member,
   created_at: '2027-01-10T09:10:00Z',
   superseded,

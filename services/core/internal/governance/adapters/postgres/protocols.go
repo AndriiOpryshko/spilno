@@ -77,7 +77,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 			if err := q.InsertAgendaItemVersion(ctx, sqlcgen.InsertAgendaItemVersionParams{
 				ID: uuidOf(v.ID), AssociationID: a, AgendaItemID: uuidOf(it.ID), ProtocolRevision: int32(v.ProtocolRevision),
 				Subject: textOf(v.Subject), Fragments: v.Fragments, AuthorMemberID: optUUIDOf(v.AuthorMemberID),
-				CreatedAt: atOf(v.At),
+				CreatedAt: atOf(v.At), Description: textOf(v.Description),
 			}); err != nil {
 				return err
 			}
@@ -171,7 +171,7 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		out[i] = ports.ProtocolSummary{
 			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
 			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
-			CaseTitles: r.CaseTitles,
+			CaseTitles: r.CaseTitles, AgendaSubjects: r.AgendaSubjects,
 		}
 	}
 	return out, nil
@@ -245,6 +245,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlc
 		it.Versions = append(it.Versions, ports.AgendaItemVersionRecord{
 			ID: uuid.UUID(v.ID.Bytes), ProtocolRevision: int(v.ProtocolRevision), Subject: textPtr(v.Subject),
 			Fragments: v.Fragments, AuthorMemberID: optUUIDPtr(v.AuthorMemberID), At: v.CreatedAt.Time.UTC(),
+			Description: textPtr(v.Description),
 		})
 	}
 

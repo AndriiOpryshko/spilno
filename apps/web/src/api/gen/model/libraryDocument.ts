@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { DocumentCard } from './documentCard';
+import type { DocumentUse } from './documentUse';
 import type { FileRef } from './fileRef';
 
 /**
@@ -16,6 +17,8 @@ export interface LibraryDocument {
   id: string;
   file: FileRef;
   card: DocumentCard;
+  /** Newest meeting first (AC-58). */
+  used_in: DocumentUse[];
   created_by_member_id: string;
   created_at: string;
 }

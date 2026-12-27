@@ -67,6 +67,30 @@ func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequ
 	return nil, httpapi.ErrNotImplemented
 }
 
+func (h *Handler) CreateProtocol(_ context.Context, _ gen.CreateProtocolRequestObject) (gen.CreateProtocolResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) UpdateProtocolMeeting(_ context.Context, _ gen.UpdateProtocolMeetingRequestObject) (gen.UpdateProtocolMeetingResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) AddAgendaItem(_ context.Context, _ gen.AddAgendaItemRequestObject) (gen.AddAgendaItemResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) DeleteAgendaItem(_ context.Context, _ gen.DeleteAgendaItemRequestObject) (gen.DeleteAgendaItemResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) LinkAgendaItemDocuments(_ context.Context, _ gen.LinkAgendaItemDocumentsRequestObject) (gen.LinkAgendaItemDocumentsResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) UnlinkAgendaItemDocument(_ context.Context, _ gen.UnlinkAgendaItemDocumentRequestObject) (gen.UnlinkAgendaItemDocumentResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
 // driveNotConnectedProblem is the 409 for a document or assistant call while the
 // association has no storage connection (AC-28).
 func driveNotConnectedProblem() gen.Problem {

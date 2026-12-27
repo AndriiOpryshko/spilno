@@ -26,6 +26,8 @@ WITH items AS (
     DELETE FROM decision_slots WHERE decision_slots.association_id = $1 AND decision_slots.id IN (SELECT slots.id FROM slots)
 ), d4 AS (
     DELETE FROM agenda_item_versions WHERE agenda_item_versions.association_id = $1 AND agenda_item_versions.agenda_item_id IN (SELECT items.id FROM items)
+), d9 AS (
+    DELETE FROM agenda_item_documents WHERE agenda_item_documents.association_id = $1 AND agenda_item_documents.agenda_item_id IN (SELECT items.id FROM items)
 ), d5 AS (
     DELETE FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.id IN (SELECT items.id FROM items)
 ), d6 AS (
@@ -251,7 +253,13 @@ SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.
        ARRAY(SELECT c.title FROM agenda_items a
              JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
              WHERE a.protocol_id = p.id AND a.association_id = p.association_id
-             ORDER BY a.position)::text[] AS case_titles
+             ORDER BY a.position)::text[] AS case_titles,
+       ARRAY(SELECT cur.subject FROM agenda_items a
+             CROSS JOIN LATERAL (SELECT v.subject FROM agenda_item_versions v
+                                 WHERE v.agenda_item_id = a.id AND v.association_id = a.association_id
+                                 ORDER BY v.created_at DESC, v.id DESC LIMIT 1) cur
+             WHERE a.protocol_id = p.id AND a.association_id = p.association_id AND btrim(cur.subject) <> ''
+             ORDER BY a.position)::text[] AS agenda_subjects
 FROM protocols p
 JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
 WHERE p.association_id = $1
@@ -271,14 +279,15 @@ type ListProtocolsParams struct {
 }
 
 type ListProtocolsRow struct {
-	ID            pgtype.UUID
-	MeetingID     pgtype.UUID
-	MeetingHeldAt pgtype.Timestamptz
-	State         string
-	Revision      int32
-	Number        pgtype.Int4
-	CreatedAt     pgtype.Timestamptz
-	CaseTitles    []string
+	ID             pgtype.UUID
+	MeetingID      pgtype.UUID
+	MeetingHeldAt  pgtype.Timestamptz
+	State          string
+	Revision       int32
+	Number         pgtype.Int4
+	CreatedAt      pgtype.Timestamptz
+	CaseTitles     []string
+	AgendaSubjects []string
 }
 
 // Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
@@ -307,6 +316,7 @@ func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([
 			&i.Number,
 			&i.CreatedAt,
 			&i.CaseTitles,
+			&i.AgendaSubjects,
 		); err != nil {
 			return nil, err
 		}

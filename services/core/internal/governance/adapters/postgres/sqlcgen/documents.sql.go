@@ -191,6 +191,160 @@ func (q *Queries) InsertDocumentCard(ctx context.Context, arg InsertDocumentCard
 	return err
 }
 
+const listCardRevisions = `-- name: ListCardRevisions :many
+SELECT c.document_id, c.revision, c.kind, c.number, c.document_date AS card_date, c.counterparty, c.subject,
+       c.due_text, c.description, c.net_kopiyky, c.vat_kopiyky, c.total_kopiyky,
+       c.net_confirmed_by_member_id, c.net_confirmed_at, c.vat_confirmed_by_member_id, c.vat_confirmed_at,
+       c.total_confirmed_by_member_id, c.total_confirmed_at, c.amounts_state, c.created_at, c.id
+FROM document_card_revisions c
+WHERE c.association_id = $1 AND c.document_id = ANY($2::uuid[])
+ORDER BY c.created_at, c.id
+`
+
+type ListCardRevisionsParams struct {
+	AssociationID pgtype.UUID
+	DocumentIds   []pgtype.UUID
+}
+
+type ListCardRevisionsRow struct {
+	DocumentID               pgtype.UUID
+	Revision                 int32
+	Kind                     pgtype.Text
+	Number                   pgtype.Text
+	CardDate                 pgtype.Date
+	Counterparty             pgtype.Text
+	Subject                  pgtype.Text
+	DueText                  pgtype.Text
+	Description              pgtype.Text
+	NetKopiyky               pgtype.Int8
+	VatKopiyky               pgtype.Int8
+	TotalKopiyky             pgtype.Int8
+	NetConfirmedByMemberID   pgtype.UUID
+	NetConfirmedAt           pgtype.Timestamptz
+	VatConfirmedByMemberID   pgtype.UUID
+	VatConfirmedAt           pgtype.Timestamptz
+	TotalConfirmedByMemberID pgtype.UUID
+	TotalConfirmedAt         pgtype.Timestamptz
+	AmountsState             string
+	CreatedAt                pgtype.Timestamptz
+	ID                       pgtype.UUID
+}
+
+// Every card revision of the documents, oldest first.
+func (q *Queries) ListCardRevisions(ctx context.Context, arg ListCardRevisionsParams) ([]ListCardRevisionsRow, error) {
+	rows, err := q.db.Query(ctx, listCardRevisions, arg.AssociationID, arg.DocumentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCardRevisionsRow
+	for rows.Next() {
+		var i ListCardRevisionsRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.Revision,
+			&i.Kind,
+			&i.Number,
+			&i.CardDate,
+			&i.Counterparty,
+			&i.Subject,
+			&i.DueText,
+			&i.Description,
+			&i.NetKopiyky,
+			&i.VatKopiyky,
+			&i.TotalKopiyky,
+			&i.NetConfirmedByMemberID,
+			&i.NetConfirmedAt,
+			&i.VatConfirmedByMemberID,
+			&i.VatConfirmedAt,
+			&i.TotalConfirmedByMemberID,
+			&i.TotalConfirmedAt,
+			&i.AmountsState,
+			&i.CreatedAt,
+			&i.ID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDocumentUses = `-- name: ListDocumentUses :many
+WITH RECURSIVE older AS (
+    SELECT a.id AS requested_id, a.id, a.previous_version_id FROM case_documents a
+    WHERE a.association_id = $1 AND a.id = ANY($2::uuid[])
+    UNION
+    SELECT older.requested_id, b.id, b.previous_version_id FROM case_documents b
+    JOIN older ON b.id = older.previous_version_id
+    WHERE b.association_id = $1
+), newer AS (
+    SELECT n.id AS requested_id, n.id FROM case_documents n
+    WHERE n.association_id = $1 AND n.id = ANY($2::uuid[])
+    UNION
+    SELECT newer.requested_id, m.id FROM case_documents m
+    JOIN newer ON m.previous_version_id = newer.id
+    WHERE m.association_id = $1
+), chain AS (
+    SELECT older.requested_id, older.id FROM older
+    UNION
+    SELECT newer.requested_id, newer.id FROM newer
+)
+SELECT u.document_id, u.protocol_id, u.held_at, u.state
+FROM (
+    SELECT DISTINCT chain.requested_id AS document_id, p.id AS protocol_id, m.held_at, p.state
+    FROM chain
+    JOIN agenda_item_documents l ON l.document_id = chain.id AND l.association_id = $1
+    JOIN agenda_items i ON i.id = l.agenda_item_id AND i.association_id = l.association_id
+    JOIN protocols p ON p.id = i.protocol_id AND p.association_id = i.association_id
+    JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+    WHERE p.state <> 'withdrawn'
+) u
+ORDER BY u.document_id, u.held_at DESC, u.protocol_id DESC
+`
+
+type ListDocumentUsesParams struct {
+	AssociationID pgtype.UUID
+	DocumentIds   []pgtype.UUID
+}
+
+type ListDocumentUsesRow struct {
+	DocumentID pgtype.UUID
+	ProtocolID pgtype.UUID
+	HeldAt     pgtype.Timestamptz
+	State      string
+}
+
+// For each requested document, the protocols (withdrawn ones left out) with an item linked to any ancestor or
+// descendant version of it, newest meeting first. UNION stops a cycle.
+func (q *Queries) ListDocumentUses(ctx context.Context, arg ListDocumentUsesParams) ([]ListDocumentUsesRow, error) {
+	rows, err := q.db.Query(ctx, listDocumentUses, arg.AssociationID, arg.DocumentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDocumentUsesRow
+	for rows.Next() {
+		var i ListDocumentUsesRow
+		if err := rows.Scan(
+			&i.DocumentID,
+			&i.ProtocolID,
+			&i.HeldAt,
+			&i.State,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDocumentVersions = `-- name: ListDocumentVersions :many
 WITH RECURSIVE older AS (
     SELECT a.id, a.previous_version_id, a.created_at FROM case_documents a

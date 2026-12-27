@@ -12,6 +12,7 @@ import type { Problem } from './problem';
  * `governance.draft_revision_conflict` — the draft changed since the shown revision, reload (ADR-0009);
  * `governance.protocol_locked` — signed, changes only through a new decision that references it (AC-17);
  * `governance.transition_not_allowed` — знятий з розгляду, offer a new draft copied from it (AC-39), or a
- * transition the current state does not allow.
+ * transition the current state does not allow;
+ * `governance.document_in_text` — `unlinkAgendaItemDocument` only: the item's text holds a value of the document (AC-63).
  */
 export type ProtocolEditConflictResponse = Problem;

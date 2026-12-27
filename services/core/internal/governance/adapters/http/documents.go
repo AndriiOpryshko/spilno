@@ -55,7 +55,7 @@ func (h *Handler) ListDocuments(ctx context.Context, req gen.ListDocumentsReques
 	out := gen.ListDocuments200JSONResponse{Items: make([]gen.LibraryDocument, len(page.Items))}
 	for i, d := range page.Items {
 		out.Items[i] = gen.LibraryDocument{
-			Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card),
+			Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), UsedIn: []gen.DocumentUse{},
 			CreatedByMemberId: d.CreatedByMemberID, CreatedAt: d.CreatedAt.UTC(),
 		}
 	}
@@ -191,7 +191,7 @@ func documentNotFound(id uuid.UUID) gen.NotFoundApplicationProblemPlusJSONRespon
 func documentToAPI(d app.DocumentDetail) gen.LibraryDocumentDetail {
 	out := gen.LibraryDocumentDetail{
 		Id: d.ID, File: fileRefToAPI(d.File), Card: cardToAPI(d.Card), CreatedByMemberId: d.CreatedByMemberID,
-		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, Versions: make([]gen.DocumentVersion, len(d.Versions)),
+		CreatedAt: d.CreatedAt.UTC(), Superseded: d.Superseded, UsedIn: []gen.DocumentUse{}, Versions: make([]gen.DocumentVersion, len(d.Versions)),
 	}
 	for i, v := range d.Versions {
 		out.Versions[i] = gen.DocumentVersion{Id: v.ID, PreviousVersionId: v.PreviousVersionID, CreatedAt: v.CreatedAt.UTC()}

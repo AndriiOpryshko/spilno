@@ -38,7 +38,7 @@ const slot: DecisionSlot = {
     },
   ],
 };
-const item = { case_id: null, wording_author_member_id: null, wording_revised_at: '2026-12-01T10:00:00Z' };
+const item = { case_id: null, description: null, documents: [], wording_author_member_id: null, wording_revised_at: '2026-12-01T10:00:00Z' };
 const base: Protocol = {
   id: protocolId,
   meeting: { id: 'm1', held_at: '2026-11-05T16:00:00Z', meeting_date: '2026-11-05', chair_board_member_id: memberId },
@@ -54,6 +54,7 @@ const base: Protocol = {
     { ...item, id: itemId, position: 1, subject: 'Про покрівлю', fragments: [{ text: 'Затвердити договір з ' }, { slot: 's1' }], slots: [slot] },
   ],
   documents: [{ id: 'd1', case_id: 'c1', file: { id: fileId, original_name: 'rakhunok.pdf' } }] as Protocol['documents'],
+  before_pdf: [],
   poll_rounds: [],
   print_copies: [],
   transitions: [],

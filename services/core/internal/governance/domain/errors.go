@@ -70,6 +70,9 @@ const (
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
+// CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
+const CodeDocumentInText = "governance.document_in_text"
+
 // DomainError is a rule violation identified only by its problem code.
 type DomainError struct {
 	Code string
@@ -129,4 +132,5 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentSuperseded, http.StatusConflict},
 	{CodeDocumentCardConflict, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
+	{CodeDocumentInText, http.StatusConflict},
 }

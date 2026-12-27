@@ -48,6 +48,7 @@ type AgendaItemVersionRecord struct {
 	ID               uuid.UUID
 	ProtocolRevision int
 	Subject          *string
+	Description      *string         // «Ваш опис», never printed
 	Fragments        json.RawMessage // the ADR-0011 fragment list, stored whole
 	AuthorMemberID   *uuid.UUID      // nil for the помічник протоколу
 	At               time.Time
@@ -94,6 +95,8 @@ type ProtocolSummary struct {
 	Number        *int
 	CreatedAt     time.Time
 	CaseTitles    []string // of the справи on the agenda, in agenda order; never nil
+	// AgendaSubjects are the current subjects of the items that have one, in agenda order; never nil.
+	AgendaSubjects []string
 }
 
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every

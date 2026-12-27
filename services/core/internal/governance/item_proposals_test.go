@@ -731,6 +731,10 @@ func TestProposalRefinement(t *testing.T) {
 		request.Rounds[0].Change != "додай строк" || request.Rounds[0].Answers[0].Question != question {
 		t.Errorf("request = %+v", request)
 	}
+	// spilno writes the opening of a report itself, so the model is not given it back.
+	if r := request.Earlier.Questions[0].Report; len(r) == 0 || r[0].Kind != domain.PieceText || strings.HasPrefix(r[0].Text, "Доповідач") {
+		t.Errorf("the earlier report = %+v", r)
+	}
 	for _, piece := range request.Earlier.Questions[0].Decision {
 		if piece.Document != "" && piece.Document != "D1" {
 			t.Errorf("the earlier proposal leaves with %q", piece.Document)
@@ -927,7 +931,7 @@ func TestApplyProposal(t *testing.T) {
 			}
 		}
 	}
-	if got.Items[2].Documents[0].ID == old.Documents[1].ID || len(got.Items[2].Motion) != 2 || got.Items[2].Motion[0]["computed"] == nil {
+	if got.Items[2].Documents[0].ID == old.Documents[1].ID || len(got.Items[2].Motion) != 3 || got.Items[2].Motion[0]["computed"] == nil || got.Items[2].Motion[1]["text"] != " " {
 		t.Errorf("second = %+v", got.Items[2])
 	}
 	var n int

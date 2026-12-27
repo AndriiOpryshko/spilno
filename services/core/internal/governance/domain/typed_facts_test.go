@@ -77,6 +77,8 @@ func TestTypedFacts(t *testing.T) {
 		{"nested quotes closed once", "ТОВ «Торговий дім «Едельвейс» і ПП «Ромашка»", false, []found{{no, "ТОВ «Торговий дім «Едельвейс»"}, {no, "ПП «Ромашка»"}}},
 		{"a quote never closed", "ТОВ «Ромашка і 77 грн", false, []found{{no, "ТОВ «Ромашка"}, {no, "77"}}},
 		{"an outer quote never closed", "«Дім і ПП «Ромашка»", false, []found{{no, "«Дім і ПП «Ромашка»"}}},
+		{"another case of the comment's number", "п'яти тисячам і п'ятеро", false, []found{{in, "п'яти тисячам"}, {no, "п'ятеро"}}},
+		{"a number that only looks alike", "три, третину, тридцять, п'ятсот, п'ятдесят", false, []found{{no, "три"}, {no, "третину"}, {no, "тридцять"}, {no, "п'ятсот"}, {no, "п'ятдесят"}}},
 		{"beside an inserted value", "№ |5| грн", false, []found{{no, "5"}}},
 		{"fullwidth digits", "сума \uff13\uff13\uff15\uff14,\uff19\uff10", false, []found{{in, "3354,90"}}},
 		{"other scripts", "\u0665 та \U0001D7D5", false, []found{{no, "5"}, {tm, "7"}}},

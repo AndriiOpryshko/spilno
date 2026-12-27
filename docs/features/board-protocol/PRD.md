@@ -560,7 +560,7 @@ Traceability and deliberate decisions:
 ### AC-85 (US-17) — domain invariant
 **Given** a proposed text
 **When** it holds a sum, number, date, counterparty or its ЄДРПОУ from a document, the meeting date or the головуючий
-**Then** it is a marked value of the card or the meeting, as if a person had inserted it (AC-59–AC-62). A sum may also be computed: cards' sums added or subtracted; spilno computes it from the current cards and shows how. A computed sum counts each document's money once (its net, its VAT or both); another one is replaced by «___» and reported. A sum from an unconfirmed card, also inside a computed one, is marked «не підтверджено» and blocks the PDF; a text is proposed all the same. A reference to another document, or to a value the card does not have, is replaced by «___» and reported
+**Then** it is a marked value of the card or the meeting, as if a person had inserted it (AC-59–AC-62). A sum may also be computed: cards' sums added or subtracted; spilno computes it from the current cards and shows how. A computed sum counts each document's money once (its net, its VAT or both); another one is replaced by «___» and reported. The report opens with «Доповідач:» and the головуючий, written by spilno; a currency is not printed twice after a sum. A sum from an unconfirmed card, also inside a computed one, is marked «не підтверджено» and blocks the PDF; a text is proposed all the same. A reference to another document, or to a value the card does not have, is replaced by «___» and reported
 
 ### AC-86 (US-17) — domain invariant
 **Given** a template with the area of the building, the area of all buildings and the document they come from

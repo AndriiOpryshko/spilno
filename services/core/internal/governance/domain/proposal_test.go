@@ -73,11 +73,11 @@ func TestCheckAnswerPieces(t *testing.T) {
 		"a lone minus":               {"", pieceSum(false, sumTerm("D1", "total", "minus")), bad, nil},
 		"the percent":                {"T1", Piece{Kind: PieceSharePercent}, []Fragment{{Share: share}}, nil},
 		"the percent with no areas":  {"T2", Piece{Kind: PieceSharePercent}, bad, nil},
-		"the basis number":           {"T1", Piece{Kind: PieceBasis, Field: "number"}, []Fragment{{Text: "3"}}, nil},
-		"the basis date":             {"T1", Piece{Kind: PieceBasis, Field: "date"}, []Fragment{{Text: "05.01.2027"}}, nil},
-		"a basis there is none of":   {"T2", Piece{Kind: PieceBasis, Field: "number"}, bad, nil},
-		"the chair":                  {"", Piece{Kind: PieceMeeting, Field: "chair"}, []Fragment{{Meeting: "chair"}}, nil},
-		"those present":              {"", Piece{Kind: PieceMeeting, Field: "present"}, bad, nil},
+		"the basis number":           {"T1", Piece{Kind: PieceBasisNumber}, []Fragment{{Text: "3"}}, nil},
+		"the basis date":             {"T1", Piece{Kind: PieceBasisDate}, []Fragment{{Text: "05.01.2027"}}, nil},
+		"a basis there is none of":   {"T2", Piece{Kind: PieceBasisNumber}, bad, nil},
+		"the chair":                  {"", Piece{Kind: PieceChair}, []Fragment{{Meeting: "chair"}}, nil},
+		"an old kind":                {"", Piece{Kind: "meeting", Field: "chair"}, bad, nil},
 		"an unknown kind":            {"", Piece{Kind: "slot", Text: "x"}, bad, nil},
 		"NUL and invalid UTF-8":      {"", pieceText("a\x00b\xff"), []Fragment{{Text: "ab"}}, nil},
 		"an unknown template counts": {"T9", Piece{Kind: PieceSharePercent}, bad, nil},
@@ -148,7 +148,7 @@ func TestCheckAnswerQuestions(t *testing.T) {
 	decision := []Piece{pieceText("так")}
 	var many []Piece
 	for range 251 {
-		many = append(many, pieceText("а "), Piece{Kind: PieceMeeting, Field: "date"})
+		many = append(many, pieceText("а "), Piece{Kind: PieceMeetingDate})
 	}
 	for name, raw := range map[string]RawAnswer{
 		"no question":      {},
@@ -171,7 +171,7 @@ func TestCheckAnswerOddInput(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	pick := func() string { return odd[r.IntN(len(odd))] }
 	pieces := func() (out []Piece) {
-		kinds := []PieceKind{PieceText, PieceValue, PieceSum, PieceSharePercent, PieceBasis, PieceMeeting, "?"}
+		kinds := []PieceKind{PieceText, PieceValue, PieceSum, PieceSharePercent, PieceBasisNumber, PieceChair, "?"}
 		for range r.IntN(6) {
 			p := Piece{Kind: kinds[r.IntN(len(kinds))], Text: pick() + pick(), Document: pick(), Field: pick(), Share: r.IntN(2) == 0}
 			for range r.IntN(4) {
@@ -230,7 +230,7 @@ func TestPiecesOf(t *testing.T) {
 		{Computed: &Computed{Terms: []ComputedTerm{{propLinkB, FieldNet, "plus"}}}},
 	}, map[string]string{propLinkA: "D1"})
 	unknown := pieceText("___")
-	want := []Piece{pieceText("a"), {Kind: PieceMeeting, Field: "chair"}, unknown, unknown, {Kind: PieceSharePercent},
+	want := []Piece{pieceText("a"), {Kind: PieceChair}, unknown, unknown, {Kind: PieceSharePercent},
 		cardValue("D1", "total"), unknown, pieceSum(true, sumTerm("D1", "net", "plus")), unknown}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("pieces = %+v, want %+v", got, want)

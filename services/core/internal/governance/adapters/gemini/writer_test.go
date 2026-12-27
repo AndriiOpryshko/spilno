@@ -49,11 +49,16 @@ func TestWriteRequestHoldsOnlyWhatIsAllowed(t *testing.T) {
 	if got.InputTokens != 6000 || got.OutputTokens != 350 || r.Model() != testModel {
 		t.Errorf("tokens %d/%d", got.InputTokens, got.OutputTokens)
 	}
+	for _, kind := range []domain.PieceKind{domain.PieceBasisNumber, domain.PieceBasisDate, domain.PieceMeetingDate, domain.PieceChair} {
+		if !strings.Contains(p.calls()[0].body, `"`+string(kind)+`"`) {
+			t.Errorf("the schema lacks %s", kind)
+		}
+	}
 	want := domain.RawAnswer{
 		Clarifications: []string{"Хто платить?"},
 		Questions: []domain.RawQuestion{{
 			Documents: []string{"D1"}, Name: "Оплата заміни насоса",
-			Report:   []domain.Piece{{Kind: domain.PieceText, Text: "Доповідач: "}, {Kind: domain.PieceMeeting, Field: "chair"}},
+			Report:   []domain.Piece{{Kind: domain.PieceText, Text: "Доповідач: "}, {Kind: domain.PieceChair}},
 			Motion:   []domain.Piece{{Kind: domain.PieceSum, Terms: []domain.PieceTerm{{Document: "D1", Field: "total", Sign: "plus"}}}},
 			Decision: []domain.Piece{{Kind: domain.PieceText, Text: "Оплатити рахунок № "}, {Kind: domain.PieceValue, Document: "D1", Field: "number"}},
 		}},

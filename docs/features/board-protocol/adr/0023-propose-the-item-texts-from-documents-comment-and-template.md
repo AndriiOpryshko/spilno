@@ -79,8 +79,17 @@ Shape:
   So does a sum that counts a document's money twice: of each document the terms must come to its net, its VAT or both, with one sign
   (total is both), and no value stands twice. A text a person saved is not checked so.
   Each text is a list of pieces of one flat shape with a `kind`: `text`, `value` (a card field), `sum` (card sums, plus or minus, `share` or not),
-  `share_percent`, `basis` (number or date of the template's basis document), `meeting` (date or chair). A document of the item that a text
-  refers to and the question did not list is added to its documents.
+  `share_percent`, `basis_number` and `basis_date` (of the template's basis document), `meeting_date` and `chair`. The last four need no
+  field, so that a model cannot leave one empty. A value or a term without a document takes the only one the question rests on. A document
+  of the item that a text refers to and the question did not list is added to its documents.
+- **Opening and joints** (only in a model's answer, never in a saved text), before the facts are searched. spilno writes
+  «Доповідач: » and the chair at the start of the report and cuts what the model wrote of it; `earlier_proposal` carries the report
+  without it. A currency typed after an inserted sum is dropped, since the value is printed with it («тис. грн» stays and is reported).
+  Words get a space from a value, punctuation joins it, doubled spaces, «..» and long runs of underscores shrink, a heading word with a
+  colon is cut, and Latin look-alikes inside a Cyrillic word become Cyrillic.
+- **Display.** After a value whose printed words end with a full stop (the initials of the chair or of a company), one full stop typed
+  next is not printed; an ellipsis stays. The value can change, so this is a rule of showing, for the screen and the PDF, not of the
+  fragments.
 - **Facts in plain text.** `domain` looks for digits and number symbols (½, ²), months, number words, multipliers and fractions (тис, млн, половина,
   удвічі), names in «» and after a legal form (ТОВ, ТзОВ, ПП, ФОП, ОСББ, Товариство), and «без ПДВ», also in words, beside a document with ПДВ.
   Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A number directly beside an inserted sum
@@ -111,6 +120,13 @@ Shape:
 - The name of an item stays plain text without sums and numbers, unlike the owner's old protocols, where a sum in the title could go stale.
 - A company name is inserted as written on the card, never declined, so the texts are built around the nominative.
 - Quality is known only from invented cases until the owner uses it.
+
+**Facts of the hand run**, 2026-12-27, 10 invented cases, the first instruction; all sums were right in both:
+
+| Model | Cases passed | Estimated cost | Time of an answer |
+|---|---|---|---|
+| gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
+| gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
 
 **Neutral**
 - Estimated price of one proposal, five pages and three templates, about 6,000 tokens in and 3,000 out: $0.01 on flash-lite, $0.03 on 3.8-flash at the 2027 price (prices in ADR-0021).

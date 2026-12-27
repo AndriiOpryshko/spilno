@@ -140,7 +140,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 func question(documents []domain.LabelledDocument, comment string, template *domain.LabelledTemplate) domain.RawQuestion {
 	q := domain.RawQuestion{
 		Documents: []string{}, Name: "Рішення правління",
-		Report: []domain.Piece{words("Доповідач: "), {Kind: domain.PieceMeeting, Field: "chair"}, words(". " + comment)},
+		Report: []domain.Piece{words(comment)},
 	}
 	var body []domain.Piece
 	var totals []domain.PieceTerm

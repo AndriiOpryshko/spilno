@@ -368,7 +368,7 @@ func earlierOf(p ports.ItemProposal, labels map[string]string) *ports.EarlierPro
 	out := &ports.EarlierProposal{Clarifications: p.Clarifications}
 	for _, q := range p.Questions {
 		raw := domain.RawQuestion{
-			Documents: []string{}, Report: domain.PiecesOf(q.Texts.Report, labels),
+			Documents: []string{}, Report: domain.WithoutOpening(domain.PiecesOf(q.Texts.Report, labels)),
 			Motion: domain.PiecesOf(q.Texts.Motion, labels), Decision: domain.PiecesOf(q.Texts.Decision, labels),
 		}
 		for _, link := range q.Documents {

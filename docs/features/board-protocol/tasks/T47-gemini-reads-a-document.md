@@ -102,4 +102,4 @@ A file with several documents, [ADR-0022](../adr/0022-split-a-file-with-several-
 - [x] A test proves that an SDK error text, an answer and a file name do not reach the log
 - [x] Tests, e2e and CI use only the fake and invented documents
 - [x] Stories pass the a11y check; e2e covers upload → read → save → confirm, and manual entry with reading off
-- [ ] `mise run lint`, `mise run test`, `mise run e2e` green
+- [x] `mise run lint`, `mise run test`, `mise run e2e` green

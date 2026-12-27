@@ -2,7 +2,7 @@
 # Go-based tools (oapi-codegen, sqlc, goose, air, golangci-lint) are pinned in
 # services/core/tools/go.mod and run through `go tool`, so they need no entry here.
 [tools]
-go = "1.27.3"
+go = "1.27.5"
 node = "24"
 pnpm = "12.14.0"
 mprocs = "0.9.6"

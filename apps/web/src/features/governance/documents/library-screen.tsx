@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminBoardHint } from '@/features/identity/shell/admin-board-hint';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
@@ -44,6 +45,7 @@ export function LibraryScreen() {
         <h1 className="text-[26px] font-semibold lg:text-[28px]">{t.title}</h1>
         {!disabled && (
           <>
+            <AdminBoardHint associationId={associationId} />
             {canEdit && (
               <DocumentUpload
                 associationId={associationId}

@@ -8,6 +8,7 @@ import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
+import { AdminBoardHint } from '@/features/identity/shell/admin-board-hint';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, uk } from '@/i18n/uk';
@@ -49,6 +50,7 @@ export function ProtocolsScreen() {
           </div>
           {query.data && !disabled && canEdit && <Button onClick={() => setCreating(true)}>{t.new}</Button>}
         </div>
+        {!disabled && <AdminBoardHint associationId={associationId} />}
         {creating && (
           <NewProtocolDialog
             associationId={associationId}

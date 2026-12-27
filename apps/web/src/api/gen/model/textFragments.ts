@@ -6,10 +6,9 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { AssistantTurn } from './assistantTurn';
+import type { TextFragment } from './textFragment';
 
-export interface AssistantTurnPage {
-  items: AssistantTurn[];
-  /** @nullable */
-  next_cursor: string | null;
-}
+/**
+ * @maxItems 500
+ */
+export type TextFragments = TextFragment[];

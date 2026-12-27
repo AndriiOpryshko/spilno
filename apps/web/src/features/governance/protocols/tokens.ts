@@ -10,10 +10,17 @@ const t = uk.protocolPage.token;
 export type ValueFragment = Exclude<TextFragment, { text: string }>;
 export type Tokens = Map<string, ValueFragment>;
 
-const keyOf = (f: ValueFragment) => ('document' in f ? `d:${f.document}:${f.field}` : 'slot' in f ? `s:${f.slot}` : `m:${f.meeting}`);
+const keyOf = (f: ValueFragment) => {
+  if ('document' in f) return `d:${f.document}:${f.field}`;
+  if ('slot' in f) return `s:${f.slot}`;
+  if ('meeting' in f) return `m:${f.meeting}`;
+  return `c:${JSON.stringify(f)}`;
+};
 
 export function labelOf(f: ValueFragment, item: AgendaItem) {
   if ('meeting' in f) return t.meeting[f.meeting];
+  if ('computed' in f) return t.computed;
+  if ('share' in f) return t.share;
   if ('slot' in f) {
     const kind = item.slots.find((s) => s.id === f.slot)?.kind;
     return t.earlier(kind ? uk.decisionSlot.kind[kind] : t.value);

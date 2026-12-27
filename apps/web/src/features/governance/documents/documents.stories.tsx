@@ -26,7 +26,7 @@ const card = (state: DocumentAmountsState): DocumentCard => ({
   kind: 'estimate',
   number: '14',
   document_date: '2027-01-08',
-  counterparty: 'ТОВ «Приклад-Сервіс»',
+  counterparty: 'ТОВ «Приклад-Сервіс»', counterparty_code: null,
   subject: 'Заміна циркуляційного насоса',
   due_text: null,
   description: null,
@@ -168,7 +168,7 @@ const reading: DocumentReading = {
   kind: 'invoice',
   number: '208',
   document_date: '2027-01-09',
-  counterparty: 'ПП «Приклад-Дах»',
+  counterparty: 'ПП «Приклад-Дах»', counterparty_code: null,
   subject: 'Ремонт даху',
   due_text: null,
   net_kopiyky: null,
@@ -187,7 +187,7 @@ const empty: DocumentCard = {
   kind: null,
   number: null,
   document_date: null,
-  counterparty: null,
+  counterparty: null, counterparty_code: null,
   subject: null,
   net: nobody,
   vat: nobody,
@@ -221,7 +221,7 @@ export const ReadingOff = cardStory(document(second, 'needs_review'), async (can
   await expect(canvas.getByRole('button', { name: t.read })).toBeDisabled();
 });
 
-const found = { kind: 'invoice', number: '208', document_date: '2027-01-09', counterparty: 'ТОВ «Приклад-Дах»', subject: 'Ремонт даху', due_text: null, net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 1200000, amounts_issue: null } as const;
+const found = { kind: 'invoice', number: '208', document_date: '2027-01-09', counterparty: 'ТОВ «Приклад-Дах»', counterparty_code: null, subject: 'Ремонт даху', due_text: null, net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 1200000, amounts_issue: null } as const;
 const several = (pageCount: number | null) =>
   readable({
     card: empty,
@@ -231,7 +231,7 @@ const several = (pageCount: number | null) =>
       page_count: pageCount,
       parts: [
         { ...found, first_page: 1, last_page: 1 },
-        { ...found, first_page: 2, last_page: 3, kind: 'estimate', number: null, counterparty: null, total_kopiyky: null },
+        { ...found, first_page: 2, last_page: 3, kind: 'estimate', number: null, counterparty: null, counterparty_code: null, total_kopiyky: null },
       ],
     },
   });

@@ -196,20 +196,20 @@ var namedOperations = map[string]string{
 }
 
 // outsideIOOperations are the operations that talk to an outside service (file storage, the Google
-// code exchange) or stream a large body. They run after the guard's check transaction, not inside it.
+// code exchange, the model) or stream a large body. They run after the guard's check transaction, not inside it.
 // Every association-scoped multipart/form-data operation of the contract belongs here
 // (TestEveryAssociationMultipartOperationIsOutsideIO walks the contract).
 var outsideIOOperations = map[string]bool{
-	"POST /governance/associations/{association_id}/cases/{case_id}/documents":             true, // addCaseDocument
-	"DELETE /governance/associations/{association_id}/cases/{case_id}":                     true, // deleteCase
-	"POST /governance/associations/{association_id}/documents":                             true, // uploadDocument
-	"DELETE /governance/associations/{association_id}/documents/{document_id}":             true, // deleteDocument
-	"POST /governance/associations/{association_id}/documents/{document_id}/readings":      true, // readDocument
-	"POST /governance/associations/{association_id}/documents/{document_id}/split":         true, // splitDocument
-	"GET /governance/associations/{association_id}/files/{file_id}":                        true, // downloadFile
-	"POST /identity/associations/{association_id}/storage-connection":                      true, // completeStorageConnection
-	"POST /governance/associations/{association_id}/meetings/{meeting_id}/assistant-turns": true, // createAssistantTurn
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":   true, // lockProtocolWithSignedCopy
+	"POST /governance/associations/{association_id}/cases/{case_id}/documents":                                       true, // addCaseDocument
+	"DELETE /governance/associations/{association_id}/cases/{case_id}":                                               true, // deleteCase
+	"POST /governance/associations/{association_id}/documents":                                                       true, // uploadDocument
+	"DELETE /governance/associations/{association_id}/documents/{document_id}":                                       true, // deleteDocument
+	"POST /governance/associations/{association_id}/documents/{document_id}/readings":                                true, // readDocument
+	"POST /governance/associations/{association_id}/documents/{document_id}/split":                                   true, // splitDocument
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
+	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
+	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
 }
 
 func routePattern(r *http.Request) string {

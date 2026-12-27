@@ -219,6 +219,8 @@ func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (g
 		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),
+		// The other two texts and the proposal arrive with the later pieces of board-protocol T48.
+		ReportFragments: gen.TextFragments{}, MotionFragments: gen.TextFragments{},
 	}
 	if err := json.Unmarshal(cur.Fragments, &out.Fragments); err != nil {
 		return gen.AgendaItem{}, fmt.Errorf("agenda item %s fragments: %w", it.ID, err)

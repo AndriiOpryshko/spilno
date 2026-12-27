@@ -18,7 +18,7 @@ const amount = { amount_kopiyky: null, confirmed_by_member_id: null, confirmed_a
 const pump = {
   id: documentId,
   file: { id: 'f1', original_name: 'nasos.pdf', media_type: 'application/pdf', size_bytes: 10, sha256: 'x', uploaded_by_member_id: person, created_at: '2027-01-08T10:00:00Z' },
-  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: 'ТОВ Насос', subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: amount, amounts_state: 'needs_review' },
+  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: 'ТОВ Насос', counterparty_code: null, subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: amount, amounts_state: 'needs_review' },
   used_in: [],
   created_by_member_id: person,
   created_at: '2027-01-08T10:00:00Z',

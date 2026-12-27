@@ -83,6 +83,16 @@ const (
 	CodeDocumentNotSplittable = "governance.document_not_splittable"
 )
 
+// Problem codes of a proposal of an item's texts (ADR-0023); each is listed in ErrorRegistry.
+const (
+	// CodeProposalInProgress refuses a second proposal of an item while one runs (AC-93).
+	CodeProposalInProgress = "governance.proposal_in_progress"
+	// CodeProposalOutdated refuses a proposal that is no longer offered (AC-93).
+	CodeProposalOutdated = "governance.proposal_outdated"
+	// CodeProposalInputInvalid refuses a request with nothing to propose from, or too many or too large files.
+	CodeProposalInputInvalid = "governance.proposal_input_invalid"
+)
+
 // CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
 
@@ -159,4 +169,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentNotSplittable, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
+	{CodeProposalInProgress, http.StatusConflict},
+	{CodeProposalOutdated, http.StatusConflict},
+	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},
 }

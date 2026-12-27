@@ -20,18 +20,31 @@ func (h *Handler) RetryJob(_ context.Context, _ gen.RetryJobRequestObject) (gen.
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) CreateAssistantTurn(ctx context.Context, req gen.CreateAssistantTurnRequestObject) (gen.CreateAssistantTurnResponseObject, error) {
-	connected, err := h.storage(ctx, req.AssociationId)
-	if err != nil {
-		return nil, err
-	}
-	if !connected {
-		return gen.CreateAssistantTurn409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
-	}
+func (h *Handler) ProposeAgendaItemTexts(_ context.Context, _ gen.ProposeAgendaItemTextsRequestObject) (gen.ProposeAgendaItemTextsResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) ListAssistantTurns(_ context.Context, _ gen.ListAssistantTurnsRequestObject) (gen.ListAssistantTurnsResponseObject, error) {
+func (h *Handler) RejectItemProposal(_ context.Context, _ gen.RejectItemProposalRequestObject) (gen.RejectItemProposalResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) ApplyItemProposal(_ context.Context, _ gen.ApplyItemProposalRequestObject) (gen.ApplyItemProposalResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) ListDecisionTemplates(_ context.Context, _ gen.ListDecisionTemplatesRequestObject) (gen.ListDecisionTemplatesResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) CreateDecisionTemplate(_ context.Context, _ gen.CreateDecisionTemplateRequestObject) (gen.CreateDecisionTemplateResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) SaveDecisionTemplate(_ context.Context, _ gen.SaveDecisionTemplateRequestObject) (gen.SaveDecisionTemplateResponseObject, error) {
+	return nil, httpapi.ErrNotImplemented
+}
+
+func (h *Handler) DeleteDecisionTemplate(_ context.Context, _ gen.DeleteDecisionTemplateRequestObject) (gen.DeleteDecisionTemplateResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }
 
@@ -63,7 +76,7 @@ func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequ
 	return nil, httpapi.ErrNotImplemented
 }
 
-// driveNotConnectedProblem is the 409 for a document or assistant call while the
+// driveNotConnectedProblem is the 409 for a document call while the
 // association has no storage connection (AC-28).
 func driveNotConnectedProblem() gen.Problem {
 	return gen.Problem{

@@ -64,7 +64,16 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
         associationId,
         protocolId: protocol.id,
         agendaItemId: item.id,
-        data: { protocol_revision: protocol.revision, subject: values.subject || null, description: values.description || null, fragments: values.fragments },
+        data: {
+          protocol_revision: protocol.revision,
+          subject: values.subject || null,
+          description: values.description || null,
+          fragments: values.fragments,
+          // The editors of the other two texts and of a proposal come with board-protocol T48.
+          report_fragments: item.report_fragments,
+          motion_fragments: item.motion_fragments,
+          proposal_id: null,
+        },
       },
       { onSuccess: () => setDraft(undefined) },
     );

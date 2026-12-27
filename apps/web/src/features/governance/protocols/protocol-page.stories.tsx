@@ -27,7 +27,7 @@ const card: DocumentCard = {
   kind: 'estimate',
   number: '14',
   document_date: '2027-01-08',
-  counterparty: 'ТОВ «Приклад-Сервіс»',
+  counterparty: 'ТОВ «Приклад-Сервіс»', counterparty_code: null,
   subject: null,
   due_text: null,
   description: null,
@@ -59,6 +59,10 @@ const item: AgendaItem = {
       changed_amounts: [{ amount: 'total', previous_kopiyky: 4500000 }],
     },
   ],
+report_fragments: [],
+  motion_fragments: [],
+  proposal: null,
+  outdated_proposal: false,
   fragments: [{ text: 'Затвердити кошторис на суму ' }, { document: linkId, field: 'total' }, { text: '.' }],
   wording_author_member_id: memberId,
   wording_revised_at: '2027-01-09T10:00:00Z',
@@ -69,6 +73,7 @@ const empty: Protocol = {
   id: protocolId,
   meeting: { id: '00000000-0000-7000-8000-000000000f01', held_at: '2027-01-12T10:00:00Z', meeting_date: '2027-01-12', chair_board_member_id: null },
   state: 'draft',
+  proposing_available: false,
   revision: 1,
   number: null,
   copied_from_protocol_id: null,
@@ -195,7 +200,7 @@ export const SumWindow: Story = {
 };
 
 export const UnconfirmedCard: Story = {
-  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, document: { ...document, card: { ...card, number: null, net: amount(null), vat: amount(null), total: amount(null), counterparty: null, document_date: null } }, changed_amounts: [] }], fragments: [] }] }),
+  beforeEach: stubApi({ ...filled, agenda_items: [{ ...item, documents: [{ ...item.documents[0]!, document: { ...document, card: { ...card, number: null, net: amount(null), vat: amount(null), total: amount(null), counterparty: null, counterparty_code: null, document_date: null } }, changed_amounts: [] }], fragments: [] }] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('link', { name: t.checkCardOf('Кошторис') })).toBeVisible();

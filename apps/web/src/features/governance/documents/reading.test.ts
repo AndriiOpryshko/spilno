@@ -10,7 +10,7 @@ const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
   kind: null,
   number: null,
   document_date: null,
-  counterparty: null,
+  counterparty: null, counterparty_code: null,
   subject: null,
   due_text: null,
   net_kopiyky: null,

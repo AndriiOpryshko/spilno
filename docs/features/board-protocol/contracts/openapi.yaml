@@ -1239,7 +1239,8 @@ paths:
       description: |
         Any current член правління may edit. Saves a new wording version with its author and time; every
         slot keeps its value and source. A `document` or `slot` that is not of this item is a 422 at
-        `/fragments/<index>`. A protocol out of чернетка is refused with `409
+        `/fragments/<index>`,
+        `/report_fragments/<index>` or `/motion_fragments/<index>`, the list it is in. A protocol out of чернетка is refused with `409
         governance.transition_not_allowed` (`governance.protocol_locked` once signed) until voting and
         printing exist.
       requestBody:
@@ -2021,7 +2022,7 @@ components:
         id: 0192f6a0-0000-7000-8000-000000001801
         template_id: null
         finished_at: "2027-01-09T10:00:20Z"
-        clarifications: [Хто платить за рахунком?]
+        clarifications: ["Хто платить за рахунком?"]
         questions:
           - subject: Оплата заміни циркуляційного насоса
             item_document_ids: [0192f6a0-0000-7000-8000-000000001301]
@@ -3006,7 +3007,7 @@ components:
     DocumentTextField:
       description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
       type: string
-      enum: [net, vat, total, number, date, counterparty, counterparty_code, counterparty_code]
+      enum: [net, vat, total, number, date, counterparty, counterparty_code]
     AgendaItemDocument:
       description: |
         A document an item rests on, always in its newest version. The text shows the values of `document.card`,
@@ -3256,7 +3257,9 @@ components:
           description: «Запропонував»; empty when never written (AC-95).
           $ref: "#/components/schemas/TextFragments"
         proposal:
-          description: The latest finished proposal while it is offered (AC-93); null otherwise and outside чернетка.
+          description: |
+            The latest succeeded proposal while it is offered (AC-93), so a later failed one leaves it offered; null
+            otherwise and outside чернетка.
           oneOf:
             - $ref: "#/components/schemas/ItemProposal"
             - type: "null"

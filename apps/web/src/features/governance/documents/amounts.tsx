@@ -62,6 +62,8 @@ export const toInput = (base: DocumentCard, v: Values, readingId = base.reading_
   number: v.number || null,
   document_date: v.document_date || null,
   counterparty: v.counterparty || null,
+  // No field in the form yet (board-protocol T48): saving keeps what the card holds.
+  counterparty_code: base.counterparty_code,
   subject: v.subject || null,
   due_text: v.due_text || null,
   description: v.description || null,

@@ -7,10 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type AssistantTurnRole = typeof AssistantTurnRole[keyof typeof AssistantTurnRole];
-
-
-export const AssistantTurnRole = {
-  member: 'member',
-  assistant: 'assistant',
-} as const;
+/**
+ * The revision the person saw.
+ */
+export type TemplateRevisionParameter = number;

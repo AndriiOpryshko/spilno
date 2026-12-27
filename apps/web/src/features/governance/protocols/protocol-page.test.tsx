@@ -39,7 +39,7 @@ const libraryDocument = (id: string, number: string, over: Partial<LibraryDocume
     kind: 'estimate',
     number,
     document_date: '2027-01-08',
-    counterparty: 'ТОВ Тест Сервіс',
+    counterparty: 'ТОВ Тест Сервіс', counterparty_code: null,
     subject: null,
     due_text: null,
     description: null,
@@ -69,6 +69,10 @@ const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
   subject: null,
   description: null,
   documents: [],
+  report_fragments: [],
+  motion_fragments: [],
+  proposal: null,
+  outdated_proposal: false,
   fragments: [],
   wording_author_member_id: chairId,
   wording_revised_at: '2027-01-09T10:00:00Z',
@@ -80,6 +84,7 @@ const draft = (over: Partial<Protocol> = {}): Protocol => ({
   id: protocolId,
   meeting: { id: 'm1', held_at: '2027-01-12T10:00:00Z', meeting_date: '2027-01-12', chair_board_member_id: chairId },
   state: 'draft',
+  proposing_available: false,
   revision: 3,
   number: null,
   copied_from_protocol_id: null,
@@ -369,6 +374,8 @@ describe('the wording of an item (AC-59, AC-29)', () => {
   const save = () => press(t.saveItem(1));
 
   it('saves the name, the description and the text together and says who changed the text', async () => {
+    // The other two texts have no editor yet: a save sends them back as they are.
+    protocol = draft({ agenda_items: [item({ report_fragments: [{ text: 'Доповідь' }], motion_fragments: [{ text: 'Пропозиція' }] })] });
     open();
     await loaded();
     expect(screen.getByText(new RegExp(t.textChanged(formatDate('2027-01-09'))))).toHaveTextContent('Тестовий Голова');
@@ -377,7 +384,15 @@ describe('the wording of an item (AC-59, AC-29)', () => {
     type(t.text, 'Затвердити кошторис');
     save();
     await screen.findByRole('heading', { name: `${t.item(1)} · Покрівля` });
-    expect(writes[0]!.body).toEqual({ protocol_revision: 3, subject: 'Покрівля', description: 'Тече дах', fragments: [{ text: 'Затвердити кошторис' }] });
+    expect(writes[0]!.body).toEqual({
+      protocol_revision: 3,
+      subject: 'Покрівля',
+      description: 'Тече дах',
+      fragments: [{ text: 'Затвердити кошторис' }],
+      report_fragments: [{ text: 'Доповідь' }],
+      motion_fragments: [{ text: 'Пропозиція' }],
+      proposal_id: null,
+    });
     expect(screen.getByLabelText(t.text)).toHaveValue('Затвердити кошторис');
   });
 
@@ -834,13 +849,13 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
   });
 
   it('offers only what the cards and the meeting have, and says which card has nothing', async () => {
-    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, document_date: null };
+    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, counterparty_code: null, document_date: null };
     protocol = draft({
       meeting: { ...draft().meeting, chair_board_member_id: null },
       agenda_items: [
         item({
           documents: [
-            linked({ document: libraryDocument(docId, '14', { vat: amount(null), net: amount(null), counterparty: null, document_date: null }) }),
+            linked({ document: libraryDocument(docId, '14', { vat: amount(null), net: amount(null), counterparty: null, counterparty_code: null, document_date: null }) }),
             linked({ id: 'link-2', document: libraryDocument('d2', '15', bare) }),
           ],
         }),
@@ -859,7 +874,7 @@ describe('the values in the decision text (AC-59, AC-60, AC-61, AC-65)', () => {
   });
 
   it('says in sight which cards have no values and leads to each, keeping unsaved text', async () => {
-    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, document_date: null, amounts_state: 'no_card' as const };
+    const bare = { net: amount(null), vat: amount(null), total: amount(null), number: null, counterparty: null, counterparty_code: null, document_date: null, amounts_state: 'no_card' as const };
     const without = (id: string, number: string, link: string) => linked({ id: link, document: libraryDocument(id, number, bare) });
     protocol = draft({ agenda_items: [item({ documents: [without(docId, '14', linkId), without('d2', '15', 'link-2')] })] });
     const router = open();
@@ -1007,7 +1022,7 @@ describe('changing a sum from the protocol (AC-62)', () => {
       kind: 'estimate',
       number: '14',
       document_date: '2027-01-08',
-      counterparty: 'ТОВ Тест Сервіс',
+      counterparty: 'ТОВ Тест Сервіс', counterparty_code: null,
       subject: 'Насос',
       due_text: null,
       description: 'Опис',

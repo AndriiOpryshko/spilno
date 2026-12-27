@@ -20,11 +20,11 @@ const windowPath = (ids: string[], from?: string) => `/o/${association}/document
 
 const none = { amount_kopiyky: null, confirmed_by_member_id: null, confirmed_at: null };
 const emptyCard: DocumentCard = {
-  revision: 0, kind: null, number: null, document_date: null, counterparty: null, subject: null, due_text: null, description: null,
+  revision: 0, kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, due_text: null, description: null,
   currency: 'UAH', net: none, vat: none, total: none, amounts_state: 'no_card', reading_id: null,
 };
 const reading = (id: string, over: Partial<DocumentReading> = {}): DocumentReading => ({
-  id: id.replace('000d', '000e'), kind: 'invoice', number: '208', document_date: '2027-02-01', counterparty: 'ПП «Модель»', subject: 'Ремонт даху', due_text: null,
+  id: id.replace('000d', '000e'), kind: 'invoice', number: '208', document_date: '2027-02-01', counterparty: 'ПП «Модель»', counterparty_code: null, subject: 'Ремонт даху', due_text: null,
   net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 1200000, amounts_issue: null, page_count: null, parts: [], unsaved: true, finished_at: '2027-02-02T10:00:00Z', ...over,
 });
 const document = (id: string, read: Partial<DocumentReading> | null = {}, over: Partial<LibraryDocumentDetail> = {}): LibraryDocumentDetail => ({
@@ -179,7 +179,7 @@ describe('the window after a split (AC-82)', () => {
     expect(await screen.findByText(w.allDone)).toBeInTheDocument();
     expect(sent()).toEqual(['save 1', 'confirm 1', 'save 2', 'confirm 2', 'save 3', 'confirm 3']);
     expect(writes[0]![2]).toEqual({
-      card_revision: 0, reading_id: reading(a).id, kind: 'invoice', number: '208', document_date: '2027-02-01', counterparty: 'ПП «Модель»',
+      card_revision: 0, reading_id: reading(a).id, kind: 'invoice', number: '208', document_date: '2027-02-01', counterparty: 'ПП «Модель»', counterparty_code: null,
       subject: 'Ремонт даху', due_text: null, description: null, net_kopiyky: null, vat_kopiyky: null, total_kopiyky: 1200000,
     });
     expect(writes[1]![2]).toEqual({ card_revision: 1, amount: 'all' });
@@ -401,7 +401,7 @@ describe('the window after a split (AC-82)', () => {
   });
 
   it('opens a document the model found without values as an empty card that can be read', async () => {
-    const nothing = { kind: null, number: null, document_date: null, counterparty: null, subject: null, total_kopiyky: null };
+    const nothing = { kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, total_kopiyky: null };
     documents = { ...two(), [c]: document(c, nothing, { card: { ...emptyCard, document_date: '2027-01-10' } }) };
     open(windowPath([a, b, c]));
     await ready();

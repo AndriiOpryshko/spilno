@@ -21,6 +21,8 @@ import type { ProtocolTransition } from './protocolTransition';
  */
 export interface Protocol {
   id: string;
+  /** Whether a model is configured (AC-92). */
+  proposing_available: boolean;
   /** Everything missing for the PDF, in agenda order; no blocking line means ready. Empty outside чернетка. */
   before_pdf: BeforePdfIssue[];
   meeting: ProtocolMeeting;

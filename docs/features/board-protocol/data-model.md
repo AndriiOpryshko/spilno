@@ -632,7 +632,7 @@ DELETE and TRUNCATE are rejected by trigger (ADR-0007, PRD §6 Retention).
 | `subject` | VARCHAR(500) | NULL | AC-04: NULL is allowed in a draft, refused at готовий до підпису |
 | `description` | VARCHAR(2000) | NULL | «Ваш опис» (AC-59); never printed |
 | `report_fragments`, `motion_fragments` | JSONB | NULL | «Розгляд» and «запропонував», the same kinds as `fragments`; NULL reads as empty (AC-95) |
-| `proposal_id` | UUID | NULL, FK → `decision_proposals(id)` | The proposal the person started from (AC-84) |
+| `proposal_id` | UUID | NULL, FK → `decision_proposals(id)` ON DELETE SET NULL | The proposal the person started from (AC-84); of another item for the items made by applying one with several questions |
 | `fragments` | JSONB | NOT NULL | «Вирішили». ADR-0011 `[{text} \| {slot} \| {meeting} \| {document, field} \| {computed: {terms: [{document, field, sign}], share?}} \| {share: {part, whole}}]` (the last two: ADR-0023) — polymorphic ordered list, read whole. `document` is an `agenda_item_documents.id` of the same item (ADR-0020) |
 | `author_member_id` | UUID | NULL, FK → `board_members(id)` | NULL = помічник протоколу |
 
@@ -651,7 +651,7 @@ Saved context for a proposal ([ADR-0023](./adr/0023-propose-the-item-texts-from-
 | `changed_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `decision_proposals`
-One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions.
+One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; a wording of another item that points at it keeps its text and loses the pointer.
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|

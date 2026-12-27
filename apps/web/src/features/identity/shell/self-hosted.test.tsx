@@ -33,7 +33,7 @@ const amount = { amount_kopiyky: 100, confirmed_by_member_id: null, confirmed_at
 const libraryDocument = {
   id: documentId,
   file: { id: 'f1', original_name: 'koshtorys.pdf', media_type: 'application/pdf', size_bytes: 10, sha256: 'x', uploaded_by_member_id: person, created_at: '2027-01-08T10:00:00Z' },
-  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: null, subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: { ...amount, amount_kopiyky: 200 }, amounts_state: 'needs_review' },
+  card: { revision: 1, kind: 'estimate', number: '14', document_date: null, counterparty: null, counterparty_code: null, subject: null, due_text: null, description: null, currency: 'UAH', net: amount, vat: amount, total: { ...amount, amount_kopiyky: 200 }, amounts_state: 'needs_review' },
   used_in: [],
   created_by_member_id: person,
   created_at: '2027-01-08T10:00:00Z',

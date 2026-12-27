@@ -595,7 +595,9 @@ export const uk = {
     changeSum: (value: string, name: string) => `${value}, ${name}: змінити суму`,
     typedSum: (sums: string) => `Суму вписано руками: ${sums}. Краще вставити її з картки документа.`,
     token: {
-      field: { net: 'Без ПДВ', vat: 'ПДВ', total: 'Сума до сплати', number: 'Номер', date: 'Дата', counterparty: 'Контрагент' },
+      field: { net: 'Без ПДВ', vat: 'ПДВ', total: 'Сума до сплати', number: 'Номер', date: 'Дата', counterparty: 'Контрагент', counterparty_code: 'ЄДРПОУ' },
+      computed: 'Обчислена сума',
+      share: 'Частка',
       meeting: { date: 'Засідання: Дата', chair: 'Засідання: Головуючий', present: 'Засідання: Присутні' },
       earlier: (kind: string) => `Раніше внесене: ${kind}`,
       value: 'значення',

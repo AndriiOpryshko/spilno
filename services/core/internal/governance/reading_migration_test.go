@@ -43,7 +43,7 @@ func TestReadingMigrationsKeepCards(t *testing.T) {
 
 	cards := func() (out string) {
 		t.Helper()
-		if err := owner.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(c) - 'reading_id')::text FROM document_card_revisions c`).Scan(&out); err != nil {
+		if err := owner.QueryRow(ctx, `SELECT jsonb_agg(to_jsonb(c) - '{reading_id,counterparty_code}'::text[])::text FROM document_card_revisions c`).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
 		return out

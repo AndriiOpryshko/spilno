@@ -38,7 +38,7 @@ const card = (over: Partial<DocumentCard> = {}): DocumentCard => ({
   kind: 'estimate',
   number: '14',
   document_date: '2027-01-08',
-  counterparty: 'ТОВ «Приклад-Сервіс»',
+  counterparty: 'ТОВ «Приклад-Сервіс»', counterparty_code: '12345678',
   subject: 'Заміна насоса',
   due_text: null,
   description: null,
@@ -72,7 +72,7 @@ const document = (id: string, over: Partial<LibraryDocumentDetail> = {}): Librar
   versions: [{ id, previous_version_id: null, created_at: '2027-01-10T09:10:00Z' }],
   ...over,
 });
-const emptyCard = card({ revision: 0, kind: null, number: null, document_date: null, counterparty: null, subject: null, net: amount(null), vat: amount(null), total: amount(null), amounts_state: 'no_card' });
+const emptyCard = card({ revision: 0, kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, net: amount(null), vat: amount(null), total: amount(null), amounts_state: 'no_card' });
 
 let documents: Record<string, LibraryDocumentDetail>;
 let calls: string[];
@@ -411,6 +411,7 @@ describe('the card (AC-48, AC-49, AC-50)', () => {
       number: '208',
       document_date: '2027-01-08',
       counterparty: null,
+      counterparty_code: '12345678',
       subject: 'Заміна насоса',
       due_text: 'до 1 березня',
       description: 'примітка',
@@ -894,7 +895,7 @@ const reading = (over: Partial<DocumentReading> = {}): DocumentReading => ({
   kind: 'invoice',
   number: '208',
   document_date: '2027-02-01',
-  counterparty: 'ПП «Модель»',
+  counterparty: 'ПП «Модель»', counterparty_code: null,
   subject: 'Ремонт даху',
   due_text: null,
   net_kopiyky: null,
@@ -962,7 +963,7 @@ describe('«Заповнити з документа» (US-16)', () => {
       kind: 'invoice',
       number: '208',
       document_date: '2027-02-01',
-      counterparty: 'ПП «Модель»',
+      counterparty: 'ПП «Модель»', counterparty_code: null,
       subject: 'Ремонт даху',
       due_text: null,
       description: 'мій опис',
@@ -1048,7 +1049,7 @@ describe('«Заповнити з документа» (US-16)', () => {
   it('says that the model found nothing new, and still says why there are no sums', async () => {
     setup({ card: card() });
     readAnswer = () =>
-      answerWith(reading({ kind: null, number: '14', document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }));
+      answerWith(reading({ kind: null, number: '14', document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }));
     await openCard();
     fireEvent.click(readButton());
     click(t.replaceAll);
@@ -1144,7 +1145,7 @@ describe('«Заповнити з документа» (US-16)', () => {
   it.each([
     ['a saved or confirmed card', { reading: reading({ unsaved: false }) }],
     ['a replaced version', { reading: reading(), superseded: true }],
-    ['only a reason about the sums', { reading: reading({ kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }) }],
+    ['only a reason about the sums', { reading: reading({ kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null, amounts_issue: 'unreadable' }) }],
   ])('offers nothing for %s', async (_, over) => {
     setup(over);
     await openCard();
@@ -1220,7 +1221,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     kind: 'invoice',
     number: '208',
     document_date: '2027-02-01',
-    counterparty: 'ТОВ «Приклад-Дах»',
+    counterparty: 'ТОВ «Приклад-Дах»', counterparty_code: null,
     subject: 'Ремонт даху',
     due_text: null,
     net_kopiyky: null,
@@ -1235,12 +1236,12 @@ describe('a file with several documents (AC-78–AC-81)', () => {
       kind: null,
       number: null,
       document_date: null,
-      counterparty: null,
+      counterparty: null, counterparty_code: null,
       subject: null,
       vat_kopiyky: null,
       total_kopiyky: null,
       page_count: 3,
-      parts: [part(1, 1), part(2, 3, { kind: 'estimate', number: null, counterparty: null, total_kopiyky: null })],
+      parts: [part(1, 1), part(2, 3, { kind: 'estimate', number: null, counterparty: null, counterparty_code: null, total_kopiyky: null })],
       ...over,
     });
   const setup = (over: Partial<LibraryDocumentDetail> = {}) => {
@@ -1357,7 +1358,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
   });
 
   it('offers a document found without values among the others and opens it as an empty card to read', async () => {
-    const nothing = { kind: null, number: null, document_date: null, counterparty: null, subject: null, vat_kopiyky: null, total_kopiyky: null };
+    const nothing = { kind: null, number: null, document_date: null, counterparty: null, counterparty_code: null, subject: null, vat_kopiyky: null, total_kopiyky: null };
     setup({ reading: several({ parts: [part(1, 1), part(2, 2, { kind: 'estimate', number: '7' }), part(3, 3, nothing)] }) });
     const n3 = '00000000-0000-7000-8000-000000000d13';
     const [first, second, third] = [created(n1), created(n2, { kind: 'estimate', number: '7' }), created(n3, nothing)];

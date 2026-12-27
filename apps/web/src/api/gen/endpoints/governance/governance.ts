@@ -29,9 +29,6 @@ import type {
   AgendaItemDocumentsInput,
   AgendaItemFromCaseInput,
   AgendaItemWordingInput,
-  AssistantTurnAccepted,
-  AssistantTurnInput,
-  AssistantTurnPage,
   AssociationSettings,
   AssociationSettingsInput,
   BoardMember,
@@ -44,18 +41,22 @@ import type {
   CaseInput,
   CasePage,
   DecisionSlotInput,
+  DecisionTemplate,
+  DecisionTemplateInput,
+  DecisionTemplateList,
   DeleteAgendaItemParams,
+  DeleteDecisionTemplateParams,
   DeleteProtocolDraftParams,
   DocumentAmountConfirmation,
   DocumentCardConflictResponse,
   DocumentCardInput,
   DocumentSplitInput,
   DocumentSplitResult,
+  ItemProposal,
   Job,
   LibraryDocumentDetail,
   LibraryDocumentPage,
   LibraryDocumentUpload,
-  ListAssistantTurnsParams,
   ListBoardMembersParams,
   ListCasesParams,
   ListDocumentsParams,
@@ -72,6 +73,7 @@ import type {
   PollRound,
   PollVoteInput,
   Problem,
+  ProposalRequest,
   Protocol,
   ProtocolEditConflictResponse,
   ProtocolMeetingInput,
@@ -79,6 +81,7 @@ import type {
   ProtocolSummaryPage,
   ProtocolWithJob,
   RegistryDecisionPage,
+  SaveDecisionTemplateParams,
   SearchRegistryParams,
   SessionRequiredResponse,
   SignedCopyUpload,
@@ -86,6 +89,7 @@ import type {
   SlotConfirmationInput,
   SlotCorrectionInput,
   StorageUnavailableResponse,
+  TemplateConflictResponse,
   UnlinkAgendaItemDocumentParams,
   UnprocessableEntityResponse,
   ValidationFailedResponse,
@@ -3238,153 +3242,6 @@ export const useSplitDocument = <TError = globalThis.Error & { info?: SessionReq
       > => {
       return useMutation(getSplitDocumentMutationOptions(options), queryClient);
     }
-    export type createAssistantTurnResponse202 = {
-  data: AssistantTurnAccepted
-  status: 202
-}
-
-export type createAssistantTurnResponse401 = {
-  data: SessionRequiredResponse
-  status: 401
-}
-
-export type createAssistantTurnResponse403 = {
-  data: MemberOrDisabledResponse
-  status: 403
-}
-
-export type createAssistantTurnResponse404 = {
-  data: NotFoundResponse
-  status: 404
-}
-
-export type createAssistantTurnResponse409 = {
-  data: Problem
-  status: 409
-}
-
-export type createAssistantTurnResponse422 = {
-  data: Problem
-  status: 422
-}
-
-export type createAssistantTurnResponse503 = {
-  data: StorageUnavailableResponse
-  status: 503
-}
-
-export type createAssistantTurnResponseSuccess = (createAssistantTurnResponse202) & {
-  headers: Headers;
-};
-export type createAssistantTurnResponseError = (createAssistantTurnResponse401 | createAssistantTurnResponse403 | createAssistantTurnResponse404 | createAssistantTurnResponse409 | createAssistantTurnResponse422 | createAssistantTurnResponse503) & {
-  headers: Headers;
-};
-
-export const getCreateAssistantTurnUrl = (associationId: string,
-    meetingId: string,) => {
-
-
-
-
-  return `/api/governance/associations/${associationId}/meetings/${meetingId}/assistant-turns`
-}
-
-/**
- * Opens the meeting's protocol draft if it has none (AC-26), otherwise adds the справа as a new agenda
- * item to the existing draft (AC-03c) or refines it. Uploaded files become document versions of the
- * справа. Answers at once with the job that builds the proposal; poll `getJob` (SAD §4). A change to a
- * готовий до голосування / готовий до підпису draft returns it to чернетка (AC-05d, AC-14b).
- * @summary Ask the помічник протоколу for a draft of the meeting's protocol, or refine it (US-12, Flow 1)
- */
-export const createAssistantTurn = async (associationId: string,
-    meetingId: string,
-    assistantTurnInput: AssistantTurnInput, options?: RequestInit): Promise<createAssistantTurnResponseSuccess> => {
-    const formData = new FormData();
-formData.append(`message`, assistantTurnInput.message);
-if(assistantTurnInput.case_id !== undefined) {
- formData.append(`case_id`, assistantTurnInput.case_id);
- }
-if(assistantTurnInput.case_document_ids !== undefined) {
- assistantTurnInput.case_document_ids.forEach(value => formData.append(`case_document_ids`, value));
- }
-if(assistantTurnInput.files !== undefined) {
- assistantTurnInput.files.forEach(value => formData.append(`files`, value));
- }
-
-  const res = await fetch(getCreateAssistantTurnUrl(associationId,meetingId),
-  {
-    ...options,
-    method: 'POST'
-    ,
-    body: formData
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: createAssistantTurnResponseError['data'], status?: number} = new globalThis.Error();
-    const data : createAssistantTurnResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const data: createAssistantTurnResponseSuccess['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as createAssistantTurnResponseSuccess
-}
-
-
-
-
-
-export const getCreateAssistantTurnMutationKey = () => ['createAssistantTurn'] as const;
-
-export const getCreateAssistantTurnMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | StorageUnavailableResponse; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAssistantTurn>>, TError,CreateAssistantTurnMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof createAssistantTurn>>, TError,CreateAssistantTurnMutationVariables, TContext> => {
-
-const mutationKey = getCreateAssistantTurnMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAssistantTurn>>, CreateAssistantTurnMutationVariables> = (props) => {
-          const {associationId,meetingId,data} = props ?? {};
-
-          return  createAssistantTurn(associationId,meetingId,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type CreateAssistantTurnMutationResult = NonNullable<Awaited<ReturnType<typeof createAssistantTurn>>>
-    export type CreateAssistantTurnMutationBody = AssistantTurnInput
-    export type CreateAssistantTurnMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | StorageUnavailableResponse; status?: number }
-    export type CreateAssistantTurnMutationVariables = {associationId: string;meetingId: string;data: AssistantTurnInput}
-
-    /**
- * @summary Ask the помічник протоколу for a draft of the meeting's protocol, or refine it (US-12, Flow 1)
- */
-export const useCreateAssistantTurn = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | StorageUnavailableResponse; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAssistantTurn>>, TError,CreateAssistantTurnMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof createAssistantTurn>>,
-        TError,
-        CreateAssistantTurnMutationVariables,
-        TContext
-      > => {
-      return useMutation(getCreateAssistantTurnMutationOptions(options), queryClient);
-    }
     export type addAgendaItemFromCaseResponse201 = {
   data: Protocol
   status: 201
@@ -5081,63 +4938,467 @@ export const useUnlinkAgendaItemDocument = <TError = globalThis.Error & { info?:
       > => {
       return useMutation(getUnlinkAgendaItemDocumentMutationOptions(options), queryClient);
     }
-    export type listAssistantTurnsResponse200 = {
-  data: AssistantTurnPage
+    export type proposeAgendaItemTextsResponse200 = {
+  data: ItemProposal
   status: 200
 }
 
-export type listAssistantTurnsResponse401 = {
+export type proposeAgendaItemTextsResponse401 = {
   data: SessionRequiredResponse
   status: 401
 }
 
-export type listAssistantTurnsResponse403 = {
+export type proposeAgendaItemTextsResponse403 = {
   data: MemberOrDisabledResponse
   status: 403
 }
 
-export type listAssistantTurnsResponse404 = {
+export type proposeAgendaItemTextsResponse404 = {
   data: NotFoundResponse
   status: 404
 }
 
-export type listAssistantTurnsResponse422 = {
-  data: ValidationFailedResponse
+export type proposeAgendaItemTextsResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type proposeAgendaItemTextsResponse422 = {
+  data: Problem
   status: 422
 }
 
-export type listAssistantTurnsResponseSuccess = (listAssistantTurnsResponse200) & {
+export type proposeAgendaItemTextsResponse429 = {
+  data: Problem
+  status: 429
+}
+
+export type proposeAgendaItemTextsResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type proposeAgendaItemTextsResponseSuccess = (proposeAgendaItemTextsResponse200) & {
   headers: Headers;
 };
-export type listAssistantTurnsResponseError = (listAssistantTurnsResponse401 | listAssistantTurnsResponse403 | listAssistantTurnsResponse404 | listAssistantTurnsResponse422) & {
+export type proposeAgendaItemTextsResponseError = (proposeAgendaItemTextsResponse401 | proposeAgendaItemTextsResponse403 | proposeAgendaItemTextsResponse404 | proposeAgendaItemTextsResponse409 | proposeAgendaItemTextsResponse422 | proposeAgendaItemTextsResponse429 | proposeAgendaItemTextsResponse503) & {
   headers: Headers;
 };
 
-export const getListAssistantTurnsUrl = (associationId: string,
+export const getProposeAgendaItemTextsUrl = (associationId: string,
     protocolId: string,
-    params?: ListAssistantTurnsParams,) => {
-  const normalizedParams = new URLSearchParams();
+    agendaItemId: string,) => {
 
-  Object.entries(params || {}).forEach(([key, value]) => {
 
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value))
-    }
-  });
 
-  const stringifiedParams = normalizedParams.toString();
 
-  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}/assistant-turns?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}/assistant-turns`
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/proposals`
 }
 
 /**
- * @summary The conversation kept with the draft, newest first (AC-26)
+ * Sends the files and cards of the item's documents, its texts, the description and the templates to Google Gemini
+ * and answers when the proposal is ready, within 60 seconds. No wording and no revision changes. The work goes on
+ * if the client disconnects; the result is `AgendaItem.proposal`.
+ * @summary Ask the model for the texts of an item (US-17, AC-26, AC-84–AC-94)
  */
-export const listAssistantTurns = async (associationId: string,
+export const proposeAgendaItemTexts = async (associationId: string,
     protocolId: string,
-    params?: ListAssistantTurnsParams, options?: RequestInit): Promise<listAssistantTurnsResponseSuccess> => {
+    agendaItemId: string,
+    proposalRequest: ProposalRequest, options?: RequestInit): Promise<proposeAgendaItemTextsResponseSuccess> => {
 
-  const res = await fetch(getListAssistantTurnsUrl(associationId,protocolId,params),
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getProposeAgendaItemTextsUrl(associationId,protocolId,agendaItemId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(proposalRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: proposeAgendaItemTextsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : proposeAgendaItemTextsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: proposeAgendaItemTextsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as proposeAgendaItemTextsResponseSuccess
+}
+
+
+
+
+
+export const getProposeAgendaItemTextsMutationKey = () => ['proposeAgendaItemTexts'] as const;
+
+export const getProposeAgendaItemTextsMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeAgendaItemTexts>>, TError,ProposeAgendaItemTextsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof proposeAgendaItemTexts>>, TError,ProposeAgendaItemTextsMutationVariables, TContext> => {
+
+const mutationKey = getProposeAgendaItemTextsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof proposeAgendaItemTexts>>, ProposeAgendaItemTextsMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,data} = props ?? {};
+
+          return  proposeAgendaItemTexts(associationId,protocolId,agendaItemId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ProposeAgendaItemTextsMutationResult = NonNullable<Awaited<ReturnType<typeof proposeAgendaItemTexts>>>
+    export type ProposeAgendaItemTextsMutationBody = ProposalRequest
+    export type ProposeAgendaItemTextsMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type ProposeAgendaItemTextsMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;data: ProposalRequest}
+
+    /**
+ * @summary Ask the model for the texts of an item (US-17, AC-26, AC-84–AC-94)
+ */
+export const useProposeAgendaItemTexts = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof proposeAgendaItemTexts>>, TError,ProposeAgendaItemTextsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof proposeAgendaItemTexts>>,
+        TError,
+        ProposeAgendaItemTextsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getProposeAgendaItemTextsMutationOptions(options), queryClient);
+    }
+    export type rejectItemProposalResponse204 = {
+  data: void
+  status: 204
+}
+
+export type rejectItemProposalResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type rejectItemProposalResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type rejectItemProposalResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type rejectItemProposalResponseSuccess = (rejectItemProposalResponse204) & {
+  headers: Headers;
+};
+export type rejectItemProposalResponseError = (rejectItemProposalResponse401 | rejectItemProposalResponse403 | rejectItemProposalResponse404) & {
+  headers: Headers;
+};
+
+export const getRejectItemProposalUrl = (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    proposalId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/proposals/${proposalId}`
+}
+
+/**
+ * Nothing of the protocol changes. Rejecting it again changes nothing.
+ * @summary Stop offering a proposal (AC-84)
+ */
+export const rejectItemProposal = async (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    proposalId: string, options?: RequestInit): Promise<rejectItemProposalResponseSuccess> => {
+
+  const res = await fetch(getRejectItemProposalUrl(associationId,protocolId,agendaItemId,proposalId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: rejectItemProposalResponseError['data'], status?: number} = new globalThis.Error();
+    const data : rejectItemProposalResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: rejectItemProposalResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as rejectItemProposalResponseSuccess
+}
+
+
+
+
+
+export const getRejectItemProposalMutationKey = () => ['rejectItemProposal'] as const;
+
+export const getRejectItemProposalMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectItemProposal>>, TError,RejectItemProposalMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectItemProposal>>, TError,RejectItemProposalMutationVariables, TContext> => {
+
+const mutationKey = getRejectItemProposalMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectItemProposal>>, RejectItemProposalMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,proposalId} = props ?? {};
+
+          return  rejectItemProposal(associationId,protocolId,agendaItemId,proposalId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectItemProposalMutationResult = NonNullable<Awaited<ReturnType<typeof rejectItemProposal>>>
+
+    export type RejectItemProposalMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }
+    export type RejectItemProposalMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;proposalId: string}
+
+    /**
+ * @summary Stop offering a proposal (AC-84)
+ */
+export const useRejectItemProposal = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectItemProposal>>, TError,RejectItemProposalMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof rejectItemProposal>>,
+        TError,
+        RejectItemProposalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRejectItemProposalMutationOptions(options), queryClient);
+    }
+    export type applyItemProposalResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type applyItemProposalResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type applyItemProposalResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type applyItemProposalResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type applyItemProposalResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type applyItemProposalResponseSuccess = (applyItemProposalResponse200) & {
+  headers: Headers;
+};
+export type applyItemProposalResponseError = (applyItemProposalResponse401 | applyItemProposalResponse403 | applyItemProposalResponse404 | applyItemProposalResponse409) & {
+  headers: Headers;
+};
+
+export const getApplyItemProposalUrl = (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    proposalId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/agenda-items/${agendaItemId}/proposals/${proposalId}/apply`
+}
+
+/**
+ * In one transaction: the first question becomes the wording of this item, the others become items after it, each
+ * with its documents. A proposal with one question is taken through `saveAgendaItemWording` with `proposal_id`.
+ * @summary Turn a proposal with several questions into items (AC-89)
+ */
+export const applyItemProposal = async (associationId: string,
+    protocolId: string,
+    agendaItemId: string,
+    proposalId: string,
+    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<applyItemProposalResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getApplyItemProposalUrl(associationId,protocolId,agendaItemId,proposalId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolRevisionInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: applyItemProposalResponseError['data'], status?: number} = new globalThis.Error();
+    const data : applyItemProposalResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: applyItemProposalResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as applyItemProposalResponseSuccess
+}
+
+
+
+
+
+export const getApplyItemProposalMutationKey = () => ['applyItemProposal'] as const;
+
+export const getApplyItemProposalMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyItemProposal>>, TError,ApplyItemProposalMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof applyItemProposal>>, TError,ApplyItemProposalMutationVariables, TContext> => {
+
+const mutationKey = getApplyItemProposalMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof applyItemProposal>>, ApplyItemProposalMutationVariables> = (props) => {
+          const {associationId,protocolId,agendaItemId,proposalId,data} = props ?? {};
+
+          return  applyItemProposal(associationId,protocolId,agendaItemId,proposalId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApplyItemProposalMutationResult = NonNullable<Awaited<ReturnType<typeof applyItemProposal>>>
+    export type ApplyItemProposalMutationBody = ProtocolRevisionInput
+    export type ApplyItemProposalMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type ApplyItemProposalMutationVariables = {associationId: string;protocolId: string;agendaItemId: string;proposalId: string;data: ProtocolRevisionInput}
+
+    /**
+ * @summary Turn a proposal with several questions into items (AC-89)
+ */
+export const useApplyItemProposal = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof applyItemProposal>>, TError,ApplyItemProposalMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof applyItemProposal>>,
+        TError,
+        ApplyItemProposalMutationVariables,
+        TContext
+      > => {
+      return useMutation(getApplyItemProposalMutationOptions(options), queryClient);
+    }
+    export type listDecisionTemplatesResponse200 = {
+  data: DecisionTemplateList
+  status: 200
+}
+
+export type listDecisionTemplatesResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type listDecisionTemplatesResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type listDecisionTemplatesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listDecisionTemplatesResponseSuccess = (listDecisionTemplatesResponse200) & {
+  headers: Headers;
+};
+export type listDecisionTemplatesResponseError = (listDecisionTemplatesResponse401 | listDecisionTemplatesResponse403 | listDecisionTemplatesResponse404) & {
+  headers: Headers;
+};
+
+export const getListDecisionTemplatesUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/decision-templates`
+}
+
+/**
+ * Not paginated, at most 20.
+ * @summary Every template of the association, oldest first (AC-90, AC-91)
+ */
+export const listDecisionTemplates = async (associationId: string, options?: RequestInit): Promise<listDecisionTemplatesResponseSuccess> => {
+
+  const res = await fetch(getListDecisionTemplatesUrl(associationId),
   {
     ...options,
     method: 'GET'
@@ -5150,95 +5411,83 @@ export const listAssistantTurns = async (associationId: string,
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
   if (!res.ok) {
 
-    const err: globalThis.Error & {info?: listAssistantTurnsResponseError['data'], status?: number} = new globalThis.Error();
-    const data : listAssistantTurnsResponseError['data'] = body ? JSON.parse(body) : {}
+    const err: globalThis.Error & {info?: listDecisionTemplatesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listDecisionTemplatesResponseError['data'] = body ? JSON.parse(body) : {}
     err.info = data;
     err.status = res.status;
     throw err;
   }
-  const data: listAssistantTurnsResponseSuccess['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as listAssistantTurnsResponseSuccess
+  const data: listDecisionTemplatesResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listDecisionTemplatesResponseSuccess
 }
 
 
 
 
 
-export const getListAssistantTurnsQueryKey = (associationId: string,
-    protocolId: string,
-    params?: ListAssistantTurnsParams,) => {
+export const getListDecisionTemplatesQueryKey = (associationId: string,) => {
     return [
-    `/api/governance/associations/${associationId}/protocols/${protocolId}/assistant-turns`, ...(params ? [params] : [])
+    `/api/governance/associations/${associationId}/decision-templates`
     ] as const;
     }
 
 
-export const getListAssistantTurnsQueryOptions = <TData = Awaited<ReturnType<typeof listAssistantTurns>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }>(associationId: string,
-    protocolId: string,
-    params?: ListAssistantTurnsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData>>, fetch?: RequestInit}
+export const getListDecisionTemplatesQueryOptions = <TData = Awaited<ReturnType<typeof listDecisionTemplates>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
 const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListAssistantTurnsQueryKey(associationId,protocolId,params);
+  const queryKey =  queryOptions?.queryKey ?? getListDecisionTemplatesQueryKey(associationId);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssistantTurns>>> = ({ signal }) => listAssistantTurns(associationId,protocolId,params, { signal, ...fetchOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listDecisionTemplates>>> = ({ signal }) => listDecisionTemplates(associationId, { signal, ...fetchOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined && protocolId !== null && protocolId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type ListAssistantTurnsQueryResult = NonNullable<Awaited<ReturnType<typeof listAssistantTurns>>>
-export type ListAssistantTurnsQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }
+export type ListDecisionTemplatesQueryResult = NonNullable<Awaited<ReturnType<typeof listDecisionTemplates>>>
+export type ListDecisionTemplatesQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }
 
 
-export function useListAssistantTurns<TData = Awaited<ReturnType<typeof listAssistantTurns>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }>(
- associationId: string,
-    protocolId: string,
-    params: undefined |  ListAssistantTurnsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData>> & Pick<
+export function useListDecisionTemplates<TData = Awaited<ReturnType<typeof listDecisionTemplates>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listAssistantTurns>>,
+          Awaited<ReturnType<typeof listDecisionTemplates>>,
           TError,
-          Awaited<ReturnType<typeof listAssistantTurns>>
+          Awaited<ReturnType<typeof listDecisionTemplates>>
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListAssistantTurns<TData = Awaited<ReturnType<typeof listAssistantTurns>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }>(
- associationId: string,
-    protocolId: string,
-    params?: ListAssistantTurnsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData>> & Pick<
+export function useListDecisionTemplates<TData = Awaited<ReturnType<typeof listDecisionTemplates>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listAssistantTurns>>,
+          Awaited<ReturnType<typeof listDecisionTemplates>>,
           TError,
-          Awaited<ReturnType<typeof listAssistantTurns>>
+          Awaited<ReturnType<typeof listDecisionTemplates>>
         > , 'initialData'
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListAssistantTurns<TData = Awaited<ReturnType<typeof listAssistantTurns>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }>(
- associationId: string,
-    protocolId: string,
-    params?: ListAssistantTurnsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData>>, fetch?: RequestInit}
+export function useListDecisionTemplates<TData = Awaited<ReturnType<typeof listDecisionTemplates>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary The conversation kept with the draft, newest first (AC-26)
+ * @summary Every template of the association, oldest first (AC-90, AC-91)
  */
 
-export function useListAssistantTurns<TData = Awaited<ReturnType<typeof listAssistantTurns>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse; status?: number }>(
- associationId: string,
-    protocolId: string,
-    params?: ListAssistantTurnsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listAssistantTurns>>, TError, TData>>, fetch?: RequestInit}
+export function useListDecisionTemplates<TData = Awaited<ReturnType<typeof listDecisionTemplates>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listDecisionTemplates>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListAssistantTurnsQueryOptions(associationId,protocolId,params,options)
+  const queryOptions = getListDecisionTemplatesQueryOptions(associationId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -5250,7 +5499,427 @@ export function useListAssistantTurns<TData = Awaited<ReturnType<typeof listAssi
 
 
 
-export type saveAgendaItemWordingResponse200 = {
+export type createDecisionTemplateResponse201 = {
+  data: DecisionTemplate
+  status: 201
+}
+
+export type createDecisionTemplateResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type createDecisionTemplateResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type createDecisionTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createDecisionTemplateResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type createDecisionTemplateResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type createDecisionTemplateResponseSuccess = (createDecisionTemplateResponse201) & {
+  headers: Headers;
+};
+export type createDecisionTemplateResponseError = (createDecisionTemplateResponse401 | createDecisionTemplateResponse403 | createDecisionTemplateResponse404 | createDecisionTemplateResponse409 | createDecisionTemplateResponse422) & {
+  headers: Headers;
+};
+
+export const getCreateDecisionTemplateUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/decision-templates`
+}
+
+/**
+ * @summary Add a template (AC-90)
+ */
+export const createDecisionTemplate = async (associationId: string,
+    decisionTemplateInput: DecisionTemplateInput, options?: RequestInit): Promise<createDecisionTemplateResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCreateDecisionTemplateUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionTemplateInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: createDecisionTemplateResponseError['data'], status?: number} = new globalThis.Error();
+    const data : createDecisionTemplateResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: createDecisionTemplateResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createDecisionTemplateResponseSuccess
+}
+
+
+
+
+
+export const getCreateDecisionTemplateMutationKey = () => ['createDecisionTemplate'] as const;
+
+export const getCreateDecisionTemplateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDecisionTemplate>>, TError,CreateDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createDecisionTemplate>>, TError,CreateDecisionTemplateMutationVariables, TContext> => {
+
+const mutationKey = getCreateDecisionTemplateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createDecisionTemplate>>, CreateDecisionTemplateMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  createDecisionTemplate(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateDecisionTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof createDecisionTemplate>>>
+    export type CreateDecisionTemplateMutationBody = DecisionTemplateInput
+    export type CreateDecisionTemplateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
+    export type CreateDecisionTemplateMutationVariables = {associationId: string;data: DecisionTemplateInput}
+
+    /**
+ * @summary Add a template (AC-90)
+ */
+export const useCreateDecisionTemplate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createDecisionTemplate>>, TError,CreateDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createDecisionTemplate>>,
+        TError,
+        CreateDecisionTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateDecisionTemplateMutationOptions(options), queryClient);
+    }
+    export type saveDecisionTemplateResponse200 = {
+  data: DecisionTemplate
+  status: 200
+}
+
+export type saveDecisionTemplateResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type saveDecisionTemplateResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type saveDecisionTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type saveDecisionTemplateResponse409 = {
+  data: TemplateConflictResponse
+  status: 409
+}
+
+export type saveDecisionTemplateResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type saveDecisionTemplateResponseSuccess = (saveDecisionTemplateResponse200) & {
+  headers: Headers;
+};
+export type saveDecisionTemplateResponseError = (saveDecisionTemplateResponse401 | saveDecisionTemplateResponse403 | saveDecisionTemplateResponse404 | saveDecisionTemplateResponse409 | saveDecisionTemplateResponse422) & {
+  headers: Headers;
+};
+
+export const getSaveDecisionTemplateUrl = (associationId: string,
+    templateId: string,
+    params: SaveDecisionTemplateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/decision-templates/${templateId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/decision-templates/${templateId}`
+}
+
+/**
+ * Texts already saved keep the areas they were made with (AC-86).
+ * @summary Change a template (AC-90)
+ */
+export const saveDecisionTemplate = async (associationId: string,
+    templateId: string,
+    decisionTemplateInput: DecisionTemplateInput,
+    params: SaveDecisionTemplateParams, options?: RequestInit): Promise<saveDecisionTemplateResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSaveDecisionTemplateUrl(associationId,templateId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(decisionTemplateInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: saveDecisionTemplateResponseError['data'], status?: number} = new globalThis.Error();
+    const data : saveDecisionTemplateResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: saveDecisionTemplateResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveDecisionTemplateResponseSuccess
+}
+
+
+
+
+
+export const getSaveDecisionTemplateMutationKey = () => ['saveDecisionTemplate'] as const;
+
+export const getSaveDecisionTemplateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext> => {
+
+const mutationKey = getSaveDecisionTemplateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveDecisionTemplate>>, SaveDecisionTemplateMutationVariables> = (props) => {
+          const {associationId,templateId,data,params} = props ?? {};
+
+          return  saveDecisionTemplate(associationId,templateId,data,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveDecisionTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof saveDecisionTemplate>>>
+    export type SaveDecisionTemplateMutationBody = DecisionTemplateInput
+    export type SaveDecisionTemplateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number }
+    export type SaveDecisionTemplateMutationVariables = {associationId: string;templateId: string;data: DecisionTemplateInput;params: SaveDecisionTemplateParams}
+
+    /**
+ * @summary Change a template (AC-90)
+ */
+export const useSaveDecisionTemplate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveDecisionTemplate>>,
+        TError,
+        SaveDecisionTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveDecisionTemplateMutationOptions(options), queryClient);
+    }
+    export type deleteDecisionTemplateResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteDecisionTemplateResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteDecisionTemplateResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteDecisionTemplateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteDecisionTemplateResponse409 = {
+  data: TemplateConflictResponse
+  status: 409
+}
+
+export type deleteDecisionTemplateResponseSuccess = (deleteDecisionTemplateResponse204) & {
+  headers: Headers;
+};
+export type deleteDecisionTemplateResponseError = (deleteDecisionTemplateResponse401 | deleteDecisionTemplateResponse403 | deleteDecisionTemplateResponse404 | deleteDecisionTemplateResponse409) & {
+  headers: Headers;
+};
+
+export const getDeleteDecisionTemplateUrl = (associationId: string,
+    templateId: string,
+    params: DeleteDecisionTemplateParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/decision-templates/${templateId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/decision-templates/${templateId}`
+}
+
+/**
+ * @summary Delete a template (AC-90)
+ */
+export const deleteDecisionTemplate = async (associationId: string,
+    templateId: string,
+    params: DeleteDecisionTemplateParams, options?: RequestInit): Promise<deleteDecisionTemplateResponseSuccess> => {
+
+  const res = await fetch(getDeleteDecisionTemplateUrl(associationId,templateId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteDecisionTemplateResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteDecisionTemplateResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteDecisionTemplateResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteDecisionTemplateResponseSuccess
+}
+
+
+
+
+
+export const getDeleteDecisionTemplateMutationKey = () => ['deleteDecisionTemplate'] as const;
+
+export const getDeleteDecisionTemplateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDecisionTemplate>>, TError,DeleteDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteDecisionTemplate>>, TError,DeleteDecisionTemplateMutationVariables, TContext> => {
+
+const mutationKey = getDeleteDecisionTemplateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteDecisionTemplate>>, DeleteDecisionTemplateMutationVariables> = (props) => {
+          const {associationId,templateId,params} = props ?? {};
+
+          return  deleteDecisionTemplate(associationId,templateId,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteDecisionTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof deleteDecisionTemplate>>>
+
+    export type DeleteDecisionTemplateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse; status?: number }
+    export type DeleteDecisionTemplateMutationVariables = {associationId: string;templateId: string;params: DeleteDecisionTemplateParams}
+
+    /**
+ * @summary Delete a template (AC-90)
+ */
+export const useDeleteDecisionTemplate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteDecisionTemplate>>, TError,DeleteDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteDecisionTemplate>>,
+        TError,
+        DeleteDecisionTemplateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteDecisionTemplateMutationOptions(options), queryClient);
+    }
+    export type saveAgendaItemWordingResponse200 = {
   data: Protocol
   status: 200
 }
@@ -5300,7 +5969,8 @@ export const getSaveAgendaItemWordingUrl = (associationId: string,
 /**
  * Any current член правління may edit. Saves a new wording version with its author and time; every
  * slot keeps its value and source. A `document` or `slot` that is not of this item is a 422 at
- * `/fragments/<index>`. A protocol out of чернетка is refused with `409
+ * `/fragments/<index>`,
+ * `/report_fragments/<index>` or `/motion_fragments/<index>`, the list it is in. A protocol out of чернетка is refused with `409
  * governance.transition_not_allowed` (`governance.protocol_locked` once signed) until voting and
  * printing exist.
  * @summary Reword an agenda item's subject and text (AC-29, AC-05d, AC-14b, Flows 1, 3)

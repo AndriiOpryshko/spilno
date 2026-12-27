@@ -45,6 +45,8 @@ export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol:
     if (field === 'date') return card.document_date ? formatDate(card.document_date) : t.missingValue;
     return card[field] ?? t.missingValue;
   }
+  // A computed sum and a share are shown by the editor of the three texts (board-protocol T48).
+  if (!('meeting' in fragment)) return t.missingValue;
   if (fragment.meeting === 'date') return formatDate(protocol.meeting.meeting_date);
   if (fragment.meeting === 'chair') return protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name ?? t.missingValue;
   // Who is present is known only after the meeting.

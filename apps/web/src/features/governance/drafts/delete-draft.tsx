@@ -7,14 +7,7 @@ import { uk } from '@/i18n/uk';
 import { ConfirmDelete } from '../confirm-delete';
 
 const t = uk.draft.remove;
-
-function refusalText(error: unknown) {
-  const { status, info } = (error ?? {}) as { status?: number; info?: { code?: string; detail?: string } };
-  if (info?.code === 'governance.protocol_not_deletable') return t.blocked;
-  if (info?.code === 'governance.draft_revision_conflict') return t.changed;
-  if (status === 403 && info?.code === 'identity.association_disabled') return uk.association.disabled(info.detail ?? '');
-  return t.failed;
-}
+const refusals = { 'governance.protocol_not_deletable': t.blocked, 'governance.draft_revision_conflict': t.changed, failed: t.failed };
 
 interface DeleteDraftProps {
   associationId: string;
@@ -52,7 +45,8 @@ export function DeleteDraft({ associationId, protocol, label, onDeleted }: Delet
       title={t.title}
       text={t.text}
       pending={remove.isPending}
-      refusal={remove.isError ? refusalText(remove.error) : undefined}
+      error={remove.error}
+      refusals={refusals}
       onConfirm={confirm}
       onClose={remove.reset}
     />

@@ -9,13 +9,7 @@ import { uk } from '@/i18n/uk';
 import { ConfirmDelete } from './confirm-delete';
 
 const t = uk.cases.remove;
-
-function refusalText(error: unknown) {
-  const { status, info } = (error ?? {}) as { status?: number; info?: { code?: string; detail?: string } };
-  if (info?.code === 'governance.case_in_use') return t.inUse;
-  if (status === 403 && info?.code === 'identity.association_disabled') return uk.association.disabled(info.detail ?? '');
-  return t.failed;
-}
+const refusals = { 'governance.case_in_use': t.inUse, failed: t.failed };
 
 // Deletes the справа after a confirmation (AC-43), or says which protocol keeps it.
 export function DeleteCase({ associationId, detail, onDeleted }: { associationId: string; detail: CaseDetail; onDeleted: () => void }) {
@@ -41,7 +35,8 @@ export function DeleteCase({ associationId, detail, onDeleted }: { associationId
         title={t.title}
         text={t.text(detail.title)}
         pending={remove.isPending}
-        refusal={remove.isError ? refusalText(remove.error) : undefined}
+        error={remove.error}
+        refusals={refusals}
         onConfirm={confirm}
         onClose={remove.reset}
       />

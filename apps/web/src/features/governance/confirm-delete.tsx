@@ -18,15 +18,23 @@ interface ConfirmDeleteProps {
   title: string;
   text: string;
   pending: boolean;
-  /** Why the last try failed. */
-  refusal?: string;
+  /** The error of the last try, null when there is none. */
+  error: unknown;
+  /** What to say by problem code, and `failed` for the rest. */
+  refusals: Record<string, string> & { failed: string };
   onConfirm: () => void;
   onClose: () => void;
 }
 
+function refusalText(error: unknown, refusals: ConfirmDeleteProps['refusals']) {
+  const { status, info } = error as { status?: number; info?: { code?: string; detail?: string } };
+  if (status === 403 && info?.code === 'identity.association_disabled') return uk.association.disabled(info.detail ?? '');
+  return refusals[info?.code ?? ''] ?? refusals.failed;
+}
+
 // A delete button that asks first. When deleting is not possible the button stays in sight, off, with the reason on
 // hover: aria-disabled and not disabled, so that it still takes the pointer and the focus.
-export function ConfirmDelete({ action, label, blocked, title, text, pending, refusal, onConfirm, onClose }: ConfirmDeleteProps) {
+export function ConfirmDelete({ action, label, blocked, title, text, pending, error, refusals, onConfirm, onClose }: ConfirmDeleteProps) {
   const [asking, setAsking] = useState(false);
   const blockedId = useId();
 
@@ -56,7 +64,7 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, re
         <DialogContent>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
-          {refusal && <InlineAlert title={refusal} />}
+          {error ? <InlineAlert title={refusalText(error, refusals)} /> : null}
           <DialogFooter>
             <Button variant="outline" disabled={pending} onClick={close}>
               {t.cancel}

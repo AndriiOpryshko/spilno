@@ -257,14 +257,9 @@ func statusError(resp *http.Response) error {
 
 // readFile decodes the file resource of a 2xx answer and closes it.
 func readFile(ctx context.Context, resp *http.Response) (fileResource, error) {
-	raw, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		return fileResource{}, unreachable(ctx, resp.Request)
-	}
 	var file fileResource
-	if err := json.Unmarshal(raw, &file); err != nil {
-		return fileResource{}, answerError(resp, "the answer is not a file: "+err.Error())
+	if err := readJSON(ctx, resp, &file); err != nil {
+		return fileResource{}, err
 	}
 	if file.ID == "" || file.HeadRevisionID == "" || file.SHA256Checksum == "" {
 		return fileResource{}, answerError(resp, "the answer lacks id, headRevisionId or sha256Checksum")

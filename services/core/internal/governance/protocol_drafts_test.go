@@ -126,6 +126,22 @@ func (e *draftEnv) newCase(t *testing.T, as, assoc, title string) string {
 	return c.ID
 }
 
+// exec seeds association A's rows that no operation writes yet.
+func (e *draftEnv) exec(t *testing.T, sql string, args ...any) {
+	t.Helper()
+	err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.a), "seed@example.test", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, sql, args...)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // addDocument stores one document version of the справа the way addCaseDocument does, without a storage.
 func (e *draftEnv) addDocument(t *testing.T, caseID string) string {
 	t.Helper()
@@ -464,19 +480,7 @@ func TestDeleteProtocolDraft(t *testing.T) {
 		p := decodeProtocol(t, raw)
 		return e, p, protocolsPath(e.a) + "/" + p.ID
 	}
-	seed := func(t *testing.T, e *draftEnv, sql string, args ...any) {
-		t.Helper()
-		if err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.a), "seed@example.test", func(ctx context.Context) error {
-			tx, err := db.From(ctx)
-			if err != nil {
-				return err
-			}
-			_, err = tx.Exec(ctx, sql, args...)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
+
 	refused := func(t *testing.T, e *draftEnv, path, code string) {
 		t.Helper()
 		status, raw := e.call(t, "head", "DELETE", path, nil)
@@ -497,8 +501,8 @@ func TestDeleteProtocolDraft(t *testing.T) {
 			t.Fatalf("add a value: %d %s", status, raw)
 		}
 		turn := uuid.Must(uuid.NewV7())
-		seed(t, e, `INSERT INTO assistant_turns (id, association_id, protocol_id, role, message, protocol_revision) VALUES ($1, $2, $3, 'member', 'Дах', 1)`, turn, e.a, p.ID)
-		seed(t, e, `INSERT INTO assistant_turn_documents (assistant_turn_id, case_document_id, association_id) VALUES ($1, $2, $3)`, turn, doc, e.a)
+		e.exec(t, `INSERT INTO assistant_turns (id, association_id, protocol_id, role, message, protocol_revision) VALUES ($1, $2, $3, 'member', 'Дах', 1)`, turn, e.a, p.ID)
+		e.exec(t, `INSERT INTO assistant_turn_documents (assistant_turn_id, case_document_id, association_id) VALUES ($1, $2, $3)`, turn, doc, e.a)
 		current := e.listProtocols(t, "head", e.a, "").Items[0].Revision
 
 		if status, raw := e.call(t, "head", "DELETE", fmt.Sprintf("%s?protocol_revision=%d", path, current), nil); status != http.StatusNoContent {
@@ -517,17 +521,17 @@ func TestDeleteProtocolDraft(t *testing.T) {
 	})
 	t.Run("a protocol past чернетка is not deleted", func(t *testing.T) {
 		e, p, path := open(t)
-		seed(t, e, `UPDATE protocols SET state = 'ready_for_vote' WHERE id = $1`, p.ID)
+		e.exec(t, `UPDATE protocols SET state = 'ready_for_vote' WHERE id = $1`, p.ID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
 	t.Run("a draft with a number is not deleted", func(t *testing.T) {
 		e, p, path := open(t)
-		seed(t, e, `UPDATE protocols SET number = 14 WHERE id = $1`, p.ID)
+		e.exec(t, `UPDATE protocols SET number = 14 WHERE id = $1`, p.ID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
 	t.Run("a draft that was voted on is not deleted", func(t *testing.T) {
 		e, p, path := open(t)
-		seed(t, e, `INSERT INTO poll_rounds (id, association_id, protocol_id, round_number, protocol_revision, frozen, opened_by_member_id) VALUES ($1, $2, $3, 1, 1, '{}', $4)`, uuid.Must(uuid.NewV7()), e.a, p.ID, e.headID)
+		e.exec(t, `INSERT INTO poll_rounds (id, association_id, protocol_id, round_number, protocol_revision, frozen, opened_by_member_id) VALUES ($1, $2, $3, 1, 1, '{}', $4)`, uuid.Must(uuid.NewV7()), e.a, p.ID, e.headID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
 	t.Run("another association does not see it", func(t *testing.T) {

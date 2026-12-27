@@ -7,7 +7,6 @@ import { uk } from "@/i18n/uk"
 // The one way to show a hint: an (i) whose text opens on hover, focus and tap. The same text is always there for a
 // screen reader; pass its `id` to the aria-describedby of the control it explains.
 function InfoHint({ id, children }: { id?: string; children: string }) {
-  const ownId = React.useId()
   const [open, setOpen] = React.useState(false)
   return (
     <span className="inline-flex">
@@ -39,7 +38,7 @@ function InfoHint({ id, children }: { id?: string; children: string }) {
           </TooltipPrimitive.Portal>
         </TooltipPrimitive.Root>
       </TooltipPrimitive.Provider>
-      <span id={id ?? ownId} className="sr-only">
+      <span id={id} className="sr-only">
         {children}
       </span>
     </span>

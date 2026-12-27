@@ -346,7 +346,7 @@ describe('the storage callback', () => {
   it('keeps the personal-account message for that refusal only', async () => {
     breakPath(storage, 'POST', () => problem(409, 'identity.storage_account_personal'));
     open(callback);
-    expect(await screen.findByText('Це особистий акаунт члена правління — підключіть акаунт ОСББ')).toBeInTheDocument();
+    expect(await screen.findByText('Це особистий акаунт члена правління або ревізора — підключіть акаунт ОСББ')).toBeInTheDocument();
   });
 
   // Not completed, and the cause is the request itself (a bad or replayed state, a refused code, a вимкнене

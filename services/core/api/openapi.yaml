@@ -1101,7 +1101,9 @@ paths:
         "422":
           description: |
             Term start missing or term end before term start (`governance.roster_entry_invalid`); also the refusal on
-            `/term_end` of an entry a decision ended: its term end cannot be cleared or moved later.
+            `/term_end` of an entry a decision ended: its term end cannot be cleared or moved later; and on `/position`
+            of a change between `auditor` and `head` or `member`, either way: end the entry and add a new one
+            (repo ADR 0007).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2605,8 +2607,10 @@ components:
         outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is checked first.
         `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not on the
         board; the admin may still add and change roster entries and connect the storage.
-        The оператор role is not asked here: an оператор off the roster gets `identity.not_current_member` like
-        anyone, an оператор on the roster is a member and nothing more (AC-16b, ADR-0009).
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more (AC-16b,
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never `identity.not_current_member` in
+        its association (repo ADR 0007).
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
@@ -3181,7 +3185,7 @@ components:
         login: { type: string, minLength: 1, maxLength: 320, example: operator@example.test }
         password: { type: string, format: password, minLength: 1, maxLength: 200 }
     Principal:
-      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships, and neither grant widens the other (ADR-0009).
+      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise `is_operator` marks the installation's admin, who reads its association and manages the roster and the storage without a roster entry (repo ADR 0007).
       type: object
       additionalProperties: false
       required: [account_id, email, is_operator, hosted]

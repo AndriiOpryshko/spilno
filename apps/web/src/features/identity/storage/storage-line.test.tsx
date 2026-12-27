@@ -85,7 +85,7 @@ describe('StorageCallback (AC-27, AC-28b)', () => {
         : json(200, notConnected),
     );
     renderRoutes('/storage/callback', () => <StorageCallback associationId={associationId} code="auth-code" state="auth-state" />);
-    expect(await screen.findByText('Це особистий акаунт члена правління — підключіть акаунт ОСББ')).toBeInTheDocument();
+    expect(await screen.findByText('Це особистий акаунт члена правління або ревізора — підключіть акаунт ОСББ')).toBeInTheDocument();
     expect(await screen.findByText('сховище не підключене')).toBeInTheDocument();
     expect(screen.queryByText(/Сховище документів:/)).not.toBeInTheDocument();
   });

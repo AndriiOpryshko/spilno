@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/finance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/config"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 )
@@ -66,17 +68,7 @@ func newInstallation(t *testing.T, hosted bool) *installation {
 		cfg.Admit = idm.AdmitRoster(adminEmail)
 	}
 	idm.EnableSignIn(cfg)
-	idm.EnableMemberships(identity.MembershipsConfig{
-		MembershipsOf: func(ctx context.Context, email string, date time.Time) ([]identity.RosterSeat, error) {
-			ms, err := gov.MembershipsOf(ctx, email, date)
-			out := make([]identity.RosterSeat, 0, len(ms))
-			for _, m := range ms {
-				out = append(out, identity.RosterSeat{AssociationID: m.AssociationID, Position: m.Position})
-			}
-			return out, err
-		},
-		CurrentMemberID: gov.CurrentMemberID,
-	})
+	idm.EnableMemberships(membershipsConfig(gov))
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(rosterOf{gov}))
@@ -102,9 +94,6 @@ func (e *installation) do(method, path string, cookie *http.Cookie, body any) (*
 			e.t.Fatal(err)
 		}
 		reader = bytes.NewReader(raw)
-	}
-	if strings.HasPrefix(path, "/identity/sign-in") {
-		reader = nil
 	}
 	req, err := http.NewRequest(method, e.srv.URL+path, reader)
 	if err != nil {
@@ -342,11 +331,95 @@ func TestInstallationPositionsAndAccess(t *testing.T) {
 
 	// The admin's own roster entry, edited and ended by the board, takes nothing from the admin.
 	own := e.add(head, adminEmail, "member", "")
-	e.call(200, "PUT", e.members()+"/"+own, head, person(adminEmail, "auditor", "2020-12-31"), nil)
+	e.call(200, "PUT", e.members()+"/"+own, head, person(adminEmail, "head", "2020-12-31"), nil)
 	e.call(200, "GET", e.members(), admin, nil, nil)
 	e.add(admin, "after@example.test", "", "")
 	if c, _ := e.signIn(""); c == nil {
 		t.Error("the admin was refused after the board ended their entry")
+	}
+}
+
+// An entry's latest position applies to its whole term, so a change never crosses between the board and the ревізор.
+func TestInstallationChangeOfPosition(t *testing.T) {
+	e := newInstallation(t, false)
+	admin, _ := e.signIn("")
+	id := e.add(admin, "p@example.test", "member", "")
+	auditorID := e.add(admin, "auditor@example.test", "auditor", "")
+	for _, position := range []string{"head", "member"} {
+		var got entry
+		e.call(200, "PUT", e.members()+"/"+id, admin, person("p@example.test", position, ""), &got)
+		if got.Position != position {
+			t.Errorf("position = %q, want %q", got.Position, position)
+		}
+	}
+	for _, c := range []struct{ id, email, position string }{
+		{id, "p@example.test", "auditor"},
+		{auditorID, "auditor@example.test", "member"},
+		{auditorID, "auditor@example.test", "head"},
+	} {
+		resp, b := e.do("PUT", e.members()+"/"+c.id, admin, person(c.email, c.position, ""))
+		if resp.StatusCode != http.StatusUnprocessableEntity || problemCode(b) != "governance.roster_entry_invalid" || !strings.Contains(string(b), `"/position"`) {
+			t.Errorf("to %s = %d %s, want 422 governance.roster_entry_invalid on /position", c.position, resp.StatusCode, b)
+		}
+	}
+	// The other broken fields come back in the same answer.
+	bad := person("p@example.test", "auditor", "2019-12-31")
+	if _, b := e.do("PUT", e.members()+"/"+id, admin, bad); !strings.Contains(string(b), `"/position"`) || !strings.Contains(string(b), `"/term_end"`) {
+		t.Errorf("two broken fields = %s, want /position and /term_end", b)
+	}
+}
+
+func TestAdmission(t *testing.T) {
+	e := newInstallation(t, false)
+	admin, _ := e.signIn("")
+	e.add(admin, "member@example.test", "", "")
+	idm := identity.New(e.pool)
+	idm.EnableMemberships(membershipsConfig(governance.New(e.pool, nil, nil)))
+	for _, c := range []struct {
+		hosted bool
+		email  string
+		want   bool
+	}{
+		{false, adminEmail, true},
+		{false, "member@example.test", true},
+		{false, "stranger@example.test", false},
+		{true, adminEmail, true},
+		{true, "member@example.test", false},
+		{true, "stranger@example.test", false},
+	} {
+		got, err := admission(config.Config{Hosted: c.hosted, OperatorEmail: adminEmail}, idm)(t.Context(), c.email)
+		if err != nil || got != c.want {
+			t.Errorf("hosted %v, %s: admitted %v, %v; want %v", c.hosted, c.email, got, err, c.want)
+		}
+	}
+}
+
+// The API itself, not only `api check`, refuses a database with several associations unless it is hosted.
+func TestRunRefusesSeveralAssociations(t *testing.T) {
+	app, owner, _, _ := testdb.NewTwoAssociationsWithOwner(t)
+	for name, value := range map[string]string{
+		"DATABASE_URL":                app.Config().ConnString(),
+		"MIGRATIONS_DATABASE_URL":     owner.Config().ConnString(),
+		"HTTP_ADDR":                   "127.0.0.1:0", // any free port, should it ever get as far as listening
+		"SPILNO_HOSTED":               "",
+		"SPILNO_DEV_SIGN_IN":          "",
+		"SPILNO_GOOGLE_SIGN_IN":       "",
+		"SPILNO_OPERATOR_PASSWORD":    "",
+		"OTEL_EXPORTER_OTLP_ENDPOINT": "",
+	} {
+		t.Setenv(name, value)
+	}
+	logger := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(logger) })
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	select {
+	case err := <-done:
+		if !errors.Is(err, identity.ErrManyAssociations) || !strings.Contains(err.Error(), "SPILNO_HOSTED") {
+			t.Errorf("run() = %v, want a refusal naming SPILNO_HOSTED", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("run() is serving a database with two associations")
 	}
 }
 

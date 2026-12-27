@@ -8,7 +8,7 @@
  */
 
 /**
- * Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships, and neither grant widens the other (ADR-0009).
+ * Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator` = the session address equals the configured оператор (ADR-0001); the same person may also have memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise `is_operator` marks the installation's admin, who reads its association and manages the roster and the storage without a roster entry (repo ADR 0007).
  */
 export interface Principal {
   account_id: string;

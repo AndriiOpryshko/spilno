@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { getListBoardMembersQueryKey, useCreateBoardMember, useUpdateBoardMember } from '@/api/gen/endpoints/governance/governance';
+import { getListMembershipsQueryKey } from '@/api/gen/endpoints/identity/identity';
 import { BoardPosition, type BoardMember } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
@@ -54,6 +55,8 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
     const handlers = {
       onSuccess: () => {
         void queryClient.invalidateQueries({ queryKey: getListBoardMembersQueryKey(associationId) });
+        // The person may have changed their own entry, which is what their rights are read from.
+        void queryClient.invalidateQueries({ queryKey: getListMembershipsQueryKey() });
         onClose();
       },
       onError: (err: unknown) => {

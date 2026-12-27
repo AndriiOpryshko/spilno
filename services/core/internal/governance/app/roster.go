@@ -156,7 +156,7 @@ func (s *RosterService) AddMember(ctx context.Context, association uuid.UUID, in
 		in.Position = domain.PositionMember
 	}
 	in.DecisionID = ""
-	if err := s.validate(in, named); err != nil {
+	if err := s.validate(in, named, ""); err != nil {
 		return ports.RosterEntry{}, err
 	}
 	by, err := s.actor(ctx, association)
@@ -174,8 +174,8 @@ func (s *RosterService) AddMember(ctx context.Context, association uuid.UUID, in
 }
 
 // ChangeMember saves a new revision of the entry. The decision of the latest revision is kept, and its position
-// unless in names one, which a hosted installation refuses. ErrRosterEntryNotFound when the association has no
-// such entry.
+// unless in names one, which a hosted installation refuses, as does anyone when it crosses between the board and
+// the ревізор. ErrRosterEntryNotFound when the association has no such entry.
 func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.UUID, in domain.BoardMemberEntry) (ports.RosterEntry, error) {
 	latest, ok, err := s.writer.LatestEntry(ctx, association, id)
 	if err != nil {
@@ -189,7 +189,7 @@ func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.U
 		in.Position = latest.Position
 	}
 	in.DecisionID = latest.DecisionID
-	if err := s.validate(in, named); err != nil {
+	if err := s.validate(in, named, latest.Position); err != nil {
 		return ports.RosterEntry{}, err
 	}
 	current, err := s.entry(ctx, association, id)
@@ -209,17 +209,25 @@ func (s *RosterService) ChangeMember(ctx context.Context, association, id uuid.U
 	return s.entry(ctx, association, id)
 }
 
-// validate is domain validation plus the hosted refusal of a named position.
-func (s *RosterService) validate(in domain.BoardMemberEntry, named bool) error {
+// validate is domain validation plus the refusals of a position: a named one where hosted, and a change between the
+// board and the ревізор from was, the position of the existing entry (empty for a new one). An entry's latest
+// position applies to its whole term, so that change would rewrite who sat on the board at past meetings.
+func (s *RosterService) validate(in domain.BoardMemberEntry, named bool, was domain.Position) error {
 	err := in.Validate()
-	if !s.hosted || !named {
+	var why string
+	switch {
+	case s.hosted && named:
+		why = "comes from an approval, leave it out"
+	case was != "" && (was == domain.PositionAuditor) != (in.Position == domain.PositionAuditor):
+		why = "cannot change between the board and the auditor: end this entry and add a new one"
+	default:
 		return err
 	}
 	refusal := &domain.CodedFieldsError{Code: domain.CodeRosterEntryInvalid}
 	if broken, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
 		refusal = broken
 	}
-	refusal.Fields = append(refusal.Fields, domain.FieldIssue{Pointer: "/position", Detail: "comes from an approval, leave it out"})
+	refusal.Fields = append(refusal.Fields, domain.FieldIssue{Pointer: "/position", Detail: why})
 	return refusal
 }
 

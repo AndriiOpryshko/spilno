@@ -129,17 +129,21 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 		by        uuid.UUID
 		mediaType string
 		store     ports.Files
+		folder    []ports.Folder
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
 		if by, err = s.member(ctx, association); err != nil {
 			return err
 		}
-		if _, ok, err := s.repo.Get(ctx, association, caseID); err != nil {
+		c, ok, err := s.repo.Get(ctx, association, caseID)
+		if err != nil {
 			return err
-		} else if !ok {
+		}
+		if !ok {
 			return domain.ErrCaseNotFound
 		}
+		folder = caseFolder(c)
 		if up.PreviousVersionID != nil {
 			ok, err := s.repo.HasDocument(ctx, association, caseID, *up.PreviousVersionID)
 			if err != nil {
@@ -158,7 +162,7 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 	if err != nil {
 		return ports.CaseDocumentRecord{}, err
 	}
-	stored, err := store.Upload(ctx, up.Name, mediaType, bytes.NewReader(up.Data))
+	stored, err := store.Upload(ctx, folder, up.Name, mediaType, bytes.NewReader(up.Data))
 	if errors.Is(err, ports.ErrChecksumMismatch) {
 		return ports.CaseDocumentRecord{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
@@ -171,6 +175,14 @@ func (s *CaseService) AddDocument(ctx context.Context, association, caseID uuid.
 		return ports.CaseDocumentRecord{}, err
 	}
 	return doc, nil
+}
+
+// caseFolder is where the documents of the справа live, named for a person who looks at the storage itself.
+func caseFolder(c ports.CaseRecord) []ports.Folder {
+	return []ports.Folder{
+		{Key: "cases", Name: "Справи"},
+		{Key: "case:" + c.ID.String(), Name: kyivday.Today(c.CreatedAt).Format(time.DateOnly) + " " + c.Title},
+	}
 }
 
 // recordDocument writes the files row and the document row in one transaction.

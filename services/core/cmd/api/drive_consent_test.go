@@ -64,7 +64,16 @@ func newConsentGoogle(t *testing.T) *consentGoogle {
 	mux.HandleFunc("/drive/v3/files", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodPost {
-			_, _ = w.Write([]byte(`{"id":"folder-consent"}`))
+			// The consent creates the root folder; a folder below it is named after its parent.
+			var meta struct {
+				Parents []string `json:"parents"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&meta)
+			id := "folder-consent"
+			if len(meta.Parents) == 1 {
+				id = meta.Parents[0] + ".sub"
+			}
+			_, _ = fmt.Fprintf(w, `{"id":"%s"}`, id)
 			return
 		}
 		_, _ = w.Write([]byte(`{"files":[]}`))
@@ -248,8 +257,8 @@ func TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver(
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if len(g.parents) != 1 || g.parents[0] != "folder-consent" {
-		t.Errorf("upload parents = %v, want [folder-consent]", g.parents)
+	if len(g.parents) != 1 || g.parents[0] != "folder-consent.sub.sub" {
+		t.Errorf("upload parents = %v, want [folder-consent.sub.sub]", g.parents)
 	}
 	for id, auth := range g.sessions {
 		if auth != "Bearer at-for-1//consent-refresh" {

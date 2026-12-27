@@ -16,6 +16,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/kyivday"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/testdb"
 )
 
@@ -62,6 +64,7 @@ var (
 type caseUpload struct {
 	Name, MediaType string
 	Data            []byte
+	Path            []ports.Folder
 }
 
 // caseDrive is a ports.Files that keeps what it was given and hands out storage ids of its own.
@@ -91,7 +94,7 @@ func (d *caseDrive) handedOut() []string {
 	return append([]string(nil), d.ids...)
 }
 
-func (d *caseDrive) Upload(_ context.Context, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	d.mu.Lock()
 	unavailable, wrongSHA := d.unavailable, d.wrongSHA
 	d.mu.Unlock()
@@ -111,7 +114,7 @@ func (d *caseDrive) Upload(_ context.Context, name, mediaType string, body io.Re
 	id, rev := fmt.Sprintf("gdrv-case-file-%d-%s", n, uuid.NewString()), fmt.Sprintf("gdrv-case-rev-%d-%s", n, uuid.NewString())
 	d.data[id] = b
 	d.ids = append(d.ids, id, rev)
-	d.uploads = append(d.uploads, caseUpload{Name: name, MediaType: mediaType, Data: b})
+	d.uploads = append(d.uploads, caseUpload{Name: name, MediaType: mediaType, Data: b, Path: path})
 	sum := sha256.Sum256(b)
 	if d.onUpload != nil {
 		hook := d.onUpload
@@ -645,6 +648,18 @@ func TestAddCaseDocumentStoresVersionsThroughFiles(t *testing.T) {
 	ups := e.files.uploaded()
 	if len(ups) != 1 || ups[0].Name != "kosztorys.pdf" || !bytes.Equal(ups[0].Data, casePDF) {
 		t.Fatalf("uploads reaching the storage = %d (%+v), want exactly kosztorys.pdf with the uploaded bytes", len(ups), ups)
+	}
+
+	// Each справа has its own folder, named so that a person finds it on the Drive.
+	opened0 := decodeCase[struct {
+		CreatedAt time.Time `json:"created_at"`
+	}](t, e.open(t, "head", e.a, c.ID))
+	wantPath := []ports.Folder{
+		{Key: "cases", Name: "Справи"},
+		{Key: "case:" + c.ID, Name: kyivday.Today(opened0.CreatedAt).Format(time.DateOnly) + " " + caseTitle1},
+	}
+	if !slices.Equal(ups[0].Path, wantPath) {
+		t.Errorf("folder = %+v, want %+v", ups[0].Path, wantPath)
 	}
 
 	// A newer version, with no date: a new row naming the previous version; the null date stays on the wire.

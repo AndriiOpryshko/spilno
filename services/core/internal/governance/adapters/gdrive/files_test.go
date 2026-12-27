@@ -61,7 +61,7 @@ func newFiles(t *testing.T) (*Files, *driveFake) {
 // mustUpload stores b as scan.pdf through the adapter.
 func mustUpload(t *testing.T, f *Files, b []byte) ports.StoredFile {
 	t.Helper()
-	got, err := f.Upload(context.Background(), "scan.pdf", mediaPDF, bytes.NewReader(b))
+	got, err := f.Upload(context.Background(), nil, "scan.pdf", mediaPDF, bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestFiles_AC2_UploadIsAResumableSessionThenOnePut(t *testing.T) {
 	f, d := newFiles(t)
 	b := scan(1000)
 
-	got, err := f.Upload(context.Background(), "scan.pdf", mediaPDF, bytes.NewReader(b))
+	got, err := f.Upload(context.Background(), nil, "scan.pdf", mediaPDF, bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("Upload: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestFiles_AC3_WrongReportedSHA256FailsTheUploadAndDeletesTheFile(t *testing
 	b := []byte("case document")
 
 	d.reportWrongSHA256(true)
-	got, err := f.Upload(ctx, "a.pdf", mediaPDF, bytes.NewReader(b))
+	got, err := f.Upload(ctx, nil, "a.pdf", mediaPDF, bytes.NewReader(b))
 	if !errors.Is(err, ports.ErrChecksumMismatch) {
 		t.Fatalf("Upload error = %v, want ports.ErrChecksumMismatch", err)
 	}
@@ -224,7 +224,7 @@ func TestFiles_AC3_WrongReportedSHA256FailsTheUploadAndDeletesTheFile(t *testing
 	}
 
 	d.reportWrongSHA256(false)
-	again, err := f.Upload(ctx, "a.pdf", mediaPDF, bytes.NewReader(b))
+	again, err := f.Upload(ctx, nil, "a.pdf", mediaPDF, bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("Upload after the fault is off: %v", err)
 	}
@@ -279,7 +279,7 @@ func TestFiles_AC4_UnavailableDriveAnswersStorageUnavailableAndChangesNothing(t 
 			}
 
 			tc.on(d)
-			_, errUp := f.Upload(ctx, "b.pdf", mediaPDF, bytes.NewReader([]byte("x")))
+			_, errUp := f.Upload(ctx, nil, "b.pdf", mediaPDF, bytes.NewReader([]byte("x")))
 			assertStorageUnavailable(t, "Upload", errUp)
 			rc, errOpen := f.Open(ctx, stored.ID)
 			if rc != nil {
@@ -429,7 +429,7 @@ func TestFiles_AC6_AnUnexpectedStatusIsAPlainErrorNamingTheStatus(t *testing.T) 
 	}
 
 	d.answerEverything(http.StatusBadRequest)
-	_, errUp := f.Upload(ctx, "b.pdf", mediaPDF, bytes.NewReader([]byte("x")))
+	_, errUp := f.Upload(ctx, nil, "b.pdf", mediaPDF, bytes.NewReader([]byte("x")))
 	assertPlain400("Upload", errUp)
 	rc, errOpen := f.Open(ctx, stored.ID)
 	if rc != nil {

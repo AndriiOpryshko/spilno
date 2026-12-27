@@ -37,7 +37,7 @@ type Config struct {
 	HTTP      *http.Client // authorized as the association's Google account
 	APIURL    string       // "https://www.googleapis.com/drive/v3" in production; no trailing slash
 	UploadURL string       // "https://www.googleapis.com/upload/drive/v3" in production; no trailing slash
-	FolderID  string       // the association's spilno folder; every upload goes there
+	FolderID  string       // the association's spilno folder; every upload goes there or below
 }
 
 // Files is ports.Files on Google Drive.
@@ -65,9 +65,13 @@ type fileResource struct {
 	} `json:"contentRestrictions"`
 }
 
-// Upload streams body into the association's folder.
-func (f *Files) Upload(ctx context.Context, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
-	session, err := f.openSession(ctx, name, mediaType)
+// Upload streams body into the folder at the end of path, under the association's folder.
+func (f *Files) Upload(ctx context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+	parent, err := f.folder(ctx, path)
+	if err != nil {
+		return ports.StoredFile{}, err
+	}
+	session, err := f.openSession(ctx, parent, name, mediaType)
 	if err != nil {
 		return ports.StoredFile{}, err
 	}
@@ -104,12 +108,12 @@ func (f *Files) Upload(ctx context.Context, name, mediaType string, body io.Read
 }
 
 // openSession starts a resumable upload of a file with that name and media
-// type in the association's folder and returns the URL its bytes are PUT to.
-func (f *Files) openSession(ctx context.Context, name, mediaType string) (string, error) {
+// type in the folder parent and returns the URL its bytes are PUT to.
+func (f *Files) openSession(ctx context.Context, parent, name, mediaType string) (string, error) {
 	meta, err := json.Marshal(map[string]any{
 		"name":     name,
 		"mimeType": mediaType,
-		"parents":  []string{f.cfg.FolderID},
+		"parents":  []string{parent},
 	})
 	if err != nil {
 		return "", fmt.Errorf("gdrive: encode the upload metadata: %w", err)

@@ -144,7 +144,7 @@ func (d *driveFiles) Stat(_ context.Context, id string) (ports.FileStatus, error
 	return ports.FileStatus{StoredFile: ports.StoredFile{ID: id, Revision: "rev-" + id, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(b)), MediaType: "application/pdf"}}, nil
 }
 
-func (d *driveFiles) Upload(context.Context, string, string, io.Reader) (ports.StoredFile, error) {
+func (d *driveFiles) Upload(context.Context, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
 	return ports.StoredFile{}, nil
 }
 func (d *driveFiles) SetReadOnly(context.Context, string) error { return nil }

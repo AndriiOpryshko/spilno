@@ -73,7 +73,7 @@ func (f *Fake) Trash(id string) error {
 }
 
 // Upload implements ports.Files.
-func (f *Fake) Upload(ctx context.Context, _, mediaType string, body io.Reader) (ports.StoredFile, error) {
+func (f *Fake) Upload(ctx context.Context, _ []ports.Folder, _, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	if err := f.checkAvailable(); err != nil {
 		return ports.StoredFile{}, err
 	}

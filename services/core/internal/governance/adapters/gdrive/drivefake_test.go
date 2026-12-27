@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +24,7 @@ const (
 
 	driveUploadPath = "/upload/drive/v3/files"
 	driveFilesPath  = "/drive/v3/files/"
+	driveListPath   = "/drive/v3/files"
 )
 
 // driveRequest is one request the fake Drive received.
@@ -51,6 +54,7 @@ type driveFile struct {
 	Trashed             bool
 	ContentRestrictions []driveRestriction
 	Data                []byte
+	AppProperties       map[string]string
 }
 
 // driveSession is an upload session opened by the POST and consumed by the PUT.
@@ -220,6 +224,8 @@ func (d *driveFake) answer(r *http.Request, body []byte, readErr error) driveAns
 		return driveError(http.StatusBadRequest, "the request body was cut: "+readErr.Error())
 	case r.URL.Path == driveUploadPath:
 		return d.answerUpload(r, body)
+	case r.URL.Path == driveListPath:
+		return d.answerFolders(r, body)
 	case strings.HasPrefix(r.URL.Path, driveFilesPath):
 		return d.answerFile(r, body)
 	default:
@@ -283,6 +289,64 @@ func (d *driveFake) answerUpload(r *http.Request, body []byte) driveAnswer {
 	default:
 		return driveError(http.StatusMethodNotAllowed, r.Method+" is not an upload call")
 	}
+}
+
+// folderQuery is the only search the fake understands: live folders of one parent with one app property.
+var folderQuery = regexp.MustCompile(`^mimeType = 'application/vnd\.google-apps\.folder' and trashed = false and '([^']+)' in parents and appProperties has \{ key='([^']+)' and value='([^']+)' \}$`)
+
+// answerFolders is files.list for a folder (oldest first) and files.create of one.
+func (d *driveFake) answerFolders(r *http.Request, body []byte) driveAnswer {
+	ok := func(v any) driveAnswer {
+		b, _ := json.Marshal(v)
+		return driveAnswer{status: http.StatusOK, contentType: "application/json; charset=UTF-8", body: b}
+	}
+	if r.Method == http.MethodPost {
+		var meta struct {
+			Name          string            `json:"name"`
+			MimeType      string            `json:"mimeType"`
+			Parents       []string          `json:"parents"`
+			AppProperties map[string]string `json:"appProperties"`
+		}
+		if err := json.Unmarshal(body, &meta); err != nil {
+			return driveError(http.StatusBadRequest, "the metadata is not JSON: "+err.Error())
+		}
+		d.seq++
+		f := &driveFile{ID: "dir-" + strconv.Itoa(d.seq), Name: meta.Name, MimeType: meta.MimeType, Parents: meta.Parents, AppProperties: meta.AppProperties}
+		d.files[f.ID] = f
+		return ok(map[string]string{"id": f.ID})
+	}
+	m := folderQuery.FindStringSubmatch(r.URL.Query().Get("q"))
+	if m == nil || r.URL.Query().Get("orderBy") != "createdTime" {
+		return driveError(http.StatusBadRequest, "unexpected search: "+r.URL.RawQuery)
+	}
+	found := []map[string]string{}
+	for _, f := range d.files {
+		if !f.Trashed && slices.Contains(f.Parents, m[1]) && f.AppProperties[m[2]] == m[3] {
+			found = append(found, map[string]string{"id": f.ID})
+		}
+	}
+	return ok(map[string]any{"files": found})
+}
+
+// path is the folder names from the association's folder down to the file, for reading in a test.
+func (d *driveFake) path(id string) string {
+	names := []string{}
+	for id != driveFolder {
+		f, ok := d.file(id)
+		if !ok || len(f.Parents) != 1 {
+			return "not under " + driveFolder
+		}
+		names = append([]string{f.Name}, names...)
+		id = f.Parents[0]
+	}
+	return strings.Join(names, "/")
+}
+
+// rename changes a file's or folder's name, as a person in the Drive UI would.
+func (d *driveFake) rename(id, name string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.files[id].Name = name
 }
 
 // answerFile is files.get, files.update and files.delete on one file.

@@ -606,7 +606,7 @@ func (e *storageT33Env) seedFile(t *testing.T, files governance.Files, assoc, me
 	content = []byte("%PDF-1.7 print copy of the signed protocol of " + assoc)
 	var stored struct{ ID, Revision string }
 	if files != nil { // the storage ids of two associations' fakes collide; only a test that downloads needs them
-		f, err := files.Upload(t.Context(), "protocol-signing-copy.pdf", "application/pdf", bytes.NewReader(content))
+		f, err := files.Upload(t.Context(), nil, "protocol-signing-copy.pdf", "application/pdf", bytes.NewReader(content))
 		if err != nil {
 			t.Fatal(err)
 		}

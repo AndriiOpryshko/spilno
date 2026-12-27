@@ -63,6 +63,19 @@ func newWiringDrive(t *testing.T) *wiringDrive {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"access_token":"at-for-%s","token_type":"Bearer","expires_in":3600}`, r.PostForm.Get("refresh_token"))
 	})
+	mux.HandleFunc("/drive/v3/files", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodPost {
+			_, _ = w.Write([]byte(`{"files":[]}`))
+			return
+		}
+		// A new folder's id names its parent, so an upload shows whose tree it went to.
+		var meta struct {
+			Parents []string `json:"parents"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&meta)
+		_, _ = fmt.Fprintf(w, `{"id":"%s.sub"}`, meta.Parents[0])
+	})
 	mux.HandleFunc("/upload/drive/v3/files", func(w http.ResponseWriter, r *http.Request) {
 		var meta struct {
 			Parents []string `json:"parents"`
@@ -273,7 +286,7 @@ func TestDocumentsLiveInTheDriveFolderOfTheAssociationsConnection(t *testing.T) 
 		}
 		ups := e.drive.uploaded()
 		last := ups[len(ups)-1]
-		if last.Auth != "Bearer "+tc.token || last.Parent != tc.folder {
+		if last.Auth != "Bearer "+tc.token || last.Parent != tc.folder+".sub.sub" {
 			t.Errorf("upload for %s reached Drive as %+v, want token %q and folder %q", tc.folder, last, "Bearer "+tc.token, tc.folder)
 		}
 	}

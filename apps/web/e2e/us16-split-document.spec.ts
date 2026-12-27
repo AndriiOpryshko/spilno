@@ -74,7 +74,7 @@ async function expectInvoice(scope: Locator) {
   await expect(scope.getByLabel('Номер', { exact: true })).toHaveValue('7/26');
   await expect(scope.getByLabel('Контрагент', { exact: true })).toHaveValue('ФОП Тестовий Тест');
   await expect(scope.getByLabel('Сума до сплати', { exact: true })).toHaveValue(/^12\s000,00$/);
-  await expect(scope.getByText('Заповнила модель')).toHaveCount(6);
+  await expect(scope.getByText('Заповнила модель')).toHaveCount(7);
 }
 
 async function expectEstimate(scope: Locator) {
@@ -82,7 +82,7 @@ async function expectEstimate(scope: Locator) {
   await expect(scope.getByLabel('Номер', { exact: true })).toHaveValue('15');
   await expect(scope.getByLabel('Контрагент', { exact: true })).toHaveValue('ТОВ «Приклад-Сервіс»');
   await expect(scope.getByLabel('Сума до сплати', { exact: true })).toHaveValue(/^6\s000,00$/);
-  await expect(scope.getByText('Заповнила модель')).toHaveCount(7);
+  await expect(scope.getByText('Заповнила модель')).toHaveCount(8);
 }
 
 test('US-16: one file with two documents is read, split and both are confirmed in one window (AC-78, AC-79, AC-80, AC-82)', async ({ browser }) => {

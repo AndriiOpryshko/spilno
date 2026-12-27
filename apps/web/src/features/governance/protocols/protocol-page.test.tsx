@@ -4,7 +4,7 @@ import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
-import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, Protocol } from '@/api/gen/model';
+import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, Protocol, TextFragment } from '@/api/gen/model';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
@@ -131,8 +131,8 @@ function write(path: string, method: string, url: URL, init?: RequestInit) {
   if (path.endsWith('/meeting')) {
     protocol = { ...protocol, meeting: { ...protocol.meeting, meeting_date: body!.meeting_date as string, chair_board_member_id: body!.chair_board_member_id as string | null } };
   } else if (path.endsWith('/wording')) {
-    const { subject, description, fragments } = body as unknown as AgendaItem;
-    patch(id!, { subject, description, fragments, wording_revised_at: `2027-01-09T11:00:0${protocol.revision}Z` });
+    const { subject, description, report_fragments, motion_fragments, fragments } = body as unknown as AgendaItem;
+    patch(id!, { subject, description, report_fragments, motion_fragments, fragments, wording_revised_at: `2027-01-09T11:00:0${protocol.revision}Z` });
   } else if (method === 'POST' && path.endsWith('/agenda-items')) {
     protocol = { ...protocol, agenda_items: [...protocol.agenda_items, item({ id: secondId, position: 9 })] };
   } else if (method === 'POST' && path.endsWith('/documents')) {
@@ -374,7 +374,7 @@ describe('the wording of an item (AC-59, AC-29)', () => {
   const save = () => press(t.saveItem(1));
 
   it('saves the name, the description and the text together and says who changed the text', async () => {
-    // The other two texts have no editor yet: a save sends them back as they are.
+    // Texts nobody touched go back as they are.
     protocol = draft({ agenda_items: [item({ report_fragments: [{ text: 'Доповідь' }], motion_fragments: [{ text: 'Пропозиція' }] })] });
     open();
     await loaded();
@@ -1133,5 +1133,206 @@ describe('typed text somebody else’s change would take away', () => {
     protocol = { ...protocol, revision: 9, state: 'ready_for_signing' };
     await reread();
     await kept(t.lost.locked);
+  });
+});
+
+describe('the three texts of an item (AC-95)', () => {
+  const box = (name: string) => screen.getByRole('textbox', { name }) as HTMLTextAreaElement;
+  const save = () => press(t.saveItem(1));
+  const three = {
+    report_fragments: [{ text: 'Звіт ' }, { document: linkId, field: 'number' as const }],
+    motion_fragments: [{ text: 'Пропозиція' }],
+    fragments: [{ text: 'Рішення' }],
+  };
+
+  it('shows and saves «Розгляд», «Запропонував» and «Вирішили» as one wording', async () => {
+    open();
+    await loaded();
+    type(t.report, 'Насос зламався');
+    type(t.motion, 'Замінити насос');
+    type(t.text, 'Замінити');
+    save();
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body).toMatchObject({
+      report_fragments: [{ text: 'Насос зламався' }],
+      motion_fragments: [{ text: 'Замінити насос' }],
+      fragments: [{ text: 'Замінити' }],
+      proposal_id: null,
+    });
+    await waitFor(() => expect(screen.queryByText(t.saving)).toBeNull());
+    expect(box(t.report)).toHaveValue('Насос зламався');
+    expect(box(t.motion)).toHaveValue('Замінити насос');
+  });
+
+  it('offers the values in an empty «Розгляд» once it is written in, under names of its own', async () => {
+    protocol = draft({ agenda_items: [item({ documents: [linked({ document: libraryDocument(docId, '14', { counterparty_code: '00000000' }) })] })] });
+    open();
+    await loaded();
+    expect(screen.queryByLabelText(t.insertInto(t.report))).toBeNull();
+    fireEvent.focus(box(t.report));
+    fireEvent.change(screen.getByLabelText(t.insertInto(t.report)), { target: { value: '[Кошторис № 14: ЄДРПОУ]' } });
+    press(t.insertDoInto(t.report));
+    expect(box(t.report)).toHaveValue('[Кошторис № 14: ЄДРПОУ]');
+    expect(screen.getByRole('group', { name: t.asShownOf(t.report) })).toHaveTextContent('00000000');
+  });
+
+  it.each([t.report, t.motion])('keeps «%s» typed over somebody else’s wording until asked, and shows the saved one', async (name) => {
+    protocol = draft({ agenda_items: [item()] });
+    open();
+    await loaded();
+    type(name, 'Моє');
+    patch(itemId, { report_fragments: [{ text: 'Чужий звіт' }], motion_fragments: [{ text: 'Чужа пропозиція' }], wording_revised_at: '2027-01-09T12:00:00Z' });
+    protocol = { ...protocol, revision: 8 };
+    await reread();
+    const saved = await screen.findByRole('group', { name: t.saved });
+    expect(saved).toHaveTextContent('Чужий звіт');
+    expect(saved).toHaveTextContent('Чужа пропозиція');
+    save();
+    expect(writes).toEqual([]);
+    expect(box(name)).toHaveValue('Моє');
+    press(t.takeSaved);
+    expect(box(t.report)).toHaveValue('Чужий звіт');
+    expect(box(t.motion)).toHaveValue('Чужа пропозиція');
+  });
+
+  it('keeps all three to be copied when the item is deleted', async () => {
+    open();
+    await loaded();
+    type(t.report, 'Мій звіт');
+    type(t.motion, 'Моя пропозиція');
+    protocol = { ...protocol, revision: 9, agenda_items: [] };
+    await reread();
+    const lost = await screen.findByRole('group', { name: t.lost.label });
+    expect(lost).toHaveTextContent('Мій звіт');
+    expect(lost).toHaveTextContent('Моя пропозиція');
+  });
+
+  it('shows them read-only, and no empty «Розгляд» or «Запропонував»', async () => {
+    protocol = draft({ state: 'signed', agenda_items: [item({ ...three, documents: [linked()] }), item({ id: secondId, position: 2, fragments: [{ text: 'Старий текст' }] })] });
+    open();
+    await loaded();
+    const [full, old] = screen.getAllByRole('article') as [HTMLElement, HTMLElement];
+    expect(within(full).getByRole('heading', { name: t.report })).toBeInTheDocument();
+    expect(full).toHaveTextContent('Звіт 14');
+    expect(within(full).getByRole('heading', { name: t.motion })).toBeInTheDocument();
+    expect(within(old).getByRole('heading', { name: t.text })).toBeInTheDocument();
+    expect(within(old).queryByRole('heading', { name: t.report })).toBeNull();
+    expect(within(old).queryByRole('heading', { name: t.motion })).toBeNull();
+  });
+
+  it.each([
+    ['report_fragments', t.report],
+    ['motion_fragments', t.motion],
+  ])('shows a refused %s at its field', async (pointer, name) => {
+    refusals = { '/wording': problem(422, undefined, [`/${pointer}/0`]) };
+    open();
+    await loaded();
+    type(name, 'x');
+    save();
+    await waitFor(() => expect(box(name)).toHaveAccessibleDescription(t.fieldErrors[pointer]!));
+    expect(box(t.text)).not.toHaveAttribute('aria-invalid');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each(['report_fragments', 'motion_fragments'] as const)('keeps a document whose value stands in %s', async (list) => {
+    protocol = draft({ agenda_items: [item({ documents: [linked()], [list]: [{ document: linkId, field: 'total' }] })] });
+    open();
+    await loaded();
+    press(t.unlinkLabel('Кошторис № 14'));
+    expect(screen.getByRole('alert')).toHaveTextContent(t.refusal['governance.document_in_text']!);
+    expect(writes).toEqual([]);
+  });
+});
+
+describe('computed sums and shares (AC-85, AC-86)', () => {
+  const second_ = 'link-2';
+  const computed = (share: { part: number; whole: number } | null = null): TextFragment => ({
+    computed: { terms: [{ document: linkId, field: 'total', sign: 'plus' }, { document: second_, field: 'total', sign: 'plus' }], share },
+  });
+  const invoices = (state: 'confirmed' | 'needs_review' = 'confirmed', total: number | null = 2000000) => [
+    linked(),
+    linked({ id: second_, document: libraryDocument('d2', '15', { total: amount(total), amounts_state: state }) }),
+  ];
+  const withComputed = (fragments: TextFragment[], documents = invoices()) => {
+    protocol = draft({ agenda_items: [item({ documents, fragments })] });
+  };
+  const box = () => screen.getByRole('textbox', { name: t.text }) as HTMLTextAreaElement;
+  const shown = () => screen.getByRole('group', { name: t.asShown });
+  const chip = () => within(shown()).getByRole('button', { name: /як пораховано/ });
+  const squeeze = (s: string) => s.replace(/\s/g, ' ');
+
+  it('shows the sum from the current cards, unconfirmed while any of its documents is', async () => {
+    withComputed([computed()], invoices('needs_review'));
+    open();
+    await loaded();
+    expect(box()).toHaveValue('[Сума: Кошторис № 14 + Кошторис № 15]');
+    expect(chip()).toHaveTextContent(squeeze(formatUah(71300)));
+    expect(shown()).toHaveTextContent(t.unconfirmed);
+    expect(screen.getByText(t.sumUnconfirmed('Кошторис № 15'))).toBeInTheDocument();
+    patch(itemId, { documents: invoices('confirmed', 100) });
+    await reread();
+    await waitFor(() => expect(chip()).toHaveTextContent(squeeze(formatUah(51301))));
+    expect(shown()).not.toHaveTextContent(t.unconfirmed);
+  });
+
+  it('shows a missing value when a term has no sum', async () => {
+    withComputed([computed()], invoices('confirmed', null));
+    open();
+    await loaded();
+    expect(chip()).toHaveTextContent(t.missingValue);
+  });
+
+  it('says how it was calculated and opens the sum window of a term', async () => {
+    withComputed([computed({ part: 400000, whole: 5000000 }), { text: ' це ' }, { share: { part: 400000, whole: 5000000 } }]);
+    open();
+    await loaded();
+    expect(shown()).toHaveTextContent('8,00 %');
+    fireEvent.click(chip());
+    const dialog = await screen.findByRole('dialog', { name: t.calculation.title });
+    expect(dialog).toHaveTextContent(squeeze(`Кошторис № 14: Сума до сплати ${formatUah(51300)}`));
+    expect(dialog).toHaveTextContent(squeeze(`+ Кошторис № 15: Сума до сплати ${formatUah(20000)}`));
+    expect(dialog).toHaveTextContent('частка 4 000,00 м² із 50 000,00 м² (8,00 %)');
+    expect(dialog).toHaveTextContent(squeeze(formatUah(5704)));
+    press(t.calculation.change('Кошторис № 14'), dialog);
+    expect(await screen.findByRole('dialog', { name: t.sumWindow.title('Кошторис № 14') })).toBeInTheDocument();
+  });
+
+  it('leads to the cards of the terms outside чернетка', async () => {
+    withComputed([computed()]);
+    protocol = { ...protocol, state: 'signed' };
+    open();
+    await loaded();
+    press(/як пораховано/);
+    const dialog = await screen.findByRole('dialog', { name: t.calculation.title });
+    expect(within(dialog).getByRole('link', { name: t.checkCardOf('Кошторис № 14') })).toHaveAttribute('href', `/o/${association}/documents/${docId}?protocol=${protocolId}`);
+  });
+
+  it('keeps it through editing and removes it whole', async () => {
+    withComputed([{ text: 'Сплатити ' }, computed()]);
+    open();
+    await loaded();
+    const value = box().value;
+    fireEvent.change(box(), { target: { value: `${value}.` } });
+    press(t.saveItem(1));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]!.body!.fragments).toEqual([{ text: 'Сплатити ' }, computed(), { text: '.' }]);
+    await waitFor(() => expect(screen.queryByText(t.saving)).toBeNull());
+    fireEvent.change(box(), { target: { value: `${value.slice(0, -1)}.` } });
+    expect(box()).toHaveValue('Сплатити .');
+  });
+
+  it('keeps the documents of its terms in the item and says when one has left', async () => {
+    withComputed([computed()]);
+    refusals = { '/wording': problem(422, undefined, ['/fragments/0']) };
+    open();
+    await loaded();
+    press(t.unlinkLabel('Кошторис № 15'));
+    expect(screen.getByRole('alert')).toHaveTextContent(t.refusal['governance.document_in_text']!);
+    fireEvent.change(box(), { target: { value: `${box().value}.` } });
+    patch(itemId, { documents: [linked()] });
+    await reread();
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.unlinkLabel('Кошторис № 15') })).toBeNull());
+    press(t.saveItem(1));
+    expect(await screen.findByText(t.goneValue)).toBeInTheDocument();
   });
 });

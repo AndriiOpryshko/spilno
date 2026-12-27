@@ -77,6 +77,8 @@ const signed = {
       position: 1,
       case_id: null, description: null, documents: [],
       subject: 'Про затвердження договору на гідроізоляцію покрівлі',
+      report_fragments: [],
+      motion_fragments: [],
       fragments: [{ text: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],
       wording_author_member_id: memberId,
       wording_revised_at: '2026-11-01T12:00:00Z',
@@ -330,6 +332,23 @@ describe('the signed protocol (AC-18, AC-26, AC-15, AC-17, AC-41)', () => {
     expect(screen.getByText(/Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля/)).toBeInTheDocument();
     expect(screen.getAllByText(/05\.11\.2026/).length).toBeGreaterThan(0);
     expect(screen.getByText(/У пункті 1 виправлено номер рахунку від руки/)).toBeInTheDocument();
+  });
+
+  it('shows «Розгляд» and «Запропонував» only when written, and a share as a percent (AC-95)', async () => {
+    open(signedPath);
+    await screen.findByRole('heading', { level: 1, name: /14/ });
+    expect(screen.queryByRole('heading', { name: uk.protocolPage.report })).toBeNull();
+    expect(screen.queryByRole('heading', { name: uk.protocolPage.text })).toBeNull();
+    cleanup();
+    const [only] = signed.agenda_items;
+    const item_ = { ...only!, report_fragments: [{ text: 'Доповіли' }], motion_fragments: [{ share: { part: 400000, whole: 5000000 } }] };
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (String(input).endsWith(`/registry/protocols/${protocolId}`) ? Promise.resolve(json(200, { ...signed, agenda_items: [item_] })) : fakeApi(input))));
+    open(signedPath);
+    await screen.findByRole('heading', { level: 1, name: /14/ });
+    expect(screen.getByRole('heading', { name: uk.protocolPage.report })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: uk.protocolPage.motion })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: uk.protocolPage.text })).toBeInTheDocument();
+    expect(screen.getByText('8,00 %')).toBeInTheDocument();
   });
 
   it('links the signed scan, the print copy and a cited document through the generated download URL', async () => {

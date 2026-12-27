@@ -12,14 +12,29 @@ import { formatDateTime, uk } from '@/i18n/uk';
 import { ConfirmDelete } from '../confirm-delete';
 import { InlineAlert } from '../inline-alert';
 import { SlotCard } from '../slots/slot-card';
-import { DecisionText, RenderedText } from './decision-text';
+import { documentsOf } from './computed';
+import { DecisionText, ItemTexts } from './decision-text';
 import { ItemDocuments } from './item-documents';
 import { pointersOf, Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
-type Values = { subject: string; description: string; fragments: TextFragment[] };
-const fromItem = (item: AgendaItem): Values => ({ subject: item.subject ?? '', description: item.description ?? '', fragments: item.fragments });
+// In the order they are read; the last is the one that is printed as the decision.
+const texts = [
+  { name: 'report_fragments', label: t.report, hint: t.reportHint, example: t.reportExample },
+  { name: 'motion_fragments', label: t.motion, hint: t.motionHint, example: t.motionExample },
+  { name: 'fragments', label: t.text, hint: t.textHint, example: t.textExample },
+] as const;
+type Texts = Record<(typeof texts)[number]['name'], TextFragment[]>;
+type Values = Texts & { subject: string; description: string };
+const fromItem = (item: AgendaItem): Values => ({
+  subject: item.subject ?? '',
+  description: item.description ?? '',
+  report_fragments: item.report_fragments,
+  motion_fragments: item.motion_fragments,
+  fragments: item.fragments,
+});
+const all = (v: Texts) => texts.flatMap(({ name }) => v[name]);
 const same = (a: Values, b: Values) => JSON.stringify(a) === JSON.stringify(b);
 
 interface ItemProps {
@@ -68,10 +83,10 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
           protocol_revision: protocol.revision,
           subject: values.subject || null,
           description: values.description || null,
+          report_fragments: values.report_fragments,
+          motion_fragments: values.motion_fragments,
           fragments: values.fragments,
-          // The editors of the other two texts and of a proposal come with board-protocol T48.
-          report_fragments: item.report_fragments,
-          motion_fragments: item.motion_fragments,
+          // Taking a proposal comes with board-protocol T48.
           proposal_id: null,
         },
       },
@@ -86,10 +101,11 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
 
   const named = pointersOf(save.error);
   // The server names a fragment both for a long text and for a value of a document that left the item.
-  const goneValue = values.fragments.some((f) => 'document' in f && !item.documents.some((d) => d.id === f.document));
+  const goneValue = (list: TextFragment[]) => list.some((f) => documentsOf(f).some((d) => !item.documents.some((x) => x.id === d)));
   const errorOf = (field: string) => {
     if (!named.some((p) => p === field || p.startsWith(`${field}/`))) return undefined;
-    return field === 'fragments' && goneValue && named.some((p) => p.startsWith('fragments/')) ? t.goneValue : t.fieldErrors[field];
+    const list = texts.find((x) => x.name === field)?.name;
+    return list && goneValue(values[list]) && named.some((p) => p.startsWith(`${list}/`)) ? t.goneValue : t.fieldErrors[field];
   };
   const unexplained = !!save.error && !(named.length > 0 && named.every((p) => t.fieldErrors[p.split('/')[0]!]));
   const author = item.wording_author_member_id
@@ -110,7 +126,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
       <div role="group" aria-label={t.lost.label} className="space-y-2 rounded-lg border p-3">
         <p className="text-sm font-medium break-words">{values.subject || t.noSubject}</p>
         {values.description && <p className="text-sm break-words whitespace-pre-wrap">{values.description}</p>}
-        <RenderedText value={values.fragments} item={item} protocol={protocol} />
+        <ItemTexts associationId={associationId} texts={values} item={item} protocol={protocol} />
       </div>
       <Button type="button" variant="outline" onClick={() => setDraft(undefined)}>
         {t.lost.dismiss}
@@ -175,7 +191,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
           </div>
         )}
 
-        <ItemDocuments associationId={associationId} protocol={protocol} item={item} typed={values.fragments} />
+        <ItemDocuments associationId={associationId} protocol={protocol} item={item} typed={all(values)} />
 
         {editable ? (
           <>
@@ -192,16 +208,24 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               />
               {fieldError('description')}
             </div>
-            <DecisionText
-              associationId={associationId}
-              protocol={protocol}
-              item={item}
-              form={formId}
-              disabled={save.isPending}
-              error={errorOf('fragments')}
-              value={values.fragments}
-              onChange={(fragments) => change({ fragments })}
-            />
+            {texts.map(({ name, label, hint, example }) => (
+              <DecisionText
+                key={name}
+                associationId={associationId}
+                protocol={protocol}
+                item={item}
+                form={formId}
+                disabled={save.isPending}
+                label={label}
+                hint={hint}
+                placeholder={example}
+                main={name === 'fragments'}
+                error={errorOf(name)}
+                value={values[name]}
+                saved={item[name]}
+                onChange={(next) => change({ [name]: next })}
+              />
+            ))}
           </>
         ) : (
           <>
@@ -211,10 +235,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
                 <p className="text-sm break-words whitespace-pre-wrap">{item.description}</p>
               </div>
             )}
-            <div className="space-y-1">
-              <h3 className="text-sm font-medium">{t.text}</h3>
-              <RenderedText value={item.fragments} item={item} protocol={protocol} />
-            </div>
+            <ItemTexts associationId={associationId} texts={item} item={item} protocol={protocol} headed />
           </>
         )}
 
@@ -231,7 +252,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               <p className="text-xs font-semibold text-muted-foreground">{t.saved}</p>
               <p className="text-sm font-medium break-words">{item.subject ?? t.noSubject}</p>
               {item.description && <p className="text-sm break-words whitespace-pre-wrap">{item.description}</p>}
-              <RenderedText value={item.fragments} item={item} protocol={protocol} />
+              <ItemTexts associationId={associationId} texts={item} item={item} protocol={protocol} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button

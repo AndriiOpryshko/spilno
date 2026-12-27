@@ -48,7 +48,7 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await item.getByRole('button', { name: 'Зберегти пункт 1' }).click();
     expect((await saved).status()).toBe(200);
   };
-  const field = item.getByRole('textbox', { name: 'Текст рішення' });
+  const field = item.getByRole('textbox', { name: 'Вирішили' });
   const shown = item.getByRole('group', { name: 'Як буде в тексті' });
   const checks = head.getByRole('complementary', { name: 'Перед PDF' });
 
@@ -139,7 +139,7 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await head.getByRole('button', { name: 'Додати пункт' }).click();
     const second = head.getByRole('article').nth(1);
     await second.getByLabel('Назва пункту').fill('Оплата робіт');
-    await second.getByRole('textbox', { name: 'Текст рішення' }).fill('Сплатити 15 000 грн');
+    await second.getByRole('textbox', { name: 'Вирішили' }).fill('Сплатити 15 000 грн');
     await second.getByRole('button', { name: 'Зберегти пункт 2' }).click();
     await expect(checks.getByRole('listitem')).toHaveText([/Пункт 2: суму вписано руками.*\(порада\)/]);
     await expect(checks).toContainText('Нічого не заважає');

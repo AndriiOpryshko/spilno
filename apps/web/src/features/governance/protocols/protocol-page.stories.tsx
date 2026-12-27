@@ -207,3 +207,45 @@ export const UnconfirmedCard: Story = {
     await expect(canvas.getByLabelText(t.text)).toHaveAttribute('placeholder', t.textExample);
   },
 };
+
+// The three texts (AC-95), a sum computed from two cards, one of them unconfirmed, and a share (AC-85, AC-86).
+const secondLink = '00000000-0000-7000-8000-00000000e002';
+const share = { part: 400000, whole: 5000000 };
+export const ThreeTexts: Story = {
+  beforeEach: stubApi({
+    ...filled,
+    before_pdf: [],
+    agenda_items: [
+      {
+        ...item,
+        documents: [item.documents[0]!, { id: secondLink, document: { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }, changed_amounts: [] }],
+        report_fragments: [{ text: 'Насос у котельні вийшов з ладу.' }],
+        motion_fragments: [{ text: 'Замінити насос за кошторисом.' }],
+        fragments: [
+          { text: 'Сплатити ' },
+          {
+            computed: {
+              terms: [
+                { document: linkId, field: 'total', sign: 'plus' },
+                { document: secondLink, field: 'total', sign: 'plus' },
+              ],
+              share,
+            },
+          },
+          { text: ', це ' },
+          { share },
+          { text: ' спільних витрат.' },
+        ],
+      },
+    ],
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('textbox', { name: t.report })).toBeVisible();
+    await expect(canvas.getByRole('textbox', { name: t.motion })).toBeVisible();
+    await expect(canvas.getByText(t.unconfirmed)).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: /як пораховано/ }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.calculation.title }));
+    await expect(dialog.getByText(/частка 4.000,00 м²/)).toBeVisible();
+  },
+};

@@ -4,29 +4,52 @@ import type { AgendaItem, TextFragment } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 
 import { documentTitle } from '../documents/shared';
+import { percentText } from './computed';
 
 const t = uk.protocolPage.token;
 
 export type ValueFragment = Exclude<TextFragment, { text: string }>;
 export type Tokens = Map<string, ValueFragment>;
 
-const keyOf = (f: ValueFragment) => {
+type Computed = Extract<TextFragment, { computed: unknown }>['computed'];
+
+const keyOf = (f: ValueFragment): string => {
   if ('document' in f) return `d:${f.document}:${f.field}`;
   if ('slot' in f) return `s:${f.slot}`;
   if ('meeting' in f) return `m:${f.meeting}`;
-  return `c:${JSON.stringify(f)}`;
+  if ('computed' in f) {
+    const { terms, share } = f.computed;
+    return `c:${terms.map((x) => `${x.sign}:${x.document}:${x.field}`).join()}:${share?.part}/${share?.whole}`;
+  }
+  if ('share' in f) return `p:${f.share.part}/${f.share.whole}`;
+  return f satisfies never;
 };
 
-export function labelOf(f: ValueFragment, item: AgendaItem) {
+const titleOf = (itemDocumentId: string, item: AgendaItem) => {
+  const linked = item.documents.find((d) => d.id === itemDocumentId);
+  return linked ? documentTitle(linked.document) : t.document;
+};
+
+// «Сума: Рахунок № 7 + Рахунок № 8». Up to three documents are named, so that the token stays readable.
+function computedLabel({ terms, share }: Computed, item: AgendaItem) {
+  const named = terms.slice(0, 3).map((term, i) => {
+    const sign = term.sign === 'minus' ? '− ' : i ? '+ ' : '';
+    return `${sign}${titleOf(term.document, item)}${term.field === 'total' ? '' : ` (${t.field[term.field]})`}`;
+  });
+  if (terms.length > named.length) named.push(t.more(terms.length - named.length));
+  return `${share ? t.shareOf : t.sum}: ${named.join(' ')}`;
+}
+
+export function labelOf(f: ValueFragment, item: AgendaItem): string {
   if ('meeting' in f) return t.meeting[f.meeting];
-  if ('computed' in f) return t.computed;
-  if ('share' in f) return t.share;
+  if ('computed' in f) return computedLabel(f.computed, item);
+  if ('share' in f) return t.percent(percentText(f.share));
   if ('slot' in f) {
     const kind = item.slots.find((s) => s.id === f.slot)?.kind;
     return t.earlier(kind ? uk.decisionSlot.kind[kind] : t.value);
   }
-  const linked = item.documents.find((d) => d.id === f.document);
-  return `${linked ? documentTitle(linked.document) : t.document}: ${t.field[f.field]}`;
+  if ('document' in f) return `${titleOf(f.document, item)}: ${t.field[f.field]}`;
+  return f satisfies never;
 }
 
 // The token of a value. One already given stays, whatever the document is called now; a new one never takes the

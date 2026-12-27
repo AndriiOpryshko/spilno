@@ -233,6 +233,17 @@ describe('the window after a split (AC-82)', () => {
     expect(within(end).getByRole('link', { name: uk.nav.documents })).toBeInTheDocument();
   });
 
+  it('sends nothing while a ЄДРПОУ looks like a tax number, and says so (AC-96)', async () => {
+    open(windowPath([a, b]));
+    await ready();
+    type(B, t.fields.counterparty_code, '1234567890');
+    expect(planLines()[1]).toBe(`${B}: ${w.badCode}`);
+    fireEvent.click(mainButton());
+    expect(input(B, t.fields.counterparty_code)).toHaveFocus();
+    expect(input(B, t.fields.counterparty_code)).toHaveAccessibleDescription(t.taxNumber);
+    expect(writes).toHaveLength(0);
+  });
+
   it('sends nothing while one field is broken, and takes the cursor to it', async () => {
     open(windowPath([a, b]));
     await ready();

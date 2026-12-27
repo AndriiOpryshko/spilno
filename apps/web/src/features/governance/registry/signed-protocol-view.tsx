@@ -4,6 +4,7 @@ import type { AgendaItem, DecisionSlot, FileRef, MeetingFacts, SignedProtocol, T
 import { getDownloadFileUrl } from '@/api/gen/endpoints/governance/governance';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
+import { percentText } from '../protocols/computed';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 
 const t = uk.registry.signed;
@@ -22,11 +23,15 @@ function fragmentText(fragment: TextFragment, item: AgendaItem, protocol: Signed
   if ('slot' in fragment) return slotText(item.slots.find((s) => s.id === fragment.slot));
   // No signed text holds a document value yet: T46 shows them in drafts, a later task freezes them.
   if ('document' in fragment) return t.noValue;
-  // Nor a computed sum or a share: board-protocol T48 writes them.
-  if (!('meeting' in fragment)) return t.noValue;
-  if (fragment.meeting === 'date') return formatDate(protocol.meeting.meeting_date);
-  if (fragment.meeting === 'chair') return t.chair;
-  return t.present(protocol.meeting_facts.present_member_ids.length);
+  // Nor a computed sum. A share is its own two areas, so it reads without a card.
+  if ('computed' in fragment) return t.noValue;
+  if ('share' in fragment) return percentText(fragment.share);
+  if ('meeting' in fragment) {
+    if (fragment.meeting === 'date') return formatDate(protocol.meeting.meeting_date);
+    if (fragment.meeting === 'chair') return t.chair;
+    return t.present(protocol.meeting_facts.present_member_ids.length);
+  }
+  return fragment satisfies never;
 }
 
 // The signed protocol, read only: the frozen text, the facts of the meeting, the files to download and the
@@ -77,13 +82,25 @@ export function SignedProtocolView({ associationId, protocol, canEdit = true }: 
 
 function AgendaItemCard({ item, protocol }: { item: AgendaItem; protocol: SignedProtocol }) {
   const votes = protocol.meeting_facts.item_votes.find((v) => v.agenda_item_id === item.id);
+  const all: [string, TextFragment[]][] = [
+    [uk.protocolPage.report, item.report_fragments],
+    [uk.protocolPage.motion, item.motion_fragments],
+    [uk.protocolPage.text, item.fragments],
+  ];
+  const texts = all.filter(([name, fragments]) => name === uk.protocolPage.text || fragments.length > 0);
   return (
     <article className="space-y-2 rounded-lg border bg-card p-4">
       <h3 className="text-sm font-semibold">
         {t.agendaItem(item.position)}
         {item.subject && ` · ${item.subject}`}
       </h3>
-      <p className="text-sm leading-6">{item.fragments.map((fragment) => fragmentText(fragment, item, protocol)).join('')}</p>
+      {/* An empty «Розгляд» or «Запропонував» is not shown, so an earlier protocol reads as before (AC-95). */}
+      {texts.map(([name, fragments]) => (
+        <div key={name} className="space-y-1">
+          {texts.length > 1 && <h4 className="text-sm font-medium">{name}</h4>}
+          <p className="text-sm leading-6">{fragments.map((fragment) => fragmentText(fragment, item, protocol)).join('')}</p>
+        </div>
+      ))}
       {votes && (
         <p className="text-[13px] text-muted-foreground">
           {t.meetingVotes}: {uk.protocol.poll.tally(votes.votes_for, votes.votes_against, votes.votes_abstained)}

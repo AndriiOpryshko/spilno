@@ -48,7 +48,7 @@ const protocol = {
   created_by_member_id: person,
   created_at: '2027-01-09T10:00:00Z',
   roster_in_force: [],
-  agenda_items: [{ id: 'i1', position: 1, case_id: null, subject: 'Ліфт', description: null, documents: [{ id: 'l1', document: libraryDocument, changed_amounts: [] }], fragments: [], wording_author_member_id: person, wording_revised_at: '2027-01-09T10:00:00Z', slots: [] }],
+  agenda_items: [{ id: 'i1', position: 1, case_id: null, subject: 'Ліфт', description: null, documents: [{ id: 'l1', document: libraryDocument, changed_amounts: [] }], report_fragments: [], motion_fragments: [], fragments: [], wording_author_member_id: person, wording_revised_at: '2027-01-09T10:00:00Z', slots: [] }],
   documents: [],
   before_pdf: [],
   poll_rounds: [],

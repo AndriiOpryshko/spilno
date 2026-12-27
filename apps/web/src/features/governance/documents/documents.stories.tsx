@@ -210,6 +210,11 @@ export const SumsNotRead = cardStory(
     await expect(await canvas.findByText(t.amountsIssue.several_totals)).toBeVisible();
   },
 );
+export const TaxNumberRefused = cardStory(document(second, 'needs_review'), async (canvas) => {
+  await userEvent.type(await canvas.findByLabelText(t.fields.counterparty_code), '1234567890');
+  await userEvent.click(canvas.getByRole('button', { name: t.save }));
+  await expect(canvas.getByText(t.taxNumber)).toBeVisible();
+});
 export const ReplaceWindow = cardStory(readable({}), async (canvas) => {
   await press(canvas, t.read);
   await expect(await page().findByRole('dialog', { name: t.replaceTitle })).toBeVisible();

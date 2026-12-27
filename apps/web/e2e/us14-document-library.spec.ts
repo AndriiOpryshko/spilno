@@ -28,7 +28,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   const firstUrl = head.url();
   await expect(head.getByRole('heading', { level: 1, name: first.name })).toBeVisible();
   await expect(head.getByText('Заповніть картку', { exact: true })).toBeVisible();
-  await expect(head.getByLabel('Контрагент')).toHaveValue('');
+  await expect(head.getByLabel('Контрагент', { exact: true })).toHaveValue('');
   const image = head.getByRole('img', { name: first.name });
   await expect(image).toHaveAttribute('src', /^blob:/);
   await expect(image).not.toHaveJSProperty('naturalWidth', 0);
@@ -38,7 +38,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   await head.getByLabel('Тип').selectOption('estimate');
   await head.getByLabel('Номер').fill('14');
   await head.getByLabel('Дата', { exact: true }).fill('2026-12-01');
-  await head.getByLabel('Контрагент').fill('ТОВ «Тестова покрівля»');
+  await head.getByLabel('Контрагент', { exact: true }).fill('ТОВ «Тестова покрівля»');
   await head.getByLabel('Сума до сплати', { exact: true }).fill('51 300,00');
   await head.getByLabel('У сумі є ПДВ 20%').check();
   await expect(head.getByText(/^Без ПДВ: 42\s750,00 · ПДВ: 8\s550,00$/)).toBeVisible();
@@ -72,7 +72,7 @@ test('US-14: a document is uploaded, its card filled and confirmed, then replace
   await expect(head.getByText('Заповніть картку', { exact: true })).toBeVisible();
   await expect(head.getByLabel('Тип')).toHaveValue('estimate');
   await expect(head.getByLabel('Номер')).toHaveValue('14');
-  await expect(head.getByLabel('Контрагент')).toHaveValue('ТОВ «Тестова покрівля»');
+  await expect(head.getByLabel('Контрагент', { exact: true })).toHaveValue('ТОВ «Тестова покрівля»');
   await expect(head.getByLabel('Дата', { exact: true })).toHaveValue('');
   await expect(head.getByLabel('Сума до сплати', { exact: true })).toHaveValue('');
 

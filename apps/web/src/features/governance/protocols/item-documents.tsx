@@ -12,6 +12,7 @@ import { formatUah, uk } from '@/i18n/uk';
 import { documentTitle, StateBadge } from '../documents/shared';
 import { DocumentUpload } from '../documents/document-upload';
 import { InlineAlert } from '../inline-alert';
+import { documentsOf } from './computed';
 import { isSum } from './decision-text';
 import { DocumentPicker } from './document-picker';
 import { Refused, useProtocolWrites } from './writes';
@@ -20,7 +21,7 @@ const t = uk.protocolPage;
 
 const money = (kopiyky: number | null | undefined) => (kopiyky == null ? t.missingSum : formatUah(kopiyky / 100));
 
-// «Документи пункту» (AC-58, AC-60, AC-61, AC-63). `typed` is the text on screen, saved or not.
+// «Документи пункту» (AC-58, AC-60, AC-61, AC-63). `typed` is the three texts on screen, saved or not.
 export function ItemDocuments({
   associationId,
   protocol,
@@ -60,7 +61,7 @@ export function ItemDocuments({
   const drop = (itemDocumentId: string) => {
     unlink.reset();
     // A value typed and not yet saved is not known to the server.
-    const used = typed.some((f) => 'document' in f && f.document === itemDocumentId);
+    const used = typed.some((f) => documentsOf(f).includes(itemDocumentId));
     setInText(used);
     if (!used) unlink.mutate({ ...at, itemDocumentId, params: { protocol_revision: writes.latestRevision(protocol.revision) } });
   };
@@ -155,9 +156,11 @@ export function ItemDocuments({
 function Notes({ associationId, protocolId, linked, typed }: { associationId: string; protocolId: string; linked: AgendaItemDocument; typed: TextFragment[] }) {
   const title = documentTitle(linked.document);
   const { card } = linked.document;
-  const unconfirmed =
-    card.amounts_state === 'needs_review' &&
-    typed.some((f) => 'document' in f && f.document === linked.id && isSum(f.field) && card[f.field].amount_kopiyky != null);
+  const takesSum = (f: TextFragment) => {
+    if ('document' in f) return f.document === linked.id && isSum(f.field) && card[f.field].amount_kopiyky != null;
+    return 'computed' in f && f.computed.terms.some((term) => term.document === linked.id && card[term.field].amount_kopiyky != null);
+  };
+  const unconfirmed = card.amounts_state === 'needs_review' && typed.some(takesSum);
   return (
     <>
       {unconfirmed && (

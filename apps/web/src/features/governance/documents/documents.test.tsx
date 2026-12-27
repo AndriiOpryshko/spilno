@@ -1436,3 +1436,54 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     if (status === 0 || status === 500) await waitFor(reread);
   });
 });
+
+describe('«ЄДРПОУ контрагента» (AC-96)', () => {
+  const code = () => input(t.fields.counterparty_code);
+
+  it('saves eight digits, and nothing for an empty field', async () => {
+    await openCard();
+    expect(code().value).toBe('12345678');
+    type(t.fields.counterparty_code, ' 00000000 ');
+    click(t.save);
+    await waitFor(() => expect(bodies[0]).toMatchObject({ counterparty_code: '00000000' }));
+    cleanup();
+    documents = { [v2]: document(v2, { card: card({ counterparty_code: null }) }) };
+    await openCard();
+    type(t.fields.number, '15');
+    click(t.save);
+    await waitFor(() => expect(bodies[1]).toMatchObject({ counterparty_code: null }));
+  });
+
+  it.each([
+    ['1234567', t.fieldErrors.counterparty_code!],
+    ['123456789', t.fieldErrors.counterparty_code!],
+    ['1234abcd', t.fieldErrors.counterparty_code!],
+    ['1234567890', t.taxNumber],
+  ])('refuses %s before anything is sent', async (value, words) => {
+    await openCard();
+    type(t.fields.counterparty_code, value);
+    click(t.save);
+    expect(code()).toHaveAccessibleDescription(words);
+    expect(code()).toHaveAttribute('aria-invalid', 'true');
+    expect(bodies).toEqual([]);
+  });
+
+  it('shows the server’s refusal at the field', async () => {
+    writeAnswer = () => problem(422, undefined, [{ pointer: '/counterparty_code', detail: 'server text' }]);
+    await openCard();
+    type(t.fields.counterparty_code, '00000000');
+    click(t.save);
+    await waitFor(() => expect(code()).toHaveAccessibleDescription(t.fieldErrors.counterparty_code!));
+    expect(screen.queryByText('server text')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('is filled by a reading and marked as the model’s', async () => {
+    documents = { [v2]: document(v2, { card: emptyCard, reading_available: true }) };
+    readAnswer = () => answerWith(reading({ counterparty_code: '00000000' }));
+    await openCard();
+    click(t.read);
+    await waitFor(() => expect(code().value).toBe('00000000'));
+    expect(code()).toHaveAccessibleDescription(t.fromModel);
+  });
+});

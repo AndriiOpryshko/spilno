@@ -133,6 +133,17 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 
+`adapters/gemini/propose_eval_test.go`, prepared on 2026-12-27 and not run yet. CI runs only its stub tests (recorded good answers pass, spoiled ones are caught). The hand run, from `services/core`, with `GEMINI_API_KEY` in the environment and an existing folder outside the repository:
+
+```
+SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m -v -run TestProposeByHand ./internal/governance/adapters/gemini
+```
+
+- **Sent:** only the ten invented cases of the file, their 11 pages drawn as PNG by the test. `GEMINI_MODEL` picks the model; one case: `-run 'TestProposeByHand/05'`.
+- **Requests:** 10, at most 20 when each is retried once.
+- **Estimate:** about 35,000 tokens in and 30,000 out: $0.09 on `gemini-3.5-flash-lite`; on `gemini-3.8-flash` $0.14 until 2026-12-31, $0.28 from 2027-01-01 (prices of ADR-0021). With every answer at the output limit: $0.83 and $2.51 (2027).
+- **Results:** `propose-<model>-<time>.md` in that folder, the texts with the card values for a person to read. The console has pass or fail per check, tokens and times only; a failed check fails the test after all cases have run.
+
 ### US-15 — the protocol page
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |

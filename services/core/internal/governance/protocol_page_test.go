@@ -170,7 +170,7 @@ func value(link, field string) map[string]string {
 	return map[string]string{"document": link, "field": field}
 }
 
-// confirmedDocument is a library document whose card holds number 14 and a confirmed «Разом».
+// confirmedDocument is a library document whose card holds number 14 and a confirmed «Сума до сплати».
 func (e *caseEnv) confirmedDocument(t *testing.T, name string, total int64) libDoc {
 	t.Helper()
 	d := e.libAdd(t, name, "")
@@ -622,6 +622,20 @@ func TestProtocolPageIsIsolatedBetweenAssociations(t *testing.T) {
 	if x.status != y.status || string(x.body) != string(y.body) {
 		t.Errorf("A's document = %s, missing = %s", x.body, y.body)
 	}
+	// Nor do A's ids work under B's own protocol.
+	mine := protocolsPath(e.b) + "/" + b.ID
+	item := mine + "/agenda-items/" + b.Items[0].ID
+	del := func(path string) caseResp { return e.call(t, "bhead", "DELETE", path+"?protocol_revision=1", nil) }
+	if got := del(mine + "/agenda-items/" + a.Items[0].ID); got.status != 404 {
+		t.Errorf("A's item under B's protocol: %d %s, want 404", got.status, got.body)
+	}
+	if got := del(item + "/documents/" + link); got.status != 404 {
+		t.Errorf("A's link under B's item: %d %s, want 404", got.status, got.body)
+	}
+	wantProblem(t, "wording with A's link", e.call(t, "bhead", "PUT", item+"/wording", map[string]any{
+		"protocol_revision": 1, "subject": "x", "description": nil, "fragments": []any{value(link, "total")}}), 422, "", "/fragments/0")
+	wantProblem(t, "A's голова as B's chair", e.call(t, "bhead", "PUT", mine+"/meeting", map[string]any{
+		"protocol_revision": 1, "meeting_date": pageDay(1, 12), "chair_board_member_id": e.headA}), 422, "", "/chair_board_member_id")
 	if n := e.count(t, e.b, "agenda_item_documents"); n != 0 {
 		t.Errorf("B's links = %d, want none", n)
 	}

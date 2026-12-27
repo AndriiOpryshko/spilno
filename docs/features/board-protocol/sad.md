@@ -343,6 +343,8 @@ sequenceDiagram
     Note over W,Drive: Nightly, the worker compares stored sha256 with Drive for documents of open drafts and marks citing slots needs_review on a change
 ```
 
+> [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md) replaced the `needs_review` event for changed documents: the text reads the document card, so no slot is marked.
+
 **Flow 4: Render the print copy and reserve the number (чернетка or готовий до голосування → готовий до підпису) — AC-04, AC-21, AC-14c, AC-33, AC-41**
 
 ```mermaid

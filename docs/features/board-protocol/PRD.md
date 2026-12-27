@@ -356,7 +356,7 @@ Traceability and deliberate decisions:
 ### AC-50 (US-14) — domain invariant
 **Given** a card
 **When** its amounts are saved or confirmed
-**Then** the document is «Підтверджено» only when every amount present is confirmed and, with all three present, «Без ПДВ» + «ПДВ» = «Сума до сплати» to the kopiyka; a difference is shown as a sum and keeps the document at «Перевірте суми»; with an amount missing nothing is compared and the screen says so; a saved card without amounts is «Без сум», a document without a card is «Заповніть картку»
+**Then** the document is «Підтверджено» only when every amount present is confirmed and, with all three present, «Без ПДВ» + «ПДВ» = «Сума до сплати» to the kopiyka; a difference is shown as a sum and keeps the document at «Перевірте суми»; with an amount missing nothing is compared and, in «Ввести вручну», the screen says so; a saved card without amounts is «Без сум», a document without a card is «Заповніть картку»
 
 ### AC-51 (US-14) — error
 **Given** two члени правління with the same card open
@@ -432,7 +432,7 @@ Traceability and deliberate decisions:
 
 ### AC-65 (US-15) — domain invariant
 **Given** a decision text
-**When** a sum in гривні is typed by hand instead of inserted from a card
+**When** a sum in гривні is typed by hand instead of inserted from a card (a number directly before «грн», «гривень», «гривні» or «₴»; other wordings are not recognised)
 **Then** it is highlighted and «Перед PDF» advises to insert it from a card, but it does not block the PDF
 
 ### AC-66 (US-15) — domain invariant
@@ -448,7 +448,7 @@ Traceability and deliberate decisions:
 ### AC-68 (US-14) — domain invariant
 **Given** a document of the library
 **When** a член правління deletes it, on its page or in the «Документи» list, and confirms
-**Then** the document is gone with all its versions and cards, all or nothing, and then its files go to the trash of the association's Google Drive, where they can be restored for 30 days; a failure to move a file there does not bring the document back. It is refused, and the screen names the protocols that use it, while any version is linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to a справа that an item of a protocol outside чернетка was started from; a link made at the same moment never ends on a deleted document; a document of another association is answered as if it did not exist, and a person who is not a current член правління is refused as in AC-19
+**Then** the document is gone with all its versions and cards, all or nothing, and then its files go to the trash of the association's Google Drive, where they can be restored for 30 days; a failure to move a file there does not bring the document back. It is refused, and the screen names the protocols whose items hold the document (for a source of an earlier value or of an assistant turn, a справа behind a protocol outside чернетка, or a withdrawn protocol it says in general that the document is used), while any version is linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to a справа that an item of a protocol outside чернетка was started from; a link made at the same moment never ends on a deleted document; a document of another association is answered as if it did not exist, and a person who is not a current член правління is refused as in AC-19
 
 ### Deferred to Stage 2
 

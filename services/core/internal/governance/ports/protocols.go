@@ -119,6 +119,8 @@ type ProtocolRepository interface {
 	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none. It first
 	// takes the meeting's row lock until the transaction ends, so two requests for one meeting open one draft.
 	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)
+	// LockMeeting takes the meeting's row lock of OpenForMeeting alone: a writer of both takes it first.
+	LockMeeting(ctx context.Context, association, meeting uuid.UUID) error
 	// Save writes p over the stored protocol last read at expectedRevision. When the stored revision
 	// differs it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).
 	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the

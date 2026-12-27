@@ -77,7 +77,8 @@ Shape:
 - A new version has no sums yet, so a draft shows the value as missing until the new card holds it.
 - `protocols.revision` no longer covers the sums in the text; task E has to pin card revisions as well.
 - Opening a protocol reads the version chain and cards of each linked document (a handful per protocol).
-- Two card or wording writes in the same instant may hide one «було / стало» line. The sum itself is still right.
+- Two card or wording writes in the same instant, or a wording saved from a page opened before a card change, hide one
+  «було / стало» line. The sum shown is still right.
 
 **Neutral**
 - The помічник протоколу (task D) proposes the same fragments, so its sums come from confirmed cards by construction.

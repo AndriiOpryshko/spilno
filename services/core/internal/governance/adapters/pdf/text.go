@@ -84,7 +84,7 @@ func wrap(ws []string, first, rest float64, width func(string) float64) [][]stri
 		for len(line) == 0 && ww > limit {
 			n := 0
 			for i, r := range w {
-				if i > 0 && !unicode.IsMark(r) && width(w[:i+utf8.RuneLen(r)]) > limit {
+				if i > 0 && !unicode.IsMark(r&^boldBit) && width(w[:i+utf8.RuneLen(r)]) > limit {
 					n = i
 					break
 				}

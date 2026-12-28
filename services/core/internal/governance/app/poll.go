@@ -265,6 +265,7 @@ func (s *PollService) compose(ctx context.Context, association uuid.UUID, v Prot
 	}
 	out := domain.Printed{
 		MeetingDate: v.MeetingDate.Format(time.DateOnly), MeetingForm: settings.Settings.MeetingForm,
+		Layout: domain.StandardLayout, MarkLayout: preview,
 		Board: make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(items)),
 	}
 	if out.Association, err = s.requisites(ctx, association); err != nil {

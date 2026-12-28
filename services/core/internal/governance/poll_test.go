@@ -214,7 +214,7 @@ func TestStartPollRound(t *testing.T) {
 	}
 	for _, want := range []string{
 		pollAssociation, pollCode, pollIBAN, pollBank, pollSubject, libSupplier, words, "12\u00a0600,00 грн",
-		`"revision": 2`, p.Meeting.Date, `"in_words": true`,
+		`"revision": 2`, p.Meeting.Date, `"in_words": true`, `"layout": ">>**{назва_осбб}**<<`,
 	} {
 		if !strings.Contains(frozen, want) {
 			t.Errorf("frozen lacks %q: %s", want, frozen)
@@ -247,6 +247,21 @@ func TestPrintedStaysAsItWas(t *testing.T) {
 	}
 	if _, data := e.pdfText(t, after.Copies[0].File.ID); len(data) != int(got.Copies[0].File.Size) {
 		t.Error("the downloaded bytes changed")
+	}
+}
+
+// AC-130: a round opened before layouts froze none, and still ends in the final PDF.
+func TestFinishPollRoundFrozenWithoutLayout(t *testing.T) {
+	e := newPollEnv(t)
+	p, _ := e.readyToVote(t)
+	voting := wantVoted(t, e.startPoll(t, p), http.StatusCreated)
+	e.sql(t, `UPDATE poll_rounds SET frozen = frozen - 'layout'`)
+	done := wantVoted(t, e.finishPoll(t, "head", voting, 1), http.StatusOK)
+	all := e.wantNumber(t, done, 31)
+	for _, want := range []string{"ПРОТОКОЛ № 31", "Порядок денний:", "Підписи членів правління " + pollAssociation + ":"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the final PDF lacks %q: %s", want, all)
+		}
 	}
 }
 

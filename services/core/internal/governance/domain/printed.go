@@ -19,6 +19,9 @@ type Printed struct {
 	Chair       PrintedMember      `json:"chair"`
 	Board       []PrintedMember    `json:"board"`
 	Items       []PrintedItem      `json:"items"`
+	// Layout is the text the protocol is printed by; see LayoutOrDefault.
+	Layout     string `json:"layout,omitempty"`
+	MarkLayout bool   `json:"-"` // the preview's: mark the facts typed in the layout
 }
 
 // Mark says why the preview colours a place (ADR-0025). Marks add no word, so lines and pages break as without them;

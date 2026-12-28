@@ -204,8 +204,11 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	for i, d := range v.Documents {
 		out.Documents[i] = caseDocumentToAPI(d)
 	}
+	// The latest round of a finished vote stays counted; rounds are oldest first.
+	state := domain.ProtocolState(r.State)
+	finished := state == domain.ProtocolReadyForSigning || state == domain.ProtocolSigned
 	for i, round := range r.PollRounds {
-		out.PollRounds[i] = pollRoundToAPI(round, r.Items, v.MembersNotVoted)
+		out.PollRounds[i] = pollRoundToAPI(round, r.Items, v.MembersNotVoted, finished && i == len(r.PollRounds)-1)
 	}
 	for i, c := range r.PrintCopies {
 		out.PrintCopies[i] = gen.PrintCopy{

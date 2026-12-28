@@ -106,7 +106,7 @@ func (h *Handler) CastPollVote(ctx context.Context, req gen.CastPollVoteRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.CastPollVote200JSONResponse(pollRoundToAPI(round, rec.Items, notVoted)), nil
+	return gen.CastPollVote200JSONResponse(pollRoundToAPI(round, rec.Items, notVoted, false)), nil
 }
 
 func (h *Handler) ReturnProtocolToDraft(ctx context.Context, req gen.ReturnProtocolToDraftRequestObject) (gen.ReturnProtocolToDraftResponseObject, error) {
@@ -139,10 +139,11 @@ func (h *Handler) ReturnProtocolToDraft(ctx context.Context, req gen.ReturnProto
 	return gen.ReturnProtocolToDraft200JSONResponse(p), nil
 }
 
-// pollRoundToAPI shows the round with every agenda item: the latest vote of each member and, while it is open, the
-// counts (AC-31, AC-05d). notVoted is of the open round.
-func pollRoundToAPI(r ports.PollRoundRecord, items []ports.AgendaItemRecord, notVoted *int) gen.PollRound {
-	round := domain.RestorePollRound(r.Number, r.Revision, r.ClosedAt != nil, r.Votes)
+// pollRoundToAPI shows the round with every agenda item: the latest vote of each member and the counts, while the
+// round is open or when finished says the protocol's number came from it (AC-31, AC-05d, AC-115). notVoted is of the
+// open round.
+func pollRoundToAPI(r ports.PollRoundRecord, items []ports.AgendaItemRecord, notVoted *int, finished bool) gen.PollRound {
+	round := domain.RestorePollRound(r.Number, r.Revision, r.ClosedAt != nil && !finished, r.Votes)
 	out := gen.PollRound{
 		Id: r.ID, RoundNumber: int32(r.Number), ProtocolRevision: int32(r.Revision), //nolint:gosec
 		Label:            gen.PollRoundLabel(domain.PollInformalLabel),

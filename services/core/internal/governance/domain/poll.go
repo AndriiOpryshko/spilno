@@ -112,8 +112,8 @@ func (r *PollRound) Votes() []PollVote {
 	return append([]PollVote(nil), r.votes...)
 }
 
-// Tally summarises itemID: the latest vote of each member and, while the
-// round is open, the counts per choice.
+// Tally summarises itemID: the latest vote of each member and, unless the
+// round was restored as closed, the counts per choice.
 func (r *PollRound) Tally(itemID string) PollTally {
 	t := PollTally{Round: r.number, ItemID: itemID, Label: PollInformalLabel, Counted: !r.closed}
 	pos := map[string]int{}

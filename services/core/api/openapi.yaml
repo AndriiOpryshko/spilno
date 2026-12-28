@@ -5197,7 +5197,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/CaseDocument" }
         poll_rounds:
-          description: Every round, newest first; closed rounds are history and not counted (AC-05d).
+          description: Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest one in готовий до підпису and підписаний, whose votes the finish counted (AC-115).
           type: array
           items: { $ref: "#/components/schemas/PollRound" }
         print_copies:

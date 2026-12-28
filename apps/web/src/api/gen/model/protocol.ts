@@ -44,7 +44,7 @@ export interface Protocol {
   agenda_items: AgendaItem[];
   /** Document versions of the справи behind older agenda items; it only names the sources of their слоти рішення. The documents of an item are `AgendaItem.documents`. */
   documents: CaseDocument[];
-  /** Every round, newest first; closed rounds are history and not counted (AC-05d). */
+  /** Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest one in готовий до підпису and підписаний, whose votes the finish counted (AC-115). */
   poll_rounds: PollRound[];
   /** Every rendered copy, newest first; only a copy with voided_at null may be signed. */
   print_copies: PrintCopy[];

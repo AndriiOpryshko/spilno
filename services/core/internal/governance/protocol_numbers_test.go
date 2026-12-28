@@ -220,6 +220,13 @@ func TestFinishPollRound(t *testing.T) {
 	if n := decodeCase[voteRound](t, got).NotVoted; *n != 1 || *e.get(t, p.ID).Rounds[0].NotVoted != 1 {
 		t.Errorf("both items voted: %d have not voted, want 1", *n)
 	}
+	e.seed(t, aid, func(ctx context.Context, tx db.DBTX) { // second votes against on the first item only
+		if _, err := tx.Exec(ctx, `INSERT INTO poll_votes (id, association_id, poll_round_id, agenda_item_id, board_member_id, choice)
+			SELECT $1, $2, id, $3, $4, 'against' FROM poll_rounds WHERE protocol_id = $5`,
+			uuid.Must(uuid.NewV7()), aid, p.Items[0].ID, second, p.ID); err != nil {
+			t.Fatal(err)
+		}
+	})
 	frozen := e.frozen(t)
 
 	var held int32
@@ -233,6 +240,9 @@ func TestFinishPollRound(t *testing.T) {
 		done.Copies[0].VoidedAt == nil || done.Copies[0].Number != nil || e.frozen(t) != frozen {
 		t.Fatalf("held %d; finished = %+v", held, done)
 	}
+	// AC-115: the finished round's votes are the counted ones.
+	wantTally(t, "after the finish", done, 1, 1, 2)
+	wantTally(t, "on a fresh read", e.get(t, p.ID), 1, 1, 2)
 	all := e.wantNumber(t, done, 31)
 	for _, want := range []string{"Підписи членів правління " + pollAssociation + ":", "Друге рішення.", dotted(t, p.Meeting.Date)} {
 		if !strings.Contains(all, want) {
@@ -253,6 +263,10 @@ func TestFinishPollRound(t *testing.T) {
 	wantProblem(t, "stale finish", e.finishPoll(t, "head", p, 1), 409, "governance.draft_revision_conflict")
 	wantProblem(t, "vote after", e.vote(t, "head", done, 1, p.Items[0].ID, e.headA, "against"), 409, "governance.poll_not_open")
 	draft := e.draft(t)
+	returned := wantVoted(t, e.returnPoll(t, done), http.StatusOK)
+	wantTally(t, "after a return", returned, 0, 0, 2) // AC-05d
+	done = wantVoted(t, e.finishPoll(t, "head", wantVoted(t, e.startPoll(t, returned), http.StatusCreated), 2), http.StatusOK)
+	wantTally(t, "the returned round after another finish", done, 0, 0, 2)
 	wantProblem(t, "number of a чернетка", e.setNumber(t, "head", draft, 40), 409, "governance.transition_not_allowed")
 	wantProblem(t, "date of a чернетка", e.setDate(t, "head", draft, pageDay(3, 3)), 409, "governance.transition_not_allowed")
 	voting := e.inVote(t, "")
@@ -266,6 +280,15 @@ func TestFinishPollRound(t *testing.T) {
 	wantProblem(t, "signed finish", e.finishPoll(t, "head", done, 1), 409, "governance.protocol_locked")
 	wantProblem(t, "signed number", e.setNumber(t, "head", done, 40), 409, "governance.protocol_locked")
 	wantProblem(t, "signed date", e.setDate(t, "head", done, pageDay(3, 3)), 409, "governance.protocol_locked")
+}
+
+// wantTally fails unless the first item of the first round, with votes casts, counts them as given.
+func wantTally(t *testing.T, what string, p voted, inFavour, against, casts int) {
+	t.Helper()
+	item := p.Rounds[0].Items[0]
+	if tally := item.Tally; tally.For != inFavour || tally.Against != against || tally.Abstain != 0 || len(item.Votes) != casts {
+		t.Errorf("%s: tally %+v, %d votes", what, tally, len(item.Votes))
+	}
 }
 
 // AC-100: two votes finished at once take different numbers: the one that laid out a taken number starts over.

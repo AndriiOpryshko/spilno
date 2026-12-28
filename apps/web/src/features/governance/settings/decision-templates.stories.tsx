@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test';
 
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { tinyPdf } from '@/test/tiny-pdf';
 
 import { DecisionTemplates } from './decision-templates';
 
@@ -37,6 +38,7 @@ const meta = {
       const url = String(input);
       if (url.endsWith('/identity/memberships')) return Promise.resolve(json(membershipsOf(associationId)));
       if (url.endsWith('/identity/session')) return Promise.resolve(json({ account_id: 'a', email: 'user-1@example.test', is_operator: false, hosted: false }));
+      if (url.endsWith('/sample-previews')) return Promise.resolve(new Response(tinyPdf('sample'), { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
       return Promise.resolve(json({ items }));
     };
     return () => {
@@ -62,5 +64,27 @@ export const ShareFormWithErrors: Story = {
     await userEvent.clear(canvas.getByLabelText(t.whole));
     await userEvent.click(canvas.getByRole('button', { name: t.save }));
     await expect(await canvas.findByText(t.fieldErrors.share_whole)).toBeInTheDocument();
+  },
+};
+
+// The form of a new sample: texts, variables and the protocol beside them.
+export const SampleForm: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: t.add }));
+    const body = within(canvasElement.ownerDocument.body);
+    await userEvent.click(await body.findByRole('button', { name: t.beginnings[0]!.label }));
+    await userEvent.click(await canvas.findByRole('button', { name: '{доповідач}' }));
+    await expect(canvas.getByRole('button', { name: uk.protocolPage.insertTable })).toBeInTheDocument();
+  },
+};
+
+export const SampleFormOnAPhone: Story = {
+  ...SampleForm,
+  parameters: { viewport: { options: { phone: { name: 'Phone 390', styles: { width: '390px', height: '800px' } } } } },
+  globals: { viewport: { value: 'phone' } },
+  play: async (context) => {
+    await SampleForm.play!(context);
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
   },
 };

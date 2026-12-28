@@ -14,8 +14,10 @@ import { uk } from '@/i18n/uk';
 import { isDisabledProblem } from '../association';
 import { ConfirmDelete } from '../confirm-delete';
 import { Refused } from '../protocols/writes';
+import { FromExample } from './from-example';
 import { LayoutForm, type LayoutStart } from './layout-form';
 import { useRefreshLayouts } from './layout-writes';
+import { OriginalFile } from './original-file';
 
 const t = uk.protocolLayouts;
 const most = 10;
@@ -28,6 +30,7 @@ export function ProtocolLayouts({ associationId }: { associationId: string }) {
   const save = useSaveProtocolLayout({ mutation: { onSettled: refresh } });
   const [editing, setEditing] = useState<(LayoutStart & { readOnly?: boolean }) | null>(null);
   const [saved, setSaved] = useState(false);
+  const [example, setExample] = useState(false);
   const limitId = useId();
 
   if (query.isPending) return <PageSkeleton />;
@@ -38,6 +41,18 @@ export function ProtocolLayouts({ associationId }: { associationId: string }) {
     return <RequestFallback error={query.error} onRetry={() => void query.refetch()} />;
   }
   const { items, standard_body: standard } = query.data.data;
+
+  if (example) {
+    return (
+      <FromExample
+        associationId={associationId}
+        onClose={(done) => {
+          setSaved(done);
+          setExample(false);
+        }}
+      />
+    );
+  }
 
   if (editing) {
     return (
@@ -102,6 +117,11 @@ export function ProtocolLayouts({ associationId }: { associationId: string }) {
               {l.name}
               {l.is_default && badge}
             </p>
+            {l.example_file && (
+              <div className="order-last w-full">
+                <OriginalFile associationId={associationId} file={l.example_file} />
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" aria-label={canEdit ? t.editLabel(l.name) : t.viewLabel(l.name)} onClick={() => open({ layout: l, name: l.name, body: l.body })}>
                 {canEdit ? t.edit : t.view}
@@ -121,7 +141,7 @@ export function ProtocolLayouts({ associationId }: { associationId: string }) {
         ))}
       </ul>
       {canEdit && (
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {/* aria-disabled, not disabled: it still takes the focus, and the (i) says why. */}
           <Button
             aria-disabled={full || undefined}
@@ -132,6 +152,16 @@ export function ProtocolLayouts({ associationId }: { associationId: string }) {
             {t.add}
           </Button>
           {full && <InfoHint id={limitId}>{t.limit(most)}</InfoHint>}
+          <Button
+            variant="outline"
+            className="ml-2"
+            onClick={() => {
+              setSaved(false);
+              setExample(true);
+            }}
+          >
+            {uk.fromExample.open}
+          </Button>
         </div>
       )}
       <p role="status" className="text-sm font-semibold">
@@ -154,7 +184,7 @@ function Delete({ associationId, layout }: { associationId: string; layout: Prot
       action={t.delete}
       label={t.deleteLabel(layout.name)}
       title={t.deleteTitle(layout.name)}
-      text={t.deleteText(layout.used_by_drafts, layout.is_default)}
+      text={[t.deleteText(layout.used_by_drafts, layout.is_default), layout.example_file && uk.fromExample.original.trash].filter(Boolean).join(' ')}
       pending={remove.isPending}
       error={remove.error}
       refusals={t.refusal}

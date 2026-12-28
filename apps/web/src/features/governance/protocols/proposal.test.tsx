@@ -125,6 +125,7 @@ let answer: () => Promise<Response>;
 let next: ItemProposal;
 let applyRefusal: Response | undefined;
 let deleteRefusal: Response | undefined;
+let addRefusal: (() => Response) | undefined;
 let sent: { method: string; path: string; body?: Record<string, unknown> }[];
 
 const patch = (over: Partial<AgendaItem>) => {
@@ -148,6 +149,11 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
   sent.push({ method, path, body });
   if (path.endsWith('/proposals')) return answer();
+  if (path.endsWith('/agenda-items')) {
+    if (addRefusal) return Promise.resolve(addRefusal());
+    protocol = { ...protocol, revision: protocol.revision + 1 };
+    return ok(protocol, 201);
+  }
   if (path.endsWith('/apply')) {
     if (applyRefusal) return Promise.resolve(applyRefusal.clone());
     const first = protocol.agenda_items[0]!;
@@ -207,6 +213,7 @@ const held = () => {
 beforeEach(() => {
   protocol = draft();
   templates = [{ id: templateId, name: 'З фонду' }];
+  addRefusal = undefined;
   position = 'member';
   admin = false;
   next = proposal();
@@ -360,6 +367,17 @@ describe('the proposal (AC-84, AC-85, AC-87, AC-88, AC-91)', () => {
     return region();
   };
 
+  it('highlights a fact taken from the sample and says «зі зразка» (AC-87)', async () => {
+    patch({ proposal: proposal({ questions: [question({ motion_fragments: [{ text: 'Оплатити 900.' }], remarks: [{ part: 'motion', kind: 'in_template', text: '900' }] })] }) });
+    open();
+    await loaded();
+    const r = await region();
+    expect([...r.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['900']);
+    const remark = within(within(r).getByRole('list', { name: t.remarks })).getByRole('listitem');
+    expect(remark).toHaveTextContent('зі зразка');
+    expect(remark).toHaveClass('bg-warning-subtle');
+  });
+
   it('stands beside the text, lists what to check before the buttons and every document', async () => {
     patch({
       documents: [linked(linkId, '14', { state: 'needs_review' }), linked(otherLink, '15')],
@@ -385,10 +403,11 @@ describe('the proposal (AC-84, AC-85, AC-87, AC-88, AC-91)', () => {
     expect(remarks.map((x) => x.textContent)).toEqual([
       `${t.part.motion}: ${t.nowhere('Ромашка')}`,
       `${t.part.decision}: ${t.badReference}`,
-      `${t.part.report}: ${t.inDescription('Насос')}`,
       `${t.part.report}: ${t.inTemplate('ладу')}`,
+      `${t.part.report}: ${t.inDescription('Насос')}`,
     ]);
-    expect(r.querySelector('mark')).toHaveTextContent('Ромашка');
+    // What may be an old fact of the sample is marked too; the person's own words are not.
+    expect([...r.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['ладу', 'Ромашка']);
     expect(within(r).getByText(t.readIt)).toBeInTheDocument();
     expect(remarks[0]!.compareDocumentPosition(within(r).getByRole('button', { name: t.take })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const documents = within(within(r).getByRole('list', { name: t.documentsIn })).getAllByRole('listitem');
@@ -964,5 +983,78 @@ describe('«Перед PDF»', () => {
     open();
     await loaded();
     expect(screen.getByText(`${page.item(1)}: ${page.beforePdf.computedMissing}`)).toBeInTheDocument();
+  });
+});
+
+describe('the sample of an item (AC-134)', () => {
+  const second = '00000000-0000-7000-8000-000000001902';
+  const s = page.fromSamples;
+  const selected = async () => (await screen.findByLabelText<HTMLSelectElement>(t.template)).value;
+
+  it('stands preselected, and a deleted one is none', async () => {
+    patch({ template_id: templateId });
+    open();
+    await loaded();
+    expect(await selected()).toBe(templateId);
+    press(t.ask);
+    await waitFor(() => expect(asked()[0]!.body).toMatchObject({ template_id: templateId }));
+
+    cleanup();
+    sent = [];
+    patch({ template_id: second, proposal: null });
+    open();
+    await loaded();
+    expect(await selected()).toBe('');
+    press(t.ask);
+    await waitFor(() => expect(asked()[0]!.body).toMatchObject({ template_id: null }));
+  });
+
+  const pick = async (name: string) => fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(`^${name}`) }));
+  const added = () => sent.filter((x) => x.path.endsWith('/agenda-items'));
+
+  it('adds one item for each picked sample, in the order of picking', async () => {
+    templates = [
+      { id: templateId, name: 'З фонду' },
+      { id: second, name: 'Двір' },
+    ];
+    open();
+    await loaded();
+    press(s.open);
+    await pick('Двір');
+    await pick('З фонду');
+    press(page.addChosen(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(added().map((x) => x.body)).toEqual([{ protocol_revision: 3, template_ids: [second, templateId] }]);
+  });
+
+  it('says a sample was deleted, adds nothing and reads the list again', async () => {
+    templates = [
+      { id: templateId, name: 'З фонду' },
+      { id: second, name: 'Двір' },
+    ];
+    addRefusal = () => {
+      templates = [{ id: templateId, name: 'З фонду' }];
+      return json(422, { status: 422, errors: [{ pointer: '/template_ids', detail: 'SERVER' }] });
+    };
+    open();
+    await loaded();
+    press(s.open);
+    await pick('Двір');
+    await pick('З фонду');
+    press(page.addChosen(2));
+    expect(await screen.findByRole('alert')).toHaveTextContent(s.gone);
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: /^Двір/ })).toBeNull());
+    expect(button(page.addChosen(1))).toBeEnabled();
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it('says where samples live when there is none', async () => {
+    templates = [];
+    open();
+    await loaded();
+    press(s.open);
+    const dialog = await screen.findByRole('dialog', { name: s.title });
+    expect(await within(dialog).findByRole('link', { name: s.settings })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
   });
 });

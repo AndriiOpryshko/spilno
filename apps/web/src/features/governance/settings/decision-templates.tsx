@@ -17,18 +17,21 @@ import { isDisabledProblem } from '../association';
 import { ConfirmDelete } from '../confirm-delete';
 import { documentTitle } from '../documents/shared';
 import { hundredths, percentText } from '../protocols/computed';
+import { FromExample } from './from-example';
+import { OriginalFile } from './original-file';
 import { TemplateForm, type Start } from './template-form';
 
 const t = uk.decisionTemplates;
 const most = 20;
 
-// «Шаблони рішень» in «Налаштування» (AC-90).
+// «Зразки» in «Налаштування» (AC-90).
 export function DecisionTemplates({ associationId }: { associationId: string }) {
   const query = useListDecisionTemplates(associationId, { query: { retry: false } });
   const { canEdit } = useRights(associationId);
   const [picking, setPicking] = useState(false);
   const [editing, setEditing] = useState<Start | null>(null);
   const [saved, setSaved] = useState(false);
+  const [example, setExample] = useState(false);
   const limitId = useId();
 
   if (query.isPending) return <PageSkeleton />;
@@ -40,11 +43,24 @@ export function DecisionTemplates({ associationId }: { associationId: string }) 
   }
   const items = query.data.data.items;
 
+  if (example) {
+    return (
+      <FromExample
+        associationId={associationId}
+        onClose={(done) => {
+          setSaved(done);
+          setExample(false);
+        }}
+      />
+    );
+  }
+
   if (editing) {
     return (
       <TemplateForm
         associationId={associationId}
         start={editing}
+        readOnly={!canEdit}
         reload={async () => {
           const result = await query.refetch();
           return result.isError ? undefined : result.data?.data.items;
@@ -108,6 +124,16 @@ export function DecisionTemplates({ associationId }: { associationId: string }) 
             <Button variant="outline" onClick={() => start({})}>
               {t.fromEmpty}
             </Button>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setPicking(false);
+                setSaved(false);
+                setExample(true);
+              }}
+            >
+              {uk.fromExample.open}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -129,7 +155,8 @@ function Row({ associationId, item, canEdit, onEdit }: { associationId: string; 
     <li className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
       <div className="min-w-0 flex-1 basis-72 space-y-1 text-sm">
         <p className="font-semibold break-words">{item.name}</p>
-        <p className="break-words whitespace-pre-line text-muted-foreground">{item.context}</p>
+        {item.context && <p className="break-words whitespace-pre-line text-muted-foreground">{item.context}</p>}
+        {!item.report && !item.motion && !item.decision && <p className="text-muted-foreground">{t.noTexts}</p>}
         {part !== null && whole !== null && <p>{t.area(hundredths(part), hundredths(whole), percentText({ part, whole }))}</p>}
         {basis && (
           <p>
@@ -139,25 +166,26 @@ function Row({ associationId, item, canEdit, onEdit }: { associationId: string; 
             </Link>
           </p>
         )}
+        {item.example_file && <OriginalFile associationId={associationId} file={item.example_file} />}
       </div>
-      {canEdit && (
-        <div className="flex gap-2">
-          <Button variant="outline" aria-label={t.editLabel(item.name)} onClick={onEdit}>
-            {t.edit}
-          </Button>
+      <div className="flex gap-2">
+        <Button variant="outline" aria-label={canEdit ? t.editLabel(item.name) : t.viewLabel(item.name)} onClick={onEdit}>
+          {canEdit ? t.edit : t.view}
+        </Button>
+        {canEdit && (
           <ConfirmDelete
             action={t.delete}
             label={t.deleteLabel(item.name)}
             title={t.deleteTitle(item.name)}
-            text={t.deleteText}
+            text={item.example_file ? `${t.deleteText} ${uk.fromExample.original.trash}` : t.deleteText}
             pending={remove.isPending}
             error={remove.error}
             refusals={t.deleteRefusal}
             onConfirm={() => remove.mutate({ associationId, templateId: item.id, params: { revision: item.revision } })}
             onClose={() => remove.reset()}
           />
-        </div>
-      )}
+        )}
+      </div>
     </li>
   );
 }

@@ -13,6 +13,20 @@ const t = uk.protocolPage.preview;
 // The colours the printer draws under the words (adapters/pdf/marks.go), on the white of the page in both themes.
 const marks = { proposal: 'rgb(205 228 255)', unsure: 'rgb(255 236 140)', fact: 'rgb(255 190 175)' } as const;
 
+// What the colours of a preview mean; also beside the preview of a sample.
+export function MarksLegend({ marks: shown }: { marks: (keyof typeof marks)[] }) {
+  return (
+    <ul aria-label={t.legend} className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+      {shown.map((mark) => (
+        <li key={mark} className="flex items-center gap-1.5">
+          <span aria-hidden className="size-3 shrink-0 rounded-sm border" style={{ background: marks[mark] }} />
+          {t.marks[mark]}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ProtocolPreview({ associationId, protocol, enabled }: { associationId: string; protocol: Protocol; enabled: boolean }) {
   const id = useId();
   const [withProposals, setWithProposals] = useState(true);
@@ -35,16 +49,7 @@ export function ProtocolPreview({ associationId, protocol, enabled }: { associat
         )}
       </div>
       <p className="text-[13px] text-muted-foreground">{t.unsaved}</p>
-      <ul aria-label={t.legend} className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
-        {(['proposal', 'unsure', 'fact'] as const)
-          .filter((mark) => mark !== 'proposal' || proposals)
-          .map((mark) => (
-            <li key={mark} className="flex items-center gap-1.5">
-              <span aria-hidden className="size-3 shrink-0 rounded-sm border" style={{ background: marks[mark] }} />
-              {t.marks[mark]}
-            </li>
-          ))}
-      </ul>
+      <MarksLegend marks={proposals ? ['proposal', 'unsure', 'fact'] : ['unsure', 'fact']} />
       <PdfPages query={query} label={t.pages} words={t.refusal} className="lg:max-h-[calc(100svh-12rem)]" />
     </section>
   );

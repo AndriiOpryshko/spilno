@@ -15,7 +15,7 @@ const t = uk.pdfPages;
 
 // Loaded only when there is a PDF to draw. The legacy build: the modern one needs browsers newer than many phones.
 // This version never evaluates code from a PDF, so there is no option to switch that off.
-async function loadPdfjs() {
+export async function loadPdfjs() {
   const [pdfjs, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjs;

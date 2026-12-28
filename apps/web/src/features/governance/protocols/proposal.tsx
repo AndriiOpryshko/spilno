@@ -21,7 +21,9 @@ const t = page.proposal;
 export type Reply = { answers: Record<string, string>; change: string };
 
 // The ones to check come first.
-const order: ProposalRemark['kind'][] = ['nowhere', 'bad_reference', 'in_description', 'in_template'];
+const order: ProposalRemark['kind'][] = ['nowhere', 'bad_reference', 'in_template', 'in_description'];
+// A number of a sample may be an old one (AC-87): highlighted like one found nowhere.
+const highlighted = (kind: ProposalRemark['kind']) => kind === 'nowhere' || kind === 'in_template';
 const said = ({ kind, text }: ProposalRemark) =>
   kind === 'bad_reference'
     ? t.badReference
@@ -31,7 +33,7 @@ type Shared = { associationId: string; protocol: Protocol; item: AgendaItem };
 
 // One question of the proposal: its texts with the values, and what to check in them.
 function Question({ question, named, ...shared }: Shared & { question: ProposedQuestion; named: boolean }) {
-  const toCheck = (part: ProposalRemark['part']) => question.remarks.flatMap((r) => (r.part === part && r.kind === 'nowhere' && r.text ? [r.text] : []));
+  const toCheck = (part: ProposalRemark['part']) => question.remarks.flatMap((r) => (r.part === part && highlighted(r.kind) && r.text ? [r.text] : []));
   const texts = [
     ['report', question.report_fragments],
     ['motion', question.motion_fragments],
@@ -58,7 +60,7 @@ function Question({ question, named, ...shared }: Shared & { question: ProposedQ
           <p className="text-sm font-medium">{t.remarks}</p>
           <ul aria-label={t.remarks} className="space-y-1 text-[13px]">
             {remarks.map((r, i) => (
-              <li key={i} className={`break-words ${r.kind === 'nowhere' || r.kind === 'bad_reference' ? 'rounded-md bg-warning-subtle px-3 py-2' : 'text-muted-foreground'}`}>
+              <li key={i} className={`break-words ${highlighted(r.kind) || r.kind === 'bad_reference' ? 'rounded-md bg-warning-subtle px-3 py-2' : 'text-muted-foreground'}`}>
                 {t.part[r.part]}: {said(r)}
               </li>
             ))}

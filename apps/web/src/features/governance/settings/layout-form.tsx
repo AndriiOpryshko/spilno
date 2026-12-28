@@ -1,8 +1,7 @@
 // The editor of a layout: one text with named variables, and beside it the protocol it prints (AC-127, AC-128).
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 
-import { getPreviewSampleUrl, previewSample, useCreateProtocolLayout, useSaveProtocolLayout } from '@/api/gen/endpoints/governance/governance';
+import { useCreateProtocolLayout, useSaveProtocolLayout } from '@/api/gen/endpoints/governance/governance';
 import type { ProtocolLayout } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -15,19 +14,18 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { boardOnlyText } from '@/features/identity/shell/use-rights';
 import { uk } from '@/i18n/uk';
 
-import { useDebounced } from '../documents/shared';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { PdfPages } from '../pdf-pages';
 import { insertTable } from '../protocols/tables';
-import type { ProblemError } from '../upload-refusal';
 import { useWide } from '../use-wide';
 import { useRefreshLayouts } from './layout-writes';
+import { OriginalFile } from './original-file';
 import { FactsConfirm, typedFacts } from './typed-facts';
+import { useCaret } from './use-caret';
+import { reasonsOf, useSamplePreview } from './use-sample-preview';
 
 const t = uk.protocolLayouts;
-// A preview is made once the typing has paused this long, so that it does not flood the API.
-const pause = 1000;
 
 // What the form opens with: a saved layout, or the text a new one starts from.
 export type LayoutStart = { layout?: ProtocolLayout; name: string; body: string };
@@ -37,22 +35,6 @@ const fits = (text: string, max: number) => {
   const n = [...text.trim()].length;
   return n > 0 && n <= max;
 };
-
-// Every broken rule of the text, in our words.
-function reasonsOf(error: unknown) {
-  const { status, info } = (error ?? {}) as { status?: number; info?: { errors?: { pointer: string; detail: string }[] } };
-  if (status !== 422) return [];
-  return [
-    ...new Set(
-      (info?.errors ?? [])
-        .filter((e) => e.pointer !== '/name')
-        .map((e) => {
-          const [, rule, name] = /^(\w+) (\{.+\})$/.exec(e.detail) ?? [];
-          return t.rules[rule ?? '']?.(name!) ?? t.fieldErrors.body;
-        }),
-    ),
-  ];
-}
 
 export function LayoutForm({
   associationId,
@@ -75,10 +57,11 @@ export function LayoutForm({
   const [values, setValues] = useState(initial);
   const [tried, setTried] = useState(false);
   const [gone, setGone] = useState(false);
+  // The kept original goes with the next save.
+  const [dropOriginal, setDropOriginal] = useState(false);
   const [tab, setTab] = useState('text');
   const wide = useWide();
-  const area = useRef<HTMLTextAreaElement>(null);
-  const focused = useRef(false);
+  const caret = useCaret<'body'>('body', () => values.body, (_, body) => setValues((v) => ({ ...v, body })));
   const id = useId();
 
   const create = useCreateProtocolLayout({ mutation: { onSettled: refresh } });
@@ -86,8 +69,13 @@ export function LayoutForm({
   const mutation = layout ? save : create;
   const pending = create.isPending || save.isPending;
   const error = mutation.error;
-  const blocker = useLeaveBlocker(() => !readOnly && JSON.stringify(values) !== JSON.stringify(initial));
-  const preview = useLayoutPreview(associationId, values.body, wide || tab === 'preview');
+  const blocker = useLeaveBlocker(() => !readOnly && (dropOriginal || JSON.stringify(values) !== JSON.stringify(initial)));
+  const preview = useSamplePreview(
+    associationId,
+    { layout_body: values.body, layout_id: null, report: null, motion: null, decision: null },
+    wide || tab === 'preview',
+    (r) => fits(r.layout_body!, 10000),
+  );
 
   if (error && (error.status === 401 || isNoAccessProblem(error))) {
     return (
@@ -124,7 +112,7 @@ export function LayoutForm({
     setTried(true);
     if (!fits(values.name, 100) || !fits(values.body, 10000)) return;
     setGone(false);
-    const data = { ...values, is_default: layout?.is_default ?? false, facts_confirmed: confirmed, remove_example_file: false };
+    const data = { ...values, is_default: layout?.is_default ?? false, facts_confirmed: confirmed, remove_example_file: dropOriginal };
     const answer = { onSuccess: () => onClose(true) };
     if (layout) save.mutate({ associationId, layoutId: layout.id, params: { revision: layout.revision }, data }, answer);
     else create.mutate({ associationId, data }, answer);
@@ -136,6 +124,7 @@ export function LayoutForm({
     const current = items.find((x) => x.id === layout?.id);
     save.reset();
     setTried(false);
+    setDropOriginal(false);
     setLayout(current);
     if (current) {
       const next = { name: current.name, body: current.body };
@@ -145,19 +134,6 @@ export function LayoutForm({
       setGone(true);
     }
   };
-
-  // At the caret, else at the end; the caret then stands after what was put in.
-  const put = (change: (text: string, from: number, to: number) => { text: string; cursor: number }) => {
-    const element = area.current!;
-    const from = focused.current ? element.selectionStart : values.body.length;
-    const next = change(values.body, from, focused.current ? element.selectionEnd : from);
-    setValues((v) => ({ ...v, body: next.text }));
-    requestAnimationFrame(() => {
-      element.focus();
-      element.setSelectionRange(next.cursor, next.cursor);
-    });
-  };
-  const insert = (words: string) => put((text, from, to) => ({ text: text.slice(0, from) + words + text.slice(to), cursor: from + words.length }));
 
   const title = readOnly ? start.name : layout ? t.editTitle : t.newTitle;
   const described = [(bodyError || reasons.length > 0) && `${id}-body-error`, `${id}-markup`].filter(Boolean).join(' ');
@@ -226,14 +202,13 @@ export function LayoutForm({
                 </div>
                 <Textarea
                   id={`${id}-body`}
-                  ref={area}
+                  {...caret.bind('body')}
                   rows={20}
                   readOnly={readOnly}
                   aria-required={readOnly ? undefined : true}
                   aria-invalid={bodyError || reasons.length > 0 ? true : undefined}
                   aria-describedby={described}
                   value={values.body}
-                  onFocus={() => (focused.current = true)}
                   onChange={(e) => setValues((v) => ({ ...v, body: e.target.value }))}
                 />
                 <div id={`${id}-body-error`} role="status" className="text-[13px] text-destructive empty:sr-only">
@@ -252,7 +227,7 @@ export function LayoutForm({
               </div>
               {!readOnly && (
                 <>
-                  <Button type="button" variant="outline" className="justify-self-start" onClick={() => put((text, _, to) => insertTable(text, to))}>
+                  <Button type="button" variant="outline" className="justify-self-start" onClick={() => caret.put((text, _, to) => insertTable(text, to))}>
                     {uk.protocolPage.insertTable}
                   </Button>
                   <div className="grid gap-1.5">
@@ -262,7 +237,7 @@ export function LayoutForm({
                     <ul aria-labelledby={`${id}-variables`} className="grid gap-1">
                       {t.variableWords.map((v) => (
                         <li key={v.name} className="flex flex-wrap items-center gap-x-2 text-[13px]">
-                          <Button type="button" variant="outline" className="h-auto min-h-8 max-w-full py-1 break-all whitespace-normal" onClick={() => insert(`{${v.name}}`)}>
+                          <Button type="button" variant="outline" className="h-auto min-h-8 max-w-full py-1 break-all whitespace-normal" onClick={() => caret.insert(`{${v.name}}`)}>
                             {`{${v.name}}`}
                           </Button>
                           <span className="min-w-0 text-muted-foreground">{v.required ? `${v.words} · ${t.required}` : v.words}</span>
@@ -273,6 +248,9 @@ export function LayoutForm({
                 </>
               )}
             </fieldset>
+            {layout?.example_file && (
+              <OriginalFile associationId={associationId} file={layout.example_file} removing={dropOriginal} onRemove={readOnly || pending ? undefined : setDropOriginal} />
+            )}
             {facts && <FactsConfirm facts={facts} pending={pending} onConfirm={() => send(true)} />}
             <div className="flex flex-wrap gap-2">
               {!readOnly && (
@@ -295,32 +273,4 @@ export function LayoutForm({
       <LeaveDialog blocker={blocker} />
     </form>
   );
-}
-
-// The pages of an unsaved text. A text with broken rules keeps the last good pages on the screen.
-function useLayoutPreview(associationId: string, body: string, visible: boolean) {
-  const queryClient = useQueryClient();
-  const text = useDebounced(body, pause);
-  const key = [getPreviewSampleUrl(associationId), text];
-  const query = useQuery(
-    {
-      queryKey: key,
-      // The signal drops the request for a text that was typed over.
-      queryFn: ({ signal }) => previewSample(associationId, { layout_body: text, layout_id: null, report: null, motion: null, decision: null }, { signal }),
-      enabled: visible && fits(text, 10000),
-      retry: false,
-      gcTime: 0,
-      refetchOnWindowFocus: false,
-    },
-    queryClient,
-  );
-  const [good, setGood] = useState(query.data);
-  if (query.data && query.data !== good) setGood(query.data);
-  const reasons = reasonsOf(query.error as ProblemError | null);
-  const data = query.data ?? good;
-  return {
-    reasons,
-    shown: !!data || reasons.length === 0,
-    query: { data, error: reasons.length > 0 ? null : query.error, isFetching: query.isFetching, refetch: query.refetch },
-  };
 }

@@ -34,9 +34,12 @@ const maxBytes = 40 * 1024 * 1024;
 export function useProposing(associationId: string, protocol: Protocol, item: AgendaItem, enabled: boolean) {
   const queryClient = useQueryClient();
   const writes = useProtocolWrites(associationId, protocol.id);
-  const [chosen, setChosen] = useState('');
+  // Null until the person picks: the item's own sample stands preselected.
+  const [picked, setChosen] = useState<string | null>(null);
   const list = useListDecisionTemplates(associationId, { query: { retry: false, enabled } });
   const templates = list.data?.data.items;
+  // A deleted sample is none.
+  const chosen = templates?.find((x) => x.id === (picked ?? item.template_id))?.id ?? '';
   const propose = useProposeAgendaItemTexts({
     mutation: {
       onSuccess: () => writes.reread(),
@@ -78,7 +81,7 @@ export function useProposing(associationId: string, protocol: Protocol, item: Ag
         associationId,
         protocolId: protocol.id,
         agendaItemId: item.id,
-        data: { description: description || null, template_id: templates?.find((x) => x.id === chosen)?.id ?? null, refine },
+        data: { description: description || null, template_id: chosen || null, refine },
       },
       { onSuccess },
     );

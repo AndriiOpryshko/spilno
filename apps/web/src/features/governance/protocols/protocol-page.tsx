@@ -18,6 +18,7 @@ import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { ReadinessCard } from '../readiness-card';
 import { useWide } from '../use-wide';
+import { AddFromSamples } from './add-from-samples';
 import { Item } from './agenda-item';
 import { DateDialog } from './date-dialog';
 import { LayoutChoice } from './layout-choice';
@@ -289,13 +290,16 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             {editable && (
               <>
                 <Refused error={add.error} onRetry={add.reset} />
-                <Button
-                  variant="outline"
-                  disabled={add.isPending}
-                  onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision, template_ids: [] } })}
-                >
-                  {t.addItem}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    disabled={add.isPending}
+                    onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision, template_ids: [] } })}
+                  >
+                    {t.addItem}
+                  </Button>
+                  <AddFromSamples associationId={associationId} protocol={protocol} writes={writes} />
+                </div>
               </>
             )}
             {draft && (

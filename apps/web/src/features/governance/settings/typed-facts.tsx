@@ -7,13 +7,26 @@ import type { ProblemError } from '../upload-refusal';
 
 const t = uk.protocolLayouts.facts;
 
-// The words as the person typed them; undefined for any other refusal.
+type Fact = { pointer: string; detail: string };
+
+// The words as the person typed them, with their field; undefined for any other refusal.
 export function typedFacts(error: unknown) {
-  const info = (error as ProblemError | null)?.info as { code?: string; errors?: { detail: string }[] } | undefined;
-  return info?.code === 'governance.sample_facts_unconfirmed' ? (info.errors ?? []).map((e) => e.detail) : undefined;
+  const info = (error as ProblemError | null)?.info as { code?: string; errors?: Fact[] } | undefined;
+  return info?.code === 'governance.sample_facts_unconfirmed' ? (info.errors ?? []) : undefined;
 }
 
-export function FactsConfirm({ facts, pending, onConfirm }: { facts: string[]; pending: boolean; onConfirm: () => void }) {
+export function FactsConfirm({
+  facts,
+  fields = {},
+  pending,
+  onConfirm,
+}: {
+  facts: Fact[];
+  // The label of each field by its pointer; a form of one text gives none.
+  fields?: Record<string, string>;
+  pending: boolean;
+  onConfirm: () => void;
+}) {
   return (
     <InlineAlert
       title={t.title}
@@ -24,7 +37,12 @@ export function FactsConfirm({ facts, pending, onConfirm }: { facts: string[]; p
       }
     >
       {t.text}
-      <span className="mt-1 block font-semibold break-words">{facts.join(' · ')}</span>
+      {[...new Set(facts.map((f) => f.pointer))].map((pointer) => (
+        <span key={pointer} className="mt-1 block break-words">
+          {fields[pointer] && `${fields[pointer]}: `}
+          <span className="font-semibold">{facts.flatMap((f) => (f.pointer === pointer ? [f.detail] : [])).join(' · ')}</span>
+        </span>
+      ))}
     </InlineAlert>
   );
 }

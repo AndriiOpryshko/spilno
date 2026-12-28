@@ -74,13 +74,13 @@ func (s *RegistryService) Search(ctx context.Context, association uuid.UUID, f p
 	return page, nil
 }
 
-// SignedProtocol returns the signed snapshot of the protocol, or ErrSignedProtocolNotFound.
-func (s *RegistryService) SignedProtocol(ctx context.Context, association, protocol uuid.UUID) (ports.SignedSnapshot, error) {
-	snap, ok, err := s.registry.SignedSnapshot(ctx, association, protocol)
+// SignedProtocol returns the signed protocol, or ErrSignedProtocolNotFound.
+func (s *RegistryService) SignedProtocol(ctx context.Context, association, protocol uuid.UUID) (ports.SignedProtocol, error) {
+	out, ok, err := s.registry.SignedProtocol(ctx, association, protocol)
 	if err == nil && !ok {
 		err = ErrSignedProtocolNotFound
 	}
-	return snap, err
+	return out, err
 }
 
 // validateFilter names every broken filter at once: an amount range or a period that runs backwards, and text

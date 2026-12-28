@@ -87,6 +87,8 @@ type caseDrive struct {
 	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
 	failName    string // an upload whose name holds it fails and keeps nothing
 	hang        bool   // Remove and TrashFolder answer only when their context ends
+	readOnly    []string
+	readOnlyErr error // SetReadOnly fails with it
 }
 
 // caseTrash is one TrashFolder call.
@@ -207,8 +209,16 @@ func (d *caseDrive) Stat(_ context.Context, id string) (ports.FileStatus, error)
 	return ports.FileStatus{StoredFile: ports.StoredFile{ID: id, Revision: "rev-" + id, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(b))}}, nil
 }
 
-func (d *caseDrive) SetReadOnly(context.Context, string) error { return nil }
-func (d *caseDrive) Untrash(context.Context, string) error     { return nil }
+func (d *caseDrive) SetReadOnly(_ context.Context, id string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.readOnlyErr != nil {
+		return d.readOnlyErr
+	}
+	d.readOnly = append(d.readOnly, id)
+	return nil
+}
+func (d *caseDrive) Untrash(context.Context, string) error { return nil }
 
 type caseEnv struct {
 	gov            *governance.Module

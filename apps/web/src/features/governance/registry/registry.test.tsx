@@ -30,6 +30,7 @@ const decision = (n: number, subject: string, counterparty: string | null, amoun
   protocol_id: id,
   agenda_item_id: `00000000-0000-7000-8000-0000000010${n}`,
   number: n,
+  paper_number: n,
   meeting_date: '2026-11-05',
   subject,
   counterparty,
@@ -67,33 +68,13 @@ const informalLabel = 'Попереднє внутрішнє опитуванн�
 const signed = {
   protocol_id: protocolId,
   number: 14,
+  paper_number: 14,
   meeting_date: '2026-11-05',
-  meeting: { id: '00000000-0000-7000-8000-000000000f01', held_at: '2026-11-05T16:00:00Z', meeting_date: '2026-11-05', chair_board_member_id: memberId },
-  agenda_items: [
-    {
-      id: agendaItemId,
-      position: 1,
-      case_id: null, description: null, documents: [],
-      subject: 'Про затвердження договору на гідроізоляцію покрівлі',
-      report_fragments: [],
-      motion_fragments: [],
-      fragments: [{ text: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],
-      wording_author_member_id: memberId,
-      wording_revised_at: '2026-11-01T12:00:00Z',
-      slots: [],
-    },
-  ],
-  documents: [
-    {
-      id: '00000000-0000-7000-8000-000000000d02',
-      case_id: '00000000-0000-7000-8000-000000000c01',
-      file: fileRef(invoiceId, 'rakhunok-123.pdf'),
-      previous_version_id: null,
-      document_date: '2026-10-18',
-      created_by_member_id: memberId,
-      created_at: '2026-10-20T09:10:00Z',
-    },
-  ],
+  association: { name: 'ОСББ «Тестове»', code: '00000000', address: 'вул. Тестова, 1', phone: null, email: 'board@example.test', iban: null, bank: null },
+  board: [{ id: memberId, full_name: 'Test User One' }],
+  chair_member_id: memberId,
+  items: [{ id: agendaItemId, position: 1, subject: 'Про затвердження договору на гідроізоляцію покрівлі', report: '', motion: '', decision: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],
+  documents: [{ id: '00000000-0000-7000-8000-000000000d02', file: fileRef(invoiceId, 'rakhunok-123.pdf') }],
   print_copy: {
     id: '00000000-0000-7000-8000-000000001301',
     protocol_revision: 9,
@@ -103,15 +84,21 @@ const signed = {
     created_at: '2026-11-01T12:00:04Z',
     voided_at: null,
   },
-  meeting_facts: {
-    signed_scan: fileRef(scanId, 'protocol-14-signed.pdf'),
-    present_member_ids: [memberId],
-    item_votes: [{ agenda_item_id: agendaItemId, votes_for: 3, votes_against: 0, votes_abstained: 0 }],
-    has_handwritten_corrections: true,
-    corrections_note: 'У пункті 1 виправлено номер рахунку від руки, підписано всіма присутніми',
-    entered_by_member_id: memberId,
-    entered_at: '2026-11-06T08:00:00Z',
-  },
+  versions: [
+    {
+      id: '00000000-0000-7000-8000-000000001501',
+      reason: null as string | null,
+      meeting_facts: {
+        signed_scan: fileRef(scanId, 'protocol-14-signed.pdf'),
+        present_member_ids: [memberId],
+        item_votes: [{ agenda_item_id: agendaItemId, votes_for: 3, votes_against: 0, votes_abstained: 0 }],
+        has_handwritten_corrections: true,
+        corrections_note: 'У пункті 1 виправлено номер рахунку від руки, підписано всіма присутніми',
+        entered_by_member_id: memberId,
+        entered_at: '2026-11-06T08:00:00Z',
+      },
+    },
+  ],
   poll_history: [
     {
       id: '00000000-0000-7000-8000-000000001401',
@@ -125,8 +112,6 @@ const signed = {
       items: [{ agenda_item_id: agendaItemId, tally: { for: 3, against: 1, abstain: 1 }, votes: [] }],
     },
   ],
-  locked_by_member_id: memberId,
-  locked_at: '2026-11-06T08:00:00Z',
 };
 
 let disabled: boolean;
@@ -214,6 +199,14 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
 
     const second = screen.getByRole('link', { name: /лічильників води/ });
     expect(second.getAttribute('href')).toBe(`/o/${lypky}/registry/00000000-0000-7000-8000-000000000e02`);
+  });
+
+  it('shows the paper number of a renumbered decision (AC-139)', async () => {
+    registry = () => json(200, { items: [{ ...decision(15, 'Перенумероване', null, null), paper_number: 14 }], next_cursor: null });
+    open(listPath);
+    const row = rowOf(await screen.findByRole('link', { name: 'Перенумероване' }));
+    expect(row).toHaveTextContent('№ 15');
+    expect(row).toHaveTextContent('на папері № 14');
   });
 
   it('stops the text filters at the 500 characters of the contract', async () => {
@@ -337,30 +330,19 @@ describe('the signed protocol (AC-18, AC-26, AC-15, AC-17, AC-41)', () => {
     expect(screen.getByText(/У пункті 1 виправлено номер рахунку від руки/)).toBeInTheDocument();
   });
 
-  it('shows «Розгляд» and «Запропонував» only when written, and a share as a percent (AC-95)', async () => {
+  it('shows «Розгляд» and «Запропонував» only when written (AC-95)', async () => {
     open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });
     expect(screen.queryByRole('heading', { name: uk.protocolPage.report })).toBeNull();
     expect(screen.queryByRole('heading', { name: uk.protocolPage.text })).toBeNull();
     cleanup();
-    const [only] = signed.agenda_items;
-    const item_ = { ...only!, report_fragments: [{ text: 'Доповіли' }], motion_fragments: [{ share: { part: 400000, whole: 5000000 } }] };
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (String(input).endsWith(`/registry/protocols/${protocolId}`) ? Promise.resolve(json(200, { ...signed, agenda_items: [item_] })) : fakeApi(input))));
+    const item_ = { ...signed.items[0]!, report: 'Доповіли', motion: 'Запропонували' };
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (String(input).endsWith(`/registry/protocols/${protocolId}`) ? Promise.resolve(json(200, { ...signed, items: [item_] })) : fakeApi(input))));
     open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });
     expect(screen.getByRole('heading', { name: uk.protocolPage.report })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: uk.protocolPage.motion })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: uk.protocolPage.text })).toBeInTheDocument();
-    expect(screen.getByText('8,00 %')).toBeInTheDocument();
-  });
-
-  it('does not double the full stop after a value that ends with one', async () => {
-    const [only] = signed.agenda_items;
-    const slot = { id: 's1', kind: 'counterparty', confirmation: null, values: [{ id: 'v1', amount_kopiyky: null, date_value: null, text_value: 'ФОП Прикладенко П. П.' }] };
-    const item_ = { ...only!, slots: [slot], fragments: [{ text: 'З ' }, { slot: 's1' }, { text: '. Далі.' }] };
-    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (String(input).endsWith(`/registry/protocols/${protocolId}`) ? Promise.resolve(json(200, { ...signed, agenda_items: [item_] })) : fakeApi(input))));
-    open(signedPath);
-    expect(await screen.findByText('З ФОП Прикладенко П. П. Далі.')).toBeInTheDocument();
   });
 
   it('links the signed scan, the print copy and a cited document through the generated download URL', async () => {
@@ -404,14 +386,18 @@ describe('the signed protocol (AC-18, AC-26, AC-15, AC-17, AC-41)', () => {
     expect(await within(screen.getByRole('main')).findByText('ОСББ «Липки»')).toBeInTheDocument();
   });
 
-  it('has no edit, upload or withdraw control', async () => {
+  it('has no edit, upload or withdraw control for a ревізор', async () => {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) =>
+      String(input).includes('/identity/memberships')
+        ? Promise.resolve(json(200, { items: [{ association_id: lypky, association_name: 'ОСББ «Липки»', association_state: 'connected', board_member_id: memberId, position: 'auditor' }], next_cursor: null }))
+        : fakeApi(input)));
     open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });
     const main = screen.getByRole('main');
 
     expect(within(main).queryAllByRole('textbox')).toEqual([]);
     expect(main.querySelector('input[type="file"], textarea, [contenteditable="true"]')).toBeNull();
-    expect(within(main).queryByRole('button', { name: /редагувати|зберегти|завантажити скан|завантажити підписан|зняти з розгляду|повернути в чернетку|надрукувати/i })).toBeNull();
+    expect(within(main).queryByRole('button', { name: /виправити|редагувати|зберегти|завантажити скан|завантажити підписан|зняти з розгляду|повернути в чернетку|надрукувати/i })).toBeNull();
     expect(within(main).queryByRole('link', { name: /редагувати|зняти з розгляду/i })).toBeNull();
   });
 

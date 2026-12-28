@@ -11,43 +11,70 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getSignedSnapshot = `-- name: GetSignedSnapshot :one
-SELECT protocol_id, number::int4 AS number, meeting_date, snapshot
-FROM protocol_snapshots
-WHERE association_id = $1
-  AND protocol_id = $2
-  AND kind = 'signed'
+const listSignedSnapshots = `-- name: ListSignedSnapshots :many
+WITH RECURSIVE chain AS (
+    SELECT f.id, 0 AS depth FROM protocol_snapshots f
+    WHERE f.association_id = $1 AND f.protocol_id = $2
+      AND f.kind = 'signed' AND f.replaces_snapshot_id IS NULL
+    UNION ALL
+    SELECT n.id, chain.depth + 1 FROM protocol_snapshots n
+    JOIN chain ON n.replaces_snapshot_id = chain.id
+    WHERE n.association_id = $1
+)
+SELECT s.id, s.number::int4 AS paper_number, p.number::int4 AS number, s.meeting_date, s.snapshot
+FROM chain
+JOIN protocol_snapshots s ON s.id = chain.id
+JOIN protocols p ON p.id = s.protocol_id AND p.association_id = s.association_id
+ORDER BY chain.depth DESC
 `
 
-type GetSignedSnapshotParams struct {
+type ListSignedSnapshotsParams struct {
 	AssociationID pgtype.UUID
 	ProtocolID    pgtype.UUID
 }
 
-type GetSignedSnapshotRow struct {
-	ProtocolID  pgtype.UUID
+type ListSignedSnapshotsRow struct {
+	ID          pgtype.UUID
+	PaperNumber int32
 	Number      int32
 	MeetingDate pgtype.Date
 	Snapshot    []byte
 }
 
-// The signed snapshot of one protocol; a withdrawn protocol has none of this kind.
-func (q *Queries) GetSignedSnapshot(ctx context.Context, arg GetSignedSnapshotParams) (GetSignedSnapshotRow, error) {
-	row := q.db.QueryRow(ctx, getSignedSnapshot, arg.AssociationID, arg.ProtocolID)
-	var i GetSignedSnapshotRow
-	err := row.Scan(
-		&i.ProtocolID,
-		&i.Number,
-		&i.MeetingDate,
-		&i.Snapshot,
-	)
-	return i, err
+// The versions of one signed protocol along the chain of corrections, the current one (that nothing replaces) first,
+// with the number the protocol holds now; a withdrawn protocol has none of this kind.
+func (q *Queries) ListSignedSnapshots(ctx context.Context, arg ListSignedSnapshotsParams) ([]ListSignedSnapshotsRow, error) {
+	rows, err := q.db.Query(ctx, listSignedSnapshots, arg.AssociationID, arg.ProtocolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSignedSnapshotsRow
+	for rows.Next() {
+		var i ListSignedSnapshotsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PaperNumber,
+			&i.Number,
+			&i.MeetingDate,
+			&i.Snapshot,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const searchRegistryDecisions = `-- name: SearchRegistryDecisions :many
-SELECT r.id, r.agenda_item_id, s.protocol_id, r.number, r.meeting_date, r.subject, r.counterparty, r.amount_kopiyky, r.currency
+SELECT r.id, r.agenda_item_id, s.protocol_id, p.number::int4 AS number, r.number AS paper_number, r.meeting_date,
+       r.subject, r.counterparty, r.amount_kopiyky, r.currency
 FROM registry_entries r
 JOIN protocol_snapshots s ON s.id = r.snapshot_id
+JOIN protocols p ON p.id = s.protocol_id AND p.association_id = r.association_id
 WHERE r.association_id = $1
   AND ($2::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
             lower(normalize($2::text, NFC))) > 0)
@@ -82,6 +109,7 @@ type SearchRegistryDecisionsRow struct {
 	AgendaItemID  pgtype.UUID
 	ProtocolID    pgtype.UUID
 	Number        int32
+	PaperNumber   int32
 	MeetingDate   pgtype.Date
 	Subject       string
 	Counterparty  pgtype.Text
@@ -118,6 +146,7 @@ func (q *Queries) SearchRegistryDecisions(ctx context.Context, arg SearchRegistr
 			&i.AgendaItemID,
 			&i.ProtocolID,
 			&i.Number,
+			&i.PaperNumber,
 			&i.MeetingDate,
 			&i.Subject,
 			&i.Counterparty,

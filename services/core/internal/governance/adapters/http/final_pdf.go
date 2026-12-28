@@ -179,6 +179,7 @@ func renumberingToAPI(r app.Renumbering) gen.ProtocolRenumbering {
 			ProtocolId: it.ProtocolID, ProtocolRevision: int32(it.Revision), //nolint:gosec
 			MeetingDate: openapi_types.Date{Time: it.MeetingDate},
 			OldNumber:   int32(it.OldNumber), NewNumber: int32(it.NewNumber), //nolint:gosec // the contract caps them
+			Signed: it.Signed, PaperNumber: int32Ptr(it.PaperNumber),
 		}
 	}
 	return out

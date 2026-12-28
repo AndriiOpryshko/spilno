@@ -4067,7 +4067,7 @@ components:
         documents:
           description: Cited document versions.
           type: array
-          items: { $ref: "#/components/schemas/CaseDocument" }
+          items: { $ref: "#/components/schemas/SignedDocument" }
         print_copy: { $ref: "#/components/schemas/PrintCopy" }
         versions:
           description: The scan and the facts, newest first; the first item is the current one, the others are its corrections' history (AC-136).
@@ -4098,6 +4098,14 @@ components:
       properties:
         id: { type: string, format: uuid }
         full_name: { type: string }
+    SignedDocument:
+      description: A cited document version; a document of the library belongs to no справа.
+      type: object
+      additionalProperties: false
+      required: [id, file]
+      properties:
+        id: { type: string, format: uuid }
+        file: { $ref: "#/components/schemas/FileRef" }
     SignedAgendaItem:
       description: One item with its texts as printed.
       type: object

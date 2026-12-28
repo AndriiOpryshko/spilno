@@ -66,6 +66,8 @@ func TestGuardOutsideIOHoldsNoConnection(t *testing.T) {
 		r.Post("/identity/associations/{association_id}/storage-connection", probe)
 		r.Post("/governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds", probe)
 		r.Post("/governance/associations/{association_id}/protocols/{protocol_id}/signed-copy", probe)
+		r.Post("/governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/check", probe)
+		r.Post("/governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/corrections", probe)
 	})
 	srv := httptest.NewServer(r)
 	t.Cleanup(srv.Close)
@@ -95,6 +97,8 @@ func TestGuardOutsideIOHoldsNoConnection(t *testing.T) {
 		{"splitDocument", "POST", base + "/documents/" + uuid.NewString() + "/split"},
 		{"downloadFile", "GET", base + "/files/" + uuid.NewString()},
 		{"lockProtocolWithSignedCopy", "POST", base + "/protocols/" + uuid.NewString() + "/signed-copy"},
+		{"checkSignedCopy", "POST", base + "/protocols/" + uuid.NewString() + "/signed-copy/check"},
+		{"correctSignedCopy", "POST", base + "/protocols/" + uuid.NewString() + "/signed-copy/corrections"},
 		{"startPollRound", "POST", base + "/protocols/" + uuid.NewString() + "/poll-rounds"},
 		{"completeStorageConnection", "POST", "/identity/associations/" + a + "/storage-connection"},
 	}

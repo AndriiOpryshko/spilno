@@ -423,6 +423,10 @@ func (s stubReader) Read(_ context.Context, _ string, data []byte) (ports.Readin
 	return s[key].reading, s[key].err
 }
 
+func (stubReader) ReadSignedCopy(context.Context, string, []byte) (ports.SignedCopyReading, error) {
+	return ports.SignedCopyReading{}, nil
+}
+
 func (stubReader) Model() string { return "stub-model" }
 
 func write(t *testing.T, dir, name, content string) {

@@ -83,7 +83,7 @@ function SearchWindow({
   const canCreate = canEdit && has(uk.protocols.new);
   const foundProtocols = typed
     ? (protocols.data?.data.items ?? [])
-        .map((p) => ({ id: p.id, name: p.agenda_subjects.join(' · ') || uk.protocols.untitled, details: [p.number !== null && uk.registry.number(p.number), uk.protocols.meeting(formatDate(p.meeting_date))].filter(Boolean).join(' · ') }))
+        .map((p) => ({ id: p.id, name: p.agenda_subjects.join(' · ') || uk.protocols.untitled, details: [p.number !== null && uk.registry.number(p.number, p.paper_number), uk.protocols.meeting(formatDate(p.meeting_date))].filter(Boolean).join(' · ') }))
         .filter((p) => has(`${p.name} ${p.details}`))
         .slice(0, most)
     : [];

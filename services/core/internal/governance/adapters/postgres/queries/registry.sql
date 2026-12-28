@@ -2,9 +2,11 @@
 -- Decisions of signed protocols, newest meeting first by the (meeting_date, id) keyset. A NULL filter is
 -- off; counterparty and subject match as case-insensitive "contains" on the NFC form of both sides (strpos, so % and _
 -- stay literal).
-SELECT r.id, r.agenda_item_id, s.protocol_id, r.number, r.meeting_date, r.subject, r.counterparty, r.amount_kopiyky, r.currency
+SELECT r.id, r.agenda_item_id, s.protocol_id, p.number::int4 AS number, r.number AS paper_number, r.meeting_date,
+       r.subject, r.counterparty, r.amount_kopiyky, r.currency
 FROM registry_entries r
 JOIN protocol_snapshots s ON s.id = r.snapshot_id
+JOIN protocols p ON p.id = s.protocol_id AND p.association_id = r.association_id
 WHERE r.association_id = sqlc.arg(association_id)
   AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
             lower(normalize(sqlc.narg(counterparty)::text, NFC))) > 0)
@@ -19,10 +21,20 @@ WHERE r.association_id = sqlc.arg(association_id)
 ORDER BY r.meeting_date DESC, r.id DESC
 LIMIT sqlc.arg(row_limit);
 
--- name: GetSignedSnapshot :one
--- The signed snapshot of one protocol; a withdrawn protocol has none of this kind.
-SELECT protocol_id, number::int4 AS number, meeting_date, snapshot
-FROM protocol_snapshots
-WHERE association_id = sqlc.arg(association_id)
-  AND protocol_id = sqlc.arg(protocol_id)
-  AND kind = 'signed';
+-- name: ListSignedSnapshots :many
+-- The versions of one signed protocol along the chain of corrections, the current one (that nothing replaces) first,
+-- with the number the protocol holds now; a withdrawn protocol has none of this kind.
+WITH RECURSIVE chain AS (
+    SELECT f.id, 0 AS depth FROM protocol_snapshots f
+    WHERE f.association_id = sqlc.arg(association_id) AND f.protocol_id = sqlc.arg(protocol_id)
+      AND f.kind = 'signed' AND f.replaces_snapshot_id IS NULL
+    UNION ALL
+    SELECT n.id, chain.depth + 1 FROM protocol_snapshots n
+    JOIN chain ON n.replaces_snapshot_id = chain.id
+    WHERE n.association_id = sqlc.arg(association_id)
+)
+SELECT s.id, s.number::int4 AS paper_number, p.number::int4 AS number, s.meeting_date, s.snapshot
+FROM chain
+JOIN protocol_snapshots s ON s.id = chain.id
+JOIN protocols p ON p.id = s.protocol_id AND p.association_id = s.association_id
+ORDER BY chain.depth DESC;

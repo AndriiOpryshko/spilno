@@ -70,11 +70,13 @@ const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
 SELECT ((SELECT count(*) FROM document_readings r
          WHERE r.association_id = $1 AND r.created_at > now() - interval '24 hours')
       + (SELECT count(*) FROM decision_proposals p
-         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours'))::bigint
+         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM signed_copy_checks c
+         WHERE c.association_id = $1 AND c.created_at > now() - interval '24 hours'))::bigint
 `
 
 // A statement of its own after the lock: its snapshot sees what the previous holder committed.
-// Proposals of item texts share the limit (AC-92).
+// Proposals of item texts and checks of signed scans share the limit (AC-92, AC-142).
 func (q *Queries) CountReadingsOfTheDay(ctx context.Context, associationID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countReadingsOfTheDay, associationID)
 	var column_1 int64

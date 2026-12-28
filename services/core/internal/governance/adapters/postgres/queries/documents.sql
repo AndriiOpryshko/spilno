@@ -226,11 +226,13 @@ SELECT pg_advisory_xact_lock(hashtextextended('document_readings:' || sqlc.arg(a
 
 -- name: CountReadingsOfTheDay :one
 -- A statement of its own after the lock: its snapshot sees what the previous holder committed.
--- Proposals of item texts share the limit (AC-92).
+-- Proposals of item texts and checks of signed scans share the limit (AC-92, AC-142).
 SELECT ((SELECT count(*) FROM document_readings r
          WHERE r.association_id = sqlc.arg(association_id) AND r.created_at > now() - interval '24 hours')
       + (SELECT count(*) FROM decision_proposals p
-         WHERE p.association_id = sqlc.arg(association_id) AND p.created_at > now() - interval '24 hours'))::bigint;
+         WHERE p.association_id = sqlc.arg(association_id) AND p.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM signed_copy_checks c
+         WHERE c.association_id = sqlc.arg(association_id) AND c.created_at > now() - interval '24 hours'))::bigint;
 
 -- name: InsertReading :exec
 INSERT INTO document_readings (id, association_id, document_id, state, model, created_by_member_id)

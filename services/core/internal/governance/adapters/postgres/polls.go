@@ -119,7 +119,7 @@ func (Protocols) Numbered(ctx context.Context, association uuid.UUID) ([]ports.N
 	for i, r := range rows {
 		out[i] = ports.NumberedProtocol{
 			ID: uuid.UUID(r.ID.Bytes), State: r.State, Revision: int(r.Revision),
-			Number: int(r.Number), HeldAt: r.HeldAt.Time.UTC(), NumberedAt: r.NumberedAt.Time.UTC(),
+			Number: int(r.Number), PaperNumber: intPtr(r.PaperNumber), HeldAt: r.HeldAt.Time.UTC(), NumberedAt: r.NumberedAt.Time.UTC(),
 		}
 	}
 	return out, nil

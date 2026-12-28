@@ -220,6 +220,8 @@ var outsideIOOperations = map[string]bool{
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                             true, // startPollRound
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/check":                       true, // checkSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/corrections":                 true, // correctSignedCopy
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish":       true, // finishPollRound
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                                   true, // setProtocolNumber
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                                     true, // setProtocolDate

@@ -112,6 +112,7 @@ const stubApi = (protocol: Protocol | 'fail', position: Membership['position'] =
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     if (path.includes('/files/')) return Promise.resolve(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
     if (path.endsWith('/protocols/renumbering')) return ok(renumbering);
+    if (path.endsWith('/signed-copy/check')) return ok({ differences: [{ kind: 'number', on_scan: '13', expected: '34' }, { kind: 'signatures', on_scan: null, expected: null }], unreadable: ['association'] });
     if (path.endsWith('/date-change')) return ok({ board_differs: true, date_in_texts: true, typed_date_in_texts: true });
     if (path.endsWith('/number')) {
       return Promise.resolve(new Response('{"code":"governance.protocol_number_taken"}', { status: 409, headers: { 'Content-Type': 'application/problem+json' } }));
@@ -155,11 +156,11 @@ export const FilledDraft: Story = {
   },
 };
 
-export const Signed: Story = {
-  beforeEach: stubApi({ ...filled, state: 'signed', number: 4, before_pdf: [] }),
+export const Withdrawn: Story = {
+  beforeEach: stubApi({ ...filled, state: 'withdrawn', before_pdf: [] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole('link', { name: t.inRegistry })).toBeVisible();
+    await expect(await canvas.findByRole('list', { name: t.board })).toBeVisible();
     await expect(canvas.queryByRole('textbox')).not.toBeInTheDocument();
   },
 };
@@ -372,7 +373,7 @@ const signing: Protocol = {
   print_copies: [{ ...pdf, voided_at: '2027-01-10T12:00:00Z' }, { ...pdf, id: '00000000-0000-7000-8000-000000001302', number: 34, file: { ...pdf.file, original_name: 'Протокол № 34.pdf' } }],
   poll_rounds: [{ ...openRound, closed_at: '2027-01-10T12:00:00Z', closed_by_member_id: memberId, members_not_voted: null }],
 };
-const outOfOrder: ProtocolRenumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33 }], out_of_order: true };
+const outOfOrder: ProtocolRenumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33, signed: false, paper_number: null }], out_of_order: true };
 
 export const ReadyForSigning: Story = {
   beforeEach: stubApi(signing, 'head', outOfOrder),
@@ -434,5 +435,21 @@ export const NumberTaken: Story = {
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.number.title }));
     await userEvent.click(dialog.getByRole('button', { name: t.save }));
     await expect(await dialog.findByText(t.number.taken(34))).toBeVisible();
+  },
+};
+
+// «Завантажити підписаний скан»: everything empty, every missing fact named at once; a chosen scan that differs (AC-142).
+export const SignForm: Story = {
+  beforeEach: stubApi(signing),
+  parameters: { viewport: { options: { phone: { name: 'Phone 360', styles: { width: '360px', height: '740px' } } } } },
+  globals: { viewport: { value: 'phone' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: uk.signedCopy.upload }));
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: uk.signedCopy.upload });
+    await userEvent.click(within(dialog).getByRole('button', { name: uk.signedCopy.submit }));
+    await expect(within(dialog).getByText(uk.signedCopy.presentMissing)).toBeVisible();
+    await userEvent.upload(within(dialog).getByLabelText(uk.signedCopy.file), new File(['%PDF-1.4'], 'scan.pdf', { type: 'application/pdf' }));
+    await expect(await within(dialog).findByText(uk.signedCopy.differs)).toBeVisible();
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
   },
 };

@@ -13,4 +13,11 @@ export interface ProtocolRenumberingItem {
   meeting_date: string;
   old_number: number;
   new_number: number;
+  /** The paper is signed; it and its scan keep `paper_number` (AC-138). */
+  signed: boolean;
+  /**
+     * The number on the signed paper, null before signing; it never changes (AC-139).
+     * @nullable
+     */
+  paper_number: number | null;
 }

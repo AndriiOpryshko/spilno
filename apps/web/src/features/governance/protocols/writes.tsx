@@ -1,7 +1,14 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
-import type { Protocol } from '@/api/gen/model';
+import {
+  getGetAssociationSettingsQueryKey,
+  getGetProtocolQueryKey,
+  getGetSignedProtocolQueryKey,
+  getListDocumentsQueryKey,
+  getListProtocolsQueryKey,
+  getSearchRegistryQueryKey,
+} from '@/api/gen/endpoints/governance/governance';
+import type { Protocol, SignedProtocol } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
@@ -15,11 +22,25 @@ import type { ProblemError } from '../upload-refusal';
 
 const t = uk.protocolPage;
 
-// What a change of one protocol can make stale: the list, the renumbering, other protocols (all under the list's URL)
-// and the settings, whose first number is locked while a protocol holds a number.
+// What a change of one protocol can make stale: the list, the renumbering, other protocols (all under the list's URL),
+// the registry with its signed protocols, and the settings, whose first number is locked while a protocol holds a number.
 export function invalidateProtocols(queryClient: QueryClient, associationId: string, except?: string) {
-  const stale = underKeys(getListProtocolsQueryKey(associationId), getGetAssociationSettingsQueryKey(associationId));
+  const stale = underKeys(
+    getListProtocolsQueryKey(associationId),
+    getSearchRegistryQueryKey(associationId),
+    getGetSignedProtocolQueryKey(associationId, ''),
+    getGetAssociationSettingsQueryKey(associationId),
+  );
   return queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] !== except && stale(query) });
+}
+
+// The answer to signing or correcting is the signed protocol from now on.
+export function storeSigned(queryClient: QueryClient, associationId: string, response: { data: SignedProtocol }) {
+  const queryKey = getGetSignedProtocolQueryKey(associationId, response.data.protocol_id);
+  void queryClient.cancelQueries({ queryKey, exact: true });
+  queryClient.setQueryData(queryKey, response);
+  void invalidateProtocols(queryClient, associationId, queryKey[0]);
+  void queryClient.invalidateQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
 }
 
 // Every change of the protocol page goes through here: the answer is the protocol the page shows from now on.

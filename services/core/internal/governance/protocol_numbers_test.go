@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -76,6 +77,8 @@ type renumberLine struct {
 	Date     string `json:"meeting_date"`
 	Old      int    `json:"old_number"`
 	New      int    `json:"new_number"`
+	Signed   bool   `json:"signed"`
+	Paper    *int   `json:"paper_number"`
 }
 
 type renumbering struct {
@@ -107,14 +110,14 @@ func TestRenumberingOutOfOrder(t *testing.T) {
 	if !e.outOfOrder(t) {
 		t.Error("a later date with a smaller number is in order")
 	}
-	e.sql(t, `UPDATE protocols SET state = 'signed' WHERE id = $1`, march.ID)
+	e.sql(t, `UPDATE protocols SET state = 'withdrawn' WHERE id = $1`, march.ID)
 	if !e.outOfOrder(t) {
-		t.Error("a signed one does not count")
+		t.Error("a withdrawn one does not count")
 	}
 	got := e.accept(t, "head", e.renumberingList(t))
 	wantProblem(t, "accept", got, http.StatusOK, "")
 	if r := decodeCase[renumbering](t, got); r.OutOfOrder == nil || !*r.OutOfOrder {
-		t.Errorf("after the renumbering the signed 41 is still before May: %s", got.body)
+		t.Errorf("after the renumbering the withdrawn 41 is still before May: %s", got.body)
 	}
 	if e.get(t, may.ID).Number == nil {
 		t.Error("May lost its number")
@@ -293,17 +296,27 @@ func TestFinishPollRound(t *testing.T) {
 
 // leaveDuringUpload sends the request and goes away while its first upload is under way; meanwhile, when given, runs
 // before that upload ends.
+// formBody is a body that is not JSON.
+type formBody struct {
+	r           io.Reader
+	contentType string
+}
+
 func (e *caseEnv) leaveDuringUpload(t *testing.T, method, path string, body any, meanwhile ...func()) {
 	t.Helper()
 	uploading, release := make(chan struct{}), make(chan struct{})
 	e.onUploadOnce(func() { close(uploading); <-release })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, e.srv.URL+path, strings.NewReader(libMarshal(t, body)))
+	form, multipart := body.(formBody)
+	if !multipart {
+		form = formBody{strings.NewReader(libMarshal(t, body)), "application/json"}
+	}
+	req, err := http.NewRequestWithContext(ctx, method, e.srv.URL+path, form.r)
 	if err != nil {
 		t.Fatal(err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", form.contentType)
 	req.AddCookie(e.cookies["head"])
 	gone := make(chan error, 1)
 	go func() {
@@ -617,7 +630,7 @@ func TestFinalPDFAllOrNothing(t *testing.T) {
 	}
 }
 
-// AC-117: the numbers follow the dates, then when they were given; a signed one keeps its own and is skipped.
+// AC-117: the numbers follow the dates, then when they were given; a withdrawn one keeps its own and is skipped.
 func TestRenumbering(t *testing.T) {
 	e := newPollEnv(t)
 	if got := e.renumberingList(t); got == nil || len(got) != 0 {
@@ -629,35 +642,50 @@ func TestRenumbering(t *testing.T) {
 
 	march, may, april, mayToo := e.finished(t, pageDay(3, 3)), e.finished(t, pageDay(5, 5)), e.finished(t, pageDay(4, 4)), e.finished(t, pageDay(5, 5))
 	// 31 March, 32 May, 33 April, 34 May: April comes before both of May, which keep the order they were given in.
-	signed := e.finished(t, pageDay(1, 1)) // 35, moved to 32 and signed: nobody takes 32
-	signed = wantVoted(t, e.setNumber(t, "head", signed, 40), 200)
+	withdrawn := e.finished(t, pageDay(1, 1)) // 35, moved to 32 and withdrawn: nobody takes 32
+	withdrawn = wantVoted(t, e.setNumber(t, "head", withdrawn, 40), 200)
 	may = wantVoted(t, e.setNumber(t, "head", may, 36), 200)
-	signed = wantVoted(t, e.setNumber(t, "head", signed, 32), 200)
-	e.sql(t, `UPDATE protocols SET state = 'signed' WHERE id = $1`, signed.ID)
+	withdrawn = wantVoted(t, e.setNumber(t, "head", withdrawn, 32), 200)
+	e.sql(t, `UPDATE protocols SET state = 'withdrawn' WHERE id = $1`, withdrawn.ID)
 	draft := e.draft(t)
 
 	lines := e.renumberingList(t)
 	want := []renumberLine{
-		{april.ID, april.Revision, april.Meeting.Date, 33, 33},
-		{may.ID, may.Revision, may.Meeting.Date, 36, 34},
-		{mayToo.ID, mayToo.Revision, mayToo.Meeting.Date, 34, 35},
+		{ID: april.ID, Revision: april.Revision, Date: april.Meeting.Date, Old: 33, New: 33},
+		{ID: may.ID, Revision: may.Revision, Date: may.Meeting.Date, Old: 36, New: 34},
+		{ID: mayToo.ID, Revision: mayToo.Revision, Date: mayToo.Meeting.Date, Old: 34, New: 35},
 	}
-	want = want[1:] // April already has the number after March and the signed one
+	want = want[1:] // April already has the number after March and the withdrawn one
 	if !slices.Equal(lines, want) {
 		t.Fatalf("list = %+v, want %+v", lines, want)
 	}
 	frozen := e.frozen(t)
 	got := e.accept(t, "head", []renumberLine{lines[1], lines[0]}) // the order of the accepted list does not matter
 	wantProblem(t, "accept", got, http.StatusOK, "")
+	for _, field := range []string{`"signed":false`, `"paper_number":null`} {
+		if !strings.Contains(string(got.body), field) {
+			t.Errorf("renumbering of unsigned protocols lacks %s: %s", field, got.body)
+		}
+	}
 	if applied := decodeCase[renumbering](t, got).Items; !slices.Equal(applied, want) {
 		t.Errorf("applied = %+v", applied)
 	}
-	for p, number := range map[string]int{march.ID: 31, april.ID: 33, may.ID: 34, mayToo.ID: 35, signed.ID: 32} {
+	for p, number := range map[string]int{march.ID: 31, april.ID: 33, may.ID: 34, mayToo.ID: 35} {
 		after := e.get(t, p)
 		e.wantNumber(t, after, number)
 		if p == march.ID && after.Revision != march.Revision || p == may.ID && after.Revision != may.Revision+1 {
 			t.Errorf("revision of %d = %d", number, after.Revision)
 		}
+	}
+	// A withdrawn one is shown without its number, which stays on the row.
+	var kept int
+	e.seed(t, uuid.MustParse(e.a), func(ctx context.Context, tx db.DBTX) {
+		if err := tx.QueryRow(ctx, `SELECT number FROM protocols WHERE id = $1`, withdrawn.ID).Scan(&kept); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if kept != 32 {
+		t.Errorf("withdrawn holds %d, want 32", kept)
 	}
 	if e.get(t, draft.ID).Number != nil || e.frozen(t) != frozen || e.next(t) != 36 || len(e.renumberingList(t)) != 0 {
 		t.Errorf("after: next %d, list %v", e.next(t), e.renumberingList(t))

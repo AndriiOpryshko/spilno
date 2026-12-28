@@ -10,13 +10,13 @@ import (
 func TestNewOperationsAreStubbed(t *testing.T) {
 	srv := newServer(t)
 
-	tests := []struct{ name, path string }{
-		{"job", "/governance/associations/" + assocA + "/jobs/1"},
+	tests := []struct{ name, method, path string }{
+		{"job", "GET", "/governance/associations/" + assocA + "/jobs/1"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			var p problem
-			do(t, "GET", srv.URL+tc.path, nil, http.StatusNotImplemented, &p)
+			do(t, tc.method, srv.URL+tc.path, nil, http.StatusNotImplemented, &p)
 			if p.Status != http.StatusNotImplemented {
 				t.Errorf("body status = %d, want 501", p.Status)
 			}

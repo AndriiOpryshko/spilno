@@ -21,7 +21,8 @@ export function LeaveDialog({
   words = t,
   onGo,
 }: {
-  blocker: ReturnType<typeof useLeaveBlocker>;
+  // The blocker of a navigation, or the same three fields for closing a window with typed values.
+  blocker: { status: string; reset?: () => void; proceed?: () => void };
   // When what would be lost is not typed text.
   words?: { title: string; text: string };
   onGo?: () => void;

@@ -41,11 +41,14 @@ const (
 type finalPDF struct {
 	id, meeting uuid.UUID
 	revision    int    // the one read
-	state       string // ready_for_vote when the vote is being finished
+	state       string // ready_for_vote when the vote is being finished, signed when only the number moves
 	number      int    // to print and hold
 	was, date   string // the meeting date read and the one to print, YYYY-MM-DD
-	frozen      string // the voted content
+	frozen      string // the voted content, empty of a signed protocol
 }
+
+// signed reports a protocol on paper: it gets the number alone, no PDF (AC-138).
+func (t finalPDF) signed() bool { return t.state == string(domain.ProtocolSigned) }
 
 // plan reads and checks, on the transaction in ctx, what an action would issue; nothing when nothing would change.
 type plan func(ctx context.Context) ([]finalPDF, error)
@@ -67,6 +70,9 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 		if planned, err = read(ctx); err != nil || len(planned) == 0 {
 			return err
 		}
+		if !slices.ContainsFunc(planned, func(t finalPDF) bool { return !t.signed() }) {
+			return nil // nothing goes to the storage
+		}
 		if !connected {
 			return &domain.DomainError{Code: domain.CodeDriveNotConnected}
 		}
@@ -80,6 +86,9 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 	copies := make([]ports.NewPrintCopy, len(planned))
 	pdfs, dates := make([][]byte, len(planned)), make([]time.Time, len(planned))
 	for i, t := range planned {
+		if t.signed() {
+			continue
+		}
 		var content domain.Printed
 		if err := json.Unmarshal([]byte(t.frozen), &content); err != nil {
 			return fmt.Errorf("protocol %s: frozen content: %w", t.id, err)
@@ -108,10 +117,10 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 	defer cancel()
 	for i := range copies {
 		g.Go(func() error {
-			if failed.Load() {
+			if planned[i].signed() || failed.Load() {
 				return nil
 			}
-			stored, err := uploadPDF(files, store, copies[i].ProtocolID, dates[i], copies[i].FileName, pdfs[i])
+			stored, err := upload(files, store, copies[i].ProtocolID, dates[i], copies[i].FileName, "application/pdf", pdfs[i])
 			if err != nil {
 				failed.Store(true)
 				return err
@@ -201,6 +210,13 @@ func (s *PollService) commit(ctx context.Context, association uuid.UUID, planned
 			rec := ports.ProtocolRecord{
 				ID: t.id, State: string(domain.ProtocolReadyForSigning), Revision: t.revision + 1, Number: &t.number,
 			}
+			if t.signed() {
+				rec.State = t.state
+				if err := d.protocols.Write(ctx, association, rec, t.revision, t.state); err != nil {
+					return err
+				}
+				continue
+			}
 			if t.state != rec.State {
 				rec.Transitions = []ports.TransitionRecord{{
 					ID: newID(), From: &t.state, To: rec.State, Revision: rec.Revision, ActorMemberID: &by, At: d.now().UTC(),
@@ -214,7 +230,11 @@ func (s *PollService) commit(ctx context.Context, association uuid.UUID, planned
 		return d.syncRegister(ctx, association, start)
 	})
 	if err == nil {
-		for _, c := range copies {
+		for i, c := range copies {
+			if planned[i].signed() {
+				slog.InfoContext(ctx, "signed protocol renumbered", "protocol_id", planned[i].id, "member_id", by)
+				continue
+			}
 			slog.InfoContext(ctx, "protocol pdf made", "protocol_id", c.ProtocolID, "print_copy_id", c.CopyID, "member_id", by)
 		}
 	}
@@ -228,9 +248,11 @@ func (s *PollService) target(ctx context.Context, association uuid.UUID, rec por
 	if err != nil {
 		return finalPDF{}, err
 	}
-	frozen, err := d.protocols.Frozen(ctx, association, rec.ID)
-	if err != nil {
-		return finalPDF{}, fmt.Errorf("protocol %s: frozen content: %w", rec.ID, err)
+	var frozen []byte
+	if domain.ProtocolState(rec.State) != domain.ProtocolSigned {
+		if frozen, err = d.protocols.Frozen(ctx, association, rec.ID); err != nil {
+			return finalPDF{}, fmt.Errorf("protocol %s: frozen content: %w", rec.ID, err)
+		}
 	}
 	date := kyivday.Today(meeting.HeldAt).Format(time.DateOnly)
 	t := finalPDF{
@@ -424,6 +446,8 @@ type Renumber struct {
 	Revision             int
 	MeetingDate          time.Time // midnight UTC of the calendar date
 	OldNumber, NewNumber int
+	Signed               bool
+	PaperNumber          *int // on the signed paper, nil before signing
 }
 
 // AcceptedNumber is one line of the list a person accepted.
@@ -441,8 +465,8 @@ type Renumbering struct {
 }
 
 // Renumbering lists, on the transaction in ctx, what «Перенумерувати за датами» would change, in the new order
-// (AC-117): numbers from the settings' first one by meeting date, then by when the number was given, then id. Only
-// protocols готовий до підпису move; the numbers of others are skipped.
+// (AC-117): numbers from the settings' first one by meeting date, then by when the number was given, then id. The
+// protocols готовий до підпису and підписаний move; the numbers of others, the withdrawn, are skipped.
 func (s *PollService) Renumbering(ctx context.Context, association uuid.UUID) (Renumbering, error) {
 	held, err := s.drafts.protocols.Numbered(ctx, association)
 	if err != nil {
@@ -451,7 +475,7 @@ func (s *PollService) Renumbering(ctx context.Context, association uuid.UUID) (R
 	kept := map[int]bool{}
 	var moving []ports.NumberedProtocol
 	for _, p := range held {
-		if domain.ProtocolState(p.State) == domain.ProtocolReadyForSigning {
+		if st := domain.ProtocolState(p.State); st == domain.ProtocolReadyForSigning || st == domain.ProtocolSigned {
 			moving = append(moving, p)
 		} else {
 			kept[p.Number] = true
@@ -484,6 +508,7 @@ func (s *PollService) Renumbering(ctx context.Context, association uuid.UUID) (R
 		if p.Number != number {
 			out.Items = append(out.Items, Renumber{
 				ProtocolID: p.ID, Revision: p.Revision, MeetingDate: kyivday.Today(p.HeldAt), OldNumber: p.Number, NewNumber: number,
+				Signed: domain.ProtocolState(p.State) == domain.ProtocolSigned, PaperNumber: p.PaperNumber,
 			})
 		}
 		number++
@@ -491,9 +516,9 @@ func (s *PollService) Renumbering(ctx context.Context, association uuid.UUID) (R
 	return out, nil
 }
 
-// ApplyRenumbering changes the numbers and final PDFs of the accepted list in one transaction, when it is still what
+// ApplyRenumbering changes the numbers of the accepted list, and the final PDFs of those not signed yet, in one transaction, when it is still what
 // Renumbering says; otherwise *domain.DomainError governance.renumbering_changed (AC-118). It returns the applied
-// lines and whether the numbers are still out of order, as a signed protocol may leave them.
+// lines and whether the numbers are still out of order, as a withdrawn one may leave them.
 func (s *PollService) ApplyRenumbering(ctx context.Context, association uuid.UUID, accepted []AcceptedNumber, connected bool,
 ) (Renumbering, error) {
 	changed := &domain.DomainError{Code: domain.CodeRenumberingChanged}

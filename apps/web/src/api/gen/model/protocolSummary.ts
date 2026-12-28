@@ -19,6 +19,11 @@ export interface ProtocolSummary {
      * @nullable
      */
   number: number | null;
+  /**
+     * The number on the signed paper, null before signing; it never changes (AC-139).
+     * @nullable
+     */
+  paper_number: number | null;
   created_at: string;
   /** Titles of the справи on the agenda, in agenda order. The page shows `agenda_subjects` instead. */
   case_titles: string[];

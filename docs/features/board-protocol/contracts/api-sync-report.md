@@ -255,7 +255,7 @@ for it, and the SPA of this repo is the client. `ProtocolSummary.number` and `Pr
 
 ## Addendum 2026-12-28 — signed copy, its corrections, both numbers (T29, ADR-0026)
 
-Added by hand, not by a `--reconcile` run. **Not merged into the live spec yet**: it lands with the code of T29.
+Added by hand, not by a `--reconcile` run. Merged into the live spec with the code of T29. `SignedProtocol.documents` is `SignedDocument` (`id`, `file`): a library document has no справа, which `CaseDocument` requires.
 
 - New: `correctSignedCopy` (AC-136, AC-137) ← a `protocol_snapshots` row with `replaces_snapshot_id`; code `governance.signed_copy_changed`.
 - Changed: `SignedProtocol` returns what was printed (`association`, `board`, `chair_member_id`, `items` as plain text) and `versions`

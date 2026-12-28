@@ -6,8 +6,8 @@
 -- The two files are rows the member already uploaded to «Документи», so their bytes sit in
 -- the API's in-memory storage (SPILNO_DEV_STORAGE) and the download serves them.
 --
--- The snapshot has the shape of governancetest.SeedSigned (schema_version 1), without the working rows
--- the screens do not read (print_copies, meeting_facts, poll rounds). Its fingerprint is the digest of the
+-- The snapshot has the shape of domain.SignedPayload (schema_version 1), without the working rows
+-- the screens do not read (print_copies, poll rounds). Its fingerprint is the digest of the
 -- stored text, not of the canonical form: nothing in the e2e flows verifies it.
 \set ON_ERROR_STOP on
 
@@ -59,13 +59,14 @@ WITH file_refs AS (
     SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
 ), doc AS (
     SELECT jsonb_build_object(
-        'meeting', jsonb_build_object(
-            'id', :'meeting', 'held_at', :'meeting_date' || 'T16:00:00Z', 'meeting_date', :'meeting_date',
-            'chair_board_member_id', :'member'),
-        'agenda_items', jsonb_build_array(jsonb_build_object(
-            'id', :'item', 'position', 1, 'case_id', :'case_id', 'subject', :'subject',
-            'fragments', jsonb_build_array(jsonb_build_object('text', :'subject')),
-            'wording_author_member_id', :'member', 'wording_revised_at', stamp.at, 'slots', jsonb_build_array())),
+        'printed', jsonb_build_object(
+            'number', :number, 'meeting_date', :'meeting_date', 'meeting_form', 'очна',
+            'association', jsonb_build_object('name', 'ОСББ «Тестове»', 'code', '00000000', 'address', 'вул. Тестова, 1'),
+            'chair', jsonb_build_object('id', :'member', 'full_name', 'Test User'),
+            'board', jsonb_build_array(jsonb_build_object('id', :'member', 'full_name', 'Test User')),
+            'items', jsonb_build_array(jsonb_build_object(
+                'id', :'item', 'subject', :'subject', 'report', jsonb_build_array(), 'motion', jsonb_build_array(),
+                'decision', jsonb_build_array(jsonb_build_object('text', :'subject')), 'cards', jsonb_build_array()))),
         'documents', jsonb_build_array(),
         'print_copy', jsonb_build_object(
             'id', :'print_copy', 'protocol_revision', 8, 'number', :number, 'file', print.ref,
@@ -77,9 +78,8 @@ WITH file_refs AS (
                 'agenda_item_id', :'item', 'votes_for', 1, 'votes_against', 0, 'votes_abstained', 0)),
             'has_handwritten_corrections', false, 'corrections_note', NULL,
             'entered_by_member_id', :'member', 'entered_at', stamp.at),
-        'poll_history', jsonb_build_array(),
-        'locked_by_member_id', :'member',
-        'locked_at', stamp.at
+        'reason', NULL,
+        'poll_history', jsonb_build_array()
     ) AS body
     FROM stamp, file_refs scan, file_refs print
     WHERE scan.id = :'scan_file' AND print.id = :'print_file'

@@ -101,8 +101,9 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   if (path === `${gov}/history`) return json(200, { items: [], next_cursor: null });
   if (path === `${gov}/settings`) return json(200, { id: 's1', meeting_form: 'Засідання правління в очній формі', signers: 'Голова правління', register_start_number: 1, next_number: 1, created_by_member_id: person, created_at: '2027-01-01T00:00:00Z' });
   if (path === `${gov}/registry/protocols/${protocolId}`) {
-    const facts = { present_member_ids: [], item_votes: [], has_handwritten_corrections: false, corrections_note: null, signed_scan: libraryDocument.file };
-    return json(200, { ...protocol, number: 4, meeting_date: '2027-01-12', agenda_items: [], meeting_facts: facts, print_copy: { file: libraryDocument.file }, poll_history: [] });
+    const facts = { present_member_ids: [], item_votes: [], has_handwritten_corrections: false, corrections_note: null, signed_scan: libraryDocument.file, entered_by_member_id: person, entered_at: '2027-01-13T10:00:00Z' };
+    const association = { name: card.name, code: card.edrpou, address: card.address, phone: null, email: null, iban: null, bank: null };
+    return json(200, { protocol_id: protocolId, number: 4, paper_number: 4, meeting_date: '2027-01-12', association, board: [], chair_member_id: person, items: [], documents: [], print_copy: { file: libraryDocument.file }, versions: [{ id: 'v1', reason: null, meeting_facts: facts }], poll_history: [] });
   }
   return json(404, {});
 }
@@ -205,7 +206,7 @@ const surfaces: [string, string, () => Promise<unknown>, (() => unknown)[]][] = 
       () => (screen.getByLabelText(uk.documents.fields.description).matches(':disabled') ? null : 'an open field'),
     ],
   ],
-  ['a signed protocol', `/registry/${protocolId}`, () => screen.findByRole('heading', { name: uk.registry.signed.title(4) }), [() => link(uk.registry.signed.newDecision)]],
+  ['a signed protocol', `/registry/${protocolId}`, () => screen.findByRole('heading', { name: uk.registry.signed.title(4) }), [() => link(uk.registry.signed.newDecision), () => button(uk.signedCopy.correct)]],
   [
     'the settings',
     '/settings',

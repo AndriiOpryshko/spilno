@@ -9,6 +9,8 @@ import (
 // DocumentReader asks a model what a document says. It is given the bytes and media type only, never a file name.
 type DocumentReader interface {
 	Read(ctx context.Context, mediaType string, data []byte) (Reading, error)
+	// ReadSignedCopy says what is printed on a scan of a protocol (AC-142).
+	ReadSignedCopy(ctx context.Context, mediaType string, data []byte) (SignedCopyReading, error)
 	Model() string
 }
 
@@ -16,6 +18,12 @@ type DocumentReader interface {
 type Reading struct {
 	// Documents are the separate documents the model found in the file, usually one; none when it found nothing.
 	Documents                 []domain.FoundDocument
+	InputTokens, OutputTokens int
+}
+
+// SignedCopyReading is one answer about a scan and what it cost.
+type SignedCopyReading struct {
+	Scanned                   domain.ScannedCopy
 	InputTokens, OutputTokens int
 }
 

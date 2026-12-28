@@ -69,12 +69,13 @@ type NewPollRound struct {
 
 // NumberedProtocol is a protocol holding a number, with what the renumbering orders it by.
 type NumberedProtocol struct {
-	ID         uuid.UUID
-	State      string
-	Revision   int
-	Number     int
-	HeldAt     time.Time // of the meeting
-	NumberedAt time.Time // the last transition to ready for signing
+	ID          uuid.UUID
+	State       string
+	Revision    int
+	Number      int
+	PaperNumber *int      // on the signed paper, nil before signing
+	HeldAt      time.Time // of the meeting
+	NumberedAt  time.Time // the last transition to ready for signing
 }
 
 // TransitionRecord is one state change of a protocol; From is nil for its creation.
@@ -149,6 +150,27 @@ type SlotConfirmationRecord struct {
 	At                  time.Time
 }
 
+// NewSignedSnapshot is one signed protocol_snapshots row with what is written beside it (ADR-0026).
+type NewSignedSnapshot struct {
+	ID, ProtocolID uuid.UUID
+	Replaces       *uuid.UUID // the version this one corrects, nil for the first
+	Number         int        // on the signed paper
+	MeetingDate    time.Time  // a calendar date
+	Payload        []byte     // a domain.SignedPayload
+	Fingerprint    []byte
+	ByMemberID     uuid.UUID
+	Scan           *domain.SignedFile // its files row, nil when a correction keeps the earlier scan
+	Entries        []NewRegistryEntry // of the first version only
+}
+
+// NewRegistryEntry is the decision of one item in the реєстр протоколів.
+type NewRegistryEntry struct {
+	AgendaItemID  uuid.UUID
+	Subject       string
+	Counterparty  *string
+	AmountKopiyky *int64
+}
+
 // ProtocolSummary is one protocol in the newest-first listing.
 type ProtocolSummary struct {
 	ID, MeetingID uuid.UUID
@@ -156,6 +178,7 @@ type ProtocolSummary struct {
 	State         string
 	Revision      int
 	Number        *int
+	PaperNumber   *int // on the signed paper, nil before signing
 	CreatedAt     time.Time
 	CaseTitles    []string // of the справи on the agenda, in agenda order; never nil
 	// AgendaSubjects are the current subjects of the items that have one, in agenda order; never nil.
@@ -195,6 +218,17 @@ type ProtocolRepository interface {
 	// copy's member, voids the current PDF and stores the copy.
 	AddFinalCopy(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int, from string,
 		copy NewPrintCopy) error
+	// Write writes p over the protocol in state from, as Save does.
+	Write(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int, from string) error
+	// SignedFiles are the files of the ids as a signed snapshot pins them, by id.
+	SignedFiles(ctx context.Context, association uuid.UUID, ids []uuid.UUID) (map[uuid.UUID]domain.SignedFile, error)
+	// AddSignedSnapshot stores the snapshot, its scan and its registry entries. A second first version is a domain
+	// error governance.protocol_locked, a second replacement of one version governance.signed_copy_changed.
+	AddSignedSnapshot(ctx context.Context, association uuid.UUID, s NewSignedSnapshot) error
+	// StartCheck records that a model is asked about a signed scan, never what it answers.
+	StartCheck(ctx context.Context, association, id, protocol uuid.UUID, model string, by uuid.UUID) error
+	// FinishCheck records how it ended and what it cost; an empty class is a success.
+	FinishCheck(ctx context.Context, association, id uuid.UUID, o ReadingOutcome) error
 	// Hold keeps the protocol's state until the transaction ends; false when there is no such protocol.
 	Hold(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// AddPollRound stores the rows of a new round. A second PDF of one revision or a second round of one number

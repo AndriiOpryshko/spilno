@@ -1,4 +1,4 @@
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, Navigate, useNavigate } from '@tanstack/react-router';
 import { useCallback, useId, useRef, useState } from 'react';
 
 import { useAddAgendaItem, useCastPollVote, useFinishPollRound, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
@@ -16,6 +16,7 @@ import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { ReadinessCard } from '../readiness-card';
+import { SignDialog } from '../registry/signed-copy-dialog';
 import { Item } from './agenda-item';
 import { DateDialog } from './date-dialog';
 import { MeetingDialog } from './meeting-dialog';
@@ -111,6 +112,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const [changingMeeting, setChangingMeeting] = useState(false);
   const [changingNumber, setChangingNumber] = useState(false);
   const [changingDate, setChangingDate] = useState(false);
+  const [signingUp, setSigningUp] = useState(false);
   // What the number or the date window was refused with, told here once the protocol has left the window behind.
   const [refused, setRefused] = useState<{ error: unknown; words: Record<string, string> }>();
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
@@ -159,6 +161,11 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
       .map((h) => ({ ...h, gone: true })),
   ].sort((a, b) => a.item.position - b.item.position);
 
+  // One page for a signed protocol: the registry's. Not while the signing form holds typed values.
+  if (protocol.state === 'signed' && !signingUp) {
+    return <Navigate to="/o/$associationId/registry/$protocolId" params={{ associationId, protocolId: protocol.id }} replace />;
+  }
+
   return (
     <>
       <header className="space-y-3">
@@ -190,6 +197,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
           {voting && canEdit && <FinishVoting associationId={associationId} protocol={protocol} finish={finish} />}
           {signing && canEdit && (
             <>
+              <Button onClick={() => setSigningUp(true)}>{uk.signedCopy.upload}</Button>
               <Button variant="outline" onClick={() => setChangingNumber(true)}>
                 {t.number.change}
               </Button>
@@ -199,14 +207,8 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             </>
           )}
           {polled && canEdit && <ReturnToDraft associationId={associationId} protocol={protocol} back={back} />}
-          {protocol.state === 'signed' && (
-            <Button variant="outline" asChild>
-              <Link to="/o/$associationId/registry/$protocolId" params={{ associationId, protocolId: protocol.id }}>
-                {t.inRegistry}
-              </Link>
-            </Button>
-          )}
         </div>
+        {signingUp && canEdit && <SignDialog associationId={associationId} protocol={protocol} onClose={() => setSigningUp(false)} />}
         {changingMeeting && editable && <MeetingDialog associationId={associationId} protocol={protocol} onClose={() => setChangingMeeting(false)} />}
         {changingNumber && canEdit && signing && (
           <NumberDialog

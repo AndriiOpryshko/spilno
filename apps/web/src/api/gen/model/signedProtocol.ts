@@ -6,29 +6,36 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { AgendaItem } from './agendaItem';
-import type { CaseDocument } from './caseDocument';
-import type { MeetingFacts } from './meetingFacts';
 import type { PollRound } from './pollRound';
 import type { PrintCopy } from './printCopy';
-import type { ProtocolMeeting } from './protocolMeeting';
+import type { SignedAgendaItem } from './signedAgendaItem';
+import type { SignedAssociation } from './signedAssociation';
+import type { SignedDocument } from './signedDocument';
+import type { SignedMember } from './signedMember';
+import type { SignedVersion } from './signedVersion';
 
 /**
- * Read from the signed protocol_snapshots row (ADR-0007); nothing here changes after lock.
+ * Read from the current signed protocol_snapshots row (ADR-0007, ADR-0026); only `number` comes from the protocol.
  */
 export interface SignedProtocol {
   protocol_id: string;
   number: number;
+  /** The number on the signed paper; differs from `number` after a renumbering (AC-139). */
+  paper_number: number;
   meeting_date: string;
-  meeting: ProtocolMeeting;
-  /** Frozen text and slots with the document versions they were confirmed against. */
-  agenda_items: AgendaItem[];
-  /** Cited case document versions. */
-  documents: CaseDocument[];
+  association: SignedAssociation;
+  /** The board as printed. */
+  board: SignedMember[];
+  chair_member_id: string;
+  items: SignedAgendaItem[];
+  /** Cited document versions. */
+  documents: SignedDocument[];
   print_copy: PrintCopy;
-  meeting_facts: MeetingFacts;
+  /**
+     * The scan and the facts, newest first; the first item is the current one, the others are its corrections' history (AC-136).
+     * @minItems 1
+     */
+  versions: SignedVersion[];
   /** The drafts' poll rounds as history, each labelled informal (AC-41). */
   poll_history: PollRound[];
-  locked_by_member_id: string;
-  locked_at: string;
 }

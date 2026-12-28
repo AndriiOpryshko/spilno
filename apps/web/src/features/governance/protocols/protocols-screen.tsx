@@ -152,7 +152,7 @@ function ProtocolList({ associationId, items, canEdit }: { associationId: string
               <span className="min-w-0 space-y-1">
                 <span className="block text-sm font-medium break-words">{name}</span>
                 <span className="block text-xs text-muted-foreground">
-                  {p.number !== null && `${uk.registry.number(p.number)} · `}
+                  {p.number !== null && `${uk.registry.number(p.number, p.paper_number)} · `}
                   {t.meeting(formatDate(p.meeting_date))}
                 </span>
               </span>

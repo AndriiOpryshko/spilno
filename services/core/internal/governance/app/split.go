@@ -278,7 +278,11 @@ func (s *DocumentService) recordSplit(ctx context.Context, association, id uuid.
 			}
 		}
 		// Refuses what still rests on the original, then removes it with its card, readings and files rows.
-		if original, err = s.repo.Delete(ctx, association, id); err != nil {
+		names := make([]string, len(parts))
+		for i, p := range parts {
+			names[i] = p.name
+		}
+		if original, err = s.repo.Delete(ctx, association, id, s.history.Forget(association, names...)); err != nil {
 			return err
 		}
 		out = make([]DocumentDetail, len(ids))

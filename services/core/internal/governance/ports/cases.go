@@ -67,5 +67,5 @@ type CaseRepository interface {
 	// Delete removes the справа with its documents and their files rows and returns the storage ids of the
 	// files. A справа something else refers to is *domain.DomainError{Code: CodeCaseInUse}; the transaction
 	// is then lost.
-	Delete(ctx context.Context, association, id uuid.UUID) ([]string, error)
+	Delete(ctx context.Context, association, id uuid.UUID, forget Forget) ([]string, error)
 }

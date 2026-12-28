@@ -38,6 +38,7 @@ type Module struct {
 	cases     *app.CaseService
 	documents *app.DocumentService
 	proposals *app.ProposalService
+	history   *app.HistoryService
 	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
@@ -67,22 +68,24 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	}
 	// Everything that can delete a document is built on these two, so none deletes past the check.
 	docs, caseStore := postgres.Documents{Linked: linked}, postgres.Cases{Linked: linked}
+	history := app.NewHistoryService(postgres.NewHistory())
 	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
-	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster())
+	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster(), history)
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), caseStore,
 		docs, settings, postgres.NewRoster(), postgres.NewRoster())
-	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
-	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster())
+	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts, history)
+	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster(), history)
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
-		Templates: templates, Proposals: proposals,
+		Templates: templates, Proposals: proposals, History: history,
 	}, hasStorage, access)
 	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
+	m.history = history
 	return m
 }
 
@@ -282,4 +285,17 @@ func (m *Module) SeatFirstHead(ctx context.Context, association uuid.UUID, perso
 // EndTerm ends the whole roster entry on date under the decision, on the transaction in ctx.
 func (m *Module) EndTerm(ctx context.Context, association, memberID uuid.UUID, date time.Time, decisionID uuid.UUID) error {
 	return m.roster.EndTerm(ctx, association, memberID, date, decisionID)
+}
+
+// RecordChange writes what changed between before and after to the history, under the signed-in person, on the
+// transaction in ctx. Keys are the contract's ChangeHistoryField; values are a string or *string, int64 or *int64,
+// bool, time.Time or *time.Time (a date), or the id of a library document (uuid.UUID, *uuid.UUID, [16]byte), shown
+// as its file name. Equal values are dropped, and nothing is written when none differ.
+func (m *Module) RecordChange(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error {
+	return m.history.Record(ctx, association, section, action, "", before, after)
+}
+
+// PurgeHistory deletes the association's history records older than 3 years, on the transaction in ctx.
+func (m *Module) PurgeHistory(ctx context.Context, association uuid.UUID) error {
+	return m.history.Purge(ctx, association)
 }

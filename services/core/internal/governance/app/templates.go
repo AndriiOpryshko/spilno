@@ -16,11 +16,12 @@ type TemplateService struct {
 	repo      ports.TemplateRepository
 	documents ports.DocumentRepository
 	roster    ports.RosterWriter
+	history   *HistoryService
 	now       func() time.Time
 }
 
-func NewTemplateService(repo ports.TemplateRepository, documents ports.DocumentRepository, roster ports.RosterWriter) *TemplateService {
-	return &TemplateService{repo: repo, documents: documents, roster: roster, now: time.Now}
+func NewTemplateService(repo ports.TemplateRepository, documents ports.DocumentRepository, roster ports.RosterWriter, history *HistoryService) *TemplateService {
+	return &TemplateService{repo: repo, documents: documents, roster: roster, history: history, now: time.Now}
 }
 
 // Template is a decision template with its basis document in the newest version.
@@ -56,6 +57,9 @@ func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in 
 	if err := s.repo.Insert(ctx, association, t); err != nil {
 		return Template{}, err
 	}
+	if err := s.record(ctx, association, domain.ActionCreated, t.Name, nil, templateValues(t)); err != nil {
+		return Template{}, err
+	}
 	return s.one(ctx, association, t)
 }
 
@@ -67,12 +71,20 @@ func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, r
 		return Template{}, err
 	}
 	t.ID, t.Revision = id, revision
+	// Read before the revision-guarded write: a successful one changed exactly this.
+	old, _, err := s.repo.Get(ctx, association, id)
+	if err != nil {
+		return Template{}, err
+	}
 	ok, err := s.repo.Update(ctx, association, t)
 	if err != nil {
 		return Template{}, err
 	}
 	if !ok {
 		return Template{}, s.lost(ctx, association, id)
+	}
+	if err := s.record(ctx, association, domain.ActionChanged, t.Name, templateValues(old), templateValues(t)); err != nil {
+		return Template{}, err
 	}
 	t.Revision++
 	return s.one(ctx, association, t)
@@ -83,11 +95,29 @@ func (s *TemplateService) Delete(ctx context.Context, association, id uuid.UUID,
 	if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
 		return err
 	}
-	ok, err := s.repo.Delete(ctx, association, id, revision)
-	if err == nil && !ok {
-		err = s.lost(ctx, association, id)
+	old, _, err := s.repo.Get(ctx, association, id)
+	if err != nil {
+		return err
 	}
-	return err
+	ok, err := s.repo.Delete(ctx, association, id, revision)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return s.lost(ctx, association, id)
+	}
+	return s.record(ctx, association, domain.ActionDeleted, old.Name, templateValues(old), nil)
+}
+
+func (s *TemplateService) record(ctx context.Context, association uuid.UUID, action, name string, before, after map[string]any) error {
+	return s.history.Record(ctx, association, domain.SectionTemplate, action, name, before, after)
+}
+
+func templateValues(t domain.DecisionTemplate) map[string]any {
+	return map[string]any{
+		"template_name": t.Name, "template_context": t.Context, "share_part": t.SharePart,
+		"share_whole": t.ShareWhole, "basis_document": t.BasisDocumentID,
+	}
 }
 
 // lost says why a guarded write changed nothing: deleted meanwhile, or changed.

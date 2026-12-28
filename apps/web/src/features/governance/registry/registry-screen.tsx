@@ -12,7 +12,7 @@ import type { Search } from '../protocols/protocols-screen';
 import { StatusGlyph } from '../status-glyph';
 import { invalidFields, isFiltered, toSearchParams } from './filters';
 import { RegistryFilters } from './registry-filters';
-import { pageRows, RegistryResults } from './registry-results';
+import { RegistryResults } from './registry-results';
 
 // The decisions of signed protocols (AC-26, AC-09): the second tab of «Протоколи», paged by cursor.
 // Governance reads stay open in a вимкнене ОСББ (ADR-0007); the layout shows the suspended notice.
@@ -27,7 +27,7 @@ export function SignedDecisions({ associationId, search: { form, setForm, applie
     retry: false,
   });
 
-  const rows = useMemo(() => (query.data?.pages ?? []).flatMap((page) => pageRows(page.data.items, page.data.withdrawn_numbers)), [query.data]);
+  const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.data.items), [query.data]);
   const refused = invalidFields(query.error);
 
   return (
@@ -52,9 +52,9 @@ export function SignedDecisions({ associationId, search: { form, setForm, applie
       {query.isError && !refused.invalid && (
         <RequestFallback error={query.error} onRetry={() => void query.refetch()} />
       )}
-      {query.isSuccess && rows.length === 0 && <EmptyRegistry filtered={isFiltered(applied)} />}
-      {query.isSuccess && rows.length > 0 && (
-        <RegistryResults associationId={associationId} rows={rows} hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage} onMore={() => query.fetchNextPage()} />
+      {query.isSuccess && items.length === 0 && <EmptyRegistry filtered={isFiltered(applied)} />}
+      {query.isSuccess && items.length > 0 && (
+        <RegistryResults associationId={associationId} items={items} hasMore={query.hasNextPage} loadingMore={query.isFetchingNextPage} onMore={() => query.fetchNextPage()} />
       )}
     </>
   );

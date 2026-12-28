@@ -30,7 +30,7 @@ export interface Protocol {
   /** @minimum 1 */
   revision: number;
   /**
-     * Reserved at the first print copy, never cleared (ADR-0017).
+     * Reserved at the first print copy (ADR-0017); null before that and for a withdrawn protocol.
      * @nullable
      */
   number: number | null;

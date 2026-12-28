@@ -16,15 +16,6 @@ WHERE r.association_id = sqlc.arg(association_id)
 ORDER BY r.meeting_date DESC, r.id DESC
 LIMIT sqlc.arg(row_limit);
 
--- name: WithdrawnNumbersBetween :many
--- Numbers held by withdrawn protocols inside lo..hi (inclusive), the gaps the registry marks «знято з розгляду».
-SELECT number::int4 AS number
-FROM protocol_snapshots
-WHERE association_id = sqlc.arg(association_id)
-  AND kind = 'withdrawn'
-  AND number BETWEEN sqlc.arg(lo)::int4 AND sqlc.arg(hi)::int4
-ORDER BY number;
-
 -- name: GetSignedSnapshot :one
 -- The signed snapshot of one protocol; a withdrawn protocol has none of this kind.
 SELECT protocol_id, number::int4 AS number, meeting_date, snapshot

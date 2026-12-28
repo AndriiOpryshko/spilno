@@ -2735,8 +2735,8 @@ paths:
       responses:
         "200":
           description: |
-            знятий з розгляду; справи, versions, rounds and print copies kept as never signed; a reserved number
-            stays with it and shows as a gap in the реєстр протоколів; a never-printed draft takes no number.
+            знятий з розгляду; справи, versions, rounds and print copies kept as never signed; the protocol
+            is shown without a number.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Protocol" }
@@ -2796,8 +2796,6 @@ paths:
       summary: Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
       description: |
         Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
-        `withdrawn_numbers` lists numbers held by знятий з розгляду protocols inside the page's number range,
-        shown as gaps marked «знято з розгляду».
       parameters:
         - name: counterparty
           in: query
@@ -2846,7 +2844,6 @@ paths:
                     counterparty: ТОВ Тест Покрівля
                     amount_kopiyky: 18450000
                     currency: UAH
-                withdrawn_numbers: [13]
                 next_cursor: null
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
@@ -4885,7 +4882,7 @@ components:
         state: { $ref: "#/components/schemas/ProtocolState" }
         revision: { type: integer, format: int32, minimum: 1 }
         number:
-          description: Reserved at the first print copy, never cleared (ADR-0017).
+          description: Reserved at the first print copy (ADR-0017); null before that and for a withdrawn protocol.
           type: [integer, "null"]
           format: int32
         copied_from_protocol_id: { type: [string, "null"], format: uuid }
@@ -5066,15 +5063,11 @@ components:
             - type: "null"
     RegistryDecisionPage:
       type: object
-      required: [items, withdrawn_numbers, next_cursor]
+      required: [items, next_cursor]
       properties:
         items:
           type: array
           items: { $ref: "#/components/schemas/RegistryDecision" }
-        withdrawn_numbers:
-          description: Numbers of знятий з розгляду protocols inside this page's number range — gaps marked «знято з розгляду».
-          type: array
-          items: { type: integer, format: int32 }
         next_cursor: { type: [string, "null"] }
     MeetingPage:
       type: object

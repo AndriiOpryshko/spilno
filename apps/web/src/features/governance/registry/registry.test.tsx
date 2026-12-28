@@ -42,12 +42,10 @@ const pageOne = {
     decision(14, 'Про затвердження договору на гідроізоляцію покрівлі', 'ТОВ Тест Покрівля', 18450000),
     decision(12, 'Про заміну лічильників води', 'ФОП Тест Лічильник', 4200000, '00000000-0000-7000-8000-000000000e02'),
   ],
-  withdrawn_numbers: [13],
   next_cursor: 'cursor-2',
 };
 const pageTwo = {
   items: [decision(11, 'Про прибирання прибудинкової території', 'ТОВ Тест Чисто', 1500000, '00000000-0000-7000-8000-000000000e03')],
-  withdrawn_numbers: [],
   next_cursor: null,
 };
 
@@ -228,13 +226,12 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
     expect(params.has('cursor')).toBe(false);
   });
 
-  it('shows a withdrawn number as a gap marked «знято з розгляду»', async () => {
+  it('lists the decisions in the order of the server, with no rows of its own for numbers that are missing', async () => {
+    // Newest meeting first: not the order of the numbers.
+    registry = () => json(200, { items: [decision(3, 'Пізніше засідання', null, null), decision(9, 'Раніше засідання', null, null)], next_cursor: null });
     open(listPath);
-    await screen.findByRole('link', { name: /гідроізоляці/ });
-    const gap = await screen.findByText(/знято з розгляду/i);
-    expect(rowOf(gap)).toHaveTextContent('13');
-    // The gap is a marker, not a decision: it opens nothing.
-    expect(within(rowOf(gap)).queryByRole('link')).toBeNull();
+    const rows = within(await screen.findByRole('list', { name: uk.registry.list })).getAllByRole('listitem');
+    expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['Пізніше засідання', 'Раніше засідання']);
   });
 
   it('pages by cursor: the next page is read with the cursor of the previous one, the last page has no more', async () => {
@@ -303,7 +300,7 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
   });
 
   it('explains an empty registry instead of showing a bare list', async () => {
-    registry = () => json(200, { items: [], withdrawn_numbers: [], next_cursor: null });
+    registry = () => json(200, { items: [], next_cursor: null });
     open(listPath);
     expect(await screen.findByText(/немає підписаних протоколів/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /гідроізоляці/ })).toBeNull();
@@ -311,7 +308,7 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
   });
 
   it('says nothing was found and keeps the filters when a search matches nothing', async () => {
-    registry = (params) => json(200, hasFilter(params) ? { items: [], withdrawn_numbers: [], next_cursor: null } : pageOne);
+    registry = (params) => json(200, hasFilter(params) ? { items: [], next_cursor: null } : pageOne);
     open(listPath);
     await screen.findByRole('link', { name: /гідроізоляці/ });
 

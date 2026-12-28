@@ -130,39 +130,3 @@ func (q *Queries) SearchRegistryDecisions(ctx context.Context, arg SearchRegistr
 	}
 	return items, nil
 }
-
-const withdrawnNumbersBetween = `-- name: WithdrawnNumbersBetween :many
-SELECT number::int4 AS number
-FROM protocol_snapshots
-WHERE association_id = $1
-  AND kind = 'withdrawn'
-  AND number BETWEEN $2::int4 AND $3::int4
-ORDER BY number
-`
-
-type WithdrawnNumbersBetweenParams struct {
-	AssociationID pgtype.UUID
-	Lo            int32
-	Hi            int32
-}
-
-// Numbers held by withdrawn protocols inside lo..hi (inclusive), the gaps the registry marks «знято з розгляду».
-func (q *Queries) WithdrawnNumbersBetween(ctx context.Context, arg WithdrawnNumbersBetweenParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, withdrawnNumbersBetween, arg.AssociationID, arg.Lo, arg.Hi)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int32
-	for rows.Next() {
-		var number int32
-		if err := rows.Scan(&number); err != nil {
-			return nil, err
-		}
-		items = append(items, number)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}

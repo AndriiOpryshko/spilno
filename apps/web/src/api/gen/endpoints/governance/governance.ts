@@ -7500,8 +7500,6 @@ export const getSearchRegistryUrl = (associationId: string,
 
 /**
  * Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
- * `withdrawn_numbers` lists numbers held by знятий з розгляду protocols inside the page's number range,
- * shown as gaps marked «знято з розгляду».
  * @summary Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
  */
 export const searchRegistry = async (associationId: string,

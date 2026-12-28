@@ -2,6 +2,7 @@ package governance_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -137,6 +138,33 @@ func TestSearchProtocolsByCardsOfDrafts(t *testing.T) {
 	})
 	if got := e.call(t, "auditor", "GET", protocolsPath(e.a)+"?subject=x", nil); got.status != http.StatusOK {
 		t.Errorf("auditor: %d %s", got.status, got.body)
+	}
+}
+
+// A withdrawn protocol is answered without a number by the list and by the protocol itself; the stored one stays.
+func TestWithdrawnProtocolIsAnsweredWithoutItsNumber(t *testing.T) {
+	e := newPageEnv(t)
+	p := e.searchDraft(t, 1, 10, "Про знятий")
+	for state, want := range map[string]string{"draft": "41", "withdrawn": "null"} {
+		e.sql(t, `UPDATE protocols SET number = 41, state = $2 WHERE id = $1`, p.ID, state)
+		list := e.call(t, "head", "GET", protocolsPath(e.a), nil)
+		items := decodeCase[struct{ Items []map[string]json.RawMessage }](t, list).Items
+		if len(items) != 1 || string(items[0]["number"]) != want {
+			t.Errorf("listProtocols of a %s protocol: number is not %s: %s", state, want, list.body)
+		}
+		one := e.call(t, "head", "GET", e.protocolPath(p.ID), nil)
+		if got := string(decodeCase[map[string]json.RawMessage](t, one)["number"]); got != want {
+			t.Errorf("getProtocol of a %s protocol: number = %s, want %s: %s", state, got, want, one.body)
+		}
+	}
+	var stored int
+	e.seed(t, uuid.MustParse(e.a), func(ctx context.Context, tx db.DBTX) {
+		if err := tx.QueryRow(ctx, `SELECT number FROM protocols WHERE id = $1`, p.ID).Scan(&stored); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if stored != 41 {
+		t.Errorf("stored number = %d, want 41 kept", stored)
 	}
 }
 

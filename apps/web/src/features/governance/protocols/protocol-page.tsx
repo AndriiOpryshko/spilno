@@ -128,16 +128,18 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <li>{t.meeting(formatDate(protocol.meeting.meeting_date))}</li>
           <li>{chair ? t.presides(chair) : t.noChair}</li>
-          <li className="flex items-center gap-1">
-            {protocol.number === null ? (
-              <>
-                {t.noNumber}
-                <InfoHint>{t.numberHint}</InfoHint>
-              </>
-            ) : (
-              uk.registry.number(protocol.number)
-            )}
-          </li>
+          {protocol.state !== 'withdrawn' && (
+            <li className="flex items-center gap-1">
+              {protocol.number === null ? (
+                <>
+                  {t.noNumber}
+                  <InfoHint>{t.numberHint}</InfoHint>
+                </>
+              ) : (
+                uk.registry.number(protocol.number)
+              )}
+            </li>
+          )}
         </ul>
         <div className="flex flex-wrap items-center gap-2">
           {editable && (

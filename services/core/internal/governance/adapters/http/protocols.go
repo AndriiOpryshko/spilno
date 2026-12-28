@@ -125,7 +125,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 	for i, p := range page.Items {
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
-			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: int32Ptr(p.Number),
+			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: shownNumber(p.State, p.Number),
 			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
 		}
 	}
@@ -137,6 +137,14 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 
 // kyivDate is the Europe/Kyiv calendar date of t, the meeting date of a protocol.
 func kyivDate(t time.Time) time.Time { return kyivday.Today(t) }
+
+// shownNumber is the number as the answers carry it: a withdrawn protocol shows none.
+func shownNumber(state string, number *int) *int32 {
+	if state == string(domain.ProtocolWithdrawn) {
+		return nil
+	}
+	return int32Ptr(number)
+}
 
 func int32Ptr(v *int) *int32 {
 	if v == nil {
@@ -172,7 +180,7 @@ func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {
 func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	r := v.Protocol
 	out := gen.Protocol{
-		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: int32Ptr(r.Number),
+		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: shownNumber(r.State, r.Number),
 		CopiedFromProtocolId: r.CopiedFromProtocolID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
 		Meeting: gen.ProtocolMeeting{
 			Id: v.Meeting.ID, HeldAt: v.Meeting.HeldAt.UTC(), MeetingDate: openapi_types.Date{Time: v.MeetingDate},

@@ -35,8 +35,6 @@ func NewRegistryService(registry ports.RegistryReader) *RegistryService {
 // RegistryPage is one slice of the newest-meeting-first registry.
 type RegistryPage struct {
 	Items []ports.RegistryDecision
-	// WithdrawnNumbers are the numbers of withdrawn protocols inside the page's number range.
-	WithdrawnNumbers []int
 	// NextCursor resumes the search after Items; empty on the last page.
 	NextCursor string
 }
@@ -67,19 +65,10 @@ func (s *RegistryService) Search(ctx context.Context, association uuid.UUID, f p
 	if err != nil {
 		return RegistryPage{}, err
 	}
-	page := RegistryPage{Items: items, WithdrawnNumbers: []int{}}
+	page := RegistryPage{Items: items}
 	if len(items) > limit {
 		page.Items = items[:limit]
 		page.NextCursor = encodeRegistryCursor(page.Items[limit-1].Key)
-	}
-	if len(page.Items) > 0 {
-		lo, hi := page.Items[0].Number, page.Items[0].Number
-		for _, d := range page.Items {
-			lo, hi = min(lo, d.Number), max(hi, d.Number)
-		}
-		if page.WithdrawnNumbers, err = s.registry.WithdrawnNumbers(ctx, association, lo, hi); err != nil {
-			return RegistryPage{}, err
-		}
 	}
 	return page, nil
 }

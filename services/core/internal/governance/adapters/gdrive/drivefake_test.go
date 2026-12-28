@@ -1,6 +1,7 @@
 package gdrive
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -59,6 +60,7 @@ type driveFile struct {
 
 // driveSession is an upload session opened by the POST and consumed by the PUT.
 type driveSession struct {
+	id       string
 	name     string
 	mimeType string
 	parents  []string
@@ -88,6 +90,8 @@ type driveFake struct {
 	requests    []driveRequest
 	wrongSHA256 bool
 	status      int
+	full        bool // an upload answers Drive's 403 of a full account
+	rootTrashed bool
 }
 
 // newDriveFake starts an empty fake Drive that is closed with the test.
@@ -142,6 +146,13 @@ func (d *driveFake) trash(id string) bool {
 	return ok
 }
 
+// trashRoot moves the association's folder, which the fake holds outside files, to the trash.
+func (d *driveFake) trashRoot() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rootTrashed = true
+}
+
 // len is the number of files Drive holds, trashed ones included.
 func (d *driveFake) len() int {
 	d.mu.Lock()
@@ -170,6 +181,13 @@ func (d *driveFake) reportWrongSHA256(on bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.wrongSHA256 = on
+}
+
+// fill switches the quota fault.
+func (d *driveFake) fill(on bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.full = on
 }
 
 // answerEverything makes Drive answer status to every request and change
@@ -243,6 +261,7 @@ func (d *driveFake) answerUpload(r *http.Request, body []byte) driveAnswer {
 			return driveError(http.StatusBadRequest, "uploadType must be resumable")
 		}
 		var meta struct {
+			ID       string   `json:"id"`
 			Name     string   `json:"name"`
 			MimeType string   `json:"mimeType"`
 			Parents  []string `json:"parents"`
@@ -250,9 +269,19 @@ func (d *driveFake) answerUpload(r *http.Request, body []byte) driveAnswer {
 		if err := json.Unmarshal(body, &meta); err != nil {
 			return driveError(http.StatusBadRequest, "the metadata is not JSON: "+err.Error())
 		}
+		if d.full {
+			b, _ := json.Marshal(map[string]any{"error": map[string]any{
+				"code": 403, "errors": []map[string]any{{"domain": "global", "reason": "storageQuotaExceeded"}},
+			}})
+			return driveAnswer{status: http.StatusForbidden, contentType: "application/json; charset=UTF-8", body: b}
+		}
+		if _, taken := d.files[meta.ID]; taken {
+			return driveError(http.StatusConflict, "A file already exists with the provided ID.")
+		}
 		d.seq++
 		n := strconv.Itoa(d.seq)
 		d.sessions[n] = driveSession{
+			id:       meta.ID,
 			name:     meta.Name,
 			mimeType: meta.MimeType,
 			parents:  meta.Parents,
@@ -275,7 +304,7 @@ func (d *driveFake) answerUpload(r *http.Request, body []byte) driveAnswer {
 		}
 		sum := sha256.Sum256(reported)
 		f := &driveFile{
-			ID:             "file-" + n,
+			ID:             cmp.Or(s.id, "file-"+n),
 			HeadRevisionID: "rev-" + n,
 			Name:           s.name,
 			MimeType:       s.mimeType,
@@ -363,7 +392,15 @@ func (d *driveFake) inTrash(f *driveFile) bool {
 // answerFile is files.get, files.update and files.delete on one file.
 func (d *driveFake) answerFile(r *http.Request, body []byte) driveAnswer {
 	id := strings.TrimPrefix(r.URL.Path, driveFilesPath)
+	if id == "generateIds" {
+		d.seq++
+		b, _ := json.Marshal(map[string]any{"ids": []string{"gen-" + strconv.Itoa(d.seq)}})
+		return driveAnswer{status: http.StatusOK, contentType: "application/json; charset=UTF-8", body: b}
+	}
 	f, ok := d.files[id]
+	if !ok && id == driveFolder && r.Method == http.MethodGet {
+		return (&driveFile{ID: id, Trashed: d.rootTrashed}).answer(r.URL.Query().Get("fields"))
+	}
 	if !ok {
 		return driveError(http.StatusNotFound, "file not found: "+id)
 	}
@@ -408,6 +445,7 @@ func (f *driveFile) answer(fields string) driveAnswer {
 		"name":           f.Name,
 		"mimeType":       f.MimeType,
 		"parents":        f.Parents,
+		"appProperties":  f.AppProperties,
 		"headRevisionId": f.HeadRevisionID,
 		"sha256Checksum": f.SHA256Checksum,
 		"size":           strconv.FormatInt(f.Size, 10), // Drive sends int64 as a decimal string

@@ -46,6 +46,7 @@ func (s *GoogleConnections) Replace(ctx context.Context, c ports.GoogleConnectio
 			Scopes:                 c.Scopes,
 			DriveRootFolderID:      pgtype.Text{String: c.DriveRootFolderID, Valid: c.DriveRootFolderID != ""},
 			AuthorizedByAccountID:  pgtype.UUID{Bytes: c.AuthorizedBy, Valid: true},
+			MovedFromAccountEmail:  pgtype.Text{String: c.MovedFrom, Valid: c.MovedFrom != ""},
 		})
 	})
 }
@@ -84,6 +85,7 @@ func (s *GoogleConnections) Get(ctx context.Context, associationID uuid.UUID) (p
 		Scopes:                 row.Scopes,
 		DriveRootFolderID:      row.DriveRootFolderID.String,
 		AuthorizedBy:           row.AuthorizedByAccountID.Bytes,
+		MovedFrom:              row.MovedFromAccountEmail.String,
 		AuthorizedByEmail:      email,
 		CreatedAt:              row.CreatedAt.Time,
 	}, nil

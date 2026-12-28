@@ -33,7 +33,7 @@ const membership = {
   board_member_id: '00000000-0000-7000-8000-00000000b001',
   position: 'member',
 };
-const notConnected = { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null };
+const notConnected = { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null, move: null, left_files: [], moved_from_account_email: null };
 const connected = { ...notConnected, connected: true, google_account_email: 'osbb-storage@example.test', connected_at: '2026-11-10T10:00:00Z' };
 const application = {
   id: appId,

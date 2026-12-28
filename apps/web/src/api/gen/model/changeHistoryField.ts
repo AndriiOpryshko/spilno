@@ -34,6 +34,8 @@ export const ChangeHistoryField = {
   fund_bank_name: 'fund_bank_name',
   contribution_kopiyky: 'contribution_kopiyky',
   storage_account: 'storage_account',
+  storage_move_to: 'storage_move_to',
+  files_left_behind: 'files_left_behind',
   meeting_form: 'meeting_form',
   signers: 'signers',
   register_start_number: 'register_start_number',

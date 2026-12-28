@@ -22,6 +22,8 @@ ticket: ""
 
 > **Amended 2026-12-27 by [ADR-0019](./0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md):** documents uploaded to the library go to `spilno/Документи/`, and the web app previews a downloaded file from a `blob:` URL; the API still serves attachments only.
 
+> **Amended 2026-12-28** by [repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md): the association may change the Google account; spilno copies every file through itself into a new `spilno/` folder and then replaces the Drive file and revision ids in `files`. Our file id, sha256 and size stay. The copies in the old account are not deleted. A file is checked by our file id and sha256, not by Drive revision.
+
 ## Context
 
 The feature stores case documents and their versions, the PDF print copies and the signed scans, files up to 20 MB (PRD §6), at 15-20 protocols a year. The association keeps its documents in its Google Drive; the author's requirement is that all files stay on the association's Drive, with only metadata in Postgres. A locked protocol must keep the exact document versions it cited and its signed scan (AC-14, AC-17), a newer document version must flag the slots confirmed against it (AC-09), and a former member must see nothing (AC-19).

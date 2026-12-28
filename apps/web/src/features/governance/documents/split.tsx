@@ -12,6 +12,7 @@ import { Label, RequiredNote } from '@/components/ui/label';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
+import { useStorageMoving } from '@/features/identity/storage/storage-move';
 import { formatUah, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -58,6 +59,7 @@ export function SplitOffer({
   const id = useId();
   const queryClient = useQueryClient();
   const { selfHosted } = useRights(associationId);
+  const moving = useStorageMoving(associationId);
   const navigate = useNavigate();
   const router = useRouter();
   const [open, setOpen] = useState(true);
@@ -98,7 +100,7 @@ export function SplitOffer({
   const missing = allValid
     ? Array.from({ length: pages ?? 0 }, (_, i) => i + 1).filter((page) => !valid.some((r) => r!.first_page <= page && page <= r!.last_page))
     : [];
-  const problem = !allValid ? s.fixRanges : missing.length > 0 ? s.missingPages(missing.join(', ')) : undefined;
+  const problem = moving ? uk.storage.moving : !allValid ? s.fixRanges : missing.length > 0 ? s.missingPages(missing.join(', ')) : undefined;
 
   const failed = split.error as ProblemError | null;
   const { gone, code, named } = cardRefusal(failed);

@@ -22,6 +22,7 @@ type NewGoogleConnection struct {
 	Scopes            []string
 	DriveRootFolderID string
 	AuthorizedBy      uuid.UUID
+	MovedFrom         string // kept by a reconnect of the same account
 }
 
 // GoogleConnections keeps the association's Google connection with its refresh token sealed.
@@ -52,18 +53,27 @@ func (s *GoogleConnections) OpenToken(c ports.GoogleConnection) (string, error) 
 
 // Connect seals the refresh token and stores the connection, replacing the one the association had.
 func (s *GoogleConnections) Connect(ctx context.Context, c NewGoogleConnection) error {
+	row, err := s.seal(c)
+	if err != nil {
+		return err
+	}
+	return s.repo.Replace(ctx, row)
+}
+
+// seal is the row of a consent: a new id and the refresh token sealed.
+func (s *GoogleConnections) seal(c NewGoogleConnection) (ports.GoogleConnection, error) {
 	if c.RefreshToken == "" || c.AccountEmail == "" || len(c.Scopes) == 0 {
-		return ErrInvalidGoogleConnection
+		return ports.GoogleConnection{}, ErrInvalidGoogleConnection
 	}
 	sealed, err := s.cipher.Seal(c.RefreshToken)
 	if err != nil {
-		return err
+		return ports.GoogleConnection{}, err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return err
+		return ports.GoogleConnection{}, err
 	}
-	return s.repo.Replace(ctx, ports.GoogleConnection{
+	return ports.GoogleConnection{
 		ID:                     id,
 		AssociationID:          c.AssociationID,
 		AccountEmail:           c.AccountEmail,
@@ -73,7 +83,8 @@ func (s *GoogleConnections) Connect(ctx context.Context, c NewGoogleConnection) 
 		Scopes:                 strings.Join(c.Scopes, " "),
 		DriveRootFolderID:      c.DriveRootFolderID,
 		AuthorizedBy:           c.AuthorizedBy,
-	})
+		MovedFrom:              c.MovedFrom,
+	}, nil
 }
 
 // RefreshToken returns the association's refresh token in plain text. It answers

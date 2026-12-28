@@ -474,7 +474,7 @@ sequenceDiagram
 
 ### Flow 10: connecting the document storage
 
-Covers US-08 — AC-27, AC-28b, AC-25.
+Covers US-08 — AC-27, AC-28b, AC-25. Since 2026-12-28 the step «store the encrypted token» replaces the connection only for the first account, the same one, or an association without files; another account with files becomes a proposed move (Flow 15).
 
 ```mermaid
 sequenceDiagram
@@ -624,6 +624,67 @@ sequenceDiagram
     G-->>W: a page of entries
 ```
 
+**Flow 15: moving the files to another account — covers AC-27b, AC-60..AC-62, AC-64..AC-68, AC-70, AC-71** ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md))
+
+```mermaid
+sequenceDiagram
+    actor M as член правління or адміністратор
+    participant W as web
+    participant I as identity
+    participant G as governance
+    participant N as new Drive
+    participant O as old Drive
+    participant D as db
+    M->>W: consent with another account
+    W->>I: complete the storage connection
+    I->>D: files exist, keep the new account as a proposed move
+    I-->>W: both addresses, count and size
+    M->>W: confirm, naming the new address
+    W->>I: start the move
+    I->>D: lock the association, state running, clear old copy records, record the history
+    loop each file without a checked copy
+        G->>O: read name and folders
+        G->>N: reserve an id
+        G->>D: store the reserved id
+        G->>O: open the file
+        G->>N: upload the stream under the reserved id
+        alt the bytes match the record
+            G->>D: under the share lock, the move still running, record the copy
+        else missing or different
+            G->>D: record the problem, remove a differing copy
+        end
+    end
+    alt some files cannot be read
+        I->>D: state attention
+        M->>W: check again, finish without them, or cancel
+        opt finish without them
+            W->>I: complete, naming the new address and the listed files
+            I->>D: mark those files left in the connected account, state running
+            Note over G,N: the loop again, then the check and the switch, new problems wait for a person
+        end
+    else all copied
+        G->>N: check every copy
+        I->>D: one transaction, lock, swap the file ids, replace the connection, delete the move, record the history
+    end
+    opt a new file meanwhile
+        W->>G: add a document, or make a protocol PDF
+        G->>D: share lock, a move is running
+        G-->>W: refused, files are moving
+    end
+    opt cancel
+        M->>W: cancel
+        W->>I: cancel the move
+        I->>D: delete the move, its token and the copy records
+    end
+```
+
+The switch marks the records of files left behind with the old account. Such a record is permanent: later moves skip its
+file, a start, a check again and a cancel leave it, and only a move back into that account deletes it. A Google error
+keeps the move running: the pause grows from 1 to 64 s, the screen names the problem, a reconnect wakes it. The pause is
+per association, so a stuck move does not hold another's; a healthy one runs to its end first. A вимкнене ОСББ pauses.
+The API starts the runner with itself (not with `SPILNO_DEV_STORAGE`, which replaces the account at once) and stops it
+before the database pool closes; a restart continues from Postgres.
+
 ### Coverage: US/AC → flows
 
 | ID | Realized by (§6 heading) | How | Note |
@@ -637,6 +698,7 @@ sequenceDiagram
 | US-07 | `Flow 4: an association-scoped request through the middleware` | flow | |
 | US-08 | `Flow 10: connecting the document storage`, `Flow 11: attaching a document while the storage is not connected` | flow | |
 | US-09 | `Flow 12: my associations, the association card and the roster` | flow | |
+| US-13 | `Flow 15: moving the files to another account` | flow | added 2026-12-28 |
 | AC-01 | `Flow 1: filing a заявка на підключення` | flow | |
 | AC-02 | `Flow 1: filing a заявка на підключення`, `Flow 6: filing a запит на передачу` | branch | Flow 1 `alt invalid fields or term ended`, a term start later than the filing date being one of the broken fields; Flow 6 `alt invalid fields`; Flow 5 `else invalid fields` on a refile |
 | AC-03 | `Flow 2: the оператор records the check and approves a заявка` | flow | refused at the guard step `check recorded, codes equal, document named if needed` when no check is recorded |
@@ -675,7 +737,7 @@ sequenceDiagram
 | AC-25 | `Flow 4: an association-scoped request through the middleware`, `Flow 10: connecting the document storage` | branch | Flow 4 `else any change`; Flow 10 `alt association disabled` |
 | AC-26 | `Flow 4: an association-scoped request through the middleware` | branch | `alt registry read or signed copy download` |
 | AC-27 | `Flow 10: connecting the document storage` | flow | |
-| AC-27b | `Flow 10: connecting the document storage` | flow | the refusal is a guard step in the step «complete the storage connection», read in the same transaction as the write, with no branch of its own (the standing decision for guard steps); the 409 `identity.storage_has_files` is on `completeStorageConnection` |
+| AC-27b | `Flow 10: connecting the document storage`, `Flow 15: moving the files to another account` | flow | rewritten 2026-12-28: the proposal of a move |
 | AC-28 | `Flow 11: attaching a document while the storage is not connected` | flow | |
 | AC-28b | `Flow 10: connecting the document storage` | branch | `alt the address is a member's sign-in address`; the оператор sees the account in Flow 7, step `read the storage account of the association, for a transfer` |
 | AC-29 | `Flow 12: my associations, the association card and the roster` | flow | |
@@ -686,6 +748,8 @@ sequenceDiagram
 | AC-44, AC-48, AC-49 | no flow | - | added 2026-12-27: web only; the open tab is in the address, the required marks are on the forms |
 | AC-50, AC-52, AC-53, AC-55..AC-57 | `Flow 14: a change and its history` | flow | added 2026-12-28 |
 | AC-51, AC-54, AC-58, AC-59 | no flow | - | added 2026-12-28: the same list query, over versions that already exist and behind RLS |
+| AC-60..AC-62, AC-64..AC-68, AC-70, AC-71 | `Flow 15: moving the files to another account` | flow | added 2026-12-28 |
+| AC-63, AC-69 | no flow | - | added 2026-12-28: one read of the move; the identity guard of connecting the storage |
 
 Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A. Counted before US-10 and US-11.
 
@@ -714,10 +778,10 @@ Same VM and compose topology as board-protocol SAD §7 (`caddy`, `core-api`, `wo
 
 | Concept | Convention for this feature | Where defined |
 |---|---|---|
-| Errors | problem+json; codes from PRD §5.1: `identity.application_invalid`, `identity.signature_not_checked`, `identity.extract_code_mismatch`, `identity.association_already_connected`, `identity.application_already_open`, `identity.mismatch_needs_document`, `identity.reason_required`, `identity.application_not_pending`, `identity.not_operator`, `identity.operator_own_application`, `identity.association_not_connected`, `identity.association_state_unchanged`, `identity.association_disabled`, `identity.term_ended`, `identity.storage_account_personal`, `identity.storage_has_files`, `governance.drive_not_connected` (each registered once, in its context's `ErrorRegistry`); `identity.not_current_member` (existing) also answers another association's object and another person's application, so existence is not revealed | `internal/platform/httpapi`, PRD §5.1 |
+| Errors | problem+json; codes from PRD §5.1: `identity.application_invalid`, `identity.signature_not_checked`, `identity.extract_code_mismatch`, `identity.association_already_connected`, `identity.application_already_open`, `identity.mismatch_needs_document`, `identity.reason_required`, `identity.application_not_pending`, `identity.not_operator`, `identity.operator_own_application`, `identity.association_not_connected`, `identity.association_state_unchanged`, `identity.association_disabled`, `identity.term_ended`, `identity.storage_account_personal`, `identity.storage_move_running`, `identity.storage_move_changed`, `identity.storage_move_not_found`, `governance.drive_not_connected`, `governance.storage_moving` (each registered once, in its context's `ErrorRegistry`); `identity.not_current_member` (existing) also answers another association's object and another person's application, so existence is not revealed | `internal/platform/httpapi`, PRD §5.1 |
 | Authentication | OIDC sign-in for any verified address; server-side session; no session → `identity.session_required` | board-protocol ADR-0003, ADR-0004 |
 | Authorization | PRD §10 matrix. Association-scoped paths: middleware → session → `governance.CurrentMember(association, email, today Europe/Kyiv)` (a non-member gets `identity.not_current_member` whatever the state, AC-07) → association state → actor. Applicant paths (`/identity/applications`): own records by account. Operator paths (`/identity/operator/...`): session address equals `SPILNO_OPERATOR_EMAIL`, else `identity.not_operator`. The two grants are independent: the оператор role is asked on operator paths only and adds nothing on an association path, where an оператор off the roster gets `identity.not_current_member` like anyone and an оператор on the roster is a member with a member's rights (AC-16b); approve and reject refuse an application whose applicant account is the acting оператор's with `identity.operator_own_application` (AC-16c) — the guard compares accounts, a second sign-in account of the same person is not recognised (§11) | ADR-0001, ADR-0002, ADR-0004, ADR-0009 |
-| Association scope | path parameter `association_id`, never the body; RLS on every association-owned table; explicit filters kept. Amended 2026-11-17, reworded 2026-11-18: every association-scoped `multipart/form-data` operation of the contract (a test walks it) and the operations that call an outside service (`downloadFile`, `completeStorageConnection`) do outside I/O, so the middleware checks them in a short transaction, commits, and their handlers open their own association transactions with `platform/db.InScope`; every other operation runs in the middleware's one transaction | ADR-0002, ADR-0003 (amended 2026-11-17) |
+| Association scope | path parameter `association_id`, never the body; RLS on every association-owned table; explicit filters kept. Amended 2026-11-17, reworded 2026-11-18: every association-scoped `multipart/form-data` operation of the contract (a test walks it) and the operations that call an outside service (`downloadFile`, `completeStorageConnection`; since 2026-12-28 `startStorageMove`, `cancelStorageMove` and `completeStorageMove` open their own transactions too, to wake the runner after the commit) do outside I/O, so the middleware checks them in a short transaction, commits, and their handlers open their own association transactions with `platform/db.InScope`; every other operation runs in the middleware's one transaction | ADR-0002, ADR-0003 (amended 2026-11-17) |
 | Disabled association | actor carries `read_only`; only the registry read and signed-copy download operations pass; everything else `identity.association_disabled` with the reason | ADR-0007 |
 | Validation | OpenAPI validator (422) + `domain.Validate()` naming every broken field of a заявка or a запит at once (ЄДРПОУ 8 digits, name, address, the applicant's full name, position голова правління only, term start present and not later than the filing date, extract attached); the document relied on is a typed reference of up to 500 characters, no file (AC-12) | CLAUDE.md, PRD AC-02 |
 | Name comparison | `identity/domain`: the applicant's typed full name, the signer and the керівник are the same person when equal after ignoring letter case, extra spaces, the form of the apostrophe and the order of the words; any other difference is a розбіжність імен. Computed from the stored values when the check is recorded and on every read (Flows 2, 7); nothing levelled is stored | PRD AC-11 |
@@ -725,7 +789,7 @@ Same VM and compose topology as board-protocol SAD §7 (`caddy`, `core-api`, `wo
 | Migrations | goose; new identity tables; `associations` + ЄДРПОУ (unique, nullable), address, state; `board_member_revisions` + position, decision reference (a re-seat stores no date of its own: «голова from <date>» is the `term_start` of the filing that the referenced decision decided, AC-19; no further column); `finance.contracts` + `association_id` in 3 steps; `accounts.association_id` dropped in 3 steps; RLS policies and roles | ADR-0003, ADR-0004, ADR-0005, ADR-0006 |
 | Audit / immutability | filings, checks, decisions and state changes are insert-only rows with author and time; the extract table is insert-only by privilege (no trigger); a decided application changes only by a new filing or decision | ADR-0005, PRD §6 Integrity |
 | Files | extract: one file ≤ 5 MB — a PDF with the signature inside or a signed container that holds the PDF (`.p7s`, ASiC-E), never a separate signature file — content-sniffed, stored as uploaded with sha256, downloaded only by the оператор and the applicant as attachment; case files unchanged (board-protocol ADR-0005) | ADR-0005, PRD §6 |
-| Storage connection | in-app OAuth consent by a current член правління; refused when the Google address is a member's sign-in address; a later connection of the same account (letter case ignored) replaces the record, and of another account only while the association has no file, else 409 `identity.storage_has_files` (AC-27b); no file is ever moved (PRD §8, closed 2026-11-17) | ADR-0008, PRD §8 |
+| Storage connection | in-app OAuth consent by a current член правління or the admin; refused when the Google address is a member's sign-in address; a later connection of the same account (letter case ignored) replaces the record; another account replaces it at once while the association has no file, else it is a proposed move that copies every file and then replaces the record ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md), AC-27b, AC-60..AC-71) | ADR-0008, repo ADR 0011 |
 | Dates | terms are calendar dates in Europe/Kyiv; a term start later than the filing date is refused (AC-02), so the day before the new term start is always before the approval; a term end earlier than the filing date is refused, a term that ends on the filing date is in force and a missing term end is accepted (AC-30); the previous голова's whole entry ends the day before the new term start (AC-19), but never earlier than the first day of that entry — reachable when a competing запит with an earlier term start is approved later (AC-19b); product owner 2026-11-10, PRD AC-19 to be completed with this rule | PRD AC-02, AC-19, AC-19b, AC-30 |
 | Observability | OTel spans; metrics in §7; logs never carry the extract, the РНОКПП or the reason text | repo convention |
 | i18n | UI in Ukrainian; messages of PRD §5.1 verbatim | CONTEXT.md |
@@ -791,7 +855,7 @@ ADR files: `docs/features/association-onboarding/adr/NNNN-<decision>.md`. Repo-l
 | The data model, the API contract delta and its sync report predate the 2026-11-10 clarification: the contract has no `identity.operator_own_application` and no refusal of a term start after the filing date | Medium | `/ao-api-forge association-onboarding --reconcile` and a drift check of `data-model.md` before `/sdlc:break-tasks`; no new table or column follows from this pass | Andrii Opryshko |
 | Open architectural decision: how many associations actually wait to join (Reach) | Open question | Resolve before 2026-12-01; sizing only, no design change below ~20 associations | Andrii Opryshko |
 | Open architectural decision: how long rejected заявки and their extracts are kept | Open question | Resolve before implementation; default ≥ 5 years like all decisions (PRD §8) | Andrii Opryshko |
-| Open architectural decision: who may replace a connected document storage, and what happens to the files kept on the old account | Open question | Resolve before implementation of rollout step 4; default: any член правління connects another account under AC-27 and AC-28b, the new connection replaces the record (ADR-0008) and files are not moved (PRD §8) | Andrii Opryshko |
+| Moving the files runs in one goroutine of the one API process, one file at a time | Low | state in Postgres, so a restart continues; a worker can take the loop over (board-protocol T14); repo ADR 0011 | Andrii Opryshko |
 
 **Accepted debt:** no automatic КЕП verification or extract parsing (ADR-0005); one оператор configured by environment, no operator roles (ADR-0001); with a single оператор their own filing is never decided (ADR-0009).
 

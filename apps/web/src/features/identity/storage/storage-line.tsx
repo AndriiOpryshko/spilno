@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef } from 'react';
 
-import { completeStorageConnection, getGetStorageConnectionQueryKey, getStartStorageConnectionUrl, useGetStorageConnection } from '@/api/gen/endpoints/identity/identity';
+import { completeStorageConnection, getGetSessionQueryOptions, getGetStorageConnectionQueryKey, getStartStorageConnectionUrl, useGetStorageConnection } from '@/api/gen/endpoints/identity/identity';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Skeleton } from '@/components/ui/skeleton';
 import { InlineAlert } from '@/features/governance/inline-alert';
@@ -12,14 +12,18 @@ import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
+import { movingOf, refused, StorageMoveSection } from './storage-move';
+
 export const storageFlowKey = 'storage-flow-association-id';
 // Set when the consent was started on the settings page; without it the way back is the card.
 const storageFromSettingsKey = 'storage-flow-from-settings';
 const startedOnSettings = () => sessionStorage.getItem(storageFromSettingsKey) !== null;
 
+const storageTab = (associationId: string) => ({ to: '/o/$associationId/settings', params: { associationId }, search: { tab: 'storage' } }) as const;
+
 const wayBack = (associationId: string) =>
   startedOnSettings()
-    ? ({ to: '/o/$associationId/settings', params: { associationId }, search: { tab: 'storage' } } as const)
+    ? storageTab(associationId)
     : ({ to: '/o/$associationId/association', params: { associationId } } as const);
 
 function BackToStart({ associationId, label }: { associationId: string; label?: string }) {
@@ -33,7 +37,8 @@ function BackToStart({ associationId, label }: { associationId: string; label?: 
 export function StorageLine({ associationId, fromSettings }: { associationId: string; fromSettings?: boolean }) {
   const connection = useGetStorageConnection(associationId);
   const { canManage, selfHosted } = useRights(associationId);
-  if (connection.isError) {
+  // A passing failure of a poll keeps the section and its open window on the last answer.
+  if (connection.isError && (!connection.data || refused(connection.error))) {
     const { status, info } = connection.error as { status?: number; info?: { code?: string } };
     // The layout owns the suspended notice of a вимкнене ОСББ.
     if (status === 403 && info?.code === 'identity.association_disabled') return null;
@@ -42,7 +47,9 @@ export function StorageLine({ associationId, fromSettings }: { associationId: st
     return <RequestFallback error={connection.error} onRetry={() => void connection.refetch()} />;
   }
   if (!connection.data) return <Skeleton className="h-5 w-48" />;
-  const { connected, google_account_email: email, has_files: hasFiles } = connection.data.data;
+  const { connected, google_account_email: email, move, left_files: left, moved_from_account_email: movedFrom } = connection.data.data;
+  // A hosted installation has no storage tab, so its card shows everything.
+  const full = fromSettings || !selfHosted;
   const remember = () => {
     sessionStorage.setItem(storageFlowKey, associationId);
     if (fromSettings) sessionStorage.setItem(storageFromSettingsKey, '1');
@@ -54,19 +61,31 @@ export function StorageLine({ associationId, fromSettings }: { associationId: st
     </a>
   );
   return (
-    <div className="flex flex-wrap items-center gap-x-2">
-      {connected ? (
-        <>
-          <p>{uk.storage.line(email ?? '')}</p>
-          {selfHosted && canManage && start(hasFiles ? uk.storage.reconnectSame : uk.storage.reconnectOrChange)}
-        </>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-2">
+        {connected ? (
+          <>
+            <p>{uk.storage.line(email ?? '')}</p>
+            {/* While a move is proposed or runs, its own links say which account to consent. */}
+            {selfHosted && canManage && !move && start(uk.storage.reconnectOrChange)}
+          </>
+        ) : (
+          <>
+            <p>{uk.storage.lineNotConnected}</p>
+            {canManage && start(uk.storage.connect)}
+          </>
+        )}
+        <InfoHint>{selfHosted ? uk.storage.reconnectHint : uk.storage.hint}</InfoHint>
+      </div>
+      {full ? (
+        <StorageMoveSection associationId={associationId} connection={connection.data.data} canManage={canManage} consent={start} />
       ) : (
-        <>
-          <p>{uk.storage.lineNotConnected}</p>
-          {canManage && start(uk.storage.connect)}
-        </>
+        (move || movedFrom || left?.length > 0) && (
+          <Link className="underline" to="/o/$associationId/settings" params={{ associationId }} search={{ tab: 'storage' }}>
+            {movingOf(connection.data.data) ? uk.storage.move.details : move ? uk.storage.move.proposedLink(move.google_account_email) : uk.storage.move.historyLink}
+          </Link>
+        )
       )}
-      <InfoHint>{selfHosted ? uk.storage.reconnectHint : uk.storage.hint}</InfoHint>
     </div>
   );
 }
@@ -77,9 +96,11 @@ export function StorageCallback({ associationId, code, state }: { associationId:
   const sent = useRef(false);
   const complete = useMutation({
     mutationFn: () => completeStorageConnection(associationId, { code, state }),
-    onSuccess: async () => {
+    onSuccess: async (response) => {
       await queryClient.invalidateQueries({ queryKey: getGetStorageConnectionQueryKey(associationId) });
-      await navigate(wayBack(associationId));
+      // A proposal waits for a decision in the settings, wherever the consent started (AC-60).
+      const session = response.data.move?.state === 'proposed' ? await queryClient.ensureQueryData(getGetSessionQueryOptions()).catch(() => undefined) : undefined;
+      await navigate(session?.data.hosted === false ? storageTab(associationId) : wayBack(associationId));
     },
   });
   const { mutate } = complete;
@@ -93,7 +114,13 @@ export function StorageCallback({ associationId, code, state }: { associationId:
   const { status, info } = complete.error as { status?: number; info?: { code?: string } };
   const boardOnly = boardOnlyText(complete.error);
   if (boardOnly) return <InlineAlert title={boardOnly} />;
-  if (info?.code === 'identity.storage_has_files') return <StorageHasFiles associationId={associationId} />;
+  if (info?.code === 'identity.storage_move_running') {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-8">
+        <InlineAlert title={uk.storage.move.running} action={<BackToStart associationId={associationId} />} />
+      </div>
+    );
+  }
   if (info?.code !== 'identity.storage_account_personal') {
     // A refusal of the request itself (a bad or replayed state, a refused code, a вимкнене ОСББ): the code is
     // single-use, so reading it again cannot help; the way out is to start over from the card.
@@ -113,21 +140,6 @@ export function StorageCallback({ associationId, code, state }: { associationId:
       <InlineAlert title={uk.storage.personalAccount} />
       <StorageLine associationId={associationId} fromSettings={startedOnSettings()} />
       {startedOnSettings() && <BackToStart associationId={associationId} />}
-    </div>
-  );
-}
-
-// Another account was refused because the association already has files: name the account that keeps them.
-function StorageHasFiles({ associationId }: { associationId: string }) {
-  const connection = useGetStorageConnection(associationId);
-  const email = connection.data?.data.google_account_email ?? '';
-  if (!connection.data && !connection.isError) return <Skeleton className="m-8 h-24 max-w-md" />;
-  return (
-    <div className="mx-auto max-w-2xl px-4 py-8">
-      <InlineAlert
-        title={uk.storage.hasFiles(email)}
-        action={<BackToStart associationId={associationId} />}
-      />
     </div>
   );
 }

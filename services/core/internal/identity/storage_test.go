@@ -35,6 +35,8 @@ type storageT33Env struct {
 	allowPersonal func(email string) // wires the storage again with this member address allowed
 	srv           *httptest.Server
 	pool          *pgxpool.Pool
+	idm           *identity.Module
+	gov           *governance.Module
 	a, b          string
 	cookies       map[string]*http.Cookie
 	ids           map[string]uuid.UUID // account id by person
@@ -112,6 +114,10 @@ func newStorageT33EnvWithRoutes(t *testing.T, extra func(gov *governance.Module,
 		t.Fatal(err)
 	}
 	gov := governance.New(pool, idm.HasStorageConnection, actorAccess)
+	// As cmd/api wires them.
+	gov.WithStorageHold(idm.HoldStorage)
+	idm.RecordChanges(gov.RecordChange)
+	env.idm, env.gov = idm, gov
 	env.allowPersonal = func(email string) {
 		idm.EnableStorageConnection(identity.StorageConnectionConfig{
 			Consent:         google.Consent{OAuth: oauth, DriveURL: gfake.URL + "/drive/v3"},
@@ -669,7 +675,7 @@ func (e *storageT114Env) download(t *testing.T, as, assoc string, file uuid.UUID
 	return status, body
 }
 
-func TestStorageConnectionRefusesAnotherAccountWhileFilesExist(t *testing.T) { // AC-26, AC-27
+func TestStorageConnectionKeepsAnotherAccountAsAProposalWhileFilesExist(t *testing.T) { // AC-27b, AC-60
 	env := newStorageT114Env(t)
 	if status, body := env.complete(t, "member", env.a, "c1", env.start(t, "member", env.a)); status != 201 {
 		t.Fatalf("first connection: status %d, body %s", status, body)
@@ -692,28 +698,22 @@ func TestStorageConnectionRefusesAnotherAccountWhileFilesExist(t *testing.T) { /
 		t.Errorf("unconnected = %s, want has_files false", body)
 	}
 	if status, body := env.download(t, "member", env.a, fileID); status != 200 || !bytes.Equal(body, content) {
-		t.Fatalf("download before the refusal: status %d, body %q; want 200 and the stored bytes", status, body)
+		t.Fatalf("download before the proposal: status %d, body %q; want 200 and the stored bytes", status, body)
 	}
 	before := env.rows(t, env.a)
 
 	env.driveEmail = "second@example.test"
 	status, body := env.complete(t, "other", env.a, "c2", env.start(t, "other", env.a))
-	if status != http.StatusConflict || assocStateProblemCode(body) != "identity.storage_has_files" {
-		t.Errorf("another account with a file: status %d code %q, want 409 identity.storage_has_files; body %s", status, assocStateProblemCode(body), body)
-	}
-	// The detail explains this refusal, not the personal-account one the same 409 also carries.
-	var problem struct {
-		Detail string `json:"detail"`
-	}
-	_ = json.Unmarshal(body, &problem)
-	if !strings.Contains(problem.Detail, "files") || strings.Contains(problem.Detail, "sign-in account") {
-		t.Errorf("detail = %q, want it to say the storage already has files", problem.Detail)
+	got := decodeConnection(t, body)
+	if status != http.StatusCreated || got.Email != "osbb@example.test" || got.Move == nil || got.Move.State != "proposed" ||
+		got.Move.Email != "second@example.test" || got.Move.FilesTotal != 3 || got.Move.BytesTotal < int64(len(content)) || got.Move.FilesCopied != 0 {
+		t.Errorf("another account with a file: status %d, body %s; want the old account with a proposed move", status, body)
 	}
 	if after := env.rows(t, env.a); len(after) != 1 || len(before) != 1 || after[0] != before[0] {
-		t.Errorf("rows after the refusal = %v, want the connection unchanged %v", after, before)
+		t.Errorf("rows after the proposal = %v, want the connection unchanged %v", after, before)
 	}
 	if status, body := env.download(t, "member", env.a, fileID); status != 200 || !bytes.Equal(body, content) {
-		t.Errorf("download after the refusal: status %d, body %q; want 200 and the stored bytes", status, body)
+		t.Errorf("download after the proposal: status %d, body %q; want 200 and the stored bytes", status, body)
 	}
 }
 

@@ -95,6 +95,8 @@ type caseTrash struct {
 	Files []string
 }
 
+func (d *caseDrive) CheckRoot(context.Context) error { return nil }
+
 func (d *caseDrive) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
 	if d.hang {
 		<-ctx.Done()
@@ -209,6 +211,13 @@ func (d *caseDrive) Stat(_ context.Context, id string) (ports.FileStatus, error)
 
 func (d *caseDrive) SetReadOnly(context.Context, string) error { return nil }
 func (d *caseDrive) Untrash(context.Context, string) error     { return nil }
+func (d *caseDrive) ReserveID(context.Context) (string, error) { panic("unused") }
+func (d *caseDrive) Locate(context.Context, string) (string, []ports.Folder, error) {
+	panic("unused")
+}
+func (d *caseDrive) UploadAs(context.Context, string, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
+	panic("unused")
+}
 
 type caseEnv struct {
 	gov            *governance.Module

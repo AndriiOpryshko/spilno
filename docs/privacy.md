@@ -60,6 +60,11 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 - The key Google issues for access to Drive: in the same database, encrypted.
 - When the web server cannot reach the program, its error log records the request's address without the query string, so
   without search text or a sign-in code.
+- When the board or the admin changes the Drive account, spilno copies every document, protocol PDFs included, through its server to the folder
+  `spilno` of the new account; the server does not keep a copy. Until the move ends, the database holds the encrypted
+  access keys of **both** accounts and both addresses. The files **stay in the old account**: spilno deletes nothing
+  there, and keeps its address to say so, and, for a file left behind, the address of the account it stayed in. After a cancel, the copies already made **stay in the new account**. Remove
+  them by hand on Drive.
 
 ## History of changes
 
@@ -68,7 +73,7 @@ email of the person who made a change, and the **old and new values** in full:
 
 - the association's name, ЄДРПОУ, address, phone, mail, IBAN and bank;
 - the fund with its account, and the managing company with its code and fee;
-- the connected Google Drive account's address (never a key or token);
+- the connected Google Drive account's address, and the account a move was started to or cancelled for (never a key or token);
 - protocol settings and decision templates;
 - names, sign-in emails, positions and terms of the board roster;
 - file names and card values of documents, also of **deleted** ones (the files go to your Drive's trash, which Google empties after 30 days).
@@ -86,7 +91,9 @@ Nobody except Google, whose services keep the files, sign you in and, when you a
 
 ## How to stop it
 
-Remove spilno's access at <https://myaccount.google.com/connections>: it can no longer reach your Drive. The files stay
+Remove spilno's access at <https://myaccount.google.com/connections> (after a change of account, for each of the two):
+it can no longer reach your Drive. After a move is cancelled too, spilno deletes its token for the new account, but the
+access must be removed there by hand. The files stay
 on your Drive, and you can delete them there. To delete the data in the database, ask the admin of your installation: the data
 is on their server. Questions about the program itself go to <https://github.com/AndriiOpryshko/spilno/issues>, without
 personal details.

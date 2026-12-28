@@ -22,6 +22,8 @@ ticket: ""
 
 > **Amended 2026-12-28 (product owner):** the registry no longer shows a `withdrawn` row in any form, and no number is shown for a withdrawn protocol (PRD AC-114); numbering itself is specified by the work on the protocol number (US-18, PR #109). The stored snapshot is unchanged.
 
+> **Amended 2026-12-28** by [repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md): files may move to another Google account. The snapshot and its fingerprint are untouched; the Drive file and revision ids inside it are history, as of lock. The nightly check finds a pinned file by its file id in `files`, asks Drive about the id recorded there now and compares sha256; it no longer compares the revision with the snapshot.
+
 ## Context
 
 Once the signed scan and the meeting facts are uploaded, the protocol is locked (AC-14) and nothing about it may change (AC-17): not its text, its meeting facts or its signed copy. PRD §6 requires 0 changes after lock, checked by a periodic fingerprint comparison with an alert on mismatch, and requires that locked and withdrawn protocols, print copies and scans are kept ≥ 5 years and never hard-deleted. The registry and search read locked protocols; a withdrawn protocol is an internal record that must not change either (CONTEXT «знятий з розгляду»).

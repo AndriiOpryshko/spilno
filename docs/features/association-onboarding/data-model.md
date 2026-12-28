@@ -162,7 +162,9 @@ erDiagram
 | `application_filings` | identity | application | new | - |
 | `application_checks` | identity | application | new | - |
 | `application_decisions` | identity | application | new | governance (`board_member_revisions.decision_id`) |
-| `google_connections` | identity | association | existing (RLS added) | - |
+| `google_connections` | identity | association | existing (RLS added; + `moved_from_account_email`, T138) | - |
+| `storage_moves` | identity | association | new (T138, RLS) | - |
+| `file_moves` | governance | association | new (T138, RLS) | - |
 | `association_requisites` | identity | association | new (T137, RLS) | - |
 | `association_funds` | finance | fund | new (T137, RLS); see [contract-uah-equivalent](../contract-uah-equivalent/data-model.md) | - |
 | `change_records` | governance | association | new (T140, RLS) | - |
@@ -219,6 +221,51 @@ The history of changes that are not kept as versions of their own rows ([repo AD
 
 Index `(association_id, created_at DESC, id DESC)`. `UPDATE` revoked from `spilno_app`; rows older than 3 years are
 deleted.
+
+### `storage_moves` (identity) — new (T138, live `00075`)
+
+The account the files are moving to, beside the working connection ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)).
+
+| Column | Type | Constraints | Origin | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | - | the runner checks that this very move is still running before it records a copy |
+| `association_id` | `UUID` | NOT NULL, FK → `associations(id)`, UNIQUE | AC-60 | one move per association; RLS, `FORCE` |
+| `google_account_email`, `refresh_token_ciphertext`, `refresh_token_nonce`, `encryption_key_id`, `scopes`, `drive_root_folder_id`, `authorized_by_account_id` | as in `google_connections` (`00011`) | | AC-60 | the new account's consent |
+| `state` | `VARCHAR(16)` | NOT NULL | AC-60..AC-66 | `proposed` / `running` / `attention`; transitions in Go |
+| `problem` | `VARCHAR(32)` | NULL | AC-64, AC-68 | `source_access_lost` / `target_access_lost` / `target_full` / `storage_unavailable` |
+| `started_by_account_id` | `UUID` | NULL, FK → `accounts(id)` | AC-70 | author of the switch: who started the move, or who finished it without the unreadable files; a check again keeps it |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
+
+Deleted by the switch and by a cancel, the token with it.
+
+`google_connections` gains `moved_from_account_email VARCHAR(320) NULL` (AC-65): the account the last move left; kept
+by a reconnect of the same account.
+
+### `file_moves` (governance) — new (T138, live `00076`)
+
+| Column | Type | Constraints | Origin | Notes |
+|---|---|---|---|---|
+| `file_id` | `UUID` | PK, FK → `files(id)` `ON DELETE CASCADE` | AC-61 | |
+| `association_id` | `UUID` | NOT NULL | rules | RLS, `FORCE`; indexed |
+| `drive_file_id` | `VARCHAR(128)` | NULL | AC-64 | id reserved in the new account, stored before the upload |
+| `drive_revision_id` | `VARCHAR(128)` | NULL | AC-65 | set = copied and checked |
+| `problem` | `VARCHAR(16)` | NULL | AC-66 | `missing` / `changed` / `refused` |
+| `left_in_account_email` | `VARCHAR(320)` | NULL | AC-66 | set by a completion: the account the file stays in; permanent once the switch is done |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
+
+A completion sets `left_in_account_email` to the connected account on the accepted unreadable files; the switch follows
+another check of the copies, deletes the rows of the copied files and those left in the account it switches to. Rows
+left in the currently connected account exist only between a completion and the switch: a cancel and a check again drop
+them, and they are not listed yet. A row left in another account survives a start, a check again and a cancel; its file
+is not counted, not copied and does not block a later move. These rows are `StorageConnection.left_files`.
+
+`cases.drive_folder_id` and `protocols.drive_folder_id` are written by no code and are not touched by a move.
+
+### Lock of the storage (T138)
+
+The `associations` row. A change of the connection or of the move takes `FOR NO KEY UPDATE`; everything that uses the
+storage takes `FOR SHARE` before any document or protocol lock. An upload, and an action that makes a protocol PDF, takes it when
+it starts and again as the first statement of the transaction that records the file.
 
 ### `association_state_changes` (identity) — new, insert-only
 
@@ -355,7 +402,20 @@ Row-level security with the own-entry clause (ADR-0003). `idx_board_member_revis
 | `idx_association_state_changes_association_created` | `association_state_changes` | `(association_id, created_at DESC, id DESC)` | btree | `ListStateChanges`; FK |
 | `idx_board_member_revisions_sign_in_email` | `board_member_revisions` | `(sign_in_email)` | btree, CONCURRENTLY | none: the queries compare `lower(sign_in_email)`; dropped in a later release |
 | `idx_board_member_revisions_lower_sign_in_email` | `board_member_revisions` | `(lower(sign_in_email))` | btree on an expression, CONCURRENTLY | `MembershipsOf`; own-entry clause of the RLS policy |
+| `uq_storage_moves_association_id` | `storage_moves` | `(association_id)` | unique | one move per association; `GetStorageMove`; FK |
+| `idx_storage_moves_authorized_by`, `idx_storage_moves_started_by` | `storage_moves` | the two account columns | btree | FK |
+| `idx_file_moves_association_id` | `file_moves` | `(association_id)` | btree | the copies of one move; FK `file_id` is the PK |
 | `idx_files_association_id` | `files` | `(association_id)` | btree, CONCURRENTLY | `AssociationHasFiles` |
+| get, upsert and delete the move; set its state and problem | identity | AC-60, AC-61, AC-64, AC-67 | `association_id = $1` | `uq_storage_moves_association_id` |
+| look for a running move | identity | the runner | the association ids, then the query above for each | `uq_storage_moves_association_id` |
+| the files still to copy, their totals and problems | governance | AC-63, AC-66 | `files` of the association `LEFT JOIN file_moves ON file_id` | `idx_files_association_id`, PK of `file_moves` |
+| reserve an id, record a copy or a problem, clear rows | governance | AC-61, AC-64, AC-66 | by `file_id`, or `association_id = $1` | PK, `idx_file_moves_association_id` |
+| mark the left files (completion), forget those left in the new account (switch) | governance | AC-66 | `UPDATE` by `file_id = ANY(files)`; `DELETE` by `lower(left_in_account_email)` | `idx_file_moves_association_id` |
+| the files left behind | governance | AC-66 | `file_moves` with `left_in_account_email`, joined to `files` and `case_documents` | `idx_file_moves_association_id` |
+| swap the ids of `files` to the copies, drop their rows | governance | AC-65 | `UPDATE files … FROM file_moves`, then `DELETE` of the copied rows, in the switch transaction | PK, `idx_file_moves_association_id` |
+| set the account left | identity | AC-65 | `association_id = $1` | `uq_google_connections_association_id` |
+| association ids for the runner | identity | the runner | `associations ORDER BY id` | PK |
+| lock the association row | identity | AC-71 | `id = $1 FOR SHARE` / `FOR NO KEY UPDATE` | PK |
 | `idx_contracts_association_created` | `contracts` | `(association_id, created_at DESC, id DESC)` | btree, CONCURRENTLY | `ListContracts` |
 
 ## Query -> index map
@@ -385,7 +445,7 @@ Row-level security with the own-entry clause (ADR-0003). `idx_board_member_revis
 | `CurrentMember` | governance | Flow 4 / AC-07 | `association_id = $1 AND sign_in_email = $2` (latest revision, term covers today) | existing `idx_board_member_revisions_association_email` |
 | `MembershipsOf` | governance | AC-04d | `lower(sign_in_email) = lower($1)` on the latest visible revision of each entry; with no association set the RLS own-entry clause `lower(sign_in_email) = lower(app.actor_email)` selects the rows | `idx_board_member_revisions_lower_sign_in_email` (bitmap scan through the policy; plan pinned by `governance/roster_index_test.go`) |
 | `MemberSignInAddresses` | governance | AC-28b | `association_id = $1` | existing `idx_board_member_revisions_association_email` |
-| `AssociationHasFiles` | governance | AC-27b | `EXISTS (SELECT 1 FROM files WHERE association_id = $1)`, in the association's transaction before the connection row is written | `idx_files_association_id` (file 23, live `00051`); the RLS policy of `files` adds the same `association_id` test |
+| `AssociationHasFiles` | governance | AC-27b, AC-60 | `EXISTS (SELECT 1 FROM files WHERE association_id = $1)`, in the association's transaction before the connection row is written | `idx_files_association_id` (file 23, live `00051`); the RLS policy of `files` adds the same `association_id` test |
 | `SeatHead`, `EndTerm` | governance | Flows 2, 3 / AC-08, AC-19 | insert revision | PK; existing `idx_board_member_revisions_member_created` for the latest revision |
 | `GetEntryOfDecision` | identity | Flow 3 / AC-19, AC-19b | revisions with `association_id = $1 AND decision_id = $2`, the first one of each `board_member_id` (`DISTINCT ON … ORDER BY board_member_id, created_at, id`); the member whose first such revision is the latest is the entry the decision seated; then that member's latest revision (`LIMIT 1`, `ORDER BY created_at DESC, id DESC`). A later edit copies `decision_id` into more revisions and moves no first one (ADR-0006, amended 2026-11-17) | `idx_board_member_revisions_association_email` by its `association_id` prefix (the RLS policy adds the same test); `idx_board_member_revisions_member_created` for the latest revision. No index on `decision_id`: one association's revisions are tens of entries with a few revisions each, and the query runs once per approval |
 | `ListCardHistory` | identity | Flow 12 / AC-20, AC-29 | decisions `association_id = $1 AND outcome = 'approved'` joined to the entry each one ended (the member whose first revision carrying the decision precedes the first such revision of another member; that member's latest `full_name`), `UNION ALL` the state changes, `ORDER BY occurred_at DESC` | `idx_application_decisions_association_created` for the decisions; `idx_association_state_changes_association_created` for the state changes; the revisions by the `association_id` prefix as above, no index on `decision_id` (card read, small association) |
@@ -409,7 +469,10 @@ Row-level security with the own-entry clause (ADR-0003). `idx_board_member_revis
 | `identity.term_ended` | invariant | app only | date comparison on filing |
 | `identity.association_not_connected` | invariant | app only | lookup by `edrpou` |
 | `identity.storage_account_personal` | invariant | app only | cross-context (governance addresses) |
-| `identity.storage_has_files` | conflict | app only | cross-context (governance `AssociationHasFiles`, `idx_files_association_id`) vs `google_connections.google_account_email` |
+| `identity.storage_move_running` | conflict | app only | the state of `storage_moves` |
+| `identity.storage_move_changed` | conflict | app only | address, state or set of unreadable files differs from what the person saw |
+| `identity.storage_move_not_found` | not found | app only | no `storage_moves` row |
+| `governance.storage_moving` | conflict | app only + row lock | the `associations` row, `FOR SHARE` |
 | `identity.association_disabled`, `identity.not_operator`, `identity.not_current_member` | authorization | app only + RLS | RLS hides rows of other associations (ADR-0003) |
 | `governance.drive_not_connected` | invariant | app only | no `google_connections` row |
 
@@ -440,6 +503,8 @@ Row-level security with the own-entry clause (ADR-0003). `idx_board_member_revis
 | 21 | `NNNNN_enable_rls_identity_state_changes.sql` | RLS on `association_state_changes` (added in T20) | - | #48 (planned: PR 3) | drop policy, disable | - |
 | 22 | `NNNNN_index_board_member_revisions_lower_sign_in_email.sql` | index on `lower(sign_in_email)`, concurrently (added in T59) | - | review follow-up (T59) | drop index | - |
 | 23 | `NNNNN_index_files_association_id.sql` | index on `files(association_id)`, concurrently (added in T114) | - | second re-review follow-up (T114) | drop index | - |
+| 26 | `NNNNN_create_storage_moves.sql` | new table with RLS; `google_connections.moved_from_account_email` | expand | T138 (live `00075`) | drop column, drop table | - |
+| 27 | `NNNNN_create_file_moves.sql` | new table with RLS | expand | T138 (live `00076`) | drop table | - |
 
 ### Delivery: one release instead of four
 

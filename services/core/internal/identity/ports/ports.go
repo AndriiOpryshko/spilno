@@ -23,6 +23,7 @@ type GoogleConnection struct {
 	Scopes                 string // the scopes joined by one space
 	DriveRootFolderID      string // empty when the folder is not created yet
 	AuthorizedBy           uuid.UUID
+	MovedFrom              string    // the account the files were last moved from; "" none
 	AuthorizedByEmail      string    // the sign-in address of that account; empty when unknown
 	CreatedAt              time.Time // when the connection was stored
 }

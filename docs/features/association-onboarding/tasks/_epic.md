@@ -664,7 +664,7 @@ flowchart LR
 
 Each is the default of its task and is named in the task's Notes with the alternative. None crosses the blast-radius gate for a new ADR: T114 amends ADR-0008 and T124 rewords the amendment of ADR-0003.
 
-- **A connection of another storage account is refused while the association has files (T114).** The product owner's choice of 2026-11-17 for R07; it closes the open question of PRD §8. The same account may connect again. The code's default name is `identity.storage_has_files`.
+- **A connection of another storage account is refused while the association has files (T114).** The product owner's choice of 2026-11-17 for R07; it closes the open question of PRD §8. The same account may connect again. The code's default name is `identity.storage_has_files`. **Replaced 2026-12-28** by T138: such a consent proposes a move of the files ([repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)).
 - **A refused extract still sends the other fields (T118).** The server stays the one place that validates a filing; the alternative is a second copy of the rules on the client.
 - **The outside-I/O list follows the contract, not the request (T124).** Every association-scoped operation with a multipart body is listed and a test walks the contract; the request's content type does not decide, because the client chooses it.
 - **The guard's refusal codes reach governance through `cmd/api` (T129).** Governance names no identity code; the mirror constants and their test go.
@@ -683,13 +683,13 @@ Each is the default of its task and is named in the task's Notes with the altern
 
 ## Installation setup (2026-12-27)
 
-For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 (PR #103), T137 (PR #106) and T139 (PR #107) are merged; T138 has scope only.
+For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 (PR #103), T137 (PR #106) and T139 (PR #107) are merged, T140 (PR #112) too; T138 is specified ([repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)) and in progress.
 
 | Task | What | Blocked by |
 |---|---|---|
 | [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | — |
 | [T137](./T137-association-contacts-accounts-fund.md) | Contacts, bank accounts, the fund and the managing company | T136 |
-| [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist | T136 |
+| [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist and move the files | T136 |
 | [T139](./T139-mark-required-fields-in-the-remaining-forms.md) | Mark the required fields in the remaining forms | T137 |
 | [T140](./T140-history-of-changes.md) | History of changes; marks of the split and the template form | T139 |
 

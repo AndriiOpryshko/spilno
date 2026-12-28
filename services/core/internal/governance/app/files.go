@@ -27,12 +27,16 @@ var ErrFileNotSigned = errors.New("file is not pinned by a signed protocol")
 type FileService struct {
 	catalog ports.FileCatalog
 	files   ports.FilesResolver // nil until the storage is wired
+	hold    ports.StorageHold
 }
 
 func NewFileService(catalog ports.FileCatalog) *FileService { return &FileService{catalog: catalog} }
 
 // SetFiles wires the storage; call it before serving.
 func (s *FileService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// SetHold wires the lock on the storage connection; call it before serving.
+func (s *FileService) SetHold(hold ports.StorageHold) { s.hold = hold }
 
 // HasFiles reports whether the association has at least one stored file, on the transaction in ctx.
 func (s *FileService) HasFiles(ctx context.Context, association uuid.UUID) (bool, error) {
@@ -50,10 +54,17 @@ type Download struct {
 // snapshot pins is served (ErrFileNotSigned otherwise, nothing streamed). An unwired or unreachable
 // storage is *domain.DomainError{Code: CodeStorageUnavailable}.
 func (s *FileService) Download(ctx context.Context, association, id uuid.UUID, readOnly bool) (Download, error) {
-	// The record and the pin are read in a short transaction; the bytes are read after it closes.
-	var rec ports.FileRecord
+	// The record, the pin and the storage are read in a short transaction, so the file's id is never paired with
+	// another account's storage; the bytes are read after it closes.
+	var (
+		rec   ports.FileRecord
+		store ports.Files
+	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
-		var e error
+		_, _, e := holdStorage(ctx, s.hold, association)
+		if e != nil {
+			return e
+		}
 		rec, e = s.catalog.Find(ctx, association, id)
 		if errors.Is(e, ports.ErrFileNotFound) {
 			return ErrFileNotFound
@@ -64,12 +75,9 @@ func (s *FileService) Download(ctx context.Context, association, id uuid.UUID, r
 		if readOnly && !rec.Pinned {
 			return ErrFileNotSigned
 		}
-		return nil
+		store, e = resolveFiles(ctx, s.files, association)
+		return e
 	})
-	if err != nil {
-		return Download{}, err
-	}
-	store, err := resolveFiles(ctx, s.files, association)
 	if err != nil {
 		return Download{}, err
 	}

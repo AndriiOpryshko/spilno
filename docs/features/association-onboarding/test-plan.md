@@ -8,7 +8,7 @@ feature_size: "M"
 
 # Test plan — association-onboarding
 
-> **Inputs:** [PRD](./PRD.md) §5 (50 acceptance criteria), §5.1 error catalogue, §6 NFRs, §10 roles and states ·
+> **Inputs:** [PRD](./PRD.md) §5 (88 acceptance criteria), §5.1 error catalogue, §6 NFRs, §10 roles and states ·
 > [sad.md](./sad.md) §6 flows 1-12 and the coverage table, §10 quality scenarios · [data-model.md](./data-model.md) ·
 > [contracts/openapi.yaml](./contracts/openapi.yaml) · `target_surfaces: [backend-service, web-frontend]`, so the UI tiers apply.
 
@@ -206,12 +206,49 @@ that names it is covered inside that flow, not by a separate browser test.
 | AC-27 | the member connects the storage (Flow US-08) | e2e-through-UI + component (storage line) | «Сховище документів: <адреса акаунта>» |
 | AC-27 | the consent `cmd/api` wires completes and the documents go through the resolver `cmd/api` runs | integration (`cmd/api`, a fake Google) | the consent built by `wireGoogle`, with its Drive address, creates the connection with a folder; a document uploaded and downloaded goes to that folder through `governance.NewDriveResolver`; `wireGoogle` refuses a consent without the address (`TestWireGoogleRefusesAConfigurationWithoutTheDriveAddress`) |
 | AC-27 | the consent is exchanged outside the database transaction and one account holds one pending consent | integration (fake storage provider) | while one completion waits for the provider another request is served; a later start replaces the earlier one of the same account; a flood of starts by one member leaves another member's consent able to finish |
-| AC-27b domain invariant | another account is refused while the association has files | unit + integration (fake storage provider) + contract | 409 `identity.storage_has_files`; the connection and the file stay as they were; the same account (letter case ignored) connects again and an association without files connects any account; the code is registered once as a conflict, is in the PRD §5.1 catalogue and in both contracts; there is no browser flow: no spec seeds a file before the consent |
-| AC-27b | the member is told why and which account holds the files | component (storage callback) | «У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені», the connected account named, the link back to the card |
+| AC-27b domain invariant | another account with files proposes a move and replaces nothing (rewritten 2026-12-28, see US-13) | integration (fake storage provider) + contract + component: id `TestStorageConnectionKeepsAnotherAccountAsAProposalWhileFilesExist`, `TestStorageConnectionAcceptsTheSameAccountOrAnotherWithoutFiles` | the connection and the files stay; the answer carries the proposed move; the same account reconnects; an association without files takes another account at once |
 | AC-28 cross-context | attaching a document before the storage is connected is refused | integration + contract + component (case screen) + e2e-through-UI | «Спершу підключіть сховище документів ОСББ» on the case screen; says any член правління can connect it and links to the card; nothing attached |
 | AC-28 | a document goes to the association's storage before it is recorded | integration (in-memory storage; a fake storage provider over HTTP) | the bytes are stored with no transaction open, then the file and the document are recorded together; a failed record removes the stored file, and a removal that fails is logged with the storage id only; a checksum mismatch answers as storage unavailable; two associations use two folders, each with its own token; an association without a connection is refused as not connected, one without a folder as storage unavailable; a resolver that fails answers as storage unavailable |
 | AC-28b domain invariant | a member's own sign-in account is refused as the storage account | unit + integration + contract + e2e-through-UI | «Це особистий акаунт члена правління — підключіть акаунт ОСББ»; nothing connected |
 | AC-28b | the оператор sees which account holds the files on a later запит | integration | the review answer of a запит carries the storage account address |
+
+### US-13 — move the files to another storage account
+
+Added 2026-12-28 ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)). «id» is `services/core/internal/identity` (`storage_test.go`, `storage_moves_test.go`), «gov» `internal/governance/file_moves_test.go`, «api» `cmd/api` (`drive_move_test.go`, `history_test.go`). Web test and story names are listed under the table. Real Google accounts are not tested by any suite: the product owner tries them by hand.
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome | Go tests |
+|---|---|---|---|---|
+| AC-60 proposal | another account with files is kept as a proposed move | integration (identity, fake storage provider) + component | both addresses, count and size; nothing blocked or copied; a third account replaces it, the connected one drops it; a personal account refused; without files the connection is replaced | id `TestStorageMoveProposalIsReplacedAndDropped`; api `TestHistoryOfTheStorage` |
+| AC-61 start | a move starts only for the account the person saw | integration (identity) + component | `running`; `identity.storage_move_changed` for another address; a second start changes nothing | id `TestStorageMoveCopiesSwitchesAndRecords`; api `TestTheStorageMovesToAnotherAccount`; id `TestStorageMoveRefusesAPersonalAccount` |
+| AC-62 read-only files | every write of a stored file is refused while files move | integration (governance, `cmd/api`) + component | `governance.storage_moving` for upload, new version, split, delete and every PDF action (start and finish of a vote, number, date, renumbering); download, voting and «Повернути до формування» work; a справа without files is deleted | gov `TestMovingRefusesWhatAddsOrRemovesAFile`, `TestMovingRefusesEveryProtocolPDF` |
+| AC-63 progress | the screen shows how much is copied | component + story | counts and bytes, both addresses, for every reader | id `TestStorageMoveCopiesSwitchesAndRecords`; gov `TestMoveCopiesEveryFileIntoTheSameFoldersAndSwitches` |
+| AC-64 continue | a move continues after a Google error and after a restart | integration (governance copier, two fake Drives; `cmd/api`; identity) | no duplicate in the new account; a repeated upload of a reserved id is taken as done; the problem is shown and retried | api `TestTheStorageMovesToAnotherAccount`; gov `TestMoveGoesOnAfterAFailureWithoutASecondCopy`; id `TestStorageMoveSaysWhyItWaitsAndGoesOnAfterAReconnect`; id `TestStorageMoveHealsByItself`, `TestStorageMovePanicIsLoggedWithoutItsValue`; gov `TestMoveKeepsTheReservedIDAfterAChecksumMismatch` |
+| AC-65 switch | every file, the connection and the history change at once | integration (`cmd/api`, a fake Google with two accounts) | ids of `files` swapped, protocol PDFs and their folders with the same bytes, old token gone, `moved_from_account_email`; nothing deleted on the old Drive; a bad copy is copied again first | api `TestTheStorageMovesToAnotherAccount`; gov `TestMoveTakesEveryProtocolPDF`, `TestMoveLeavesSignedProtocolsAsTheyAre` |
+| AC-66 unreadable files | missing and changed files stop the move for a decision | integration (governance, identity) + component | listed with the reason; check again retries only those; finishing needs exactly their ids; a left file stays listed with its account until a move back into it | id `TestStorageMoveLeftFilesStayListed`; gov `TestMoveLeavesUnreadableFilesForAPersonToAccept`; id `TestStorageMoveCancelAfterACompletionLeavesNothingLeft`; gov `TestMoveNamesAFileTheStorageRefusesAndCopiesTheOthers`; `gdrive` `TestDriveNamesAFileItRefusesToGive` |
+| AC-67 cancel | a cancel returns to the old account | integration (identity) + component | move, token and copy records gone; uploads work; copies stay | id `TestStorageMoveCancelWinsOverACopyUnderWay` |
+| AC-68 access and space | lost access and a full Drive keep the move | integration | `source_access_lost`, `target_access_lost`, `target_full`, `storage_unavailable`; reconnect wakes it; a third account refused | id `TestStorageMoveSaysWhyItWaitsAndGoesOnAfterAReconnect`; gov `TestMoveNamesWhyItStopped`; gov `TestMoveStopsWhenTheNewRootIsInTheTrash` |
+| AC-69 rights | only who connects the storage changes a move | integration (`cmd/api`, guard) + component | ревізор 403 `identity.board_only`; disabled refused and the runner waits; no move 404 | id `TestStorageMoveRightsAndIsolation`; `identity/domain` `TestDecide_StorageMoveOperations`; id `TestStorageMoveDoesNotSwitchADisabledAssociation` |
+| AC-70 history | start, cancel and finish are recorded | integration (`cmd/api`) + component (history list) | `storage_move_to`, `storage_account`, `files_left_behind` only when above 0; a proposal is not recorded | id `TestStorageMoveCopiesSwitchesAndRecords`, `TestStorageMoveLeftFilesStayListed`, `TestStorageMoveCancelWinsOverACopyUnderWay`; id `TestStorageMoveCancelledProposalWritesNoHistory` |
+| AC-71 race | an upload that races a change records nothing | integration (governance, a fake Drive held mid-upload) | refused, the uploaded copy removed, no row with another account's id | gov `TestMoveStartedDuringAnUploadRefusesItAndRemovesTheFile`, `TestDownloadResolvesTheStorageUnderTheLock`; id `TestStorageMoveStartedDuringAnUploadRefusesIt` |
+| AC-58 isolation | one association's move is not another's | integration (RLS) | `storage_moves` and `file_moves` show nothing across associations | gov `TestMoveRowsAreInvisibleToAnotherAssociation` (`file_moves`); id `TestStorageMovesOfAnotherAssociationAreInvisible` (`storage_moves`), `TestStorageMoveRightsAndIsolation` |
+
+Web tests are in `apps/web/src/features/identity/storage`: «`move`» is `storage-move.test.tsx`, «`line`» is `storage-line.test.tsx`; a name is `describe` or `describe` / `it`.
+
+| AC | Component tests |
+|----|-----------------|
+| AC-60, AC-61 | `move` «a proposed move»; `line` «offers to reconnect or change the account», «leads a proposal started on the card to %s», «says a proposed account is by now a member's own», «counts %i %s» |
+| AC-62 | `move` «the banner», «the upload form during a move» |
+| AC-63 | `move` «a running move» / «shows the progress on an accessible progressbar…», «the banner», «a poll that fails under the storage section» |
+| AC-65, AC-66 | `move` «a move that waits for a decision», «after a move» (with «finishes without exactly the shown files…», «closes the finish window when the move is by now to another account», «names a file Google does not let download») |
+| AC-67 | `move` «is cancelled by one press», «is cancelled only after a confirmation that names what stays» |
+| AC-68 | `move` «tells %s with the way on»; `line` «says that only the old or the new account can be connected during a move» |
+| AC-69 | `move` «shows a ревізор everything and no action», «shows a ревізор the list and no action» |
+
+Stories (`storage-move.stories.tsx`): `Proposed`, `Running`, `SourceAccessLost`, `TargetAccessLost`, `TargetFull`, `StorageUnavailable`, `Attention`, `Finished`, `FinishedWithLeftFiles`, `Banner`; `storage-line.stories.tsx`: `ConnectedWithFiles`, `ConnectedReader`.
+
+The history labels of the move are in `history/change-history.test.tsx`; the `governance.storage_moving` texts on the delete, split and protocol screens in `documents/documents.test.tsx`, `protocols/protocol-page.test.tsx` and `protocols/protocols.test.tsx` (all under `src/features/governance`).
+
+No browser spec drives a move: it needs two Google accounts, and the development storage (`SPILNO_DEV_STORAGE`) has none.
 
 ### US-09 — how the голова was confirmed
 
@@ -234,7 +271,7 @@ Added 2026-12-27 ([repo ADR 0008](../../adr/0008-the-admin-configures-the-instal
 | AC-32 edit | `TestInstallationAssociationIsCorrected` | component; `e2e/self-hosted.spec.ts` |
 | AC-32b refusals | `TestInstallationAssociationIsCorrected`, `TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin`, `TestHostedInstallationHasNoOpeningAndNoEditing` | component; `e2e/self-hosted.spec.ts` |
 | AC-32c every field | `TestInstallationAdminOpensTheAssociation`, `TestInstallationAssociationIsCorrected` | component |
-| AC-33 account before the first file | `internal/identity/storage_test.go` `TestStorageConnectionRefusesAnotherAccountWhileFilesExist` (`has_files`), `TestStorageConnectionAcceptsTheSameAccountOrAnotherWithoutFiles`; `internal/platform/google/consent_test.go` (the account choice) | component |
+| AC-33 account before the first file | `internal/identity/storage_test.go` the tests of AC-27b and AC-60 (US-13); `internal/platform/google/consent_test.go` (the account choice) | component |
 
 ### US-11 — contacts, accounts, fund and managing company
 
@@ -317,7 +354,7 @@ on the refusal or on the card (`openTransferFormFromCard` in `transfer-support.t
 | `refusals.spec.ts` | AC-02, AC-03, AC-03b, AC-04, AC-04b, AC-04c, AC-11, AC-11b, AC-12, AC-13, AC-15, AC-30 |
 | `access.spec.ts` | AC-01 and AC-05 (the second заявка through «Налаштування»), AC-04d, AC-07, AC-16, AC-16b, AC-16c |
 
-AC-19b, AC-19c, AC-24b and AC-27b have no browser flow of their own, as the rows above say: integration and component.
+AC-19b, AC-19c, AC-24b, AC-27b and AC-60..AC-71 have no browser flow of their own, as the rows above say: integration and component.
 
 The other tiers: unit and integration tests sit beside the code in `services/core/internal/identity/`,
 `services/core/internal/governance/` (roster, registry, files, справи) and `services/core/internal/platform/`
@@ -376,7 +413,7 @@ tree. The test of the second follow-up that was replaced is `TestGuardCodesMirro
 | AC-26, AC-28 | `governance/drive_resolver_test.go` `TestTwoRequestsOfOneAssociationAskTheTokenEndpointOnce`, `TestAReconnectMakesTheNextRequestUseTheNewConnection`, `TestADriveThatNeverAnswersEndsTheRequestWith503WithinTheDeadline`, `TestAnUnreadableTokenAnswers503OnUploadAndOnDownload`; `governance/adapters/filesfake/fake_test.go` `TestFake_IDsDifferAcrossInstances`; `governance/files_per_association_test.go` `TestDevFilesGiveFirstUploadsOfTwoAssociationsDistinctIDs` | `governance/registry/registry.test.tsx` «a protocol that is not found (AC-26)»; `governance/cases.test.tsx` the same `describe` as AC-25; `us07-read-only-association.spec.ts` «AC-26: a member of a вимкнене ОСББ opens the реєстр and downloads the signed copy, byte for byte», which passes a second time on one database |
 | AC-26, AC-27, AC-28, AC-28b | `cmd/api/drive_consent_test.go` `TestConsentBuiltByWireGoogleCompletesAndDocumentsGoThroughTheDriveResolver` | — |
 | AC-27 | `identity/storage_test.go` `TestStorageCodeExchangeHoldsNoConnection`, now reporting on the test goroutine | — |
-| AC-27b | `identity/storage_test.go` `TestStorageConnectionRefusesAnotherAccountWhileFilesExist`, `TestStorageConnectionAcceptsTheSameAccountOrAnotherWithoutFiles`; `identity/domain/storage_has_files_test.go` `TestStorageHasFilesCodeIsRegisteredOnceAsAConflict`, `TestStorageHasFilesCodeIsInThePRDCatalogueAndBothContracts` | `identity/storage/storage-line.test.tsx` «tells why another account was refused while the files exist: names the connected account, says the files stay, links back to the card (AC-27b)» |
+| AC-27b | rewritten 2026-12-28: the refusal and its tests are replaced by those of US-13 |
 | Throughput (PRD §6) | `tests/load/stats_test.go` `TestJudgeReportOnlyDoesNotFailOnP95`, `TestJudgeReportOnlyStillFailsOnThroughputAndErrors`, `TestJudgeEnforcingFailsOnP95` | the `load` job of `.github/workflows/ci.yml` |
 
 One visual baseline changed: the association card's, which shows the запит link on every card (T117 for

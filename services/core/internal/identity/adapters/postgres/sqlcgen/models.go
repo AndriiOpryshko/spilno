@@ -435,6 +435,16 @@ type File struct {
 	CreatedAt          pgtype.Timestamptz
 }
 
+type FileMove struct {
+	FileID             pgtype.UUID
+	AssociationID      pgtype.UUID
+	DriveFileID        pgtype.Text
+	DriveRevisionID    pgtype.Text
+	Problem            pgtype.Text
+	LeftInAccountEmail pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+}
+
 type GoogleConnection struct {
 	ID                     pgtype.UUID
 	AssociationID          pgtype.UUID
@@ -446,6 +456,7 @@ type GoogleConnection struct {
 	DriveRootFolderID      pgtype.Text
 	AuthorizedByAccountID  pgtype.UUID
 	CreatedAt              pgtype.Timestamptz
+	MovedFromAccountEmail  pgtype.Text
 }
 
 type IntegrityFinding struct {
@@ -690,4 +701,20 @@ type SlotValue struct {
 	AssistantTurnID  pgtype.UUID
 	AuthorMemberID   pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+}
+
+type StorageMove struct {
+	ID                     pgtype.UUID
+	AssociationID          pgtype.UUID
+	GoogleAccountEmail     string
+	RefreshTokenCiphertext []byte
+	RefreshTokenNonce      []byte
+	EncryptionKeyID        string
+	Scopes                 string
+	DriveRootFolderID      pgtype.Text
+	AuthorizedByAccountID  pgtype.UUID
+	State                  string
+	Problem                pgtype.Text
+	StartedByAccountID     pgtype.UUID
+	CreatedAt              pgtype.Timestamptz
 }

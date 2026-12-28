@@ -102,7 +102,8 @@ func TestFiles_AC1_PassesTheFilesContract(t *testing.T) {
 	filestest.Run(t, func(t *testing.T) filestest.Harness {
 		f, d := newFiles(t)
 		return filestest.Harness{
-			Files: f,
+			Files:     f,
+			TrashRoot: func(*testing.T) { d.trashRoot() },
 			Trash: func(t *testing.T, id string) {
 				t.Helper()
 				if !d.trash(id) {

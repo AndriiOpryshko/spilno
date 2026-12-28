@@ -14,8 +14,11 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
+
+	"golang.org/x/oauth2"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -54,12 +57,15 @@ func New(cfg Config) *Files {
 
 // fileResource is the part of a Drive file the adapter reads.
 type fileResource struct {
-	ID                  string `json:"id"`
-	HeadRevisionID      string `json:"headRevisionId"`
-	SHA256Checksum      string `json:"sha256Checksum"`
-	Size                int64  `json:"size,string"` // Drive sends int64 as a decimal string
-	MimeType            string `json:"mimeType"`
-	Trashed             bool   `json:"trashed"`
+	ID                  string            `json:"id"`
+	HeadRevisionID      string            `json:"headRevisionId"`
+	SHA256Checksum      string            `json:"sha256Checksum"`
+	Size                int64             `json:"size,string"` // Drive sends int64 as a decimal string
+	MimeType            string            `json:"mimeType"`
+	Trashed             bool              `json:"trashed"`
+	Name                string            `json:"name"`
+	Parents             []string          `json:"parents"`
+	AppProperties       map[string]string `json:"appProperties"`
 	ContentRestrictions []struct {
 		ReadOnly bool `json:"readOnly"`
 	} `json:"contentRestrictions"`
@@ -67,11 +73,34 @@ type fileResource struct {
 
 // Upload streams body into the folder at the end of path, under the association's folder.
 func (f *Files) Upload(ctx context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+	return f.UploadAs(ctx, "", path, name, mediaType, body)
+}
+
+// ReserveID is files.generateIds.
+func (f *Files) ReserveID(ctx context.Context) (string, error) {
+	resp, err := f.send(ctx, http.MethodGet, f.cfg.APIURL+"/files/generateIds?count=1&space=drive", "", nil)
+	if err != nil {
+		return "", err
+	}
+	var out struct {
+		IDs []string `json:"ids"`
+	}
+	if err := readJSON(ctx, resp, &out); err != nil {
+		return "", err
+	}
+	if len(out.IDs) != 1 || out.IDs[0] == "" {
+		return "", answerError(resp, "the answer lacks the id")
+	}
+	return out.IDs[0], nil
+}
+
+// UploadAs is Upload under the id, "" for one Drive picks.
+func (f *Files) UploadAs(ctx context.Context, id string, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	parent, err := f.folder(ctx, path)
 	if err != nil {
 		return ports.StoredFile{}, err
 	}
-	session, err := f.openSession(ctx, parent, name, mediaType)
+	session, err := f.openSession(ctx, id, parent, name, mediaType)
 	if err != nil {
 		return ports.StoredFile{}, err
 	}
@@ -108,13 +137,17 @@ func (f *Files) Upload(ctx context.Context, path []ports.Folder, name, mediaType
 }
 
 // openSession starts a resumable upload of a file with that name and media
-// type in the folder parent and returns the URL its bytes are PUT to.
-func (f *Files) openSession(ctx context.Context, parent, name, mediaType string) (string, error) {
-	meta, err := json.Marshal(map[string]any{
+// type in the folder parent and returns the URL its bytes are PUT to. An empty id leaves it to Drive.
+func (f *Files) openSession(ctx context.Context, id, parent, name, mediaType string) (string, error) {
+	fields := map[string]any{
 		"name":     name,
 		"mimeType": mediaType,
 		"parents":  []string{parent},
-	})
+	}
+	if id != "" {
+		fields["id"] = id
+	}
+	meta, err := json.Marshal(fields)
 	if err != nil {
 		return "", fmt.Errorf("gdrive: encode the upload metadata: %w", err)
 	}
@@ -166,6 +199,22 @@ func (f *Files) Stat(ctx context.Context, id string) (ports.FileStatus, error) {
 		}
 	}
 	return st, nil
+}
+
+// CheckRoot looks at the association's folder.
+func (f *Files) CheckRoot(ctx context.Context) error {
+	resp, err := f.send(ctx, http.MethodGet, f.fileURL(f.cfg.FolderID)+"?fields=trashed", "", nil)
+	if err != nil {
+		return err
+	}
+	var folder fileResource
+	if err := readJSON(ctx, resp, &folder); err != nil {
+		return err
+	}
+	if folder.Trashed {
+		return ports.ErrFileNotFound
+	}
+	return nil
 }
 
 // SetReadOnly forbids changing the file's content.
@@ -228,24 +277,39 @@ func (f *Files) send(ctx context.Context, method, rawURL, contentType string, bo
 	}
 	resp, err := f.cfg.HTTP.Do(req)
 	if err != nil {
+		if refused, ok := errors.AsType[*oauth2.RetrieveError](err); ok && refused.ErrorCode == "invalid_grant" && ctx.Err() == nil {
+			return nil, ports.Unavailable(ports.ErrAccessLost)
+		}
 		return nil, unreachable(ctx, req)
 	}
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
 		return resp, nil
 	}
+	err = statusError(resp)
 	discard(resp)
-	return nil, statusError(resp)
+	return nil, err
 }
 
 // statusError is the error the port names for an answer outside 2xx: the file
 // is not there, Drive cannot be used right now, or Drive said something the
 // adapter does not expect.
 func statusError(resp *http.Response) error {
+	var reasons []string
+	if resp.StatusCode == http.StatusForbidden {
+		reasons = errorReasons(resp.Body)
+	}
 	switch status := resp.StatusCode; {
 	case status == http.StatusNotFound:
 		return ports.ErrFileNotFound
-	case status == http.StatusUnauthorized,
-		status == http.StatusForbidden,
+	case status == http.StatusUnauthorized:
+		return ports.Unavailable(ports.ErrAccessLost)
+	case slices.Contains(reasons, "storageQuotaExceeded"):
+		return ports.Unavailable(ports.ErrStorageFull)
+	case slices.Contains(reasons, "cannotDownloadAbusiveFile"), slices.Contains(reasons, "cannotDownloadFile"):
+		return ports.Unavailable(ports.ErrFileRefused)
+	case status == http.StatusConflict:
+		return ports.ErrFileExists
+	case status == http.StatusForbidden,
 		status == http.StatusRequestTimeout,
 		status == http.StatusTooManyRequests,
 		status >= 500:
@@ -253,6 +317,24 @@ func statusError(resp *http.Response) error {
 	default:
 		return answerError(resp, "unexpected status")
 	}
+}
+
+// errorReasons are Drive's reasons for a refusal.
+func errorReasons(body io.Reader) (out []string) {
+	var answer struct {
+		Error struct {
+			Errors []struct {
+				Reason string `json:"reason"`
+			} `json:"errors"`
+		} `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(&answer) != nil {
+		return nil
+	}
+	for _, e := range answer.Error.Errors {
+		out = append(out, e.Reason)
+	}
+	return out
 }
 
 // readFile decodes the file resource of a 2xx answer and closes it.

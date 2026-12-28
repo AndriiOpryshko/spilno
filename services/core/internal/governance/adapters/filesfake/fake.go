@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 
 	"github.com/google/uuid"
@@ -20,6 +21,8 @@ import (
 type file struct {
 	status ports.FileStatus
 	data   []byte
+	name   string
+	path   []ports.Folder
 }
 
 // Fake is an in-memory file storage, safe for concurrent use.
@@ -28,6 +31,9 @@ type Fake struct {
 	files       map[string]*file
 	unavailable bool
 	wrongSHA256 bool
+	full        bool
+	accessLost  bool
+	rootGone    bool
 }
 
 var _ ports.Files = (*Fake)(nil)
@@ -53,6 +59,54 @@ func (f *Fake) ReportWrongSHA256(on bool) {
 	f.wrongSHA256 = on
 }
 
+// SetFull switches the quota fault: while on, every upload answers ports.ErrStorageFull.
+func (f *Fake) SetFull(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.full = on
+}
+
+// SetAccessLost switches the consent fault: while on, every port call answers ports.ErrAccessLost.
+func (f *Fake) SetAccessLost(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.accessLost = on
+}
+
+// TrashRoot moves the storage's root folder to the trash or back, as a person in the storage's own UI would.
+func (f *Fake) TrashRoot(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rootGone = on
+}
+
+// CheckRoot implements ports.Files.
+func (f *Fake) CheckRoot(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.fault(); err != nil {
+		return err
+	}
+	if f.rootGone {
+		return fmt.Errorf("filesfake: the root folder: %w", ports.ErrFileNotFound)
+	}
+	return nil
+}
+
+// Replace puts other bytes under the id, as a person in the storage's own UI would.
+func (f *Fake) Replace(id string, data []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fl, ok := f.files[id]
+	if !ok {
+		return notFound(id)
+	}
+	sum := sha256.Sum256(data)
+	fl.data, fl.status.SHA256, fl.status.Size = data, hex.EncodeToString(sum[:]), int64(len(data))
+	fl.status.Revision += "+"
+	return nil
+}
+
 // Len returns the number of stored files.
 func (f *Fake) Len() int {
 	f.mu.Lock()
@@ -73,7 +127,31 @@ func (f *Fake) Trash(id string) error {
 }
 
 // Upload implements ports.Files.
-func (f *Fake) Upload(ctx context.Context, _ []ports.Folder, _, mediaType string, body io.Reader) (ports.StoredFile, error) {
+func (f *Fake) Upload(ctx context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+	return f.UploadAs(ctx, "", path, name, mediaType, body)
+}
+
+// ReserveID implements ports.Files.
+func (f *Fake) ReserveID(context.Context) (string, error) {
+	if err := f.checkAvailable(); err != nil {
+		return "", err
+	}
+	return "fake-file-" + uuid.NewString(), nil
+}
+
+// Locate implements ports.Files.
+func (f *Fake) Locate(_ context.Context, id string) (string, []ports.Folder, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fl, err := f.lookup(id)
+	if err != nil {
+		return "", nil, err
+	}
+	return fl.name, slices.Clone(fl.path), nil
+}
+
+// UploadAs implements ports.Files.
+func (f *Fake) UploadAs(ctx context.Context, id string, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	if err := f.checkAvailable(); err != nil {
 		return ports.StoredFile{}, err
 	}
@@ -92,8 +170,14 @@ func (f *Fake) Upload(ctx context.Context, _ []ports.Folder, _, mediaType string
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.unavailable {
-		return ports.StoredFile{}, unavailable()
+	if err := f.fault(); err != nil {
+		return ports.StoredFile{}, err
+	}
+	if f.full {
+		return ports.StoredFile{}, ports.Unavailable(ports.ErrStorageFull)
+	}
+	if _, taken := f.files[id]; taken {
+		return ports.StoredFile{}, ports.ErrFileExists
 	}
 	reported := computed
 	if f.wrongSHA256 {
@@ -103,14 +187,17 @@ func (f *Fake) Upload(ctx context.Context, _ []ports.Folder, _, mediaType string
 		return ports.StoredFile{}, ports.ErrChecksumMismatch
 	}
 	suffix := uuid.NewString()
+	if id == "" {
+		id = "fake-file-" + suffix
+	}
 	stored := ports.StoredFile{
-		ID:        "fake-file-" + suffix,
+		ID:        id,
 		Revision:  "fake-rev-" + suffix,
 		SHA256:    reported,
 		Size:      int64(buf.Len()),
 		MediaType: mediaType,
 	}
-	f.files[stored.ID] = &file{status: ports.FileStatus{StoredFile: stored}, data: buf.Bytes()}
+	f.files[stored.ID] = &file{status: ports.FileStatus{StoredFile: stored}, data: buf.Bytes(), name: name, path: slices.Clone(path)}
 	return stored, nil
 }
 
@@ -164,8 +251,8 @@ func (f *Fake) Untrash(_ context.Context, id string) error {
 func (f *Fake) Remove(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.unavailable {
-		return unavailable()
+	if err := f.fault(); err != nil {
+		return err
 	}
 	delete(f.files, id)
 	return nil
@@ -175,8 +262,8 @@ func (f *Fake) Remove(_ context.Context, id string) error {
 func (f *Fake) TrashFolder(_ context.Context, _ []ports.Folder, files []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.unavailable {
-		return unavailable()
+	if err := f.fault(); err != nil {
+		return err
 	}
 	for _, id := range files {
 		if fl, ok := f.files[id]; ok {
@@ -189,16 +276,24 @@ func (f *Fake) TrashFolder(_ context.Context, _ []ports.Folder, files []string) 
 func (f *Fake) checkAvailable() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.fault()
+}
+
+// fault must be called with f.mu held.
+func (f *Fake) fault() error {
 	if f.unavailable {
 		return unavailable()
+	}
+	if f.accessLost {
+		return ports.Unavailable(ports.ErrAccessLost)
 	}
 	return nil
 }
 
 // lookup must be called with f.mu held.
 func (f *Fake) lookup(id string) (*file, error) {
-	if f.unavailable {
-		return nil, unavailable()
+	if err := f.fault(); err != nil {
+		return nil, err
 	}
 	fl, ok := f.files[id]
 	if !ok {

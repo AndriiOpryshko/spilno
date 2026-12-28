@@ -23,6 +23,7 @@ func printed(t *testing.T, p domain.Printed) (all string, byPage [][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameAsMarked(t, p, b)
 	var joined []string
 	for _, page := range pdftext.Pages(t, b) {
 		byPage = append(byPage, pdftext.Lines(page))
@@ -257,6 +258,7 @@ func TestLongWordsStayInside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameAsMarked(t, p, b)
 	d := newDocument(t)
 	const pt = 72 / 25.4
 	letters := 0
@@ -264,7 +266,7 @@ func TestLongWordsStayInside(t *testing.T) {
 		for _, r := range page {
 			letters += strings.Count(r.S, "Ш")
 			// The regular face is never wider than the bold one, so this cannot fail on text that fits.
-			w := d.measure(regular, r.Size)(r.S)
+			w := d.measure(r.Size)(r.S)
 			footer := strings.HasPrefix(r.S, "Протокол № ")
 			if r.X < left*pt-0.1 || r.X+w*pt > (left+width)*pt+0.1 || !footer && r.Y < (297-bottom)*pt {
 				t.Fatalf("outside the page: %.1f %.1f %q", r.X, r.Y, r.S[:min(len(r.S), 20)])

@@ -11,4 +11,6 @@ import type { DecisionTemplate } from './decisionTemplate';
 export interface DecisionTemplateList {
   /** @maxItems 20 */
   items: DecisionTemplate[];
+  /** A model is configured; false means the sample and scan compositions answer 503. */
+  composing_available: boolean;
 }

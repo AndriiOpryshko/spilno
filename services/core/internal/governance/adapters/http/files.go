@@ -66,6 +66,10 @@ func (h *Handler) DownloadFile(ctx context.Context, req gen.DownloadFileRequestO
 		return gen.DownloadFile200ImagejpegResponse{Body: d.Body, Headers: headers, ContentLength: d.Size}, nil
 	case "image/png":
 		return gen.DownloadFile200ImagepngResponse{Body: d.Body, Headers: headers, ContentLength: d.Size}, nil
+	case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		return gen.DownloadFile200ApplicationvndOpenxmlformatsOfficedocumentWordprocessingmlDocumentResponse{
+			Body: d.Body, Headers: headers, ContentLength: d.Size,
+		}, nil
 	}
 	return gen.DownloadFile200ApplicationpdfResponse{Body: d.Body, Headers: headers, ContentLength: d.Size}, nil
 }

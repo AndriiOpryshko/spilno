@@ -11,7 +11,7 @@ errors: []
 files_hint: [apps/web/src/features/governance/settings/template-form.tsx, apps/web/src/features/governance/settings/decision-templates.tsx, apps/web/src/features/governance/protocols/ask-proposal.tsx, apps/web/src/features/governance/protocols/proposal.tsx]
 est: M
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,6 +27,6 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] A fact from the sample is highlighted in a proposal
+- [x] A fact from the sample is highlighted in a proposal [`proposal.test.tsx` «highlights a fact taken from the sample and says «зі зразка»»]
 - [ ] Stories pass the a11y check
 - [ ] `mise run test` green

@@ -1,14 +1,14 @@
 -- Agenda items of a protocol and their append-only wordings (AC-03, AC-29).
 
 -- name: InsertAgendaItem :exec
-INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id)
+INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id, template_id)
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(protocol_id), sqlc.narg(case_id), sqlc.arg(position),
-        sqlc.narg(created_by_member_id))
+        sqlc.narg(created_by_member_id), sqlc.narg(template_id))
 ON CONFLICT (id) DO NOTHING;
 
 -- name: ListAgendaItems :many
 -- Served by uq_agenda_items_protocol_position.
-SELECT id, case_id, position, created_by_member_id
+SELECT id, case_id, position, created_by_member_id, template_id
 FROM agenda_items
 WHERE association_id = sqlc.arg(association_id) AND protocol_id = sqlc.arg(protocol_id)
 ORDER BY position;

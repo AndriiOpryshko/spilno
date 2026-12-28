@@ -69,9 +69,9 @@ func (q *Queries) DeleteAgendaItemDocument(ctx context.Context, arg DeleteAgenda
 
 const insertAgendaItem = `-- name: InsertAgendaItem :exec
 
-INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id)
+INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id, template_id)
 VALUES ($1, $2, $3, $4, $5,
-        $6)
+        $6, $7)
 ON CONFLICT (id) DO NOTHING
 `
 
@@ -82,6 +82,7 @@ type InsertAgendaItemParams struct {
 	CaseID            pgtype.UUID
 	Position          int16
 	CreatedByMemberID pgtype.UUID
+	TemplateID        pgtype.UUID
 }
 
 // Agenda items of a protocol and their append-only wordings (AC-03, AC-29).
@@ -93,6 +94,7 @@ func (q *Queries) InsertAgendaItem(ctx context.Context, arg InsertAgendaItemPara
 		arg.CaseID,
 		arg.Position,
 		arg.CreatedByMemberID,
+		arg.TemplateID,
 	)
 	return err
 }
@@ -280,7 +282,7 @@ func (q *Queries) ListAgendaItemVersions(ctx context.Context, arg ListAgendaItem
 }
 
 const listAgendaItems = `-- name: ListAgendaItems :many
-SELECT id, case_id, position, created_by_member_id
+SELECT id, case_id, position, created_by_member_id, template_id
 FROM agenda_items
 WHERE association_id = $1 AND protocol_id = $2
 ORDER BY position
@@ -296,6 +298,7 @@ type ListAgendaItemsRow struct {
 	CaseID            pgtype.UUID
 	Position          int16
 	CreatedByMemberID pgtype.UUID
+	TemplateID        pgtype.UUID
 }
 
 // Served by uq_agenda_items_protocol_position.
@@ -313,6 +316,7 @@ func (q *Queries) ListAgendaItems(ctx context.Context, arg ListAgendaItemsParams
 			&i.CaseID,
 			&i.Position,
 			&i.CreatedByMemberID,
+			&i.TemplateID,
 		); err != nil {
 			return nil, err
 		}

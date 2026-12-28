@@ -51,9 +51,9 @@ func sumWords(kopiyky int64, inWords bool) string {
 }
 
 // Pieces is a text of the item as printed, meetingDate being the calendar date and chair the головуючий's name.
-// It is false when a value is missing: nothing stands in for one on paper.
+// It is false when a value is missing: «___» stands in its place, marked, which the preview shows and a vote refuses.
 func (it PDFItem) Pieces(fragments []Fragment, meetingDate time.Time, chair string) ([]PrintedPiece, bool) {
-	out := make([]PrintedPiece, 0, len(fragments))
+	out, complete := make([]PrintedPiece, 0, len(fragments)), true
 	for i, f := range fragments {
 		words := it.words(f, meetingDate, chair)
 		if !f.isValue() {
@@ -66,12 +66,13 @@ func (it PDFItem) Pieces(fragments []Fragment, meetingDate time.Time, chair stri
 			out = append(out, PrintedPiece{Text: text})
 			continue
 		}
+		piece := PrintedPiece{Text: words, Value: &f}
 		if words == "" {
-			return nil, false
+			piece.Text, piece.Mark, complete = Unknown, MarkUnsure, false
 		}
-		out = append(out, PrintedPiece{Text: words, Value: &f})
+		out = append(out, piece)
 	}
-	return out, true
+	return out, complete
 }
 
 // words is what spilno puts in the place of the value f, empty when there is nothing.

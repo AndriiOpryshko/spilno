@@ -144,6 +144,23 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-117 happy path | numbers out of date order, ties, a signed protocol among them | integration + component | numbers follow the dates from the start value and skip the signed one; all PDFs renewed |
 | AC-118 error | something changes between the list and the accept; a failure in the middle | integration | `renumbering_changed` with nothing changed |
 | AC-100–AC-103, AC-115–AC-117, AC-31 | preview, vote, finish, number changed, date changed with its warnings, return, second preview, finish; two protocols numbered against their dates are renumbered | e2e-through-UI (`apps/web/e2e/protocol-draft.spec.ts`) | the second vote is empty; the released number is given again; the renumbered PDFs are new and the old ones void |
+| AC-119, AC-120 | the preview against the PDF of the vote; blanks, unconfirmed and missing values, empty texts; no write | unit (words and places in both files) + integration (row counts, fake Drive not called, revision) + component | the same words at the same places; every such place marked; nothing changed |
+| AC-121 happy path | one and several questions of a proposal, the switch | integration + component | the proposal's items stand marked in place; without the switch the saved texts |
+| AC-122 happy path | a sample in the request; known, free and left-over variables | unit (recorded answers) + integration + component | values are references; a variable left in the answer is «___» and reported |
+| AC-123 domain invariant | **an old sum, number, date, company and name** in a sample and a layout, and a model that puts them back | unit (table, names of people included) + integration through read → compose → save → proposal → preview | listed on saving, highlighted in the proposal, marked in the preview; never unmarked |
+| AC-124 happy path | invented `.docx`: one question, three questions, the headings «Слухали» and «Розгляд» | unit | layout, questions and facts as expected; nothing stored; the model is not called |
+| AC-125 domain invariant | the sent text, an answer with a new fact, Gemini off, a failure, the shared limit | integration (fake) + component | sent = shown; the fact is reported; the text can be saved without the model |
+| AC-133 domain invariant | a scan before and after its own press; an answer that keeps an old sum and a name | integration (fake) + component | not called before the press; each fact left is reported |
+| AC-134 happy path | different and alike questions, one left out, the original kept, unticked, failing, deleted with the last sample; several samples picked | integration (fake Drive) + component | samples as expected; no stray file; items all or none |
+| AC-135 happy path | tables: borders, page break, eight and nine columns, a lone «&#124;», «&#124;» in a value, a card sum and an unconfirmed one in a cell | unit, one shared table in Go and the web + component | the same cells in both; rules of AC-61–AC-65 hold in a cell |
+| AC-126 error | a `.doc`, not a zip, over 10 MB, a zip bomb, 1,001 entries, broken XML, no text, an external relation, a macro, unknown headings | unit + integration | refused with a reason or ignored; memory stays bounded |
+| AC-127, AC-129 | layouts added, changed, made default, picked, deleted; the 11th; a stale change; two defaults at once | integration (concurrent) + component | one default; чернетки of a deleted layout follow it |
+| AC-128 domain invariant | each required part missing, an unknown, doubled and misplaced variable, unpaired marks, markup in a value | unit (table) + component | every reason at once; typed markup stays text |
+| AC-127 | the standard layout read by the printer | unit, against the pages of T49 | the same words at the same places |
+| AC-130 domain invariant | a layout changed and deleted during and after a vote; a round frozen without one; a return | integration | the PDFs keep the layout of the vote; after a return the current one |
+| AC-131 domain invariant | templates made before | integration (migrate over existing rows) | the same request as before, without texts |
+| AC-132 authorization | another association, a former member, the ревізор, for every operation; the captured log | integration | refused or read-only; ids, classes and counts only |
+| AC-119–AC-130 | example → sample → protocol → proposal in the preview → save → own layout → PDF of the vote | e2e-through-UI | the PDF has the layout's heading and the new sum, not the old one |
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 

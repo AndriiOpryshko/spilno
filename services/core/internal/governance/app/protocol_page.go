@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -107,18 +108,45 @@ func moveMeeting(m domain.Meeting, date time.Time) domain.Meeting {
 	return m
 }
 
-// AddAgendaItem adds an empty item after the last one (AC-57).
-func (s *DraftService) AddAgendaItem(ctx context.Context, association, protocolID uuid.UUID, revision int) (ProtocolView, error) {
+// AddAgendaItem adds an empty item after the last one (AC-57), or one per sample in the given order, with the
+// sample's name and empty texts, all or none (AC-134). An id that is no sample of the association is
+// *domain.CodedFieldsError on /template_ids.
+func (s *DraftService) AddAgendaItem(ctx context.Context, association, protocolID uuid.UUID, templates []uuid.UUID, revision int,
+) (ProtocolView, error) {
 	rec, err := s.record(ctx, association, protocolID)
 	if err != nil {
 		return ProtocolView{}, err
 	}
 	return s.change(ctx, association, &rec, revision, func(c draftChange) error {
-		item, err := newItem(nil, nil, nextPosition(rec), c.revision, c.by)
-		if err != nil {
-			return err
+		if len(templates) == 0 {
+			item, err := newItem(nil, nil, nextPosition(rec), c.revision, c.by)
+			if err != nil {
+				return err
+			}
+			rec.Items = append(rec.Items, item)
+			return nil
 		}
-		rec.Items = append(rec.Items, item)
+		if nextPosition(rec)+len(templates)-1 > math.MaxInt16 {
+			return errOutOfDraft() // the positions are full
+		}
+		for _, id := range templates {
+			name, ok, err := s.templates.Hold(ctx, association, id)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return &domain.CodedFieldsError{Fields: []domain.FieldIssue{
+					{Pointer: "/template_ids", Detail: "is not a template of this association"},
+				}}
+			}
+			subject := domain.SampleSubject(name)
+			item, err := newItem(nil, &subject, nextPosition(rec), c.revision, c.by)
+			if err != nil {
+				return err
+			}
+			item.TemplateID = &id
+			rec.Items = append(rec.Items, item)
+		}
 		return nil
 	})
 }

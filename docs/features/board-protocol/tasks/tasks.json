@@ -1249,6 +1249,49 @@
         "apps/web/src/i18n/uk.ts",
         "apps/web/e2e/"
       ]
+    },
+    {
+      "id": "T51",
+      "title": "Samples of items and of the layout, and a preview of the whole protocol",
+      "layer": "ports",
+      "deps": [
+        "T48",
+        "T49"
+      ],
+      "acs": [
+        "AC-119",
+        "AC-120",
+        "AC-121",
+        "AC-122",
+        "AC-123",
+        "AC-124",
+        "AC-125",
+        "AC-126",
+        "AC-127",
+        "AC-128",
+        "AC-129",
+        "AC-130",
+        "AC-131",
+        "AC-132",
+        "AC-133",
+        "AC-134",
+        "AC-135",
+        "AC-87",
+        "AC-90",
+        "AC-91",
+        "AC-94"
+      ],
+      "dod": "AC-119..AC-135 each have a test; an old sum of an example never stands unmarked in a sample, proposal or preview; preview and vote PDF have the same words and breaks; a started vote keeps its layout; only the shown text goes to Google, a scan only after its own press; the original is kept only when samples are saved.",
+      "files_hint": [
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/",
+        "apps/web/src/features/governance/settings/",
+        "apps/web/src/features/governance/protocols/",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/",
+        "docs/privacy.md"
+      ]
     }
   ]
 }

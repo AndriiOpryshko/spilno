@@ -1,0 +1,1 @@
+DROP INDEX CONCURRENTLY IF EXISTS idx_decision_templates_example_file;

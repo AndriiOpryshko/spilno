@@ -3,6 +3,7 @@ package readerfake
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -59,21 +60,8 @@ func (w *Writer) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 			scenario = string(m[1])
 		}
 	}
-	switch scenario {
-	case "refused":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadRefused}
-	case "limit":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadLimit}
-	case "provider":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadProvider}
-	case "malformed":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadMalformed, InputTokens: 2000, OutputTokens: 10}
-	case "slow":
-		select {
-		case <-time.After(5 * time.Second):
-		case <-ctx.Done():
-			return ports.Written{}, &ports.ReadError{Class: ports.ReadTimeout}
-		}
+	if err := failure(ctx, scenario); err != nil {
+		return ports.Written{}, err
 	}
 
 	answer := propose(request)
@@ -93,6 +81,27 @@ func (w *Writer) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 		return hook(ctx, written)
 	}
 	return written, nil
+}
+
+// failure is the failure a marker asks for, nil for none.
+func failure(ctx context.Context, scenario string) error {
+	switch scenario {
+	case "refused":
+		return &ports.ReadError{Class: ports.ReadRefused}
+	case "limit":
+		return &ports.ReadError{Class: ports.ReadLimit}
+	case "provider":
+		return &ports.ReadError{Class: ports.ReadProvider}
+	case "malformed":
+		return &ports.ReadError{Class: ports.ReadMalformed, InputTokens: 2000, OutputTokens: 10}
+	case "slow":
+		select {
+		case <-time.After(5 * time.Second):
+		case <-ctx.Done():
+			return &ports.ReadError{Class: ports.ReadTimeout}
+		}
+	}
+	return nil
 }
 
 func words(s string) domain.Piece { return domain.Piece{Kind: domain.PieceText, Text: s} }
@@ -118,6 +127,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 	}
 	if request.Earlier != nil && len(request.Earlier.Questions) > 0 {
 		answer.Questions = refine(request.Earlier.Questions, request.Rounds)
+		tabled(answer.Questions, request)
 		inWords(answer.Questions, request)
 		return answer
 	}
@@ -130,8 +140,13 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 		groups = groups[:min(len(groups), 10)]
 	}
 	for _, documents := range groups {
-		answer.Questions = append(answer.Questions, question(documents, typed(request.Comment), template))
+		q := question(documents, typed(request.Comment), template)
+		if template != nil {
+			bySample(&q, documents, template.Template, strings.Contains(request.Comment, "spilno-fake:old_facts"))
+		}
+		answer.Questions = append(answer.Questions, q)
 	}
+	tabled(answer.Questions, request)
 	inWords(answer.Questions, request)
 	if template == nil {
 		answer.Clarifications = []string{whoPays}
@@ -198,16 +213,55 @@ func question(documents []domain.LabelledDocument, comment string, template *dom
 	return q
 }
 
-// inWords asks for the sums in words when the comment, the last wish or the template says «словами».
-func inWords(questions []domain.RawQuestion, request ports.WriteRequest) {
-	asked := request.Comment
+// asked is what the person and the template ask for: the comment, the last wish and the template.
+func asked(request ports.WriteRequest) string {
+	out := request.Comment
 	if n := len(request.Rounds); n > 0 {
-		asked += " " + request.Rounds[n-1].Change
+		out += " " + request.Rounds[n-1].Change
 	}
 	if len(request.Templates) > 0 {
-		asked += " " + request.Templates[0].Template.Name + " " + request.Templates[0].Template.Context
+		out += " " + request.Templates[0].Template.Name + " " + request.Templates[0].Template.Context
 	}
-	if !strings.Contains(strings.ToLower(asked), "словами") {
+	return strings.ToLower(out)
+}
+
+// tabled ends each decision with a table of its documents when a table is asked for.
+func tabled(questions []domain.RawQuestion, request ports.WriteRequest) {
+	if !strings.Contains(asked(request), "таблиц") {
+		return
+	}
+	for i := range questions {
+		q := &questions[i]
+		if slices.ContainsFunc(q.Decision, func(p domain.Piece) bool { return strings.Contains(p.Text, "\n|") }) {
+			continue // an earlier answer has it
+		}
+		table := []domain.Piece{words("\n| Документ | Сума |")}
+		for _, d := range request.Documents {
+			if !slices.Contains(q.Documents, d.Label) {
+				continue
+			}
+			cell := func(before string, field domain.TextField) {
+				table = append(table, words(before))
+				if domain.CardValueMissing(d.Card, field) {
+					table = append(table, words(domain.Unknown))
+					return
+				}
+				table = append(table, value(d.Label, string(field)))
+			}
+			cell("\n| № ", domain.FieldNumber)
+			cell(" | ", domain.FieldTotal)
+			table = append(table, words(" |"))
+		}
+		if len(q.Documents) == 0 {
+			table = append(table, words("\n| "+domain.Unknown+" | "+domain.Unknown+" |"))
+		}
+		q.Decision = append(slices.Clip(q.Decision), table...)
+	}
+}
+
+// inWords asks for the sums in words when the comment, the last wish or the template says «словами».
+func inWords(questions []domain.RawQuestion, request ports.WriteRequest) {
+	if !strings.Contains(asked(request), "словами") {
 		return
 	}
 	for _, q := range questions {
@@ -252,4 +306,94 @@ func refine(earlier []domain.RawQuestion, rounds []domain.PersonRound) []domain.
 		}
 	}
 	return out
+}
+
+// bySample writes the texts a sample has in its own words: a known variable becomes a reference, any other «___».
+// What a person typed there that may be an old fact becomes «___» too; keepFacts puts it back, as a model that copies
+// an old sum would.
+func bySample(q *domain.RawQuestion, documents []domain.LabelledDocument, sample domain.DecisionTemplate, keepFacts bool) {
+	for _, t := range []struct {
+		to   *[]domain.Piece
+		text string
+	}{{&q.Report, sample.Report}, {&q.Motion, sample.Motion}, {&q.Decision, sample.Decision}} {
+		if t.text == "" {
+			continue
+		}
+		var old []string
+		if !keepFacts {
+			old = domain.TypedIn(t.text)
+		}
+		*t.to = nil
+		for _, span := range domain.SampleSpans(t.text) {
+			if span.Var != "" {
+				*t.to = append(*t.to, variable(span.Var, documents))
+				continue
+			}
+			for _, fact := range old {
+				span.Text = strings.ReplaceAll(span.Text, fact, domain.Unknown)
+			}
+			*t.to = append(*t.to, words(span.Text))
+		}
+	}
+}
+
+var (
+	cardFields = map[string]domain.TextField{
+		"сума": domain.FieldTotal, "сума_без_пдв": domain.FieldNet, "пдв": domain.FieldVAT,
+		"номер": domain.FieldNumber, "дата": domain.FieldDate,
+	}
+	cardKinds = map[string]string{"рахунка": "invoice", "договору": "contract", "акта": "act", "кошторису": "estimate", "документа": ""}
+	// variableNumber ends the second and later values of one kind: {сума_рахунка_2}.
+	variableNumber = regexp.MustCompile(`_(\d)$`)
+)
+
+// variable is what stands in place of a variable of a sample.
+func variable(name string, documents []domain.LabelledDocument) domain.Piece {
+	skip := 0
+	if m := variableNumber.FindStringSubmatch(name); m != nil {
+		skip, name = max(int(m[1][0]-'1'), 0), strings.TrimSuffix(name, m[0])
+	}
+	var totals []domain.PieceTerm
+	for _, d := range documents {
+		if !domain.CardValueMissing(d.Card, domain.FieldTotal) {
+			totals = append(totals, domain.PieceTerm{Document: d.Label, Field: "total", Sign: "plus"})
+		}
+	}
+	switch name {
+	case "частка_суми":
+		return domain.Piece{Kind: domain.PieceSum, Terms: totals, Share: true}
+	case "відсоток_частки":
+		return domain.Piece{Kind: domain.PieceSharePercent}
+	case "номер_підстави":
+		return domain.Piece{Kind: domain.PieceBasisNumber}
+	case "дата_підстави":
+		return domain.Piece{Kind: domain.PieceBasisDate}
+	case "доповідач":
+		return domain.Piece{Kind: domain.PieceChair}
+	case "дата_засідання":
+		return domain.Piece{Kind: domain.PieceMeetingDate}
+	}
+	field, kind := domain.TextField(""), ""
+	switch name {
+	case "постачальник":
+		field = domain.FieldCounterparty
+	case "код_постачальника":
+		field = domain.FieldCounterpartyCode
+	default:
+		if i := strings.LastIndexByte(name, '_'); i >= 0 {
+			if k, ok := cardKinds[name[i+1:]]; ok {
+				field, kind = cardFields[name[:i]], k
+			}
+		}
+	}
+	for _, d := range documents {
+		if field == "" || kind != "" && (d.Card.Kind == nil || *d.Card.Kind != kind) || domain.CardValueMissing(d.Card, field) {
+			continue
+		}
+		if skip == 0 {
+			return value(d.Label, string(field))
+		}
+		skip--
+	}
+	return words(domain.Unknown)
 }

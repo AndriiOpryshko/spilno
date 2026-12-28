@@ -65,6 +65,7 @@ const linked = (over: Partial<AgendaItemDocument> = {}): AgendaItemDocument => (
 const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
   id: itemId,
   position: 1,
+  template_id: null,
   case_id: null,
   subject: null,
   description: null,
@@ -87,6 +88,7 @@ const draft = (over: Partial<Protocol> = {}): Protocol => ({
   proposing_available: false,
   revision: 3,
   number: null,
+  layout_id: null,
   copied_from_protocol_id: null,
   created_by_member_id: chairId,
   created_at: '2027-01-09T10:00:00Z',
@@ -147,6 +149,11 @@ let writes: { method: string; path: string; body?: Body; revision: number }[];
 let refusals: Record<string, Response>;
 let position: 'head' | 'member' | 'auditor' | null;
 let protocolReads: number;
+// The reads of the preview by their query, and what they answer.
+let previews: string[];
+let previewWords: string;
+let previewRefused: Response | undefined;
+let layouts: { id: string; name: string; is_default: boolean }[];
 // The answers of the renumbering and date-change reads.
 let renumbering: ProtocolRenumbering;
 let dateChange: (date: string) => Response | Promise<Response>;
@@ -268,6 +275,11 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path.endsWith('/votes')) return answer(writeVote(path, init));
   if (path === `${base}/protocols/renumbering`) return answer(json(200, renumbering));
   if (path === `${protocolPath}/date-change`) return Promise.resolve(dateChange(url.searchParams.get('meeting_date')!));
+  if (path === `${base}/protocol-layouts`) return answer(json(200, { items: layouts, standard_body: 'standard' }));
+  if (path === `${protocolPath}/preview`) {
+    previews.push(url.search);
+    return answer(previewRefused?.clone() ?? new Response(`${previewWords} ${previews.length}`, { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+  }
   if (path.startsWith(protocolPath)) return answer(write(path, method, url, init));
   if (path === `${base}/protocols`) return answer(json(200, { items: [], next_cursor: null }));
   return answer(problem(404, 'governance.not_found'));
@@ -290,6 +302,21 @@ const press = (name: string | RegExp, within_: HTMLElement = document.body) => f
 const type = (label: string, value: string, within_: HTMLElement = document.body) => fireEvent.change(within(within_).getByLabelText(label), { target: { value } });
 const article = () => screen.getAllByRole('article')[0]!;
 
+// pdfjs is faked: a «PDF» is its words, and a page shows them.
+vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
+  GlobalWorkerOptions: {},
+  getDocument: ({ data }: { data: ArrayBuffer }) => {
+    const words = new TextDecoder().decode(data);
+    const page = {
+      getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+      render: () => ({ promise: Promise.resolve() }),
+      getTextContent: () => Promise.resolve({ items: [{ str: words, hasEOL: false }] }),
+    };
+    const promise = words === 'broken' ? Promise.reject(new Error('not a PDF')) : Promise.resolve({ numPages: 1, getPage: () => Promise.resolve(page) });
+    return { promise, destroy: () => Promise.resolve() };
+  },
+}));
+
 beforeEach(() => {
   protocol = draft();
   failure = undefined;
@@ -302,6 +329,10 @@ beforeEach(() => {
   cardRefused = undefined;
   position = 'member';
   protocolReads = 0;
+  previews = [];
+  previewWords = 'pages';
+  previewRefused = undefined;
+  layouts = [];
   renumbering = { items: [], out_of_order: false };
   dateChange = () => json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false });
   vi.stubGlobal('fetch', vi.fn(fakeApi));
@@ -2167,5 +2198,213 @@ describe('computed sums and shares (AC-85, AC-86)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: t.unlinkLabel('Кошторис № 15') })).toBeNull());
     press(t.saveItem(1));
     expect(await screen.findByText(t.goneValue)).toBeInTheDocument();
+  });
+});
+
+describe('the preview (AC-119–AC-121)', () => {
+  const p = t.preview;
+  // A wide or a narrow screen, and a width for the pages to be drawn at: jsdom has neither.
+  const onScreen = (wide: boolean) => {
+    vi.stubGlobal('matchMedia', () => ({ matches: wide, addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        tell: ResizeObserverCallback;
+        constructor(tell: ResizeObserverCallback) {
+          this.tell = tell;
+        }
+        observe() {
+          this.tell([{ contentRect: { width: 600 } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  };
+  beforeEach(() => onScreen(true));
+  const pages = () => screen.getByRole('region', { name: p.pages });
+  const shows = (words: string) => waitFor(() => expect(pages()).toHaveTextContent(words));
+  const offered = () =>
+    item({
+      proposal: {
+        id: 'p1',
+        template_id: null,
+        questions: [{ subject: null, report_fragments: [], motion_fragments: [], fragments: [{ text: 'Пропоноване' }], item_document_ids: [], remarks: [] }],
+        clarifications: [],
+        created_at: '2027-01-09T11:00:00Z',
+      } as unknown as AgendaItem['proposal'],
+    });
+
+  it('stands beside the texts, says what is not in it and names its marks', async () => {
+    open();
+    await loaded();
+    await shows('pages 1');
+    expect(screen.getByText(p.unsaved)).toBeInTheDocument();
+    const legend = within(screen.getByRole('list', { name: p.legend })).getAllByRole('listitem');
+    expect(legend.map((l) => l.textContent)).toEqual([p.marks.unsure, p.marks.fact]);
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(previews).toEqual(['?proposals=false']);
+  });
+
+  it('is made anew after a save, not while typing', async () => {
+    open();
+    await loaded();
+    await shows('pages 1');
+    type(t.text, 'Новий текст');
+    type(t.subject, 'Назва');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(previews).toHaveLength(1);
+    press(t.saveItem(1));
+    await shows('pages 2');
+    expect(previews).toHaveLength(2);
+  });
+
+  it('shows the offered proposals unless switched off', async () => {
+    protocol = draft({ agenda_items: [offered()] });
+    open();
+    await loaded();
+    await shows('pages 1');
+    const toggle = screen.getByRole('switch', { name: p.withProposals });
+    expect(toggle).toBeChecked();
+    expect(screen.getByText(p.marks.proposal)).toBeInTheDocument();
+    fireEvent.click(toggle);
+    await shows('pages 2');
+    expect(previews).toEqual(['?proposals=true', '?proposals=false']);
+    expect(screen.queryByText(p.marks.proposal)).toBeNull();
+  });
+
+  it('is made anew when a proposal arrives', async () => {
+    protocol = draft({ proposing_available: true });
+    open();
+    await loaded();
+    await shows('pages 1');
+    type(t.description, 'Тече дах');
+    refusals = { '/proposals': json(200, {}) };
+    protocol = { ...protocol, agenda_items: [offered()] };
+    press(t.proposal.ask);
+    await shows('pages 2');
+    expect(previews.at(-1)).toBe('?proposals=true');
+  });
+
+  it('on a narrow screen is a tab that is read only when opened; what was typed stays', async () => {
+    onScreen(false);
+    open();
+    await loaded();
+    type(t.text, 'Незбережене');
+    expect(previews).toEqual([]);
+    const tab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0 });
+    tab(p.title);
+    await shows('pages 1');
+    expect(screen.getByRole('tab', { name: p.title })).toHaveAttribute('aria-selected', 'true');
+    tab(p.text);
+    expect(screen.getByLabelText(t.text)).toHaveValue('Незбережене');
+  });
+
+  it('keeps the pages after a server failure, says it and reads again', async () => {
+    open();
+    await loaded();
+    await shows('pages 1');
+    previewRefused = problem(500, 'system.internal');
+    press(t.addItem);
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.pdfPages.failed);
+    expect(pages()).toHaveTextContent('pages 1');
+    previewRefused = undefined;
+    press(uk.association.retry);
+    await shows('pages 3');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says a PDF it could not draw', async () => {
+    previewWords = 'broken';
+    previewRefused = new Response('broken', { status: 200, headers: { 'Content-Type': 'application/pdf' } });
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.pdfPages.failed);
+    previewRefused = undefined;
+    previewWords = 'pages';
+    press(uk.association.retry);
+    await shows('pages 2');
+  });
+
+  it.each([
+    [409, 'governance.settings_missing', p.refusal['governance.settings_missing']!],
+    [409, 'governance.transition_not_allowed', p.refusal['governance.transition_not_allowed']!],
+    [404, 'governance.not_found', p.refusal['governance.not_found']!],
+    [403, 'identity.association_disabled', uk.association.disabled('SERVER DETAIL')],
+  ])('words a refusal with %i %s and shows no server text', async (status, code, text) => {
+    previewRefused = problem(status, code);
+    open();
+    expect(await screen.findByRole('alert')).toHaveTextContent(text);
+    expect(screen.queryByRole('region', { name: p.pages })).toBeNull();
+    expect(document.body).not.toHaveTextContent('SERVER TITLE');
+  });
+
+  it.each([
+    [401, 'identity.session_required', '/sign-in'],
+    [403, 'identity.not_current_member', '/no-access'],
+  ])('leaves the page on %i %s', async (status, code, path) => {
+    previewRefused = problem(status, code);
+    const router = open();
+    await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
+  it('is there for the ревізор', async () => {
+    position = 'auditor';
+    open();
+    await loaded();
+    await shows('pages 1');
+  });
+
+  it.each(['ready_for_vote', 'ready_for_signing', 'signed'] as const)('is not there in %s', async (state) => {
+    protocol = draft({ state });
+    open();
+    await loaded();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(screen.queryByRole('heading', { name: p.title })).toBeNull();
+    expect(previews).toEqual([]);
+  });
+});
+
+describe('the layout of a чернетка (AC-129)', () => {
+  const l = uk.protocolLayouts;
+  const own = { id: 'l1', name: 'Наш', is_default: true };
+  const short = { id: 'l2', name: 'Короткий', is_default: false };
+  const choice = () => screen.findByRole('combobox', { name: l.choice.label });
+
+  beforeEach(() => {
+    layouts = [own, short];
+  });
+
+  it('offers the default first and saves the picked one', async () => {
+    open();
+    await loaded();
+    const select = await choice();
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([l.choice.default('Наш'), 'Наш', 'Короткий']);
+    fireEvent.change(select, { target: { value: 'l2' } });
+    await waitFor(() => expect(writes).toEqual([{ method: 'PUT', path: `${protocolPath}/layout`, body: { protocol_revision: 3, layout_id: 'l2' }, revision: 3 }]));
+  });
+
+  it('names the standard layout when no other is the default', async () => {
+    layouts = [short];
+    open();
+    await loaded();
+    expect(await screen.findByRole('option', { name: l.choice.default(l.standard) })).toBeInTheDocument();
+  });
+
+  it('says that the picked layout was deleted meanwhile', async () => {
+    refusals['/layout'] = problem(422, undefined, ['/layout_id']);
+    open();
+    await loaded();
+    fireEvent.change(await choice(), { target: { value: 'l2' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(l.choice.gone);
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it('shows the ревізор the name only', async () => {
+    position = 'auditor';
+    protocol = draft({ layout_id: 'l2' });
+    open();
+    await loaded();
+    expect(await screen.findByText(`${l.choice.label}: Короткий`)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: l.choice.label })).toBeNull();
   });
 });

@@ -168,6 +168,10 @@ func TestDecide_AuditorAndAdmin(t *testing.T) {
 		code  string
 	}{
 		{"board writes", board, opEditDraft, true, ""},
+		{"auditor previews a sample", auditor, "previewSample", true, ""},
+		{"admin previews a sample", admin, "previewSample", true, ""},
+		{"stranger previews a sample", Actor{}, "previewSample", true, CodeNotCurrentMember},
+		{"disabled association previews a sample", disabled, "previewSample", true, CodeAssociationDisabled},
 		{"board connects storage", Actor{Member: true, Position: "member"}, opStartStorage, false, ""},
 		{"auditor reads", auditor, opGetAssociationCard, false, ""},
 		{"auditor writes", auditor, opEditDraft, true, CodeBoardOnly},

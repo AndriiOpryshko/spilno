@@ -33,7 +33,7 @@ const formats: Partial<Record<ChangeHistoryField, (v: string) => string>> = {
 };
 
 // Marks: only `true` is kept, so null is «Ні».
-const flags: readonly ChangeHistoryField[] = ['has_managing_company', 'company_manages_fund', 'net_confirmed', 'vat_confirmed', 'total_confirmed'];
+const flags: readonly ChangeHistoryField[] = ['has_managing_company', 'company_manages_fund', 'net_confirmed', 'vat_confirmed', 'total_confirmed', 'layout_default'];
 
 function text(field: ChangeHistoryField, value: string | null) {
   if (flags.includes(field)) return value === 'true' ? t.yes : t.no;

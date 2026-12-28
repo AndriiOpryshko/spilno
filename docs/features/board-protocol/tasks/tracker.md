@@ -66,6 +66,7 @@
 | [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the texts of an agenda item (task D) | ports | Andrii Opryshko | L | T46, T47 | done |
 | [T49](./T49-protocol-number-pdf-and-vote.md) | Number a protocol, make its PDF and vote on it (task E) | ports | Andrii Opryshko | L | T46, T48 | done |
 | [T50](./T50-one-protocols-page.md) | One page «Протоколи» with the search of the реєстр | ports | Andrii Opryshko | L | T43, T46 | done |
+| [T51](./T51-samples-layout-and-preview.md) | Samples of items and of the layout, and a preview of the whole protocol | ports | Andrii Opryshko | L | T48, T49 | review |
 
 **Total:** 50 tasks, ~35.25 person-days, 12 dependency phases.
 

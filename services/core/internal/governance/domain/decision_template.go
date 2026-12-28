@@ -18,7 +18,9 @@ type DecisionTemplate struct {
 	ID       [16]byte
 	Revision int
 	Name     string
-	Context  string
+	Context  string // the optional note
+	// Report, Motion and Decision are the texts of the sample, with variables in braces; "" for none (ADR-0025).
+	Report, Motion, Decision string
 	// SharePart and ShareWhole are areas in hundredths of a square metre, both or none (AC-86).
 	SharePart         *int64
 	ShareWhole        *int64
@@ -26,18 +28,21 @@ type DecisionTemplate struct {
 	ChangedByMemberID [16]byte
 }
 
-// Clean trims the texts and names every broken field at once. Whether the basis document is one of the
-// association's is the caller's to check.
+// Clean trims the texts and names every broken field at once; a note or a text of «Вирішили» is needed (AC-90).
+// Whether the basis document is one of the association's is the caller's to check.
 func (t DecisionTemplate) Clean() (DecisionTemplate, []FieldIssue) {
 	var issues []FieldIssue
 	for _, f := range []struct {
 		pointer string
 		value   *string
 		max     int
-	}{{"/name", &t.Name, 100}, {"/context", &t.Context, 2000}} {
+	}{
+		{"/name", &t.Name, 100}, {"/context", &t.Context, 2000}, {"/report", &t.Report, 5000},
+		{"/motion", &t.Motion, 5000}, {"/decision", &t.Decision, 5000},
+	} {
 		*f.value = strings.TrimSpace(*f.value)
 		switch n := utf8.RuneCountInString(*f.value); {
-		case n == 0:
+		case n == 0 && (f.pointer == "/name" || f.pointer == "/context" && strings.TrimSpace(t.Decision) == ""):
 			issues = append(issues, FieldIssue{f.pointer, "is required"})
 		case n > f.max:
 			issues = append(issues, FieldIssue{f.pointer, fmt.Sprintf("must be at most %d characters", f.max)})

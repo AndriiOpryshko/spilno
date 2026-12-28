@@ -24,14 +24,15 @@ var ErrPollRoundNotFound = errors.New("poll round not found")
 // PollService makes a protocol's PDFs, opens the vote, takes the votes and finishes it (ADR-0024).
 type PollService struct {
 	drafts     *DraftService
+	layouts    ports.LayoutRepository
 	printer    ports.ProtocolPrinter
 	files      ports.FilesResolver         // nil until the storage is wired
 	requisites ports.AssociationRequisites // wired by SetRequisites
 	hold       ports.StorageHold
 }
 
-func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter) *PollService {
-	return &PollService{drafts: drafts, printer: printer}
+func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter, layouts ports.LayoutRepository) *PollService {
+	return &PollService{drafts: drafts, printer: printer, layouts: layouts}
 }
 
 // SetFiles wires the storage the PDF goes to; call it before serving.
@@ -249,6 +250,25 @@ func (s *PollService) content(ctx context.Context, association uuid.UUID, rec po
 	if issues := incomplete(v); len(issues) > 0 {
 		return domain.Printed{}, &domain.CodedFieldsError{Code: domain.CodeDraftIncomplete, Fields: issues}
 	}
+	items := make([]printItem, len(rec.Items))
+	for i := range rec.Items {
+		items[i] = printItem{PDFItem: v.pdfInput.Items[i]}
+	}
+	return s.compose(ctx, association, v, items, false)
+}
+
+// printItem is one item to put on paper: the texts of it and, for the preview, what to mark in them.
+type printItem struct {
+	domain.PDFItem
+	facts             []string // typed facts that may be old ones
+	proposed, newName bool     // the texts, and the name, are of an offered proposal
+}
+
+// compose is what the чернетка of v says with the items. The vote's (preview false) refuses a missing value; the
+// preview's prints «___» for it and marks what a person has to look at again.
+func (s *PollService) compose(ctx context.Context, association uuid.UUID, v ProtocolView, items []printItem, preview bool,
+) (domain.Printed, error) {
+	d, meeting := s.drafts, v.Meeting
 	settings, err := d.settings.Current(ctx, association)
 	if err != nil {
 		return domain.Printed{}, err
@@ -258,7 +278,11 @@ func (s *PollService) content(ctx context.Context, association uuid.UUID, rec po
 	}
 	out := domain.Printed{
 		MeetingDate: v.MeetingDate.Format(time.DateOnly), MeetingForm: settings.Settings.MeetingForm,
-		Board: make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(rec.Items)),
+		MarkLayout: preview,
+		Board:      make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(items)),
+	}
+	if out.Layout, err = s.layoutOf(ctx, association, v.Protocol.LayoutID); err != nil {
+		return domain.Printed{}, err
 	}
 	if out.Association, err = s.requisites(ctx, association); err != nil {
 		return domain.Printed{}, err
@@ -270,8 +294,16 @@ func (s *PollService) content(ctx context.Context, association uuid.UUID, rec po
 			out.Chair = out.Board[i]
 		}
 	}
-	for i, it := range rec.Items {
-		in := v.pdfInput.Items[i]
+	chair := out.Chair.FullName
+	if preview && chair == "" {
+		out.Chair = domain.PrintedMember{FullName: domain.Unknown, Mark: domain.MarkUnsure}
+	}
+	for i, in := range items {
+		if preview {
+			out.Items[i] = in.Preview(v.MeetingDate, chair, in.facts, in.proposed, in.newName)
+			continue
+		}
+		it := v.Protocol.Items[i]
 		item := domain.PrintedItem{ID: it.ID, Subject: *in.Subject, Cards: []domain.PrintedCard{}}
 		for _, t := range []struct {
 			name      string
@@ -279,7 +311,7 @@ func (s *PollService) content(ctx context.Context, association uuid.UUID, rec po
 			to        *[]domain.PrintedPiece
 		}{{"report_fragments", in.Texts.Report, &item.Report}, {"motion_fragments", in.Texts.Motion, &item.Motion}, {"fragments", in.Texts.Decision, &item.Decision}} {
 			var ok bool
-			if *t.to, ok = in.Pieces(t.fragments, v.MeetingDate, out.Chair.FullName); !ok {
+			if *t.to, ok = in.Pieces(t.fragments, v.MeetingDate, chair); !ok {
 				return domain.Printed{}, &domain.CodedFieldsError{Code: domain.CodeDraftIncomplete, Fields: []domain.FieldIssue{
 					{Pointer: fmt.Sprintf("/agenda_items/%d/%s", i, t.name), Detail: string(domain.IssueValueMissing)},
 				}}

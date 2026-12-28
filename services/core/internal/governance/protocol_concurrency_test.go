@@ -61,7 +61,7 @@ func TestProtocolReadWhileItChanges(t *testing.T) {
 	}
 	add := func(p pageProtocol) func() caseResp {
 		return func() caseResp {
-			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision})
+			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}})
 		}
 	}
 

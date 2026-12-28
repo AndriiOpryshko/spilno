@@ -7,9 +7,11 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 )
 
-// DecisionWriter asks a model for the texts of an agenda item (ADR-0023). Every failure is a *ReadError.
+// DecisionWriter asks a model for the texts of an agenda item (ADR-0023) and for samples of an example (ADR-0025). Every failure is a *ReadError.
 type DecisionWriter interface {
 	Write(ctx context.Context, request WriteRequest) (Written, error)
+	// Compose makes samples from an example (ADR-0025).
+	Compose(ctx context.Context, request ComposeRequest) (Composed, error)
 	Model() string
 }
 
@@ -45,5 +47,19 @@ type EarlierProposal struct {
 // Written is one answer of a model, not yet checked (domain.CheckAnswer), and what it cost.
 type Written struct {
 	Answer                    domain.RawAnswer
+	InputTokens, OutputTokens int
+}
+
+// ComposeRequest is everything a model is given to make samples: the texts as the person saw them, or the whole file
+// of a scan.
+type ComposeRequest struct {
+	Layout    *string
+	Questions []domain.ExampleQuestion
+	Scan      *WriteFile // its label is not used
+}
+
+// Composed is one answer of a model, not yet checked (domain.CheckComposed), and what it cost.
+type Composed struct {
+	Answer                    domain.ComposedAnswer
 	InputTokens, OutputTokens int
 }

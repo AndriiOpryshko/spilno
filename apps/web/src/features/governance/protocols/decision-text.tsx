@@ -13,6 +13,8 @@ import { documentTitle } from '../documents/shared';
 import { ComputedSum } from './computed-sum';
 import { amountInWords, computedSum, documentsOf, percentText } from './computed';
 import { SumDialog } from './sum-dialog';
+import { insertTable } from './tables';
+import { TextBlocks } from './text-blocks';
 import { editText, labelOf, outsideToken, shownWords, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
 
 const t = uk.protocolPage;
@@ -77,23 +79,28 @@ const unconfirmedMark = <span className="ml-1 rounded bg-warning-subtle px-1 tex
 
 type Shared = { associationId: string; item: AgendaItem; protocol: Protocol };
 
+// The words of a text as TextBlocks takes them.
+const piecesOf = (value: TextFragment[], shown: string[]) => value.map((f, at) => ({ text: shown[at]!, typed: 'text' in f, at }));
+
 // The text read-only, with real values; a computed sum still says how it was calculated.
 export function RenderedText({ value, associationId, item, protocol }: Shared & { value: TextFragment[] }) {
   if (value.length === 0) return <p className="text-sm text-muted-foreground">{t.noText}</p>;
   const shown = shownWords(value, (f) => fragmentText(f, item, protocol));
   return (
-    <p className="text-sm leading-6 break-words whitespace-pre-wrap">
-      {value.map((f, i) => {
-        const words = shown[i]!;
-        if (!('computed' in f)) return <Fragment key={i}>{words}</Fragment>;
+    <TextBlocks
+      pieces={piecesOf(value, shown)}
+      className="text-sm leading-6 break-words whitespace-pre-wrap"
+      draw={({ text: words, at }, key) => {
+        const f = value[at];
+        if (!f || !('computed' in f)) return <Fragment key={key}>{words}</Fragment>;
         return (
-          <span key={i}>
+          <span key={key}>
             <ComputedSum associationId={associationId} protocol={protocol} item={item} computed={f.computed} words={words} name={labelOf(f, item)} className={look(words)} />
             {words !== t.missingValue && isUnconfirmed(f, item) && unconfirmedMark}
           </span>
         );
-      })}
-    </p>
+      }}
+    />
   );
 }
 
@@ -158,10 +165,12 @@ export function Shown({
 }: Shared & { value: TextFragment[]; onSum?: (itemDocumentId: string) => void; highlight?: string[] }) {
   const shown = shownWords(value, (f) => fragmentText(f, item, protocol));
   return (
-    <p className="text-sm leading-7 break-words whitespace-pre-wrap">
-      {value.map((f, i) => {
-        if ('text' in f) {
-          return splitTypedAmounts(shown[i]!).map((piece, n) =>
+    <TextBlocks
+      pieces={piecesOf(value, shown)}
+      className="text-sm leading-7 break-words whitespace-pre-wrap"
+      draw={({ text: words, typed, at }, i) => {
+        if (typed) {
+          return splitTypedAmounts(words).map((piece, n) =>
             piece.typed ? (
               <mark key={`${i}-${n}`} className="bg-warning-subtle text-foreground underline decoration-wavy">
                 {piece.text}
@@ -171,7 +180,7 @@ export function Shown({
             ),
           );
         }
-        const words = shown[i]!;
+        const f = value[at]! as ValueFragment;
         const unconfirmed = words !== t.missingValue && isUnconfirmed(f, item);
         if ('computed' in f) {
           return (
@@ -207,8 +216,8 @@ export function Shown({
             {unconfirmed && unconfirmedMark}
           </span>
         );
-      })}
-    </p>
+      }}
+    />
   );
 }
 
@@ -276,6 +285,13 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
     write(text.slice(0, start) + token + text.slice(end));
   };
 
+  const addTable = () => {
+    const element = field.current!;
+    const next = insertTable(text, outsideToken(text, focused.current ? element.selectionEnd : text.length, tokens));
+    cursor.current = next.cursor;
+    write(next.text);
+  };
+
   const empty = item.documents.filter((d) => !options.some((o) => 'document' in o.fragment && o.fragment.document === d.id));
   const typed = value.flatMap((f) => ('text' in f ? splitTypedAmounts(f.text).filter((p) => p.typed).map((p) => `«${p.text}»`) : []));
   const describedBy = error ? `${id}-error` : undefined;
@@ -339,6 +355,9 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
               </Button>
               {!picked && <InfoHint id={`${id}-choose`}>{t.chooseFirst}</InfoHint>}
             </div>
+            <Button type="button" variant="outline" disabled={disabled} aria-label={main ? undefined : t.insertTableInto(label)} onClick={addTable}>
+              {t.insertTable}
+            </Button>
           </div>
           {/* Said once for the item, under «Вирішили». */}
           {main &&

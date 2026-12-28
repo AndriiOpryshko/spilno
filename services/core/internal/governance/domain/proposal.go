@@ -256,6 +256,7 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 			{PartMotion, markedText(texts.Motion)}, {PartDecision, markedText(texts.Decision)},
 		} {
 			pq.Remarks = append(pq.Remarks, sources.remarks(p.part, p.text, vat)...)
+			pq.Remarks = append(pq.Remarks, sources.nameRemarks(p.part, p.text)...)
 		}
 		out.Questions = append(out.Questions, pq)
 	}
@@ -335,7 +336,8 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		return Fragment{Share: &copied}, true
 	case PieceBasisNumber:
 		if used != nil && used.BasisNumber != nil {
-			return Fragment{Text: clean(*used.BasisNumber)}, true
+			// It becomes typed text: a value's bar or line break makes no cell or row of a table.
+			return Fragment{Text: oneCell.Replace(clean(*used.BasisNumber))}, true
 		}
 	case PieceBasisDate:
 		if used != nil && used.BasisDate != nil {
@@ -380,6 +382,8 @@ func countsOnce(terms []ComputedTerm) bool {
 	}
 	return true
 }
+
+var oneCell = strings.NewReplacer("|", "/", "\r", " ", "\n", " ")
 
 // textDate is how a date is written in a text.
 const textDate = "02.01.2006"

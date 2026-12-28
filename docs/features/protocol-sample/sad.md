@@ -11,7 +11,7 @@ target_surfaces: [backend-service, web-frontend]
 contexts: [governance, identity]
 retrospective: false
 state: in progress
-snapshot: "4602796 + uncommitted changes, 2026-12-28 18:00"
+snapshot: "e3825cb, 2026-12-28"
 sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-sample", "task-lead log protocol-sample", "owner prompt of 2026-12-28"]
 ---
 
@@ -61,7 +61,7 @@ A diagram is left out: the systems are those of the [parent SAD](../board-protoc
 
 ## 5. Building block view
 
-Paths are in `services/core/internal` unless said otherwise. «New» means present in the snapshot; «planned» is specified only.
+Paths are in `services/core/internal` unless said otherwise. «New» means present on the branch.
 
 | Block | Path | State |
 |---|---|---|
@@ -70,24 +70,24 @@ Paths are in `services/core/internal` unless said otherwise. «New» means prese
 | preview use case | `governance/app/preview.go`; `app/poll.go` `compose` is shared with the vote | new |
 | operation `previewProtocol` | `governance/adapters/http/preview.go`, `services/core/api/openapi.yaml` | new |
 | proposals behind a wording | `governance/adapters/postgres/queries/proposals.sql` (`ListProposalQuestions`, `KeepSharedProposals`) | new |
-| five problem codes | `governance/domain/errors.go` | new, unused yet |
-| layouts: rules, table, operations | `governance` domain, app, postgres | planned |
-| tables in a text | `governance/adapters/pdf`, `apps/web/src/features/governance/protocols/decision-text.tsx` | planned |
-| samples with texts | `governance/app/templates.go`, `app/proposals.go`, `adapters/gemini` | planned |
-| reading an example, composing | `governance` app and adapters | planned |
-| preview and settings screens | `apps/web/src/features/governance/protocols`, `settings` | planned |
-| ревізор may preview an unsaved sample | `identity` guard and access rules | planned |
+| five problem codes | `governance/domain/errors.go` | new |
+| layouts: rules, table, operations | `governance/domain/layout.go`, `app/layouts.go`, `adapters/postgres/layouts.go`, `adapters/http/layouts.go` | new |
+| tables in a text | `governance/adapters/pdf`, `apps/web/src/features/governance/protocols/tables.ts`, `text-blocks.tsx` | new |
+| samples with texts | `governance/app/templates.go`, `app/proposals.go`, `adapters/gemini` | new |
+| reading an example, composing, the original | `governance/adapters/docx`, `domain/example.go`, `app/examples.go`, `adapters/gemini/composer.go` | new |
+| preview and settings screens | `apps/web/src/features/governance/protocols`, `settings` | new |
+| ревізор may preview an unsaved sample | `identity` guard and access rules | new |
 
 `governance` owns every new table. `identity` gives only access.
 
 ## 6. Runtime view
 
-**Flow 1: preview of a чернетка — covers AC-01, AC-02, AC-03, AC-05 (the marks), AC-14** · server part built
+**Flow 1: preview of a чернетка — covers AC-01, AC-02, AC-03, AC-05 (the marks), AC-14** · built
 
 ```mermaid
 sequenceDiagram
     actor M as член правління or ревізор
-    participant W as web (planned)
+    participant W as web
     participant I as identity guard
     participant G as governance
     participant D as db
@@ -111,7 +111,7 @@ sequenceDiagram
     end
 ```
 
-**Flow 2: sample from an example with text — covers AC-06, AC-07, AC-08, AC-16, AC-20** · planned
+**Flow 2: sample from an example with text — covers AC-06, AC-07, AC-08, AC-16, AC-20**
 
 ```mermaid
 sequenceDiagram
@@ -143,10 +143,10 @@ sequenceDiagram
     end
 ```
 
-**Flow 3: sample from a scan — covers AC-15** · planned. As flow 2 without reading: a warning, a separate press each time, the whole file goes to
+**Flow 3: sample from a scan — covers AC-15**. As flow 2 without reading: a warning, a separate press each time, the whole file goes to
 Gemini, and every fact left in the answer is reported.
 
-**Flow 4: save a layout or sample — covers AC-04, AC-05, AC-09, AC-10, AC-13, AC-19, AC-21** · planned
+**Flow 4: save a layout or sample — covers AC-04, AC-05, AC-09, AC-10, AC-13, AC-19, AC-21**
 
 ```mermaid
 sequenceDiagram
@@ -171,11 +171,11 @@ sequenceDiagram
     end
 ```
 
-**Flow 5: vote with a layout — covers AC-11, AC-12** · planned. The start of a vote ([protocol-pdf](../protocol-pdf/PRD.md)) reads the picked layout or the
+**Flow 5: vote with a layout — covers AC-11, AC-12**. The start of a vote ([protocol-pdf](../protocol-pdf/PRD.md)) reads the picked layout or the
 default, prints with it and copies its text into the frozen round; later PDFs of that vote read the copy. A layout changed between the PDF and
 the transaction answers with a conflict and leaves no file.
 
-**Flow 6: propose by a sample — covers AC-04, AC-17, AC-18** · planned. The flow of [decision-text](../decision-text/PRD.md) with the three texts of the
+**Flow 6: propose by a sample — covers AC-04, AC-17, AC-18**. The flow of [decision-text](../decision-text/PRD.md) with the three texts of the
 sample in the request.
 
 ### Coverage: AC → flows
@@ -219,9 +219,9 @@ The worker of the PDF library is to be served from our own origin (ADR-0025).
 
 ## 10. Quality requirements
 
-- **QG-1. Old facts.** When a fake model puts an old sum back at any step, then it is reported and marked at each step. Verify: `TestPreviewMarksAnOldSumFromASample` for the preview; the path from an example is planned.
+- **QG-1. Old facts.** When a fake model puts an old sum back at any step, then it is reported and marked at each step. Verify: `TestAnOldFactOfAnExampleStaysMarked`, `TestPreviewMarksAnOldSumFromASample`.
 - **QG-2. Same pages.** When a чернетка is previewed and then voted on, then words, places and pages are equal. Verify: `TestPreviewIsThePDFOfTheVote`, `sameAsMarked` over the printer's cases.
-- **QG-3. Privacy.** When any step runs, then no text is in the log, and Gemini gets exactly the shown text. Verify: `TestPreviewLogsNoText`; the rest is planned.
+- **QG-3. Privacy.** When any step runs, then no text is in the log, and Gemini gets exactly the shown text. Verify: `TestComposeSendsExactlyTheTexts`, `TestPreviewLogsNoText`, `TestSamplesLogNoText`, `TestProtocolLayoutsLogNoText`.
 
 ## 11. Risks and technical debt
 

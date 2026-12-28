@@ -537,6 +537,17 @@ func (s *ProposalService) Apply(ctx context.Context, association, protocolID, it
 		if nextPosition(rec)+added-1 > math.MaxInt16 {
 			return errOutOfDraft() // the positions are full
 		}
+		// The new items keep the sample of the one they came from, unless it is gone.
+		sample := item.TemplateID
+		if sample != nil {
+			_, held, err := d.templates.Hold(ctx, association, *sample)
+			if err != nil {
+				return err
+			}
+			if !held {
+				sample = nil
+			}
+		}
 		// The protocol's row is locked here, before the items are written: a stale revision changes nothing.
 		if err := d.protocols.MakeRoom(ctx, association, protocolID, revision, item.Position, added); err != nil {
 			return err
@@ -558,7 +569,7 @@ func (s *ProposalService) Apply(ctx context.Context, association, protocolID, it
 		rec.Items[i].Versions = append(rec.Items[i].Versions, version)
 
 		for n, q := range p.Questions[1:] {
-			next := ports.AgendaItemRecord{ID: newID(), Position: item.Position + n + 1, CreatedByMemberID: &c.by}
+			next := ports.AgendaItemRecord{ID: newID(), TemplateID: sample, Position: item.Position + n + 1, CreatedByMemberID: &c.by}
 			links := map[string]string{} // the item's link to the new item's
 			for _, l := range item.Links {
 				old := l.ID.String()

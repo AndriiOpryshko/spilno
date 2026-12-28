@@ -30,6 +30,26 @@ type spyWriter struct {
 	*readerfake.Writer
 	mu       sync.Mutex
 	requests []ports.WriteRequest
+	composed []ports.ComposeRequest
+	// onCompose runs before the fake answers a composition; it may block.
+	onCompose func()
+}
+
+func (w *spyWriter) Compose(ctx context.Context, request ports.ComposeRequest) (ports.Composed, error) {
+	w.mu.Lock()
+	w.composed = append(w.composed, request)
+	hook := w.onCompose
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return w.Writer.Compose(ctx, request)
+}
+
+func (w *spyWriter) compositions() []ports.ComposeRequest {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.composed)
 }
 
 func (w *spyWriter) Write(ctx context.Context, request ports.WriteRequest) (ports.Written, error) {
@@ -189,7 +209,8 @@ func (e *caseEnv) lastProposal(t *testing.T) (state, class string) {
 
 func (e *caseEnv) template(t *testing.T, name, context string, share bool) string {
 	t.Helper()
-	in := map[string]any{"name": name, "context": context, "share_part": nil, "share_whole": nil, "basis_document_id": nil}
+	in := map[string]any{"name": name, "context": context, "report": nil, "motion": nil, "decision": nil, "facts_confirmed": true,
+		"share_part": nil, "share_whole": nil, "basis_document_id": nil}
 	if share {
 		basis := e.libAdd(t, "taiemna-pidstava.pdf", "")
 		libOK(t, e.libSave(t, basis.ID, 0, map[string]any{"number": "12-к", "document_date": "2026-03-01"}), 200)
@@ -1044,7 +1065,7 @@ func TestConcurrentApply(t *testing.T) {
 		"apply": func(p pageProtocol, proposal string) caseResp { return e.apply(t, p, 0, proposal) },
 		"edit":  func(p pageProtocol, _ string) caseResp { return e.word(t, p, 0, "Інше", text("x")) },
 		"add": func(p pageProtocol, _ string) caseResp {
-			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision})
+			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}})
 		},
 		"unlink": func(p pageProtocol, _ string) caseResp {
 			return e.call(t, "head", "DELETE", fmt.Sprintf("%s/documents/%s?protocol_revision=%d", e.itemPath(p, 0), p.Items[0].Documents[1].ID, p.Revision), nil)
@@ -1125,7 +1146,7 @@ func TestRefinementKeepsTheTemplate(t *testing.T) {
 	basis := e.libAdd(t, "pidstava-2.pdf", "")
 	libOK(t, e.libSave(t, basis.ID, 0, map[string]any{"number": "13", "document_date": "2026-03-02"}), 200)
 	got := e.createTemplate(t, "head", e.a, map[string]any{
-		"name": "Половина", "context": "Другий.", "share_part": 3, "share_whole": 6, "basis_document_id": basis.ID,
+		"name": "Половина", "context": "Другий.", "report": nil, "motion": nil, "decision": nil, "facts_confirmed": true, "share_part": 3, "share_whole": 6, "basis_document_id": basis.ID,
 	})
 	if got.status != http.StatusCreated {
 		t.Fatalf("template: %d %s", got.status, got.body)

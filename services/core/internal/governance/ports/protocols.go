@@ -21,6 +21,7 @@ type ProtocolRecord struct {
 	CopiedFromProtocolID *uuid.UUID
 	CreatedByMemberID    uuid.UUID
 	CreatedAt            time.Time
+	LayoutID             *uuid.UUID         // picked for the draft; nil follows the default (AC-129)
 	Transitions          []TransitionRecord // oldest first
 	Items                []AgendaItemRecord // by position
 	PollRounds           []PollRoundRecord  // oldest first
@@ -91,6 +92,7 @@ type TransitionRecord struct {
 type AgendaItemRecord struct {
 	ID                uuid.UUID
 	CaseID            *uuid.UUID
+	TemplateID        *uuid.UUID // the sample it was added from (AC-134)
 	Position          int
 	CreatedByMemberID *uuid.UUID                // nil when the помічник протоколу added it
 	Versions          []AgendaItemVersionRecord // oldest first; the last one is current (AC-29)
@@ -165,6 +167,8 @@ type ProtocolSummary struct {
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every
 // query also filters by the association explicitly (ADR-0015).
 type ProtocolRepository interface {
+	// SetLayout picks the layout of a draft already guarded by Save; nil follows the default.
+	SetLayout(ctx context.Context, association, id uuid.UUID, layout *uuid.UUID) error
 	// Create stores a new protocol and every row it holds.
 	Create(ctx context.Context, association uuid.UUID, p ProtocolRecord) error
 	// Get returns false when the association has no protocol with the id.
@@ -218,6 +222,8 @@ type ProtocolRepository interface {
 	// OfferedProposals are the latest succeeded proposals of the protocol's items, by item, that were neither rejected
 	// nor followed by a wording. Whether their documents are still linked is the caller's to check.
 	OfferedProposals(ctx context.Context, association, protocol uuid.UUID) (map[uuid.UUID]ItemProposal, error)
+	// ProposedQuestions are the questions of the proposals with the ids, offered or not.
+	ProposedQuestions(ctx context.Context, association uuid.UUID, ids []uuid.UUID) (map[uuid.UUID][]domain.ProposedQuestion, error)
 	// RejectProposal marks the proposal rejected; false when the item has none with the id.
 	RejectProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error)
 	// MakeRoom locks the protocol at revision and moves the items after position down by n; a changed protocol is a

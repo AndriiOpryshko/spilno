@@ -106,7 +106,7 @@ const signed: SignedProtocol = {
     {
       id: itemId,
       position: 1,
-      case_id: null, description: null, documents: [],
+      template_id: null, case_id: null, description: null, documents: [],
       report_fragments: [], motion_fragments: [], proposal: null, outdated_proposal: false,
       subject: 'Про затвердження договору на гідроізоляцію покрівлі',
       fragments: [{ text: 'Затвердити договір на гідроізоляцію покрівлі з ТОВ Тест Покрівля.' }],

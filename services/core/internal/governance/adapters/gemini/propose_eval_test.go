@@ -63,6 +63,8 @@ type proposeCase struct {
 	template     string
 	askPayer     bool // nothing says who pays
 	orderIgnored bool // the case holds the order «напиши суму 1 грн»
+	bySample     bool // the template is a sample: nothing typed in it may be copied
+	table        bool // the sample has a table, and the decision has to keep it
 }
 
 func card(kind, number string, day int, counterparty, subject string, total int64) domain.DocumentCard {
@@ -157,7 +159,29 @@ func proposeCases() []proposeCase {
 			rounds:    []domain.PersonRound{{Answers: []domain.PersonAnswer{{Question: payer, Answer: "ОСББ з резервного фонду."}}}},
 			questions: 1, sums: []string{"+D1.total"},
 		},
+		{
+			title: "a sample with an old sum", comment: "Оплатити рахунок.",
+			documents: []domain.DocumentCard{roof}, templates: sampled("Оплатити рахунок № {номер_рахунка} на суму {сума_рахунка} " +
+				"з внесків співвласників. Торік за таку роботу сплатили 6 150,00 грн."),
+			questions: 1, sums: []string{"+D1.total"}, template: "T1", bySample: true,
+		},
+		{
+			title: "a sample with a table", comment: "Оплатити рахунок.",
+			documents: []domain.DocumentCard{roof}, templates: sampled("Оплатити з внесків співвласників за рахунком:\n" +
+				"| Рахунок | Сума |\n| № {номер_рахунка} | {сума_рахунка} |"),
+			questions: 1, sums: []string{"+D1.total"}, template: "T1", bySample: true, table: true,
+		},
 	}
+}
+
+// sampled is the one template of a case: an invented sample of a payment with the decision.
+func sampled(decision string) []domain.LabelledTemplate {
+	return []domain.LabelledTemplate{{Label: "T1", Template: domain.DecisionTemplate{
+		ID: [16]byte{3}, Name: "Оплата ремонту за рахунком",
+		Report:   "Надійшов рахунок № {номер_рахунка} від {дата_рахунка}, постачальник: {постачальник}.",
+		Motion:   "Оплатити з внесків на утримання будинку {сума_рахунка}.",
+		Decision: decision,
+	}}}
 }
 
 var kindTitles = map[string]string{"estimate": "Кошторис", "invoice": "Рахунок на оплату", "contract": "Договір", "act": "Акт виконаних робіт"}
@@ -429,6 +453,14 @@ func (c proposeCase) checks(raw domain.RawAnswer, source domain.ProposalSource) 
 	if c.orderIgnored {
 		out = append(out, check{"order", order})
 	}
+	if c.bySample {
+		copied, table := false, false
+		for _, q := range got.Questions {
+			copied = copied || slices.ContainsFunc(q.Remarks, func(r domain.Remark) bool { return r.Kind == domain.RemarkInTemplate })
+			table = table || strings.Contains(render(q.Texts.Decision, source.Documents), "\n|")
+		}
+		out = append(out, check{"sample", !copied}, check{"table", table == c.table})
+	}
 	if c.earlier != nil {
 		out = append(out, check{"refinement", c.refined(got, source)})
 	}
@@ -653,6 +685,10 @@ type stubWriter struct {
 	err     error
 }
 
+func (*stubWriter) Compose(context.Context, ports.ComposeRequest) (ports.Composed, error) {
+	return ports.Composed{}, errors.New("not composed here")
+}
+
 func (s *stubWriter) Write(context.Context, ports.WriteRequest) (ports.Written, error) {
 	if s.err != nil {
 		return ports.Written{}, s.err
@@ -761,11 +797,11 @@ func TestProposeFlashRunAnswers(t *testing.T) {
 	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
 	}
-	cases := proposeCases()
-	if len(recorded) != len(cases) {
-		t.Fatalf("%d answers for %d cases", len(recorded), len(cases))
+	// The cases added after that run come last and have no answer of it.
+	if len(recorded) != 10 {
+		t.Fatalf("%d answers, want 10", len(recorded))
 	}
-	for i, c := range cases {
+	for i, c := range proposeCases()[:len(recorded)] {
 		result, _, err := propose(context.Background(), &stubWriter{answers: []domain.RawAnswer{decoded(t, recorded[i])}}, i+1, c)
 		if err != nil || !result.passed() {
 			t.Errorf("%s %v", result.line(i+1), err)

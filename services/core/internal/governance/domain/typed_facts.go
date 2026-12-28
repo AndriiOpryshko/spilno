@@ -19,8 +19,8 @@ import (
 // says the text has to be read.
 
 type typedFact struct {
-	at    int
-	words string
+	at, to int
+	words  string
 	// beside is a number standing right beside an inserted sum, where it changes the sum.
 	beside bool
 	// keys are the normalised forms: the first is the fact itself, the rest are looser ones a source also gives.
@@ -123,20 +123,21 @@ func legalForm(w string) bool {
 
 // plain makes one kind of space, apostrophe, straight quote and digit of the many.
 func plain(s string) string {
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case strings.ContainsRune("’ʼ‘`′´＇", r):
-			return '\''
-		case strings.ContainsRune("“”„", r):
-			return '"'
-		case r > unicode.MaxASCII && unicode.IsDigit(r):
-			return asciiDigit(r)
-		}
-		return r
-	}, s)
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(strings.Map(plainRune, s)), " ")
+}
+
+func plainRune(r rune) rune {
+	switch {
+	case unicode.IsSpace(r):
+		return ' '
+	case strings.ContainsRune("’ʼ‘`′´＇", r):
+		return '\''
+	case strings.ContainsRune("“”„", r):
+		return '"'
+	case r > unicode.MaxASCII && unicode.IsDigit(r):
+		return asciiDigit(r)
+	}
+	return r
 }
 
 // asciiDigit is the digit of another script as 0 to 9: the digits of each come ten in a row, from zero.
@@ -188,7 +189,7 @@ func findFacts(text string, withVAT bool) []typedFact {
 	rest := []byte(s) // what is found is masked, so that a date is not also three numbers
 	var out []typedFact
 	take := func(from, to int, keys ...string) {
-		out = append(out, typedFact{at: from, words: cutAtWord(s[from:to], 500), keys: keys})
+		out = append(out, typedFact{at: from, to: to, words: cutAtWord(s[from:to], 500), keys: keys})
 		for i := from; i < to; i++ {
 			rest[i] = '|'
 		}
@@ -368,11 +369,15 @@ func quoted(s string) [][2]int {
 	return out
 }
 
-type knownFacts struct{ description, template map[string]bool }
+type knownFacts struct {
+	description, template map[string]bool
+	// names are the words of the names of people in the samples sent, said the words the person typed.
+	names, said []string
+}
 
 // factSources are the facts a person has given: in the comment, answers and wishes, and in the template used.
 func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
-	known := knownFacts{map[string]bool{}, map[string]bool{}}
+	known := knownFacts{description: map[string]bool{}, template: map[string]bool{}}
 	add := func(into map[string]bool, texts ...string) {
 		for _, text := range texts {
 			for _, f := range findFacts(visible(text), true) {
@@ -382,17 +387,25 @@ func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
 			}
 		}
 	}
-	add(known.description, src.Comment)
+	said := []string{src.Comment}
 	for _, r := range src.Rounds {
-		add(known.description, r.Change)
+		said = append(said, r.Change)
 		for _, a := range r.Answers {
-			add(known.description, a.Answer)
+			said = append(said, a.Answer)
 		}
+	}
+	add(known.description, said...)
+	for _, text := range said {
+		known.said = append(known.said, nameWord.FindAllString(plain(visible(text)), -1)...)
+	}
+	// The names of every sample sent: the model may have copied from one it does not name.
+	for _, t := range src.Templates {
+		known.names = append(known.names, nameWords(sampleTexts(t.Template)...)...)
 	}
 	if used == nil {
 		return known
 	}
-	add(known.template, used.Template.Name, used.Template.Context)
+	add(known.template, sampleTexts(used.Template)...)
 	if used.BasisNumber != nil {
 		add(known.template, *used.BasisNumber)
 	}

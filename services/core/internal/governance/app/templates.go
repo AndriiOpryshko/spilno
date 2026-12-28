@@ -18,17 +18,21 @@ type TemplateService struct {
 	documents ports.DocumentRepository
 	roster    ports.RosterWriter
 	history   *HistoryService
+	originals *Originals
 	now       func() time.Time
 }
 
-func NewTemplateService(repo ports.TemplateRepository, documents ports.DocumentRepository, roster ports.RosterWriter, history *HistoryService) *TemplateService {
-	return &TemplateService{repo: repo, documents: documents, roster: roster, history: history, now: time.Now}
+func NewTemplateService(repo ports.TemplateRepository, documents ports.DocumentRepository, roster ports.RosterWriter,
+	history *HistoryService, originals *Originals,
+) *TemplateService {
+	return &TemplateService{repo: repo, documents: documents, roster: roster, history: history, originals: originals, now: time.Now}
 }
 
-// Template is a decision template with its basis document in the newest version.
+// Template is a decision template with its basis document in the newest version and the original it was made from.
 type Template struct {
 	domain.DecisionTemplate
-	Basis *ports.LibraryDocument
+	Basis   *ports.LibraryDocument
+	Example *ports.StoredDocumentFile
 }
 
 // List returns every template, oldest first.
@@ -41,11 +45,17 @@ func (s *TemplateService) List(ctx context.Context, association uuid.UUID) ([]Te
 }
 
 // Create adds a template. Broken fields are a *domain.CodedFieldsError, one over the limit
-// *domain.DomainError{Code: template_limit_reached}.
-func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate) (Template, error) {
+// *domain.DomainError{Code: template_limit_reached}, typed facts nobody confirmed a *domain.CodedFieldsError
+// governance.sample_facts_unconfirmed.
+func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate, factsConfirmed bool) (Template, error) {
 	t, err := s.checked(ctx, association, in)
 	if err != nil {
 		return Template{}, err
+	}
+	if !factsConfirmed {
+		if err := confirmSampleFacts(t); err != nil {
+			return Template{}, err
+		}
 	}
 	n, err := s.repo.LockAndCount(ctx, association)
 	if err != nil {
@@ -65,24 +75,45 @@ func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in 
 }
 
 // Save changes the template the person saw at revision. An unknown id is domain.ErrTemplateNotFound, a stale
-// revision *domain.DomainError{Code: template_conflict}.
-func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate) (Template, error) {
+// revision *domain.DomainError{Code: template_conflict}. Typed facts are asked about only when the name, the note or
+// a text changes. removeOriginal stops keeping the original. It runs its own transaction: the storage is called after
+// the commit.
+func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate,
+	factsConfirmed, removeOriginal bool,
+) (out Template, err error) {
+	err = s.originals.after(ctx, association, func(ctx context.Context) (released []string, err error) {
+		out, released, err = s.save(ctx, association, id, revision, in, factsConfirmed, removeOriginal)
+		return released, err
+	})
+	return out, err
+}
+
+func (s *TemplateService) save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate,
+	factsConfirmed, removeOriginal bool,
+) (Template, []string, error) {
 	t, err := s.checked(ctx, association, in)
 	if err != nil {
-		return Template{}, err
+		return Template{}, nil, err
 	}
 	t.ID, t.Revision = id, revision
 	// Read before the revision-guarded write: a successful one changed exactly this.
-	old, _, err := s.repo.Get(ctx, association, id)
+	old, found, err := s.repo.Get(ctx, association, id)
 	if err != nil {
-		return Template{}, err
+		return Template{}, nil, err
+	}
+	// A deleted or changed template is refused below, whatever the new texts hold.
+	if !factsConfirmed && found && old.Revision == revision &&
+		[5]string{t.Name, t.Context, t.Report, t.Motion, t.Decision} != [5]string{old.Name, old.Context, old.Report, old.Motion, old.Decision} {
+		if err := confirmSampleFacts(t); err != nil {
+			return Template{}, nil, err
+		}
 	}
 	ok, err := s.repo.Update(ctx, association, t)
 	if err != nil {
-		return Template{}, err
+		return Template{}, nil, err
 	}
 	if !ok {
-		return Template{}, s.lost(ctx, association, id)
+		return Template{}, nil, s.lost(ctx, association, id)
 	}
 	before := templateValues(old)
 	// The API answers a basis in its newest version and the form sends that id back: for the history, a later version
@@ -90,36 +121,58 @@ func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, r
 	if old.BasisDocumentID != nil && t.BasisDocumentID != nil && *old.BasisDocumentID != *t.BasisDocumentID {
 		versions, err := s.documents.Versions(ctx, association, *t.BasisDocumentID)
 		if err != nil {
-			return Template{}, err
+			return Template{}, nil, err
 		}
 		if slices.ContainsFunc(versions, func(v ports.DocumentVersion) bool { return v.ID == *old.BasisDocumentID }) {
 			before["basis_document"] = t.BasisDocumentID
 		}
 	}
+	var released []string
+	if removeOriginal {
+		// The update holds the row, so no other keep can name a file in between.
+		name, gone, err := s.originals.drop(ctx, association, domain.SectionTemplate, id)
+		if err != nil {
+			return Template{}, nil, err
+		}
+		before["example_file"], released = name, gone
+	}
 	if err := s.record(ctx, association, domain.ActionChanged, t.Name, before, templateValues(t)); err != nil {
-		return Template{}, err
+		return Template{}, nil, err
 	}
 	t.Revision++
-	return s.one(ctx, association, t)
+	out, err := s.one(ctx, association, t)
+	return out, released, err
 }
 
-// Delete removes the template the person saw at revision; the refusals are those of Save.
+// Delete removes the template the person saw at revision; the refusals are those of Save, and so is the transaction.
 func (s *TemplateService) Delete(ctx context.Context, association, id uuid.UUID, revision int) error {
-	if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
-		return err
-	}
-	old, _, err := s.repo.Get(ctx, association, id)
-	if err != nil {
-		return err
-	}
-	ok, err := s.repo.Delete(ctx, association, id, revision)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return s.lost(ctx, association, id)
-	}
-	return s.record(ctx, association, domain.ActionDeleted, old.Name, templateValues(old), nil)
+	return s.originals.after(ctx, association, func(ctx context.Context) ([]string, error) {
+		if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
+			return nil, err
+		}
+		// Held first, so that no original is named between reading it and the deletion.
+		if _, _, err := s.originals.repo.Hold(ctx, association, domain.SectionTemplate, id); err != nil {
+			return nil, err
+		}
+		old, _, err := s.repo.Get(ctx, association, id)
+		if err != nil {
+			return nil, err
+		}
+		name, released, err := s.originals.drop(ctx, association, domain.SectionTemplate, id)
+		if err != nil {
+			return nil, err
+		}
+		ok, err := s.repo.Delete(ctx, association, id, revision)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, s.lost(ctx, association, id) // rolls the drop back
+		}
+		before := templateValues(old)
+		before["example_file"] = name
+		return released, s.record(ctx, association, domain.ActionDeleted, old.Name, before, nil)
+	})
 }
 
 func (s *TemplateService) record(ctx context.Context, association uuid.UUID, action, name string, before, after map[string]any) error {
@@ -128,9 +181,27 @@ func (s *TemplateService) record(ctx context.Context, association uuid.UUID, act
 
 func templateValues(t domain.DecisionTemplate) map[string]any {
 	return map[string]any{
-		"template_name": t.Name, "template_context": t.Context, "share_part": t.SharePart,
+		"template_name": t.Name, "template_context": given(t.Context), "template_report": given(t.Report),
+		"template_motion": given(t.Motion), "template_decision": given(t.Decision), "share_part": t.SharePart,
 		"share_whole": t.ShareWhole, "basis_document": t.BasisDocumentID,
 	}
+}
+
+// given is nil for an empty text, so that the history says «not given».
+func given(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// confirmSampleFacts refuses a sample with facts or names typed as text until the person has seen them (AC-123).
+func confirmSampleFacts(t domain.DecisionTemplate) error {
+	fields := t.TypedFacts()
+	if len(fields) == 0 {
+		return nil
+	}
+	return &domain.CodedFieldsError{Code: domain.CodeSampleFactsUnconfirmed, Fields: fields}
 }
 
 // lost says why a guarded write changed nothing: deleted meanwhile, or changed.
@@ -180,9 +251,16 @@ func (s *TemplateService) one(ctx context.Context, association uuid.UUID, t doma
 // withBasis reads each basis document in its newest version, as an item's documents are read (at most 20 here).
 func (s *TemplateService) withBasis(ctx context.Context, association uuid.UUID, templates ...domain.DecisionTemplate) ([]Template, error) {
 	out := make([]Template, len(templates))
+	originals, err := s.originals.repo.Originals(ctx, association, domain.SectionTemplate)
+	if err != nil {
+		return nil, err
+	}
 	var newest []uuid.UUID
 	for i, t := range templates {
 		out[i] = Template{DecisionTemplate: t}
+		if f, ok := originals[t.ID]; ok {
+			out[i].Example = &f
+		}
 		if t.BasisDocumentID == nil {
 			continue
 		}

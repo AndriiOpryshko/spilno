@@ -41,6 +41,14 @@ func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.Prot
 	return appendRows(ctx, q, association, p)
 }
 
+func (Protocols) SetLayout(ctx context.Context, association, id uuid.UUID, layout *uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.SetProtocolLayout(ctx, sqlcgen.SetProtocolLayoutParams{AssociationID: uuidOf(association), ID: uuidOf(id), LayoutID: optUUIDOf(layout)})
+}
+
 func (Protocols) HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -96,7 +104,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 	for _, it := range p.Items {
 		if err := q.InsertAgendaItem(ctx, sqlcgen.InsertAgendaItemParams{
 			ID: uuidOf(it.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), CaseID: optUUIDOf(it.CaseID),
-			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID),
+			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID), TemplateID: optUUIDOf(it.TemplateID),
 		}); err != nil {
 			return referenced(err, domain.ErrCaseNotFound) // the only row here that may go meanwhile
 		}
@@ -340,6 +348,31 @@ func (Protocols) OfferedProposals(ctx context.Context, association, protocol uui
 	return out, nil
 }
 
+func (Protocols) ProposedQuestions(ctx context.Context, association uuid.UUID, ids []uuid.UUID,
+) (map[uuid.UUID][]domain.ProposedQuestion, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	params := sqlcgen.ListProposalQuestionsParams{AssociationID: uuidOf(association)}
+	for _, id := range ids {
+		params.Ids = append(params.Ids, uuidOf(id))
+	}
+	rows, err := q.ListProposalQuestions(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID][]domain.ProposedQuestion, len(rows))
+	for _, r := range rows {
+		var questions []domain.ProposedQuestion
+		if err := json.Unmarshal(r.Questions, &questions); err != nil {
+			return nil, fmt.Errorf("proposal %s: %w", uuid.UUID(r.ID.Bytes), err)
+		}
+		out[uuid.UUID(r.ID.Bytes)] = questions
+	}
+	return out, nil
+}
+
 func (Protocols) RejectProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -389,6 +422,12 @@ func (Protocols) Unlink(ctx context.Context, association, item, link uuid.UUID) 
 func (Protocols) DeleteItem(ctx context.Context, association, protocol, item uuid.UUID) error {
 	q, err := queries(ctx)
 	if err != nil {
+		return err
+	}
+	// A proposal whose texts another item took (AC-89) stays: the preview marks the old facts it reported there.
+	if err := q.KeepSharedProposals(ctx, sqlcgen.KeepSharedProposalsParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item),
+	}); err != nil {
 		return err
 	}
 	_, err = q.DeleteAgendaItem(ctx, sqlcgen.DeleteAgendaItemParams{
@@ -452,7 +491,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, root f
 func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow) (ports.ProtocolRecord, error) {
 	p := ports.ProtocolRecord{
 		ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
-		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID),
+		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID), LayoutID: optUUIDPtr(r.LayoutID),
 		CreatedByMemberID: uuid.UUID(r.CreatedByMemberID.Bytes), CreatedAt: r.CreatedAt.Time.UTC(),
 	}
 	a, pid := uuidOf(association), r.ID
@@ -477,7 +516,7 @@ func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r 
 	for i, it := range items {
 		p.Items[i] = ports.AgendaItemRecord{
 			ID: uuid.UUID(it.ID.Bytes), CaseID: optUUIDPtr(it.CaseID), Position: int(it.Position),
-			CreatedByMemberID: optUUIDPtr(it.CreatedByMemberID),
+			CreatedByMemberID: optUUIDPtr(it.CreatedByMemberID), TemplateID: optUUIDPtr(it.TemplateID),
 		}
 		itemAt[p.Items[i].ID] = &p.Items[i]
 	}

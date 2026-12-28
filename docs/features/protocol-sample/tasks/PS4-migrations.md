@@ -11,7 +11,7 @@ errors: []
 files_hint: [services/core/migrations/]
 est: S
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -21,12 +21,12 @@ state: in progress
 
 ## What
 
-Staged as `20261228120000` to `20261228120005`; the live numbers are not final. See [data-model](../data-model.md).
+Staged as `20261228120000` to `20261228120005`; live as `00077` to `00082`. See [data-model](../data-model.md).
 
 Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
 - [x] Staged files run up and down over the empty live schema (PR #113)
-- [ ] Run over a copy of a database with templates, чернетки and rounds
-- [ ] `mise run gen` clean, `migrate_test.go` extended
+- [x] Run over a copy of a database with templates, чернетки and rounds [`TestLayoutMigrationsKeepTheVoteAndTheSample`, `TestSampleMigrationKeepsTemplates`]
+- [ ] `mise run gen` clean, `migrate_test.go` extended (`migrate_test.go` is extended; `gen` was not run for this document)

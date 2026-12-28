@@ -1,6 +1,6 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
+import { getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey, getPreviewProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
 import type { Protocol } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
@@ -27,14 +27,21 @@ export function useProtocolWrites(associationId: string, protocolId: string) {
   const queryClient = useQueryClient();
   const queryKey = getGetProtocolQueryKey(associationId, protocolId);
   const cached = () => queryClient.getQueryData<{ data: Protocol }>(queryKey)?.data;
+  // A preview on its way was laid out before the change: without this it would be taken as the new one.
+  const cancelPreview = () => queryClient.cancelQueries({ queryKey: getPreviewProtocolQueryKey(associationId, protocolId) });
+  const reread = async () => {
+    await cancelPreview();
+    await Promise.all([queryClient.invalidateQueries({ queryKey, exact: true }), invalidateProtocols(queryClient, associationId, queryKey[0])]);
+  };
   return {
     // The latest revision the page knows, for a request that was prepared earlier.
     latestRevision: (fallback: number) => cached()?.revision ?? fallback,
-    reread: () => Promise.all([queryClient.invalidateQueries({ queryKey, exact: true }), invalidateProtocols(queryClient, associationId, queryKey[0])]),
+    reread,
     mutation: {
       onSuccess: async (response: { data: Protocol }) => {
         // A read already on its way may be older than this answer.
         await queryClient.cancelQueries({ queryKey, exact: true });
+        await cancelPreview();
         if (response.data.revision >= (cached()?.revision ?? 0)) queryClient.setQueryData(queryKey, response);
         void invalidateProtocols(queryClient, associationId, queryKey[0]);
         void queryClient.invalidateQueries({ predicate: underKeys(getListDocumentsQueryKey(associationId)) });
@@ -42,7 +49,7 @@ export function useProtocolWrites(associationId: string, protocolId: string) {
       // The page is behind: read it again, typed input stays in its form.
       onError: (error: unknown) => {
         const { status } = (error ?? {}) as ProblemError;
-        if (status === 409 || status === 404) void queryClient.invalidateQueries({ queryKey, exact: true });
+        if (status === 409 || status === 404) void reread();
       },
     },
   };

@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FundForm } from '@/features/finance/fund-form';
 import { ChangeHistory } from '@/features/governance/history/change-history';
 import { DecisionTemplates } from '@/features/governance/settings/decision-templates';
+import { ProtocolLayouts } from '@/features/governance/settings/protocol-layouts';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
 import { RequisitesForm } from '@/features/identity/association/requisites-form';
@@ -35,6 +36,11 @@ function SettingsPage() {
       <DecisionTemplates key={associationId} associationId={associationId} />
     </Section>
   );
+  const layouts = (
+    <Section title={uk.protocolLayouts.title}>
+      <ProtocolLayouts key={associationId} associationId={associationId} />
+    </Section>
+  );
 
   if (!selfHosted) {
     return (
@@ -45,6 +51,7 @@ function SettingsPage() {
         </header>
         {protocol}
         {templates}
+        {layouts}
       </div>
     );
   }
@@ -64,6 +71,7 @@ function SettingsPage() {
       <div className="space-y-8">
         {protocol}
         {templates}
+        {layouts}
       </div>
     ),
     storage: <StorageLine associationId={associationId} fromSettings />,

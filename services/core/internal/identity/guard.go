@@ -189,7 +189,7 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 }
 
 // namedOperations are the operations the decision table tells apart, by method and route: the three a disabled
-// association still serves and the eleven the admin off the board may run.
+// association still serves, the eleven the admin off the board may run and the POST that only reads.
 var namedOperations = map[string]string{
 	"POST /governance/associations/{association_id}/board-members":                    "createBoardMember",
 	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":   "updateBoardMember",
@@ -205,6 +205,7 @@ var namedOperations = map[string]string{
 	"GET /governance/associations/{association_id}/registry/decisions":                "searchRegistry",
 	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}":  "getSignedProtocol",
 	"GET /governance/associations/{association_id}/files/{file_id}":                   "downloadFile",
+	"POST /governance/associations/{association_id}/sample-previews":                  "previewSample",
 }
 
 // outsideIOOperations are the operations that talk to an outside service (file storage, the Google
@@ -231,6 +232,14 @@ var outsideIOOperations = map[string]bool{
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                             true, // setProtocolNumber
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                               true, // setProtocolDate
 	"POST /governance/associations/{association_id}/protocols/renumbering":                                     true, // renumberProtocols
+	"PUT /governance/associations/{association_id}/decision-templates/{template_id}":                           true, // saveDecisionTemplate
+	"DELETE /governance/associations/{association_id}/decision-templates/{template_id}":                        true, // deleteDecisionTemplate
+	"PUT /governance/associations/{association_id}/protocol-layouts/{layout_id}":                               true, // saveProtocolLayout
+	"DELETE /governance/associations/{association_id}/protocol-layouts/{layout_id}":                            true, // deleteProtocolLayout
+	"POST /governance/associations/{association_id}/example-readings":                                          true, // readExample
+	"POST /governance/associations/{association_id}/sample-compositions":                                       true, // composeSamples
+	"POST /governance/associations/{association_id}/scan-compositions":                                         true, // composeSamplesFromScan
+	"POST /governance/associations/{association_id}/example-files":                                             true, // keepExampleFile
 }
 
 func routePattern(r *http.Request) string {

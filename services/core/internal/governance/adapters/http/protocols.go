@@ -181,7 +181,7 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	r := v.Protocol
 	out := gen.Protocol{
 		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: shownNumber(r.State, r.Number),
-		CopiedFromProtocolId: r.CopiedFromProtocolID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
+		CopiedFromProtocolId: r.CopiedFromProtocolID, LayoutId: r.LayoutID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
 		Meeting: gen.ProtocolMeeting{
 			Id: v.Meeting.ID, HeldAt: v.Meeting.HeldAt.UTC(), MeetingDate: openapi_types.Date{Time: v.MeetingDate},
 		},
@@ -253,7 +253,7 @@ func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (g
 	}
 	cur := it.Versions[len(it.Versions)-1]
 	out := gen.AgendaItem{
-		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description,
+		Id: it.ID, CaseId: it.CaseID, TemplateId: it.TemplateID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description,
 		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),

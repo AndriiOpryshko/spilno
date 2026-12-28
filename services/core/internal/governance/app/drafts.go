@@ -26,6 +26,7 @@ type DraftService struct {
 	meetings  ports.MeetingRepository
 	cases     ports.CaseRepository
 	documents ports.DocumentRepository
+	templates ports.TemplateRepository
 	settings  *SettingsService
 	roster    ports.RosterReader
 	actor     ports.RosterWriter
@@ -34,10 +35,11 @@ type DraftService struct {
 }
 
 func NewDraftService(protocols ports.ProtocolRepository, meetings ports.MeetingRepository, cases ports.CaseRepository,
-	documents ports.DocumentRepository, settings *SettingsService, roster ports.RosterReader, actor ports.RosterWriter,
+	documents ports.DocumentRepository, templates ports.TemplateRepository, settings *SettingsService, roster ports.RosterReader,
+	actor ports.RosterWriter,
 ) *DraftService {
 	return &DraftService{
-		protocols: protocols, meetings: meetings, cases: cases, documents: documents, settings: settings, roster: roster, actor: actor,
+		protocols: protocols, meetings: meetings, cases: cases, documents: documents, templates: templates, settings: settings, roster: roster, actor: actor,
 		now: time.Now,
 	}
 }

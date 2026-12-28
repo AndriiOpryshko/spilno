@@ -24,5 +24,5 @@ a feature's `contracts/openapi.yaml` is a cut of it. A shipped feature has a `CH
 | [protocol-pdf](./protocol-pdf/PRD.md) | #109, #114 | board-protocol T49 | shipped, retrospective |
 | [protocols-page](./protocols-page/PRD.md) | #110 | board-protocol T50 | shipped, retrospective |
 | [change-history](./change-history/PRD.md) | #112 | association-onboarding T140 | shipped, retrospective |
-| [protocol-sample](./protocol-sample/PRD.md) | #113 (open) | board-protocol T51 | in progress, snapshot of 2026-12-28 |
+| [protocol-sample](./protocol-sample/PRD.md) | #113 (open) | board-protocol T51 | in review (draft PR) |
 | [drive-account-move](./drive-account-move/PRD.md) | #116 (open) | association-onboarding T138 | in progress, snapshot of 2026-12-28 |

@@ -86,7 +86,7 @@ func (r *Reader) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 	}
 	parts = append(parts, genai.NewPartFromText(string(data)))
 
-	answer, err := r.ask(ctx, parts, writerInstruction, writerSchema(), maxProposalTokens,
+	answer, err := r.ask(ctx, parts, instructionFor(request), writerSchema(), maxProposalTokens,
 		&genai.ThinkingConfig{ThinkingLevel: proposalThinking})
 	if err != nil {
 		return ports.Written{}, err
@@ -96,6 +96,16 @@ func (r *Reader) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 		return ports.Written{}, answer.failed(ports.ReadMalformed)
 	}
 	return out, nil
+}
+
+// instructionFor adds the rules of samples only when a template sent has texts.
+func instructionFor(request ports.WriteRequest) string {
+	for _, t := range request.Templates {
+		if t.Template.Report != "" || t.Template.Motion != "" || t.Template.Decision != "" {
+			return writerInstruction + sampleInstruction
+		}
+	}
+	return writerInstruction
 }
 
 type sentData struct {
@@ -131,9 +141,13 @@ type sentItem struct {
 }
 
 type sentTemplate struct {
-	Label        string  `json:"label"`
-	Name         string  `json:"name"`
-	Context      string  `json:"context"`
+	Label   string `json:"label"`
+	Name    string `json:"name"`
+	Context string `json:"context"`
+	// The sample's texts, absent for a template without them, whose request is the one of before (AC-131).
+	Report       string  `json:"report,omitempty"`
+	Motion       string  `json:"motion,omitempty"`
+	Decision     string  `json:"decision,omitempty"`
 	BuildingArea *string `json:"building_area_m2"`
 	TotalArea    *string `json:"all_buildings_area_m2"`
 	BasisNumber  *string `json:"basis_number"`
@@ -182,6 +196,7 @@ func dataOf(request ports.WriteRequest) sentData {
 	for _, t := range request.Templates {
 		out.Templates = append(out.Templates, sentTemplate{
 			Label: t.Label, Name: t.Template.Name, Context: t.Template.Context,
+			Report: t.Template.Report, Motion: t.Template.Motion, Decision: t.Template.Decision,
 			BuildingArea: hundredths(t.Template.SharePart), TotalArea: hundredths(t.Template.ShareWhole),
 			BasisNumber: t.BasisNumber, BasisDate: date(t.BasisDate),
 		})

@@ -17,7 +17,7 @@ const items: ChangeHistoryEntry[] = [
     id: 'h1',
     section: 'template',
     action: 'changed',
-    subject: 'Тестовий шаблон',
+    subject: 'Тестовий зразок',
     changes: [{ field: 'template_context', old: 'Тестовий опис.', new: `Перший рядок.\nДругий рядок: ${'довгийтекст'.repeat(12)}` }],
   },
   {

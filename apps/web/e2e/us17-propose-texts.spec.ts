@@ -5,7 +5,7 @@ import { smallPdf } from './document-support';
 import { newEmail, newFiling, settingsLink } from './support';
 
 // US-17 through the screens, with the fake model (SPILNO_DEV_READER, readerfake/writer.go): it asks who pays when no
-// template is sent, adds «Що змінити» to «Розгляд», and «окремо» in «Ваш опис» makes one question of each document
+// sample is sent, adds «Що змінити» to «Розгляд», and «окремо» in «Ваш опис» makes one question of each document
 // (AC-26, AC-84–AC-91, AC-97).
 
 const whoPays = 'Хто платить і з яких коштів?';
@@ -43,19 +43,21 @@ async function confirmedDocument(page: Page, name: string, number = '14') {
   await page.getByRole('link', { name: 'Назад до протоколу' }).first().click();
 }
 
-test('US-17: template, document, comment, proposal, one wish, taken and saved', async ({ browser }) => {
+test('US-17: sample, document, comment, proposal, one wish, taken and saved', async ({ browser }) => {
   test.setTimeout(120_000);
   const { f, head } = await drafting(browser);
 
-  await test.step('a template with the share of the house is added in «Налаштування»', async () => {
+  await test.step('a sample with the share of the house is added in «Налаштування»', async () => {
     await settingsLink(head).click();
-    await head.getByRole('button', { name: 'Додати шаблон' }).click();
+    await head.getByRole('button', { name: 'Додати зразок' }).click();
     await head.getByRole('dialog').getByRole('button', { name: 'Частка спільних витрат' }).click();
-    const form = head.getByRole('form', { name: 'Новий шаблон' });
+    const form = head.getByRole('form', { name: 'Новий зразок' });
+    // Without its texts the sample is a note with areas, so the fake writes its own wording, the comment in it.
+    for (const field of texts(form)) await field.fill('');
     await form.getByLabel('Площа нашого будинку, м²').fill('4000');
     await form.getByLabel('Площа всіх будинків, м²').fill('50000');
     await form.getByRole('button', { name: 'Зберегти' }).click();
-    await expect(head.getByText('Шаблон збережено')).toBeVisible();
+    await expect(head.getByText('Зразок збережено')).toBeVisible();
     await head.getByRole('link', { name: 'До протоколів' }).click();
   });
 
@@ -66,9 +68,9 @@ test('US-17: template, document, comment, proposal, one wish, taken and saved', 
 
   await test.step('the proposal appears beside the text and nothing is in the fields yet', async () => {
     await item.getByLabel('Ваш опис').fill('Замінити циркуляційний насос.');
-    await item.getByLabel('Шаблон', { exact: true }).selectOption({ label: 'Частка спільних витрат' });
+    await item.getByLabel('Зразок', { exact: true }).selectOption({ label: 'Частка спільних витрат' });
     await item.getByRole('button', { name: 'Запропонувати текст' }).click();
-    await expect(proposal).toContainText('Шаблон: «Частка спільних витрат»');
+    await expect(proposal).toContainText('Зразок: «Частка спільних витрат»');
     await expect(proposal).toContainText('Замінити циркуляційний насос.');
     await expect(proposal).toContainText(/51\s300,00/);
     for (const field of texts(item)) await expect(field).toHaveValue('');
@@ -123,7 +125,7 @@ test('US-17: the model’s question is answered and two questions become two ite
   const proposal = proposalOf(head, 1);
   await expect(proposal.getByRole('heading', { name: 'Питання 2' })).toBeVisible();
 
-  // No template: the model asks, and the answer stands where the text had «___».
+  // No sample: the model asks, and the answer stands where the text had «___».
   await expect(proposal).toContainText('Кошти: ___');
   await proposal.getByLabel(whoPays).fill('з резервного фонду');
   await proposal.getByRole('button', { name: 'Оновити пропозицію' }).click();

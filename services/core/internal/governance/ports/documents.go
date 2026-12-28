@@ -90,6 +90,10 @@ type DocumentRepository interface {
 	// LockAndCountReadings holds the association's reading count until the transaction ends and returns the
 	// readings of the last 24 hours, failed ones included.
 	LockAndCountReadings(ctx context.Context, association uuid.UUID) (int, error)
+	// StartComposition records a composition of samples as started; it counts towards the same limit (AC-125).
+	StartComposition(ctx context.Context, association uuid.UUID, c NewComposition) error
+	// FinishComposition records how a started one ended.
+	FinishComposition(ctx context.Context, association, id uuid.UUID, o CompositionOutcome) error
 	StartReading(ctx context.Context, association uuid.UUID, r NewReading) error
 	// FinishReading records the outcome of a started reading; false when there is none any more.
 	FinishReading(ctx context.Context, association, id uuid.UUID, o ReadingOutcome) (bool, error)
@@ -117,3 +121,17 @@ type DocumentRepository interface {
 // LinkedDocuments reports whether another context links any of the association's documents, on the transaction in
 // ctx. It is asked after the documents are locked, so a link being written has committed by then. Nil links nothing.
 type LinkedDocuments func(ctx context.Context, association uuid.UUID, documents []uuid.UUID) (bool, error)
+
+// NewComposition is a composition of samples as it starts.
+type NewComposition struct {
+	ID         uuid.UUID
+	Model      string
+	ByMemberID uuid.UUID
+}
+
+// CompositionOutcome is how a composition ended; an empty ErrorClass is success.
+type CompositionOutcome struct {
+	ErrorClass                ReadErrorClass
+	InputTokens, OutputTokens int32
+	Duration                  time.Duration
+}

@@ -3,7 +3,7 @@ status: Living
 updated_at: "2026-12-28"
 retrospective: false
 state: in progress
-snapshot: "4602796 + uncommitted changes, 2026-12-28 18:00"
+snapshot: "e3825cb, 2026-12-28"
 sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-sample", "task-lead log protocol-sample", "owner prompt of 2026-12-28"]
 ---
 
@@ -36,7 +36,7 @@ Shared terms (член правління, ревізор, чернетка, п�
 
 ## Sentinel errors
 
-New, registered in `governance/domain/errors.go` of the snapshot; no use case returns them yet:
+New, registered in `governance/domain/errors.go`:
 
 - `governance.example_invalid` — the example cannot be read.
 - `governance.layout_conflict` — somebody else changed the вигляд.

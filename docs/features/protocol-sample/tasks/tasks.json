@@ -24,7 +24,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "done"
+      "status": "review"
     },
     {
       "id": "PS2",
@@ -62,7 +62,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "in_progress"
+      "status": "review"
     },
     {
       "id": "PS3",
@@ -90,7 +90,7 @@
       ],
       "est": "M",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS4",
@@ -116,7 +116,7 @@
       ],
       "est": "S",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS5",
@@ -158,7 +158,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS6",
@@ -188,7 +188,7 @@
       ],
       "est": "M",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS7",
@@ -213,7 +213,7 @@
       ],
       "est": "M",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS8",
@@ -237,7 +237,7 @@
       ],
       "est": "S",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS9",
@@ -278,7 +278,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS10",
@@ -311,7 +311,7 @@
       ],
       "est": "M",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS11",
@@ -353,7 +353,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS12",
@@ -383,7 +383,7 @@
       ],
       "est": "L",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     },
     {
       "id": "PS13",
@@ -416,7 +416,7 @@
       ],
       "est": "M",
       "owner": "Andrii Opryshko",
-      "status": "todo"
+      "status": "review"
     }
   ]
 }

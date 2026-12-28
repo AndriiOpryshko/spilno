@@ -11,7 +11,7 @@ errors: []
 files_hint: [apps/web/src/features/governance/protocols/protocol-page.tsx, apps/web/package.json, apps/web/src/i18n/uk.ts]
 est: M
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,6 +27,6 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] Stories and component tests with the a11y check
-- [ ] Unsaved typing is said not to be in it
+- [x] Stories and component tests with the a11y check [`pdf-pages.stories.tsx` with `a11y: error` in `.storybook/preview`; `protocol-page.test.tsx` «the preview (AC-119–AC-121)»]
+- [x] Unsaved typing is said not to be in it [`protocol-page.test.tsx` «stands beside the texts, says what is not in it and names its marks»]
 - [ ] `mise run lint` and `mise run test` green

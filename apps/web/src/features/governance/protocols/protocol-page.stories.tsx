@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Membership, PrintCopy, ProposedQuestion, Protocol, ProtocolRenumbering } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { tinyPdf } from '@/test/tiny-pdf';
 
 import { ProtocolPage } from './protocol-page';
 
@@ -50,6 +51,7 @@ const document: LibraryDocument = {
 const item: AgendaItem = {
   id: '00000000-0000-7000-8000-00000000a101',
   position: 1,
+  template_id: null,
   case_id: null,
   subject: 'Заміна циркуляційного насоса',
   description: 'Старий насос у котельні вийшов з ладу.',
@@ -77,6 +79,7 @@ const empty: Protocol = {
   proposing_available: false,
   revision: 1,
   number: null,
+  layout_id: null,
   copied_from_protocol_id: null,
   created_by_member_id: memberId,
   created_at: '2027-01-09T10:00:00Z',
@@ -108,9 +111,11 @@ const stubApi = (protocol: Protocol | 'fail', position: Membership['position'] =
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId, position));
     if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
-    if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }] });
+    if (path.endsWith('/protocol-layouts')) return ok({ items: [], standard_body: '' });
+    if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }], composing_available: true });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     if (path.includes('/files/')) return Promise.resolve(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+    if (path.endsWith('/preview')) return Promise.resolve(new Response(tinyPdf('Draft preview'), { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
     if (path.endsWith('/protocols/renumbering')) return ok(renumbering);
     if (path.endsWith('/date-change')) return ok({ board_differs: true, date_in_texts: true, typed_date_in_texts: true });
     if (path.endsWith('/number')) {

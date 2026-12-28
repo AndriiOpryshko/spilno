@@ -11,7 +11,7 @@ errors: []
 files_hint: [docs/features/board-protocol/, docs/privacy.md]
 est: L
 owner: "Andrii Opryshko"
-status: done
+status: review
 state: in progress
 ---
 

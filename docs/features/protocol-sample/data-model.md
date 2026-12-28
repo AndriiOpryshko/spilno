@@ -13,7 +13,7 @@ ticket: ""
 contexts: [governance]
 retrospective: false
 state: in progress
-snapshot: "4602796 + uncommitted changes, 2026-12-28 18:00"
+snapshot: "e3825cb, 2026-12-28"
 sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-sample", "task-lead log protocol-sample", "owner prompt of 2026-12-28"]
 ---
 
@@ -23,8 +23,8 @@ sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-s
 
 > **Inputs:** [PRD](./PRD.md) · [SAD](./sad.md) · [CONTEXT](./CONTEXT.md) · rules [`.claude/rules/migrations.md`](../../../.claude/rules/migrations.md)
 
-The full column list is in the parent `data-model.md` on the branch. **No migration is live yet**: six pairs are staged under
-`docs/features/board-protocol/migrations/` of the branch. T51 says that live numbers start at `00075` and are to be checked again, so no number is final.
+The full column list is in the parent `data-model.md` on the branch. The migrations are `00077` to `00082` in `services/core/migrations/`, promoted from the six pairs staged under
+`docs/features/board-protocol/migrations/`; check the numbers again before the PR is ready.
 
 ## ER diagram
 
@@ -114,7 +114,7 @@ Plain FK indexes: `idx_protocol_layouts_changed_by`, `idx_protocol_layouts_examp
 
 ## Query -> index map
 
-The queries of the new tables are not written yet. In the snapshot, for the preview, on existing tables:
+The queries are in `adapters/postgres/queries/` (`protocol_layouts.sql`, `example_files.sql`, `documents.sql`, `decision_templates.sql`). For the preview, on existing tables:
 
 | Query | AC | WHERE | Served by |
 |---|---|---|---|
@@ -131,17 +131,17 @@ The queries of the new tables are not written yet. In the snapshot, for the prev
 
 ## Migration plan / expand-contract map
 
-| Order | Staged file (`.up.sql` / `.down.sql`) | Change |
+| Order | Live file | Change |
 |---|---|---|
-| 1 | `20261228120000_create_protocol_layouts` | table, row-level policy, nullable `protocols.layout_id` |
-| 2 | `20261228120001_create_idx_protocols_layout` | concurrent index, own file |
-| 3 | `20261228120002_create_sample_compositions` | table, row-level policy |
-| 4 | `20261228120003_add_decision_template_texts` | nullable columns on `decision_templates` and `agenda_items` |
-| 5 | `20261228120004_create_idx_decision_templates_example_file` | concurrent index, own file |
-| 6 | `20261228120005_create_idx_agenda_items_template` | concurrent index, own file |
+| 1 | `00077_create_protocol_layouts` | table, row-level policy, nullable `protocols.layout_id` |
+| 2 | `00078_index_protocols_layout` | concurrent index, own file |
+| 3 | `00079_create_sample_compositions` | table, row-level policy |
+| 4 | `00080_add_decision_template_texts` | nullable columns on `decision_templates` and `agenda_items` |
+| 5 | `00081_index_decision_templates_example_file` | concurrent index, own file |
+| 6 | `00082_index_agenda_items_template` | concurrent index, own file |
 
 All ship in PR #113, only additions, no backfill. PR #113 says the staged files were run up and down over the live schema (00001–00074, empty tables);
-a run over a copy with templates, чернетки and rounds is still open in T51.
+`TestSampleMigrationKeepsTemplates` runs `00077`–`00082` over templates and a чернетка; `TestLayoutMigrationsKeepTheVoteAndTheSample` goes down to `00076` and up over a template, a чернетка and a frozen round.
 
 **Reversibility:** see [PRD §9](./PRD.md).
 
@@ -155,9 +155,8 @@ None. The standard layout is part of the program.
 
 ## Test fixtures
 
-N/A - none for the new tables yet.
+N/A - the tests seed through the API and `testdb`.
 
 ## Drift
 
-- Schema vs source: the new tables have no code yet.
-- Model vs spec: `KeepSharedProposals` changes `decision_proposals.agenda_item_id` when an item is deleted; the parent data model does not say so (PRD §8).
+None known. The parent data model describes that `KeepSharedProposals` moves a proposal when its item is deleted.

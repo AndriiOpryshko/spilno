@@ -54,11 +54,13 @@ func (h *Handler) UpdateProtocolMeeting(ctx context.Context, req gen.UpdateProto
 }
 
 func (h *Handler) AddAgendaItem(ctx context.Context, req gen.AddAgendaItemRequestObject) (gen.AddAgendaItemResponseObject, error) {
-	v, err := h.drafts.AddAgendaItem(ctx, req.AssociationId, req.ProtocolId, int(req.Body.ProtocolRevision))
+	v, err := h.drafts.AddAgendaItem(ctx, req.AssociationId, req.ProtocolId, req.Body.TemplateIds, int(req.Body.ProtocolRevision))
 	r := pageRefusalOf(err, req.ProtocolId, "")
 	switch {
 	case r.notFound != nil:
 		return gen.AddAgendaItem404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: *r.notFound}, nil
+	case r.invalid != nil:
+		return gen.AddAgendaItem422ApplicationProblemPlusJSONResponse{ValidationFailedApplicationProblemPlusJSONResponse: *r.invalid}, nil
 	case r.conflict != nil:
 		return gen.AddAgendaItem409ApplicationProblemPlusJSONResponse{ProtocolEditConflictApplicationProblemPlusJSONResponse: *r.conflict}, nil
 	case err != nil:

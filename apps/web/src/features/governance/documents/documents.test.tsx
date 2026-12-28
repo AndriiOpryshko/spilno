@@ -861,7 +861,7 @@ describe('deleting a document', () => {
     await remove();
     expect(await screen.findByRole('alert')).toHaveTextContent(t.deleteRefusal['governance.document_in_use']);
     // No protocol is named: a decision template may be what holds it.
-    expect(screen.getByRole('alert')).toHaveTextContent('шаблон рішень');
+    expect(screen.getByRole('alert')).toHaveTextContent('зразок питання');
   });
 
   it('words a delete refused because the files are being moved', async () => {

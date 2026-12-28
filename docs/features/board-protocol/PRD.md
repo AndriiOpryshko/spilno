@@ -35,6 +35,7 @@ Traceability and deliberate decisions:
 - Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D (US-17).
 - A model fills the card, product owner, 2026-12-27: Gemini reads a document only when a person presses a button, and its values reach the card only when a person saves them (US-16, [ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)).
 - A model writes the item, product owner, 2026-12-27: a little context, and the item is written as he would write it by hand. From the documents of an item, a comment and a saved template Gemini proposes all its texts; sums stay references to cards or arithmetic over them that spilno does; nothing enters the protocol without a press (US-17, [ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)). It replaces the conversation of US-12.
+- Samples instead of hints, product owner, 2026-12-28: a sample is a text shaped like a real protocol with named variables, for an item and for the layout of the whole protocol, written by hand or made from an example, scans included; a text may hold tables; the whole protocol is seen while the texts are written (US-20, [ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)). «Шаблон рішення» becomes «зразок питання».
 
 ## 2. Goals
 
@@ -165,6 +166,11 @@ Traceability and deliberate decisions:
 **As a** член правління
 **I want** the board to vote on a finished protocol in spilno and then get it as a numbered PDF
 **So that** everybody votes on and signs the text and sums I confirmed, and numbers go to finished protocols
+
+### US-20: See the whole protocol and shape it by samples  _(Stage 1)_
+**As a** член правління
+**I want** samples of items and of the whole protocol, written by me or made from an old protocol, and the finished page beside the text I work on
+**So that** a new protocol looks like the ones the board already signs, and I see it before anybody votes
 
 ## 5. Acceptance criteria
 
@@ -669,7 +675,7 @@ Traceability and deliberate decisions:
 ### AC-87 (US-17) — domain invariant
 **Given** a proposed text
 **When** a number, sum, date, company name, multiplier, fraction or number symbol, or «без ПДВ» beside a document with ПДВ, stands in it as plain text
-**Then** the proposal lists it before it can be taken and says whether it is in the comment, in the template or in neither; the last ones are highlighted. A number directly beside an inserted sum is in neither, whatever the comment or the template say. The search goes by form: a name of a person or a wrong word is not recognised, and the screen says that the text has to be read
+**Then** the proposal lists it before it can be taken and says whether it is in the comment, in the sample or in neither; the last two are highlighted, since a number of a sample may be an old one (AC-123). A number directly beside an inserted sum is in neither, whatever the comment or the template say. The search goes by form: a name of a person or a wrong word is not recognised, and the screen says that the text has to be read
 
 ### AC-88 (US-17) — happy path
 **Given** an item with several documents with different sums
@@ -683,13 +689,13 @@ Traceability and deliberate decisions:
 
 ### AC-90 (US-17) — happy path
 **Given** a current член правління
-**When** they open «Шаблони рішень» in «Налаштування»
-**Then** they can add, change and delete templates: a name, the context (who pays, from which money, usual wording) and, for shared costs, two areas and the document they come from. A new one can start from one of three beginnings: from the fund, from the association's account, a share of a common cost. At most 20; a change over somebody else's is refused; the document of a template cannot be deleted while the template names it
+**When** they open «Зразки» in «Налаштування»
+**Then** they can add, change and delete samples: a name, the three texts of an item (AC-122), an optional note (who pays, from which money) and, for shared costs, two areas and the document they come from; a note or a text of «Вирішили» is needed. A new one can start empty, from an example (AC-124) or from one of three beginnings: from the fund, from the association's account, a share of a common cost. At most 20; a change over somebody else's is refused; the document of a sample cannot be deleted while the sample names it
 
 ### AC-91 (US-17) — happy path
-**Given** saved templates
+**Given** saved samples
 **When** a член правління asks for a text
-**Then** they pick one or leave «Підібрати автоматично»; the proposal names the template it used, or says that none fitted. Without templates the button works too
+**Then** they pick one or leave «Підібрати автоматично»; the proposal names the sample it used, or says that none fitted. Without samples the button works too
 
 ### AC-92 (US-17) — error
 **Given** no key, a refusal, a limit or an outage of Google, more than 10 files or 40 MB, or 100 readings and proposals together in the last 24 hours
@@ -775,6 +781,91 @@ Traceability and deliberate decisions:
 **Given** a list of new numbers on the screen
 **When** a protocol, its revision or the computed numbers changed before it is accepted
 **Then** nothing changes and the system shows the new list
+
+### AC-119 (US-20) — happy path
+**Given** a чернетка
+**When** a член правління or the ревізор opens it
+**Then** the whole protocol stands beside the texts as pages: header, attendance, agenda, items, vote tables, signatures; on a narrow screen it is the tab «Перегляд». It is the PDF that would go to the vote, with the same words and breaks. It is made anew after each save; unsaved typing is not in it and the screen says so
+
+### AC-120 (US-20) — domain invariant
+**Given** a чернетка with an unconfirmed or missing value, «___», or an item without a name or «Вирішили»
+**When** its preview is shown
+**Then** it is shown all the same, each such place is marked by colour (an empty «Розгляд» or «Запропонував» is left out with its heading, as in the PDF of the vote), and the marks change no word or break. A preview takes no number, writes nothing to Drive or the protocol and starts no vote
+
+### AC-121 (US-20) — happy path
+**Given** an offered proposal
+**When** the preview is shown
+**Then** its texts stand in the protocol in place of the saved ones, marked «пропозиція», several questions as several items; a switch shows the protocol without it. The person's own text changes only as in AC-84
+
+### AC-122 (US-20) — happy path
+**Given** a current член правління
+**When** they write a sample of an item in «Налаштування»
+**Then** it holds the texts of «Розгляд», «Запропонував» and «Вирішили» with named variables such as {сума_рахунка} or {причина}, and is shown inside a whole protocol. A proposal by it keeps its wording; a variable becomes a value of a card, words from the documents or the comment, or «___»
+
+### AC-123 (US-20) — domain invariant
+**Given** a sample or a layout that holds a number, sum, date, company or name typed as text
+**When** it is saved, used for a proposal or shown in a protocol
+**Then** saving lists them and needs a second press; a proposal highlights each one that came from the sample; the preview marks them. None reaches a protocol unnoticed
+
+### AC-124 (US-20) — happy path
+**Given** a `.docx`, a PDF with text or pasted text of an earlier protocol
+**When** a член правління chooses it as an example
+**Then** spilno itself takes out the text, tables included, splits it into the layout and its questions, and replaces the sums, dates, numbers, companies and names it finds by named variables, each listed and changeable back. Nothing has gone to Google and nothing is stored
+
+### AC-125 (US-20) — domain invariant
+**Given** the text of an example with its facts replaced
+**When** the person presses «Скласти зразки із цього тексту»
+**Then** exactly the text they see goes to Google and the answer stands in editable fields. A fact in it that was not in the sent text is reported. Nothing is saved before «Зберегти»; without Gemini or when it fails, the text with the replaced facts can be edited and saved as it is
+
+### AC-126 (US-20) — error
+**Given** a file of another kind (an old `.doc` too), a `.docx` over 10 MB or one that unpacks to too much, a PDF or photo over 20 MB, or a text whose parts are not recognised
+**When** it is chosen as an example
+**Then** the first ones are refused with the reason, a `.doc` with the advice to save it as `.docx` or PDF; for the last the whole text is shown to be divided by hand. No request goes to Google, and links, macros and embedded files in it are never opened
+
+### AC-127 (US-20) — happy path
+**Given** a current член правління
+**When** they open «Вигляд протоколу» in «Налаштування»
+**Then** they can add, change and delete layouts, at most 10, and choose the default; each is one text with the header, headings, order of parts and signatures, with its result beside it. The standard layout is always there and cannot be changed or deleted. A change over somebody else's is refused
+
+### AC-128 (US-20) — domain invariant
+**Given** the text of a layout
+**When** it is saved without a required part (name of the association, number, date, attendance, agenda, the item's name, «Запропонував», vote table and «Вирішили», signatures), with an unknown variable or with one in a wrong place
+**Then** it is refused and every reason is named at once; what was typed stays
+
+### AC-129 (US-20) — happy path
+**Given** several layouts
+**When** a protocol is being formed
+**Then** it uses the default until a член правління picks another for it; when the picked one is deleted it uses the default again, and the deletion says how many protocols that concerns
+
+### AC-130 (US-20) — domain invariant
+**Given** a protocol whose vote has started
+**When** its layout is changed or deleted, or another default is chosen
+**Then** the PDF voted on and the final one keep the layout the vote started with; after a return to forming the current one is used
+
+### AC-131 (US-20) — domain invariant
+**Given** templates saved before samples
+**When** «Зразки» are opened
+**Then** each is there with its name, note, areas and document, without texts, and proposes as before
+
+### AC-132 (US-20) — authorization
+**Given** a person who is not a current член правління, or a sample, layout or protocol of another association
+**When** a preview, sample or layout is opened or changed
+**Then** it is refused as in AC-67; the ревізор sees them and changes nothing and sends nothing to Google
+
+### AC-133 (US-20) — domain invariant
+**Given** a scan or a photo of an earlier protocol
+**When** a член правління chooses it as an example
+**Then** the screen says that the whole file, with names, signatures and sums, will go to Google, and nothing is sent without a separate press each time. The model puts variables in place of the facts; every fact left in its answer is reported before saving
+
+### AC-134 (US-20) — happy path
+**Given** an example with several questions
+**When** the samples are made from it
+**Then** each question of a different structure is a sample of its own and alike ones are one; each can be edited or left out, and one press saves the rest. The original is kept beside them and can be opened, unless the person unticks it. In a protocol several samples can be picked at once, each becoming an item of its own with that sample chosen for its proposal and with empty texts
+
+### AC-135 (US-20) — happy path
+**Given** a text of an item, a sample or a layout
+**When** a person inserts a table, or a proposal follows a sample that has one
+**Then** it is a table with a heading and borders on the screen, in the preview and in the PDF, breaking over pages with its heading repeated. Its sums are values of cards or computed from them, are marked and block the PDF as in the rest of the text, and «|» in a value makes no cell
 
 ### Deferred to Stage 2
 

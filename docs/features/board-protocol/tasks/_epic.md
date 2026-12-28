@@ -26,6 +26,7 @@ This order wins over the task map below.
 | **C** · [T47](./T47-gemini-reads-a-document.md) | Gemini reads a document on request and fills the card form; a person saves and confirms ([ADR-0021](../adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)) | T24; nothing of T14, reading runs in the request |
 | **D** · [T48](./T48-gemini-proposes-the-item-texts.md) | Gemini proposes the name and the three texts of an item from its documents, a comment and a template; sums are card values or computed from them by spilno ([ADR-0023](../adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)) | T25, T39, the fact validator of T17 |
 | **E** · [T49](./T49-protocol-number-pdf-and-vote.md) | PDF laid out by spilno, the vote on a preview, the number when the vote is finished, number and date changes, renumbering, return to forming; sums in words ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)) | T26, T27, T28, T40, the printing part of T41 |
+| **F** · [T51](./T51-samples-layout-and-preview.md) | Preview of the whole protocol beside the text; samples of items and of the layout with named variables, also made from an example file; tables in a text; after E ([ADR-0025](../adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)) | — |
 
 Postponed: T30 (withdrawal), T32 (nightly check), T33 (backup).
 

@@ -7,9 +7,11 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -622,6 +624,119 @@ func TestMovingRefusesWhatAddsOrRemovesAFile(t *testing.T) {
 	}
 	if n := len(e.fileRows(t)); n != len(rows)+1 || e.old.Len() != stored {
 		t.Errorf("after the refusals: %d rows, %d stored files", n, e.old.Len())
+	}
+}
+
+// The originals of samples and layouts are files like any other: copied into their folder, a .docx too.
+func TestMoveCopiesTheOriginalsOfSamplesAndLayouts(t *testing.T) {
+	e := newMoveEnv(t)
+	sample := e.sample(t, sampleInput("Мій", "", "", "Так."))
+	layout := e.addLayout(t, "Наш", "А", false)
+	docx := exampleDocx(t)
+	ofSample := decodeCase[fileRef](t, mustStatus(t, e.keep(t, "head", "Протокол.docx", docx, "", sample.ID), 201))
+	ofLayout := decodeCase[fileRef](t, mustStatus(t, e.keep(t, "head", "Вигляд.pdf", casePDF, layout.ID), 201))
+	want := map[uuid.UUID][]byte{uuid.MustParse(ofSample.ID): docx, uuid.MustParse(ofLayout.ID): casePDF}
+	rows := e.fileRows(t)
+	if len(rows) != len(want) {
+		t.Fatalf("files = %+v", rows)
+	}
+	e.set(true, "old@example.test")
+	e.mustCopy(t)
+	for _, r := range rows {
+		name, path, err := e.new.Locate(context.Background(), e.copyID(t, r.id))
+		if err != nil || name != r.name || !slices.Equal(path, []ports.Folder{{Key: "examples", Name: "Зразки"}}) {
+			t.Errorf("Locate(copy of %s) = %q %v %v", r.name, name, path, err)
+		}
+	}
+	if err := e.switchFiles(t); err != nil {
+		t.Fatalf("SwitchFiles: %v", err)
+	}
+	e.current = e.new
+	e.set(false, "new@example.test")
+	for id, data := range want {
+		if got := e.download(t, id); got.status != http.StatusOK || !bytes.Equal(got.body, data) {
+			t.Errorf("download after the switch: %d %s", got.status, got.body)
+		}
+	}
+}
+
+// As with a document, no original is added or trashed while the files are moved; what touches no file goes through.
+func TestMovingRefusesToAddOrTrashAnOriginal(t *testing.T) {
+	e := newMoveEnv(t)
+	first := e.sample(t, sampleInput("Перший", "", "", "Так."))
+	second := e.sample(t, sampleInput("Другий", "", "", "Ні."))
+	alone := e.sample(t, sampleInput("Третій", "", "", "Так."))
+	layout := e.addLayout(t, "Наш", "А", false)
+	mustStatus(t, e.keep(t, "head", "спільний.pdf", casePDF, "", first.ID, second.ID), 201)
+	mustStatus(t, e.keep(t, "head", "свій.pdf", casePDF, "", alone.ID), 201)
+	mustStatus(t, e.keep(t, "head", "вигляд.pdf", casePDF, layout.ID), 201)
+	state := func() string {
+		t.Helper()
+		var out string
+		e.seed(t, e.aid, func(ctx context.Context, tx db.DBTX) {
+			if err := tx.QueryRow(ctx, `SELECT jsonb_build_array(
+				(SELECT jsonb_agg(to_jsonb(f) ORDER BY f.id) FROM files f),
+				(SELECT jsonb_agg(to_jsonb(d) ORDER BY d.id) FROM decision_templates d),
+				(SELECT jsonb_agg(to_jsonb(l) ORDER BY l.id) FROM protocol_layouts l),
+				(SELECT count(*) FROM change_records))::text`).Scan(&out); err != nil {
+				t.Fatal(err)
+			}
+		})
+		var trashed []string
+		for _, r := range e.fileRows(t) {
+			st, err := e.old.Stat(context.Background(), r.drive)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if st.Trashed {
+				trashed = append(trashed, r.name)
+			}
+		}
+		return fmt.Sprint(out, e.old.Len(), trashed)
+	}
+	without := func(name string) map[string]any {
+		in := sampleInput(name, "", "", "Так.")
+		in["remove_example_file"] = true
+		return in
+	}
+	before := state()
+	e.set(true, "old@example.test")
+	refused := map[string]func() caseResp{
+		"keep for a sample": func() caseResp { return e.keep(t, "head", "a.pdf", casePDF, "", first.ID) },
+		"keep for a layout": func() caseResp { return e.keep(t, "head", "a.pdf", casePDF, layout.ID) },
+		"remove from a sample": func() caseResp {
+			return e.call(t, "head", "PUT", templatePath(e.a, alone.ID, 1), without("Третій"))
+		},
+		"remove from a layout": func() caseResp {
+			in := layoutInput("Наш", layoutBody("А"), false)
+			in["remove_example_file"] = true
+			return e.call(t, "head", "PUT", layoutPath(e.a, layout.ID, 1), in)
+		},
+		"delete a sample": func() caseResp { return e.deleteTemplate(t, "head", alone) },
+		"delete a layout": func() caseResp {
+			return e.json(t, "head", "DELETE", layoutPath(e.a, layout.ID, 1), "")
+		},
+	}
+	for name, action := range refused {
+		wantProblem(t, name+" during a move", action(), 409, "governance.storage_moving")
+		if got := state(); got != before {
+			t.Errorf("%s changed: %s, want %s", name, got, before)
+		}
+	}
+	// The other sample still names the shared original, so no file is touched.
+	mustStatus(t, e.call(t, "head", "PUT", templatePath(e.a, first.ID, 1), without("Перший")), 200)
+	mustStatus(t, e.call(t, "head", "PUT", templatePath(e.a, alone.ID, 1), sampleInput("Інший", "", "", "Так.")), 200)
+	if n := len(e.fileRows(t)); n != 3 || !strings.HasSuffix(state(), "3 []") {
+		t.Errorf("files = %d, state %s", n, state())
+	}
+
+	// A move that starts while the bytes go to the storage: nothing is recorded and the file goes.
+	e.set(false, "old@example.test")
+	stored := e.old.Len()
+	e.old.afterUpload = func() { e.set(true, "old@example.test") }
+	wantProblem(t, "keep overtaken by a move", e.keep(t, "head", "a.pdf", casePDF, "", first.ID), 409, "governance.storage_moving")
+	if n := len(e.fileRows(t)); n != 3 || e.old.Len() != stored {
+		t.Errorf("after the overtaken keep: %d rows, %d stored files", n, e.old.Len())
 	}
 }
 

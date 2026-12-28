@@ -214,7 +214,7 @@ func TestStartPollRound(t *testing.T) {
 	}
 	for _, want := range []string{
 		pollAssociation, pollCode, pollIBAN, pollBank, pollSubject, libSupplier, words, "12\u00a0600,00 грн",
-		`"revision": 2`, p.Meeting.Date, `"in_words": true`,
+		`"revision": 2`, p.Meeting.Date, `"in_words": true`, `"layout": ">>**{назва_осбб}**<<`,
 	} {
 		if !strings.Contains(frozen, want) {
 			t.Errorf("frozen lacks %q: %s", want, frozen)
@@ -247,6 +247,21 @@ func TestPrintedStaysAsItWas(t *testing.T) {
 	}
 	if _, data := e.pdfText(t, after.Copies[0].File.ID); len(data) != int(got.Copies[0].File.Size) {
 		t.Error("the downloaded bytes changed")
+	}
+}
+
+// AC-130: a round opened before layouts froze none, and still ends in the final PDF.
+func TestFinishPollRoundFrozenWithoutLayout(t *testing.T) {
+	e := newPollEnv(t)
+	p, _ := e.readyToVote(t)
+	voting := wantVoted(t, e.startPoll(t, p), http.StatusCreated)
+	e.sql(t, `UPDATE poll_rounds SET frozen = frozen - 'layout'`)
+	done := wantVoted(t, e.finishPoll(t, "head", voting, 1), http.StatusOK)
+	all := e.wantNumber(t, done, 31)
+	for _, want := range []string{"ПРОТОКОЛ № 31", "Порядок денний:", "Підписи членів правління " + pollAssociation + ":"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("the final PDF lacks %q: %s", want, all)
+		}
 	}
 }
 
@@ -488,11 +503,10 @@ func TestNothingChangesWhileVoting(t *testing.T) {
 	p = wantVoted(t, e.startPoll(t, p), http.StatusCreated)
 	before := e.readProtocol(t, p.ID)
 	item, link := e.itemPath(p.pageProtocol, 0), p.Items[0].Documents[0].ID
-	rev := map[string]any{"protocol_revision": p.Revision}
 	query := fmt.Sprintf("?protocol_revision=%d", p.Revision)
 	for name, got := range map[string]caseResp{
 		"wording":  e.word(t, p.pageProtocol, 0, "Інша тема", text("Інший текст.")),
-		"add item": e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", rev),
+		"add item": e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}}),
 		"delete":   e.call(t, "head", "DELETE", item+query, nil),
 		"link":     e.link(t, p.pageProtocol, 0, doc.ID),
 		"unlink":   e.call(t, "head", "DELETE", item+"/documents/"+link+query, nil),

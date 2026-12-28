@@ -42,6 +42,8 @@ func Decide(a Actor, path PathKind, operationID string, write bool) Decision {
 	if !a.Member && !a.Admin {
 		return Decision{Code: CodeNotCurrentMember}
 	}
+	// previewSample is a POST that writes nothing, so whoever reads may run it.
+	write = write && operationID != "previewSample"
 	// startStorageConnection is a GET that starts a write.
 	board := a.Member && a.Position != PositionAuditor
 	if !board && (write || operationID == "startStorageConnection") {

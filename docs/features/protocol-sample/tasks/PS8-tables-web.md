@@ -11,7 +11,7 @@ errors: []
 files_hint: [apps/web/src/features/governance/protocols/decision-text.tsx]
 est: S
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,5 +27,5 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] The same table of cases as in Go
+- [x] The same table of cases as in Go [`tables.test.ts` reads `domain/testdata/tables.json`]
 - [ ] `mise run test` green

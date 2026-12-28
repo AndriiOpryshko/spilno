@@ -43,7 +43,7 @@ func (q *Queries) DeleteDecisionTemplate(ctx context.Context, arg DeleteDecision
 }
 
 const getDecisionTemplate = `-- name: GetDecisionTemplate :one
-SELECT id, revision, name, context, share_part, share_whole, basis_document_id, changed_by_member_id
+SELECT id, revision, name, context, report, motion, decision, share_part, share_whole, basis_document_id, changed_by_member_id
 FROM decision_templates
 WHERE association_id = $1 AND id = $2
 `
@@ -58,6 +58,9 @@ type GetDecisionTemplateRow struct {
 	Revision          int32
 	Name              string
 	Context           string
+	Report            pgtype.Text
+	Motion            pgtype.Text
+	Decision          pgtype.Text
 	SharePart         pgtype.Int8
 	ShareWhole        pgtype.Int8
 	BasisDocumentID   pgtype.UUID
@@ -72,6 +75,9 @@ func (q *Queries) GetDecisionTemplate(ctx context.Context, arg GetDecisionTempla
 		&i.Revision,
 		&i.Name,
 		&i.Context,
+		&i.Report,
+		&i.Motion,
+		&i.Decision,
 		&i.SharePart,
 		&i.ShareWhole,
 		&i.BasisDocumentID,
@@ -80,11 +86,31 @@ func (q *Queries) GetDecisionTemplate(ctx context.Context, arg GetDecisionTempla
 	return i, err
 }
 
+const holdDecisionTemplate = `-- name: HoldDecisionTemplate :one
+SELECT name FROM decision_templates
+WHERE association_id = $1 AND id = $2
+FOR KEY SHARE
+`
+
+type HoldDecisionTemplateParams struct {
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// The row cannot be deleted until the transaction ends, so an item can point at it.
+func (q *Queries) HoldDecisionTemplate(ctx context.Context, arg HoldDecisionTemplateParams) (string, error) {
+	row := q.db.QueryRow(ctx, holdDecisionTemplate, arg.AssociationID, arg.ID)
+	var name string
+	err := row.Scan(&name)
+	return name, err
+}
+
 const insertDecisionTemplate = `-- name: InsertDecisionTemplate :exec
-INSERT INTO decision_templates (id, association_id, revision, name, context, share_part, share_whole,
-                                basis_document_id, changed_by_member_id)
+INSERT INTO decision_templates (id, association_id, revision, name, context, report, motion, decision, share_part,
+                                share_whole, basis_document_id, changed_by_member_id)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9)
+        $6, $7, $8, $9, $10,
+        $11, $12)
 `
 
 type InsertDecisionTemplateParams struct {
@@ -93,6 +119,9 @@ type InsertDecisionTemplateParams struct {
 	Revision          int32
 	Name              string
 	Context           string
+	Report            pgtype.Text
+	Motion            pgtype.Text
+	Decision          pgtype.Text
 	SharePart         pgtype.Int8
 	ShareWhole        pgtype.Int8
 	BasisDocumentID   pgtype.UUID
@@ -106,6 +135,9 @@ func (q *Queries) InsertDecisionTemplate(ctx context.Context, arg InsertDecision
 		arg.Revision,
 		arg.Name,
 		arg.Context,
+		arg.Report,
+		arg.Motion,
+		arg.Decision,
 		arg.SharePart,
 		arg.ShareWhole,
 		arg.BasisDocumentID,
@@ -116,7 +148,7 @@ func (q *Queries) InsertDecisionTemplate(ctx context.Context, arg InsertDecision
 
 const listDecisionTemplates = `-- name: ListDecisionTemplates :many
 
-SELECT id, revision, name, context, share_part, share_whole, basis_document_id, changed_by_member_id
+SELECT id, revision, name, context, report, motion, decision, share_part, share_whole, basis_document_id, changed_by_member_id
 FROM decision_templates
 WHERE association_id = $1
 ORDER BY created_at, id
@@ -127,6 +159,9 @@ type ListDecisionTemplatesRow struct {
 	Revision          int32
 	Name              string
 	Context           string
+	Report            pgtype.Text
+	Motion            pgtype.Text
+	Decision          pgtype.Text
 	SharePart         pgtype.Int8
 	ShareWhole        pgtype.Int8
 	BasisDocumentID   pgtype.UUID
@@ -150,6 +185,9 @@ func (q *Queries) ListDecisionTemplates(ctx context.Context, associationID pgtyp
 			&i.Revision,
 			&i.Name,
 			&i.Context,
+			&i.Report,
+			&i.Motion,
+			&i.Decision,
 			&i.SharePart,
 			&i.ShareWhole,
 			&i.BasisDocumentID,
@@ -177,14 +215,18 @@ func (q *Queries) LockDecisionTemplateCount(ctx context.Context, associationID p
 const updateDecisionTemplate = `-- name: UpdateDecisionTemplate :execrows
 UPDATE decision_templates SET
     revision = revision + 1, name = $1, context = $2,
-    share_part = $3, share_whole = $4,
-    basis_document_id = $5, changed_by_member_id = $6
-WHERE association_id = $7 AND id = $8 AND revision = $9
+    report = $3, motion = $4, decision = $5,
+    share_part = $6, share_whole = $7,
+    basis_document_id = $8, changed_by_member_id = $9
+WHERE association_id = $10 AND id = $11 AND revision = $12
 `
 
 type UpdateDecisionTemplateParams struct {
 	Name              string
 	Context           string
+	Report            pgtype.Text
+	Motion            pgtype.Text
+	Decision          pgtype.Text
 	SharePart         pgtype.Int8
 	ShareWhole        pgtype.Int8
 	BasisDocumentID   pgtype.UUID
@@ -198,6 +240,9 @@ func (q *Queries) UpdateDecisionTemplate(ctx context.Context, arg UpdateDecision
 	result, err := q.db.Exec(ctx, updateDecisionTemplate,
 		arg.Name,
 		arg.Context,
+		arg.Report,
+		arg.Motion,
+		arg.Decision,
 		arg.SharePart,
 		arg.ShareWhole,
 		arg.BasisDocumentID,

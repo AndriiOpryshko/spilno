@@ -11,7 +11,7 @@ errors: [governance.layout_conflict, governance.layout_invalid, governance.layou
 files_hint: [services/core/internal/governance/adapters/pdf/, services/core/internal/governance/app/, services/core/internal/governance/domain/, services/core/api/openapi.yaml]
 est: L
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -21,13 +21,13 @@ state: in progress
 
 ## What
 
-Lead's piece 2a. The printer reads a layout text; the standard one gives the pages of T49; the vote freezes its text. The five codes are already registered in `domain/errors.go` with PS2.
+Lead's piece 2a. The printer reads a layout text; the standard one gives the pages of T49; the vote freezes its text.
 
 Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] The standard layout draws the same words at the same places as before
-- [ ] A layout changed or deleted during a vote changes nothing of it
-- [ ] History records with old and new text
+- [x] The standard layout draws the same words at the same places as before [`TestStandardLayoutGivesThePagesMadeBeforeLayouts`]
+- [x] A layout changed or deleted during a vote changes nothing of it [`TestVoteKeepsItsLayout`, `TestDeletingALayoutLeavesVotedAndSignedProtocols`]
+- [x] History records with old and new text [`TestHistoryProtocolLayouts`]
 - [ ] `mise run test` green

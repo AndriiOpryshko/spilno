@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getListDocumentsQueryKey } from '@/api/gen/endpoints/governance/governance';
@@ -23,7 +23,7 @@ const basis = {
   card: { kind: 'estimate', number: '14', counterparty: null, net: amount, vat: amount, total: amount },
   used_in: [],
 };
-const plain = { id: 't1', revision: 3, name: 'Фонд', context: 'З фонду.', share_part: null, share_whole: null, basis_document: null, changed_by_member_id: 'm' };
+const plain = { id: 't1', revision: 3, name: 'Фонд', context: 'З фонду.', report: null, motion: null, decision: null, example_file: null, share_part: null, share_whole: null, basis_document: null, changed_by_member_id: 'm' };
 const shared = { ...plain, id: 't2', name: 'Двір', context: 'Спільний двір.', share_part: 400000, share_whole: 5000000, basis_document: basis };
 
 const json = (status: number, body: unknown) =>
@@ -37,6 +37,7 @@ let admin: boolean;
 let write: (method: string) => Response;
 let sent: { method: string; url: string; body?: unknown }[];
 let client: QueryClient;
+let previews: Record<string, unknown>[];
 
 function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const full = new URL(String(input), 'http://localhost');
@@ -45,11 +46,15 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path.endsWith('/identity/memberships')) return Promise.resolve(json(200, membershipsOf(id, position)));
   if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: 'a', email: 'user-1@example.test', is_operator: admin, hosted: false }));
   if (path.endsWith('/documents')) return Promise.resolve(json(200, { items: [basis], next_cursor: null }));
+  if (path.endsWith('/sample-previews')) {
+    previews.push(JSON.parse(String(init!.body)) as Record<string, unknown>);
+    return Promise.resolve(new Response('pages', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+  }
   if (method !== 'GET') {
     sent.push({ method, url: path + full.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     return Promise.resolve(write(method));
   }
-  return Promise.resolve(path === url ? json(200, { items }) : json(404, {}));
+  return Promise.resolve(path === url ? json(200, { items, composing_available: true }) : json(404, {}));
 }
 
 function open() {
@@ -88,9 +93,19 @@ beforeEach(() => {
   position = 'head';
   admin = false;
   sent = [];
+  previews = [];
   write = (method) => (method === 'DELETE' ? json(204, null) : json(method === 'POST' ? 201 : 200, plain));
   client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   vi.stubGlobal('fetch', vi.fn(fakeApi));
+  vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 afterEach(() => {
   cleanup();
@@ -114,7 +129,32 @@ describe('the list', () => {
     expect(await screen.findByText(t.emptyHint)).toBeInTheDocument();
   });
 
-  it.each([['auditor'], [null]] as const)('shows %s the templates and no buttons', async (who) => {
+  it('says which samples have no texts', async () => {
+    items = [plain, { ...shared, decision: 'Оплатити {сума_рахунка}.' }];
+    open();
+    const rows = within(await screen.findByRole('list', { name: t.title })).getAllByRole('listitem');
+    expect(rows[0]).toHaveTextContent(t.noTexts);
+    expect(rows[1]).not.toHaveTextContent(t.noTexts);
+  });
+
+  it('shows the ревізор a sample and its preview, and changes nothing', async () => {
+    position = 'auditor';
+    items = [{ ...plain, decision: 'Оплатити {сума_рахунка}.' }];
+    open();
+    await press(t.viewLabel('Фонд'));
+    const form = screen.getByRole('form', { name: 'Фонд' });
+    expect(input(uk.protocolPage.proposal.part.decision)).toHaveAttribute('readonly');
+    expect(within(form).getByRole('region', { name: t.pages })).toBeInTheDocument();
+    expect(within(form).queryByRole('button', { name: t.save })).toBeNull();
+    expect(within(form).queryByRole('button', { name: uk.protocolPage.insertTable })).toBeNull();
+    expect(within(form).queryByRole('button', { name: '{доповідач}' })).toBeNull();
+    await waitFor(() => expect(previews).toHaveLength(1));
+    expect(previews[0]).toEqual({ layout_body: null, layout_id: null, report: null, motion: null, decision: 'Оплатити {сума_рахунка}.' });
+    await press(uk.protocolLayouts.close);
+    expect(sent).toEqual([]);
+  });
+
+  it.each([['auditor'], [null]] as const)('shows %s the templates and no buttons to change them', async (who) => {
     position = who;
     admin = who === null;
     open();
@@ -129,7 +169,7 @@ describe('the list', () => {
   });
 
   it('turns the add button off at 20 and says why', async () => {
-    items = Array.from({ length: 20 }, (_, i) => ({ ...plain, id: `t${i}`, name: `Шаблон ${i}` }));
+    items = Array.from({ length: 20 }, (_, i) => ({ ...plain, id: `t${i}`, name: `Зразок ${i}` }));
     open();
     const add = await screen.findByRole('button', { name: t.add });
     expect(add).toHaveAttribute('aria-disabled', 'true');
@@ -139,13 +179,102 @@ describe('the list', () => {
   });
 });
 
+const text = (part: 'report' | 'motion' | 'decision') => input(uk.protocolPage.proposal.part[part]) as HTMLTextAreaElement;
+const typeText = (part: 'report' | 'motion' | 'decision', value: string) => fireEvent.change(text(part), { target: { value } });
+
+describe('the texts of a sample (AC-122)', () => {
+  it('puts a variable and a table at the caret of the text last focused', async () => {
+    open();
+    await begin(t.fromEmpty);
+    // Nothing focused yet: at the end of «Вирішили».
+    await press('{сума_рахунка}');
+    expect(text('decision')).toHaveValue('{сума_рахунка}');
+    // The focus comes a frame later: wait, so that it does not take over the next one.
+    await waitFor(() => expect(text('decision')).toHaveFocus());
+    typeText('motion', 'Оплатити .');
+    act(() => text('motion').focus());
+    text('motion').setSelectionRange(9, 9);
+    fireEvent.change(input(t.kind), { target: { value: 'акта' } });
+    await press('{номер_акта}');
+    expect(text('motion')).toHaveValue('Оплатити {номер_акта}.');
+    // The caret moves a frame later: the focus is already there.
+    await waitFor(() => expect(text('motion').selectionStart).toBe('Оплатити {номер_акта}'.length));
+    await press('{доповідач}');
+    expect(text('motion').value).toContain('{доповідач}');
+    await waitFor(() => expect(text('motion').selectionStart).toBe('Оплатити {номер_акта}{доповідач}'.length));
+    typeText('report', 'Суми:');
+    act(() => text('report').focus());
+    text('report').setSelectionRange(5, 5);
+    await press(uk.protocolPage.insertTable);
+    expect(text('report')).toHaveValue('Суми:\n|  |  |\n|  |  |');
+  });
+
+  it('shows the typed texts inside a whole protocol', async () => {
+    open();
+    await begin(t.fromEmpty);
+    typeText('decision', 'Оплатити {сума_рахунка}.');
+    expect(screen.getByRole('region', { name: t.pages })).toBeInTheDocument();
+    await waitFor(() => expect(previews.at(-1)).toEqual({ layout_body: null, layout_id: null, report: null, motion: null, decision: 'Оплатити {сума_рахунка}.' }), { timeout: 3000 });
+    expect(screen.getByRole('list', { name: uk.protocolPage.preview.legend })).toHaveTextContent(uk.protocolPage.preview.marks.fact);
+  });
+
+  it('needs a note or «Вирішили»', async () => {
+    open();
+    await begin(t.fromEmpty);
+    type(t.name, 'Двір');
+    await press(t.save);
+    expect(screen.getByText(t.fieldErrors.context)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    typeText('decision', 'Прибрати двір.');
+    await press(t.save);
+    await screen.findByText(t.saved);
+    expect(sent[0]!.body).toMatchObject({ context: '', report: null, motion: null, decision: 'Прибрати двір.' });
+  });
+
+  it('lists typed facts by field, saves on a second press and asks again after a change (AC-123)', async () => {
+    write = () =>
+      json(409, {
+        code: 'governance.sample_facts_unconfirmed',
+        detail: 'server text',
+        errors: [
+          { pointer: '/name', detail: '2025' },
+          { pointer: '/decision', detail: '1 234,00' },
+          { pointer: '/decision', detail: 'ТОВ Тест' },
+        ],
+      });
+    open();
+    await begin(fund.label);
+    await press(t.save);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(`${t.name}: 2025`);
+    expect(alert).toHaveTextContent(`${uk.protocolPage.proposal.part.decision}: 1 234,00 · ТОВ Тест`);
+    expect(screen.queryByText('server text')).toBeNull();
+
+    typeText('decision', 'Оплатити 1 234,00.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await press(t.save);
+    await screen.findByRole('alert');
+    expect(sent.at(-1)!.body).toMatchObject({ facts_confirmed: false });
+
+    write = () => json(201, plain);
+    await press(uk.protocolLayouts.facts.confirm);
+    await screen.findByText(t.saved);
+    expect(sent.at(-1)!.body).toMatchObject({ decision: 'Оплатити 1 234,00.', facts_confirmed: true });
+  });
+});
+
 describe('a new template', () => {
   it.each([fund, account, share])('starts from «$label», saving nothing by itself', async (b) => {
     open();
     await begin(b.label);
     expect(input(t.name)).toHaveValue(b.label);
     expect(input(t.context)).toHaveValue(b.context);
-    expect(b.context).toContain('___');
+    for (const part of ['report', 'motion', 'decision'] as const) {
+      expect(text(part)).toHaveValue(b[part]);
+      expect(b[part]).toContain('{');
+      // Nothing the fact search would ask about: no digit, no quoted name.
+      expect(b[part] + b.context).not.toMatch(/\d|«/);
+    }
     expect(screen.queryByLabelText(t.part) !== null).toBe(b.share);
     expect(sent).toEqual([]);
   });
@@ -164,14 +293,17 @@ describe('a new template', () => {
     const form = screen.getByRole('form', { name: t.newTitle });
     const marks = (labels: string[]) => {
       expect(markedIn(form)).toEqual(labels);
-      expect(starsIn(form)).toBe(labels.length);
+      // Within the fields: the legend of the preview has hidden squares of its own.
+      expect(starsIn(form.querySelector('fieldset')!)).toBe(labels.length);
     };
     expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
     marks([t.name, t.context]);
     fireEvent.click(input(t.share));
     marks([t.name, t.context, t.part, t.whole]);
     fireEvent.click(input(t.share));
-    marks([t.name, t.context]);
+    // With «Вирішили» written the note is free.
+    typeText('decision', 'Прибрати.');
+    marks([t.name]);
   });
 
   it('names every broken field at once and sends nothing', async () => {
@@ -214,7 +346,7 @@ describe('a new template', () => {
     await press(t.save);
     expect(await screen.findByText(t.saved)).toBeInTheDocument();
     expect(sent).toEqual([
-      { method: 'POST', url, body: { name: share.label, context: share.context, share_part: 400050, share_whole: 5000000, basis_document_id: 'd1' } },
+      { method: 'POST', url, body: { name: share.label, context: share.context, report: share.report, motion: share.motion, decision: share.decision, facts_confirmed: false, share_part: 400050, share_whole: 5000000, basis_document_id: 'd1' } },
     ]);
   });
 
@@ -225,7 +357,7 @@ describe('a new template', () => {
     await press(t.save);
     await screen.findByText(t.saved);
     expect(sent).toEqual([
-      { method: 'PUT', url: `${url}/t2?revision=3`, body: { name: 'Двір', context: 'Спільний двір.', share_part: null, share_whole: null, basis_document_id: null } },
+      { method: 'PUT', url: `${url}/t2?revision=3`, body: { name: 'Двір', context: 'Спільний двір.', report: null, motion: null, decision: null, facts_confirmed: false, share_part: null, share_whole: null, basis_document_id: null } },
     ]);
   });
 

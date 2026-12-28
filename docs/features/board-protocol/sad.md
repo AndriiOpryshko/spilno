@@ -20,8 +20,10 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 <!-- Realigned 2026-10-25 to the Stage 1 rescope of PRD.md (draft → informal poll → print → signed scan). -->
 <!-- Cross-checked 2026-10-25 with sad.ao-architecture.md: withdrawn snapshots, Drive read-only + untrash, typed facts only highlighted, register start locked after the first number, registry lists signed protocols only. -->
 
+> **Amendment 2026-12-28** ([ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)): the layout of the PDF is a text with named variables the association may change; templates become samples with texts; a preview is the PDF of the vote made on request and stored nowhere; samples can be composed by Gemini from an example whose facts spilno has replaced, or from a whole scan after a warning; a text may hold tables.
+
 > **Amendment 2026-12-28, task E** ([ADR-0024](./adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the API lays out the PDF itself, in the request; §6 Flow 4 and the Google Docs renderer of §5 are replaced. The vote starts with a preview PDF and ends with the number and the final PDF (готовий до підпису); Flow 3 releases the number. Wherever this text says a number is taken earlier, is never reused or stays with a withdrawn protocol (§5, Flow 9, the registry gap «знято з розгляду», the glossary), ADR-0024 wins: a withdrawn protocol holds no number.
->
+
 > **Amendment 2026-12-27, task D** ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): texts of an item are proposed in the request from its documents, a comment and a template, and a person takes them. The conversation, its turns and the `propose_draft` job of Flows 1 and 8 are not built.
 
 > **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):

@@ -19,12 +19,15 @@ import (
 // Decision templates (board-protocol T48: AC-86, AC-90, AC-91, AC-94; ADR-0023).
 
 type templateDoc struct {
-	ID            string `json:"id"`
-	Revision      int    `json:"revision"`
-	Name          string `json:"name"`
-	Context       string `json:"context"`
-	SharePart     *int64 `json:"share_part"`
-	ShareWhole    *int64 `json:"share_whole"`
+	ID            string  `json:"id"`
+	Revision      int     `json:"revision"`
+	Name          string  `json:"name"`
+	Context       string  `json:"context"`
+	Report        *string `json:"report"`
+	Motion        *string `json:"motion"`
+	Decision      *string `json:"decision"`
+	SharePart     *int64  `json:"share_part"`
+	ShareWhole    *int64  `json:"share_whole"`
 	BasisDocument *struct {
 		ID     string `json:"id"`
 		UsedIn []struct {
@@ -48,7 +51,8 @@ func templatePath(assoc, id string, revision int) string {
 
 // templateInput is a valid body; a non-empty basis comes with the areas.
 func templateInput(name, basis string) map[string]any {
-	in := map[string]any{"name": name, "context": "Платить управляюча компанія", "share_part": nil, "share_whole": nil, "basis_document_id": nil}
+	in := map[string]any{"name": name, "context": "Платить управляюча компанія", "report": nil, "motion": nil, "decision": nil,
+		"facts_confirmed": true, "share_part": nil, "share_whole": nil, "basis_document_id": nil}
 	if basis != "" {
 		in["share_part"], in["share_whole"], in["basis_document_id"] = 400000, 5000000, basis
 	}
@@ -141,7 +145,7 @@ func TestDecisionTemplates(t *testing.T) {
 func TestDecisionTemplateInvalid(t *testing.T) {
 	e := newLibEnv(t)
 	x := e.mustTemplate(t, "Було", "")
-	in := map[string]any{"name": " ", "context": "a\x00", "share_part": 2, "share_whole": 1, "basis_document_id": uuid.NewString()}
+	in := map[string]any{"name": " ", "context": "a\x00", "report": nil, "motion": nil, "decision": nil, "facts_confirmed": false, "share_part": 2, "share_whole": 1, "basis_document_id": uuid.NewString()}
 	for name, got := range map[string]caseResp{
 		"create": e.createTemplate(t, "head", e.a, in),
 		"save":   e.call(t, "head", "PUT", templatePath(e.a, x.ID, 1), in),

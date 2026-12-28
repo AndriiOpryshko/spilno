@@ -135,3 +135,62 @@ func TestWriterInWords(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterAnswersWithATable(t *testing.T) {
+	table := func(p domain.Proposal) (rows []int) {
+		var pieces []domain.PrintedPiece
+		for _, f := range p.Questions[0].Texts.Decision {
+			piece := domain.PrintedPiece{Text: f.Text}
+			if f.Text == "" {
+				piece = domain.PrintedPiece{Text: "v", Value: &f}
+			}
+			pieces = append(pieces, piece)
+		}
+		for _, b := range domain.SplitTables(pieces) {
+			for _, r := range b.Rows {
+				rows = append(rows, len(r))
+			}
+		}
+		return rows
+	}
+	w := NewWriter()
+	request := fakeRequest("Оплатити, додайте таблицю")
+	written, got, err := checked(t, w, request)
+	if err != nil || !slices.Equal(table(got), []int{2, 2, 2}) || len(kinds(got)) != 0 {
+		t.Fatalf("%v %+v, %v", table(got), got, err)
+	}
+	// A refinement keeps the one table.
+	request.Earlier = &ports.EarlierProposal{Questions: written.Answer.Questions}
+	request.Rounds = []domain.PersonRound{{Change: "коротше"}}
+	if _, got, err = checked(t, w, request); err != nil || !slices.Equal(table(got), []int{2, 2, 2}) {
+		t.Fatalf("%v, %v", table(got), err)
+	}
+}
+
+// The fake follows a sample: its words, references for the known variables, «___» for the rest and for old facts,
+// which the switch puts back.
+func TestWriterBySample(t *testing.T) {
+	request := fakeRequest("")
+	request.Templates = []domain.LabelledTemplate{{Label: "T1", Template: domain.DecisionTemplate{
+		Name: "Зразок", Decision: "Оплатити {сума_рахунка} з причини {причина}, як минулого разу 7 777,00 грн.",
+	}}}
+	for comment, want := range map[string]string{"": "разу ___", "spilno-fake:old_facts": "разу 7 777,00"} {
+		request.Comment = comment
+		_, p, err := checked(t, NewWriter(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var text strings.Builder
+		sums := 0
+		for _, f := range p.Questions[0].Texts.Decision {
+			text.WriteString(f.Text)
+			if f.Field == domain.FieldTotal {
+				sums++
+			}
+		}
+		got := text.String()
+		if sums != 1 || !strings.HasPrefix(got, "Оплатити ") || !strings.Contains(got, "з причини ___") || !strings.Contains(got, want) {
+			t.Errorf("%q: %d sums, %q", comment, sums, got)
+		}
+	}
+}

@@ -19,6 +19,11 @@ export interface AgendaItem {
      * @maximum 32767
      */
   position: number;
+  /**
+     * The sample it was added from (AC-134).
+     * @nullable
+     */
+  template_id: string | null;
   /** @nullable */
   case_id: string | null;
   /**

@@ -19,4 +19,5 @@ export const ChangeHistoryEntrySection = {
   board: 'board',
   document: 'document',
   template: 'template',
+  layout: 'layout',
 } as const;

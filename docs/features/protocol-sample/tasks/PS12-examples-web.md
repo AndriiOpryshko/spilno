@@ -11,7 +11,7 @@ errors: []
 files_hint: [apps/web/src/features/governance/settings/, apps/web/src/i18n/uk.ts]
 est: L
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,6 +27,6 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] A failed upload of the original leaves the samples saved and offers to try again
+- [x] A failed upload of the original leaves the samples saved and offers to try again [`TestKeepExampleFileFails`; `from-example.test.tsx`, the case that presses `keepAgain`]
 - [ ] Stories pass the a11y check
 - [ ] `mise run test` green

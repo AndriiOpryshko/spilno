@@ -83,6 +83,7 @@ type caseDrive struct {
 	trashErr    error  // TrashFolder fails with it
 	badRevision bool   // hands out a revision id the files row cannot hold, so the insert fails
 	onUpload    func() // runs after the bytes are stored, before Upload returns
+	onTrash     func() // runs inside TrashFolder
 	openErr     error  // Open fails with it
 	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
 	failName    string // an upload whose name holds it fails and keeps nothing
@@ -98,6 +99,9 @@ type caseTrash struct {
 func (d *caseDrive) CheckRoot(context.Context) error { return nil }
 
 func (d *caseDrive) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
+	if d.onTrash != nil {
+		d.onTrash()
+	}
 	if d.hang {
 		<-ctx.Done()
 		return ctx.Err()

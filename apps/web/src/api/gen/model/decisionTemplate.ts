@@ -6,7 +6,9 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { FileRef } from './fileRef';
 import type { LibraryDocument } from './libraryDocument';
+import type { SampleText } from './sampleText';
 
 export interface DecisionTemplate {
   id: string;
@@ -16,6 +18,11 @@ export interface DecisionTemplate {
   name: string;
   /** @maxLength 2000 */
   context: string;
+  report: SampleText | null;
+  motion: SampleText | null;
+  decision: SampleText | null;
+  /** The original it was made from; null when none is kept (AC-134). */
+  example_file: FileRef | null;
   /** @nullable */
   share_part: number | null;
   /** @nullable */

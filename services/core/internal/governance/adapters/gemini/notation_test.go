@@ -219,3 +219,12 @@ func TestLongAnswers(t *testing.T) {
 		}
 	}
 }
+
+// A table of a model's text keeps its lines, and a reference in a cell is read.
+func TestParseTextKeepsATable(t *testing.T) {
+	const s = "| Рахунок | Сума |\n| № {D1.number} | {D1.total} |"
+	got := parseText(s)
+	if len(got) != 5 || got[1].Kind != domain.PieceValue || got[3].Field != "total" || formatText(got) != s {
+		t.Errorf("%+v", got)
+	}
+}

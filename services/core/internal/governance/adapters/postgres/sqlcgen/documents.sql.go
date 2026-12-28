@@ -70,11 +70,13 @@ const countReadingsOfTheDay = `-- name: CountReadingsOfTheDay :one
 SELECT ((SELECT count(*) FROM document_readings r
          WHERE r.association_id = $1 AND r.created_at > now() - interval '24 hours')
       + (SELECT count(*) FROM decision_proposals p
-         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours'))::bigint
+         WHERE p.association_id = $1 AND p.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM sample_compositions c
+         WHERE c.association_id = $1 AND c.created_at > now() - interval '24 hours'))::bigint
 `
 
 // A statement of its own after the lock: its snapshot sees what the previous holder committed.
-// Proposals of item texts share the limit (AC-92).
+// Proposals of item texts (AC-92) and compositions of samples (AC-125) share the limit.
 func (q *Queries) CountReadingsOfTheDay(ctx context.Context, associationID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countReadingsOfTheDay, associationID)
 	var column_1 int64
@@ -284,6 +286,40 @@ func (q *Queries) FinishReading(ctx context.Context, arg FinishReadingParams) (i
 		arg.OutputTokens,
 		arg.DurationMs,
 		arg.PageCount,
+		arg.AssociationID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const finishSampleComposition = `-- name: FinishSampleComposition :execrows
+UPDATE sample_compositions SET
+    state = $1, error_class = $2,
+    input_tokens = $3, output_tokens = $4,
+    duration_ms = $5, finished_at = now()
+WHERE association_id = $6 AND id = $7 AND state = 'started'
+`
+
+type FinishSampleCompositionParams struct {
+	State         string
+	ErrorClass    pgtype.Text
+	InputTokens   pgtype.Int4
+	OutputTokens  pgtype.Int4
+	DurationMs    pgtype.Int4
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) FinishSampleComposition(ctx context.Context, arg FinishSampleCompositionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, finishSampleComposition,
+		arg.State,
+		arg.ErrorClass,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.DurationMs,
 		arg.AssociationID,
 		arg.ID,
 	)
@@ -617,6 +653,28 @@ func (q *Queries) InsertReadingPart(ctx context.Context, arg InsertReadingPartPa
 		arg.VatKopiyky,
 		arg.TotalKopiyky,
 		arg.AmountsIssue,
+	)
+	return err
+}
+
+const insertSampleComposition = `-- name: InsertSampleComposition :exec
+INSERT INTO sample_compositions (id, association_id, state, model, created_by_member_id)
+VALUES ($1, $2, 'started', $3, $4)
+`
+
+type InsertSampleCompositionParams struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	Model             string
+	CreatedByMemberID pgtype.UUID
+}
+
+func (q *Queries) InsertSampleComposition(ctx context.Context, arg InsertSampleCompositionParams) error {
+	_, err := q.db.Exec(ctx, insertSampleComposition,
+		arg.ID,
+		arg.AssociationID,
+		arg.Model,
+		arg.CreatedByMemberID,
 	)
 	return err
 }

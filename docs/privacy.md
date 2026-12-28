@@ -22,17 +22,31 @@ When you press «Запропонувати текст» on an item of a protoco
 - the files of all documents linked to that item, whole, and the values on their cards, including the ЄДРПОУ;
 - the name of the item, «Ваш опис» and the texts already written in it;
 - the date of the meeting;
-- the template you picked, or all templates of your association when you leave the choice to the model, each with its
-  name, text, areas, and the number and date of the document the areas come from (not that document's file);
+- the sample you picked, or all samples of your association when you leave the choice to the model, each with its
+  name, texts, note, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
-Proposals and readings share one limit of 100 requests in 24 hours.
+When you make samples or a layout from an example with text (`.docx`, PDF or pasted), spilno takes the text out without
+Google and puts variables in place of the names, companies, sums, dates, numbers, codes, addresses, apartment numbers,
+phones, emails, links and bank accounts it recognises. It shows you the text in fields you can edit. «Скласти зразки із
+цього тексту» sends exactly what stands in those fields at that moment, also anything you typed or put back, with
+spilno's instruction to the model. spilno adds no file name and no other data of the association. It recognises these
+things by their form, so it may miss an unusual name or anything written another way: read the text before you press.
+Taking out the text stores nothing and sends nothing to Google.
+
+A scan or a photo (a PDF without text too) cannot be cleaned first: the whole file, with names, signatures and sums, goes
+to the Gemini API, without its file name. The screen says so and sends it only after a separate press each time.
+
+A sample you save keeps its texts as you left them: names or sums you confirmed in it go to Gemini with it when a
+proposal uses it.
+
+These requests, proposals and readings share one limit of 100 in 24 hours.
 
 The names of the board, other items and other documents are not sent, unless they stand in one of the above; of a
-template's basis document only its number and date go. Do not link
+sample's basis document only its number and date go. Do not link
 a document with data of co-owners, such as a bank statement, to an item you ask a text for.
 
-Nothing is sent without the press, and with no Gemini key set both buttons are off:
+Nothing is sent without the press, and with no Gemini key set these buttons are off:
 the admin of an installation turns this off by leaving `GEMINI_API_KEY` empty and deploying again.
 spilno has to run with a key of a paid project, and it cannot check that itself: ask the admin of your installation.
 On the paid tier Google does not use what is sent or the answer to improve its products, and
@@ -42,18 +56,21 @@ use them to improve its products.
 
 ## What it is used for
 
-Only to sign you in, to store, show and download the association's documents, to read one and to propose the texts of a protocol item when you ask. The data is
+Only to sign you in, to store, show and download the association's documents, to read one, and to make samples from an example or propose the texts of a protocol item when you ask. The data is
 not sold and not used for advertising. It is not used to train AI models, as long as the Gemini key is of a paid project
 (see above).
 
 ## Where it is kept
 
 - Documents: in the folder `spilno` on the connected Google Drive.
+- The original file of an example, whole, with its names and sums, unless you untick keeping it before saving (a pasted
+  text is not kept): in `spilno/Зразки` on the same Drive. It goes to the Drive's trash when no sample or layout names it
+  any more: you removed it from them, deleted them or kept another file in its place.
 - The PDF of a protocol: in its own folder under `spilno/Протоколи` on the same Drive, also after it became void. It holds
   the names of the board and the association's code, address, phone, mail and bank account.
 - The text as printed on each PDF, and who voted how and when: in the database of the server spilno runs on.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
-- What Gemini read in a document or proposed for a protocol, the card and texts you saved, and your templates: in the same database.
+- What Gemini read in a document or proposed for a protocol, the card and texts you saved, your samples and layouts: in the same database.
 - The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its
   code and monthly fee: in the same database. These entries are not sent to Gemini and are not written to
   logs; Google gets the phone, mail and bank account of the association only inside the PDF of a protocol on your Drive. The contract and addendum they point to are documents like any other: files on the Drive.
@@ -74,7 +91,7 @@ email of the person who made a change, and the **old and new values** in full:
 - the association's name, ЄДРПОУ, address, phone, mail, IBAN and bank;
 - the fund with its account, and the managing company with its code and fee;
 - the connected Google Drive account's address, and the account a move was started to or cancelled for (never a key or token);
-- protocol settings and decision templates;
+- protocol settings, decision templates and layouts, with the file name of an original kept beside one;
 - names, sign-in emails, positions and terms of the board roster;
 - file names and card values of documents, also of **deleted** ones (the files go to your Drive's trash, which Google empties after 30 days).
 
@@ -87,7 +104,7 @@ the history but **stay in the database**. Copies of the database the admin makes
 
 ## Who it is shared with
 
-Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document or propose a text.
+Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document, make samples or propose a text.
 
 ## How to stop it
 

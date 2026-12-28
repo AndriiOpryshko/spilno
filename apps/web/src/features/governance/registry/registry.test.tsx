@@ -219,6 +219,13 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
     expect(second.getAttribute('href')).toBe(`/o/${lypky}/registry/00000000-0000-7000-8000-000000000e02`);
   });
 
+  it('stops the text filters at the 500 characters of the contract', async () => {
+    open(listPath);
+    for (const name of [uk.registry.filters.counterparty, uk.registry.filters.subject]) {
+      expect(await screen.findByLabelText(name)).toHaveAttribute('maxlength', '500');
+    }
+  });
+
   it('reads the first page without any filter', async () => {
     open(listPath);
     await screen.findByRole('link', { name: /гідроізоляці/ });
@@ -473,7 +480,7 @@ describe('the registry in the navigation (AC-09)', () => {
     const router = open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });
     const menu = within(screen.getByRole('complementary')).getByRole('link', { name: uk.nav.protocols });
-    expect(menu.className).toContain('bg-sidebar-accent font-medium');
+    expect(menu).toHaveAttribute('aria-current', 'page');
     const crumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
     const crumb = within(crumbs).getByRole('link', { name: uk.nav.protocols });
     expect(crumb).toHaveAttribute('href', listPath);

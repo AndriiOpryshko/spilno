@@ -8,9 +8,8 @@ import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
-import type { Search } from '../protocols/protocols-screen';
 import { StatusGlyph } from '../status-glyph';
-import { invalidFields, isFiltered, toSearchParams } from './filters';
+import { invalidFields, isFiltered, toSearchParams, type Search } from './filters';
 import { RegistryFilters } from './registry-filters';
 import { RegistryResults } from './registry-results';
 

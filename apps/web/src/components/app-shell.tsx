@@ -31,16 +31,16 @@ function NavLinks({ associationId }: NavProps) {
   const signed = useRouterState({ select: (state) => state.location.pathname.startsWith(`/o/${associationId}/registry/`) });
   return (
     <>
-      <Link to="/o/$associationId/protocols" params={{ associationId }} className={cn('flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent', signed && activeNav)} activeProps={{ className: activeNav }}>
+      <Link to="/o/$associationId/protocols" params={{ associationId }} className={cn('flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent', signed && activeNav)} aria-current={signed ? 'page' : undefined} activeProps={{ className: activeNav }}>
         {uk.nav.protocols}
       </Link>
-      <Link to="/o/$associationId/documents" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+      <Link to="/o/$associationId/documents" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: activeNav }}>
         {uk.nav.documents}
       </Link>
-      <Link to="/o/$associationId/association" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+      <Link to="/o/$associationId/association" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: activeNav }}>
         {uk.nav.association}
       </Link>
-      <Link to="/o/$associationId/roster" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+      <Link to="/o/$associationId/roster" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: activeNav }}>
         {uk.nav.roster}
       </Link>
     </>

@@ -29,7 +29,7 @@ const json = (status: number, body: unknown) =>
 const problem = (status: number, code?: string, pointers: string[] = []) =>
   json(status, { type: 'about:blank', title: 'SERVER TITLE', status, code, detail: 'SERVER DETAIL', errors: pointers.map((pointer) => ({ pointer, detail: 'SERVER FIELD' })) });
 
-let pages: (cursor: string | null, params: URLSearchParams) => Response;
+let pages: (cursor: string | null, params: URLSearchParams) => Response | Promise<Response>;
 let position: 'member' | 'auditor';
 // The signed-in person belongs to a second ОСББ too.
 let second: boolean;
@@ -145,7 +145,12 @@ describe('«Новий протокол» (AC-55)', () => {
     fireEvent.click(await screen.findByRole('button', { name: t.new }));
     return within(await dialog());
   };
-  const submit = () => fireEvent.click(screen.getByRole('button', { name: d.submit }));
+  // The button waits for the check of a picked date.
+  const submit = async () => {
+    const button = screen.getByRole('button', { name: d.submit });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  };
   const date = (value: string) => fireEvent.change(screen.getByLabelText(d.date), { target: { value } });
   const chair = async () => {
     await screen.findByRole('option', { name: 'Тестовий Голова' });
@@ -167,7 +172,7 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-01');
     await chair();
     expect(calls.some((c) => c.includes('/board-members?') && c.includes('on=2027-02-01'))).toBe(true);
-    submit();
+    await submit();
     await waitFor(() => expect(router.state.location.pathname).toBe(`${listPath}/${createdId}`));
     expect(bodies).toEqual([{ meeting_date: '2027-02-01', chair_board_member_id: chairId }]);
   });
@@ -178,14 +183,14 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-01');
     await chair();
     date('2027-02-02');
-    submit();
+    await submit();
     await waitFor(() => expect(bodies).toEqual([{ meeting_date: '2027-02-02', chair_board_member_id: null }]));
   });
 
   it('asks for the date before anything is sent', async () => {
     open();
     await openDialog();
-    submit();
+    await submit();
     expect(screen.getByLabelText(d.date)).toHaveAccessibleDescription(d.fieldErrors.meeting_date);
     expect(screen.getByLabelText(d.date)).toHaveAttribute('aria-invalid', 'true');
     expect(bodies).toEqual([]);
@@ -200,8 +205,52 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-01');
     expect(await box.findByText(d.sameDate)).toBeInTheDocument();
     expect(box.getByRole('link', { name: d.sameDateOpen }).getAttribute('href')).toBe(`${listPath}/${id(1)}`);
-    submit();
+    await submit();
     await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  const dateCalls = () => calls.filter((c) => c.startsWith(`GET ${base}/protocols?`) && c.includes('date_from='));
+
+  it('asks for the protocols of the chosen date, so an old open one is still found', async () => {
+    // Older than every page of the list: only the request by date answers with it.
+    pages = (_, params) => items(params.get('date_from') === '2027-02-01' ? [summary(1, 'draft', [], { meeting_date: '2027-02-01' })] : [], 'older')();
+    open();
+    const box = await openDialog();
+    // A half-typed date reads as ''.
+    date('');
+    expect(dateCalls()).toEqual([]);
+    date('2027-02-01');
+    expect(await box.findByRole('link', { name: d.sameDateOpen })).toHaveAttribute('href', `${listPath}/${id(1)}`);
+    expect(dateCalls()).toEqual([`GET ${base}/protocols?date_from=2027-02-01&date_to=2027-02-01&limit=100`]);
+  });
+
+  it('says that the date could not be checked, offers a retry, and still creates', async () => {
+    let fail = true;
+    pages = (_, params) => (params.has('date_from') && fail ? problem(500) : items([])());
+    open();
+    const box = await openDialog();
+    date('2027-02-01');
+    expect(await box.findByRole('alert')).toHaveTextContent(d.sameDateFailed);
+    fail = false;
+    fireEvent.click(box.getByRole('button', { name: uk.association.retry }));
+    await waitFor(() => expect(box.queryByRole('alert')).toBeNull());
+    fail = true;
+    date('2027-02-02');
+    expect(await box.findByRole('alert')).toHaveTextContent(d.sameDateFailed);
+    await submit();
+    await waitFor(() => expect(bodies).toEqual([{ meeting_date: '2027-02-02', chair_board_member_id: null }]));
+  });
+
+  it('holds the submit button while the date is being checked', async () => {
+    let answer: (response: Response) => void = () => {};
+    pages = (_, params) => (params.has('date_from') ? new Promise<Response>((resolve) => (answer = resolve)) : items([])());
+    open();
+    const box = await openDialog();
+    expect(box.getByRole('button', { name: d.submit })).toBeEnabled();
+    date('2027-02-01');
+    await waitFor(() => expect(box.getByRole('button', { name: d.submit })).toBeDisabled());
+    answer(items([])());
+    await waitFor(() => expect(box.getByRole('button', { name: d.submit })).toBeEnabled());
   });
 
   it('names the missing settings with a link to them', async () => {
@@ -209,7 +258,7 @@ describe('«Новий протокол» (AC-55)', () => {
     open();
     const box = await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     expect(await box.findByRole('alert')).toHaveTextContent(d.settingsMissing('форма засідання, підписанти'));
     expect(box.getByRole('link', { name: d.settingsLink }).getAttribute('href')).toBe(`/o/${association}/settings`);
     expect(screen.getByLabelText(d.date)).toHaveValue('2027-02-01');
@@ -221,7 +270,7 @@ describe('«Новий протокол» (AC-55)', () => {
     await openDialog();
     date('2027-02-01');
     await chair();
-    submit();
+    await submit();
     await waitFor(() => expect(screen.getByLabelText(d.chair)).toHaveAccessibleDescription(d.fieldErrors.chair_board_member_id));
     expect(screen.getByLabelText(d.date)).toHaveAccessibleDescription(d.fieldErrors.meeting_date);
     expect(screen.getByLabelText(d.chair)).toHaveValue(chairId);
@@ -238,7 +287,7 @@ describe('«Новий протокол» (AC-55)', () => {
     open();
     const box = await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     expect(await box.findByRole('alert')).toHaveTextContent(text);
     expect(screen.getByLabelText(d.date)).toHaveValue('2027-02-01');
   });
@@ -251,7 +300,7 @@ describe('«Новий протокол» (AC-55)', () => {
     const router = open();
     await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     await waitFor(() => expect(router.state.location.pathname).toBe(path));
   });
 });

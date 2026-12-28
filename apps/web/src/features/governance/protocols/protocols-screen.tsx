@@ -1,6 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
-import { type Dispatch, type SetStateAction, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { getListProtocolsQueryKey, listProtocols } from '@/api/gen/endpoints/governance/governance';
 import type { ProtocolSummary } from '@/api/gen/model';
@@ -18,7 +18,7 @@ import { isDisabledProblem, useAssociationName } from '../association';
 import { DeleteDraft } from '../drafts/delete-draft';
 import { InlineAlert } from '../inline-alert';
 import { ProtocolStateBadge } from '../protocol-state-badge';
-import { emptyFilters, type FilterValues, invalidFields, isFiltered, toSearchParams } from '../registry/filters';
+import { emptyFilters, type FilterValues, invalidFields, isFiltered, type Search, toSearchParams } from '../registry/filters';
 import { RegistryFilters } from '../registry/registry-filters';
 import { EmptyRegistry, SignedDecisions } from '../registry/registry-screen';
 import { StatusGlyph } from '../status-glyph';
@@ -26,13 +26,6 @@ import { isOpen } from './is-open';
 import { NewProtocolDialog } from './new-protocol-dialog';
 
 const t = uk.protocols;
-
-export interface Search {
-  form: FilterValues;
-  setForm: Dispatch<SetStateAction<FilterValues>>;
-  applied: FilterValues;
-  apply: () => void;
-}
 
 // «Протоколи»: every protocol, and the decisions of the signed ones. One search serves both tabs and lives here,
 // so it survives a switch; only the open tab is mounted and reads. The route remounts it for another association.

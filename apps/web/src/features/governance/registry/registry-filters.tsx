@@ -46,7 +46,7 @@ export function RegistryFilters({ values, onChange, onSubmit, invalid = new Set(
       </div>
     );
   };
-  const text = (props: React.ComponentProps<'input'>) => <Input className="bg-card" {...props} />;
+  const text = (props: React.ComponentProps<'input'>) => <Input className="bg-card" maxLength={500} {...props} />;
   const amount = (props: React.ComponentProps<'input'>) => <Input className="bg-card" type="number" inputMode="decimal" min={0} step="0.01" {...props} />;
   const date = (props: React.ComponentProps<'input'>) => <DateField className="bg-card" {...props} />;
 

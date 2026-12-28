@@ -15,6 +15,8 @@ status: "todo"
 
 # T30 — Withdraw a protocol with a reason and copy a withdrawn draft
 
+> **Amended 2026-12-28** (product owner): a withdrawn protocol does not hold a number. Withdrawal releases it (`protocols.number` NULL, `next_number` recounted under the register lock), and the register has no gap marked «знято з розгляду» ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)).
+
 ## Why
 
 [sad §6 Flow 9](../sad.md); [ADR-0007](../adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md), [ADR-0017](../adr/0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md).
@@ -27,6 +29,6 @@ status: "todo"
 
 ## Definition of Done
 
-- [ ] Acceptance: Handler tests show withdrawProtocol from чернетка, готовий до голосування or готовий до підпису writes a `withdrawn` snapshot with the reason and keeps справи, versions, rounds and any number (AC-35–37), refuses a locked protocol (AC-38) and a missing reason (`governance.reason_required`), and copyWithdrawnProtocol starts a new draft from a withdrawn one (AC-39).
-- [ ] test: a withdrawn protocol with No 14 leaves a gap marked «знято з розгляду» in the register
+- [ ] Acceptance: Handler tests show withdrawProtocol from чернетка, готовий до голосування or готовий до підпису writes a `withdrawn` snapshot with the reason and keeps справи, versions and rounds and releases any number (AC-35–37), refuses a locked protocol (AC-38) and a missing reason (`governance.reason_required`), and copyWithdrawnProtocol starts a new draft from a withdrawn one (AC-39).
+- [ ] test: a withdrawn protocol with No 14 releases it: the next finished protocol may take it
 - [ ] `mise run lint` and `mise run test` green

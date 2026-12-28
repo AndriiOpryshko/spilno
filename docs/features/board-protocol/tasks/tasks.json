@@ -690,7 +690,7 @@
         "AC-38",
         "AC-39"
       ],
-      "dod": "Handler tests show withdrawProtocol from чернетка, готовий до голосування or готовий до підпису writes a `withdrawn` snapshot with the reason and keeps справи, versions, rounds and any number (AC-35–37), refuses a locked protocol (AC-38) and a missing reason (`governance.reason_required`), and copyWithdrawnProtocol starts a new draft from a withdrawn one (AC-39).",
+      "dod": "Handler tests show withdrawProtocol from чернетка, готовий до голосування or готовий до підпису writes a `withdrawn` snapshot with the reason and keeps справи, versions and rounds and releases any number (AC-35–37), refuses a locked protocol (AC-38) and a missing reason (`governance.reason_required`), and copyWithdrawnProtocol starts a new draft from a withdrawn one (AC-39).",
       "files_hint": [
         "services/core/internal/governance/app/withdrawal.go",
         "services/core/internal/governance/adapters/http/withdrawal.go",
@@ -1194,6 +1194,10 @@
         "AC-104",
         "AC-105",
         "AC-106",
+        "AC-115",
+        "AC-116",
+        "AC-117",
+        "AC-118",
         "AC-30",
         "AC-31",
         "AC-32",
@@ -1204,7 +1208,7 @@
         "AC-44",
         "AC-64"
       ],
-      "dod": "Every AC has a test; numbers are unique under concurrent creation; two presses make one copy, round and file; a card changed in between answers 409 and leaves nothing; what is printed never changes later; sums in words agree in Go and the web; only a board member votes, with one current vote per item, in the open round; a second association sees nothing; no text, name or requisite in the log; e2e covers number, PDF, vote, return, second PDF.",
+      "dod": "Every AC has a test; no number before the vote is finished, one sequence under concurrent finishes; every action that makes a PDF is all or nothing; a change of date or number after the vote renews the PDF and never rewrites the frozen content; renumbering applies only the accepted list; sums in words agree in Go and the web; only a board member acts; a second association sees nothing; no text, name or requisite in the log; e2e covers preview, vote, finish, number change, return, second preview.",
       "files_hint": [
         "services/core/migrations/",
         "services/core/api/openapi.yaml",

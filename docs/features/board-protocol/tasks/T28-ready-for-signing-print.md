@@ -18,7 +18,7 @@ status: "replaced"
 
 # T28 — Mark ready for signing: reserve the number and render the print copy in a job
 
-> **Replaced 2026-12-27** by [T49](./T49-protocol-number-pdf-and-vote.md) ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the number comes with the protocol and the PDF is made in the request; no job.
+> **Replaced 2026-12-28** by [T49](./T49-protocol-number-pdf-and-vote.md) ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the PDF is made in the request, and the number is given when the vote is finished; no job.
 
 ## Why
 

@@ -19,7 +19,9 @@ status: "todo"
 
 # T29 — Lock with the signed scan and meeting facts, and apply Drive restrictions
 
-> **Amended 2026-12-27** by [ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the scan is taken from готовий до голосування against the current `print_copies` row and closes the open round; there is no готовий до підпису step. The snapshot is built from `poll_rounds.frozen`, which holds the requisites and texts as printed.
+> **Amended 2026-12-28** by [ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the scan is taken from готовий до підпису against the current `print_copies` row (the final PDF; its round is already closed). The snapshot is built from `poll_rounds.frozen` (requisites and texts as voted) with the protocol's number and the meeting date of the final PDF, which may have changed after the vote.
+>
+> **Open design point (2026-12-28):** the product owner was asked about renumbering a signed protocol and answered «ні, відмови не буде» (relayed). The signed snapshot and its fingerprint are append-only ([ADR-0007](../adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)), so T29 has to decide how a signed number could change, or take the question back to the owner. Until then renumbering skips signed protocols.
 
 ## Why
 

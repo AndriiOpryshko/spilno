@@ -16,7 +16,7 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** the register start value may be changed only until the first number is issued; after that a change is refused with 409 `governance.register_start_locked` (the earlier "only upward" rule is dropped). The реєстр протоколів lists signed protocols only; a number taken by a знятий з розгляду protocol shows there as a gap marked «знято з розгляду», and the withdrawn protocol itself stays an internal record ([ADR-0007](./0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)). The decision is unchanged.
 
-> **Amended 2026-12-27** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the number is taken when the protocol is created and may be changed by hand while it is a чернетка; a number on any PDF, a void one included, is still never given to another protocol. The start value locks with the first number given.
+> **Amended 2026-12-28** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) (product owner): a number is given when the vote is finished, only a protocol holds it, and it is released on return to чернетка and on withdrawal, so «never reused» no longer holds. It may be changed in готовий до підпису. The start value is locked while any protocol holds a number.
 
 ## Context
 

@@ -86,7 +86,7 @@ Stage 1, design-only: frames and components in Figma now, implementation later t
 9. **Withdraw:** a dialog with a required reason (AC-35…AC-37); a withdrawn draft offers «Нова чернетка з
    цієї» (AC-39).
 10. **Find:** `/registry` searches by counterparty, subject, amount or range and period; a decision opens with scan, facts, cited documents, correction note and informal poll
-    history; changing it is only possible through a new decision (AC-18, AC-17, AC-38).
+    history; changing it is only possible through a new decision (AC-18, AC-17, AC-38). Since 2026-12-28 the search is the tab «Підписані рішення» of «Протоколи», and `/registry` redirects there (board-protocol AC-107, AC-108).
 11. **Back office (Proposed):** an operator creates an ОСББ, connects its Google Drive and adds its first
     член правління (§14).
 
@@ -110,7 +110,7 @@ Stage 1, design-only: frames and components in Figma now, implementation later t
 | BR-14 | Confirmed | Withdraw dialog from чернетка, готовий до голосування or готовий до підпису: required reason (`reason_required`), consequence text per state (no number taken / number № N stays and is never reused); a withdrawn draft shows the reason and «Нова чернетка з цієї» | AC-35…AC-37, AC-39, Flow 9, T41 |
 | BR-15 | Confirmed | Signed-copy form, only in готовий до підпису: scan drop zone (PDF, JPEG, PNG ≤ 20 MB; uploading, uploaded, `file_invalid`, `storage_unavailable`), present members (roster in force), за / проти / утримався counts per agenda item, «На папері є рукописні виправлення» with a required note; `meeting_facts_missing` names every missing fact at once; never pre-filled from the poll; outside готовий до підпису the form is absent and `not_ready_for_signing` explains why | AC-14, AC-34, AC-15, AC-40, AC-41, ADR-0018, T42 |
 | BR-16 | Confirmed | Locked protocol: no edit, poll, withdraw or upload action; refusals render `protocol_locked` as «Підписаний протокол змінюється лише новим рішенням правління, що на нього посилається» with that offer | AC-17, AC-38, T41 |
-| BR-17 | Confirmed | `/registry`: filters counterparty, subject, amount (exact or from–to), period; results with number, date, subject, counterparty, amount; no rows for withdrawn protocols (amended 2026-12-28, AC-114); «Показати ще» (cursor); empty «Нічого не знайдено» with filters kept; `search_invalid` marks every broken filter | AC-18, Flow 13, T43 |
+| BR-17 | Confirmed | `/registry`: filters counterparty, subject, amount (exact or from–to), period; results with number, date, subject, counterparty, amount; no rows for withdrawn protocols (amended 2026-12-28, AC-114); «Показати ще» (cursor); empty «Нічого не знайдено» with filters kept; `search_invalid` marks every broken filter. Since 2026-12-28 the search is the tab «Підписані рішення» of «Протоколи», and `/registry` redirects there (board-protocol AC-107, AC-108) | AC-18, Flow 13, T43 |
 | BR-18 | Confirmed | `/registry/$protocolId`: number, date, meeting; frozen text with the correction note beside it; signed scan download; meeting facts with who entered them and when; cited documents with versions; poll history under the AC-41 label; the locked explanation of BR-16 | AC-18, AC-15, AC-41, AC-17, T43 |
 | BR-19 | Observed | Shell: Sidebar + TopBar crumbs as in `app-shell.tsx`; tokens and Onest from the design system; one `h1` per screen; Button variants as in `02 Components` | `app-shell.tsx`, design-system.md |
 | BR-20 | Proposed | Sidebar nav = Справи · Збори · Реєстр протоколів · Налаштування; «Документи» removed (no Stage 1 screen); the current member and «Вийти» at the bottom. Since 2026-12-28 the menu has no «Реєстр протоколів»: it is a tab of «Протоколи» (board-protocol AC-107) | User answer 2026-11-05 |
@@ -135,7 +135,7 @@ Stage 1, design-only: frames and components in Figma now, implementation later t
 | Own vote | `/protocols/$protocolId` (готовий до голосування) · 1440, 390 | Poll panel with own choice per item and the tally |
 | Print / return / withdraw | dialogs on `/protocols/$protocolId` · 1440, 390 | Blockers, rendering, PDF ready; return confirm; withdraw with reason; withdrawn → copy |
 | Signed copy | `/protocols/$protocolId` (готовий до підпису) · 1440, 390 | Form; specimens: missing facts, corrections, file error |
-| Registry | `/registry`, `/registry/$protocolId` · 1440, 390 | Search with results; empty; decision view |
+| Registry | `/registry`, `/registry/$protocolId` · 1440, 390 | Search with results; empty; decision view. Since 2026-12-28 the search is the tab «Підписані рішення» of «Протоколи», and `/registry` redirects there (board-protocol AC-107, AC-108) |
 | Back office (Proposed) | route not decided (§14) · 1440, 390 | ОСББ list, new ОСББ, Google connection, first member |
 
 ## 8. State inventory

@@ -28,10 +28,12 @@ search of the реєстр on the list of all protocols.
 
 ## What
 
-- **Contract and core:** `listProtocols` takes the filters of `searchRegistry` with the same validation; `ListProtocols`
+- **Contract and core:** `listProtocols` takes the filters of `searchRegistry`, except the exact `amount_kopiyky`, with the same validation (NUL bytes and invalid UTF-8 are refused too); `ListProtocols`
   and `MatchDocumentsByCard` ([data-model.md](../data-model.md) §Indexes). No migration.
 - **Web:** tabs «Усі» and «Підписані рішення» (`/o/{id}/protocols?tab=signed`), one search form for both;
   `/o/{id}/registry` redirects; «Реєстр протоколів» leaves the menu and ⌘K.
+- **Same-date warning:** «Новий протокол» asks the server for the chosen date (no limit of the 100 newest), says when that
+  check failed, and never refuses (AC-109, AC-113).
 - **Status filter:** «Статус» on «Усі», sent as the `state` parameter of `listProtocols` (AC-113).
 - **No number for a withdrawn protocol:** `number` is null in `listProtocols` and `getProtocol`; `withdrawn_numbers`, its
   query and the gap rows are removed. Stored data is not changed (AC-114).

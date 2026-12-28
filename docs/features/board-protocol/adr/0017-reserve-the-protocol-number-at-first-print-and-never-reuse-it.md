@@ -16,7 +16,7 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** the register start value may be changed only until the first number is issued; after that a change is refused with 409 `governance.register_start_locked` (the earlier "only upward" rule is dropped). The реєстр протоколів lists signed protocols only; a number taken by a знятий з розгляду protocol shows there as a gap marked «знято з розгляду», and the withdrawn protocol itself stays an internal record ([ADR-0007](./0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)). The decision is unchanged.
 
-> **Amended 2026-12-28 (product owner):** the реєстр протоколів no longer shows gap rows «знято з розгляду», and no screen or API answer shows a number for a withdrawn protocol (PRD AC-114). Only the showing is amended here; numbering itself is specified by the work on the protocol number (US-18).
+> **Amended 2026-12-28 (product owner):** the реєстр протоколів no longer shows gap rows «знято з розгляду», and no screen or API answer shows a number for a withdrawn protocol (PRD AC-114). Only the showing is amended here; numbering itself is specified by the work on the protocol number (US-18, PR #109).
 
 ## Context
 

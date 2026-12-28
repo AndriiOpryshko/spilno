@@ -302,7 +302,7 @@ Traceability and deliberate decisions:
 **When** a член правління changes a slot or the text, or chooses «повернути в чернетку»
 **Then** the system returns it to draft, marks the print copy void and keeps it in the history, tells them that copies printed earlier must not be signed, and the protocol keeps No 14 for its next print copy; a number, once taken, is never given to another protocol, so the register may have gaps
 
-> **Amended 2026-12-28** by AC-114: the реєстр протоколів shows no gap rows, and a знятий з розгляду protocol is shown without a number; numbering itself is specified by the work on the protocol number (US-18).
+> **Amended 2026-12-28** by AC-114: the реєстр протоколів shows no gap rows, and a знятий з розгляду protocol is shown without a number; numbering itself is specified by the work on the protocol number (US-18, PR #109).
 
 ### AC-14 (US-06) — happy path
 **Given** a protocol marked готовий до підпису, printed and signed on paper at the meeting
@@ -363,7 +363,7 @@ Traceability and deliberate decisions:
 ### AC-109 (US-19) — happy path
 **Given** the tab «Усі»
 **When** a член правління searches by counterparty, subject, sum (from–to) or meeting date (from–to)
-**Then** a protocol is listed when one of its agenda items meets all the conditions together; the form is one for both tabs, and typed and applied values stay when the tab is switched; with a filter on, «Новий протокол» still warns about an open protocol of the chosen date
+**Then** a protocol is listed when one of its agenda items meets all the conditions together; the form is one for both tabs, and typed and applied values stay when the tab is switched; «Новий протокол» asks the server for the chosen date, so it warns about an open protocol of that date whatever the filters show and however old it is; when that check fails it says so, and it never refuses
 
 ### AC-110 (US-19) — domain invariant
 **Given** protocols in different states
@@ -373,17 +373,17 @@ Traceability and deliberate decisions:
 ### AC-111 (US-19) — error
 **Given** a search with a "from" above its "to", for the sum or for the date
 **When** it is sent from either tab
-**Then** it is refused as `governance.search_invalid`, every broken filter is named, and the typed values stay
+**Then** it is refused as `governance.search_invalid`, every broken filter is named, and the typed values stay; a counterparty or subject with a NUL byte or invalid UTF-8 is refused the same way, by both searches
 
 ### AC-112 (US-19) — authorization
 **Given** the search and the two tabs
 **When** they are used
-**Then** they read what the person could read before: a current член правління, the ревізор and the installation's admin, and nothing of another association; in a вимкнене ОСББ «Усі» stays unavailable and «Підписані рішення» readable; typed text is not put into the page's address in the browser, a log, a span or a metric
+**Then** they read what the person could read before: a current член правління, the ревізор and the installation's admin, and nothing of another association; in a вимкнене ОСББ «Усі» stays unavailable and «Підписані рішення» readable; typed text is not put into the page's address in the browser, a log, a span or a metric; the proxy's error log keeps no query string
 
 ### AC-113 (US-19) — happy path
 **Given** the tab «Усі», where the filter «Статус» says «Усі статуси»
 **When** a член правління chooses чернетка, готовий до голосування, підписаний or знятий з розгляду
-**Then** only protocols in that state are listed, and the search filters apply together with it (AND); the choice stays when the tab is switched and does not change «Підписані рішення»; the warning of «Новий протокол» does not depend on it. готовий до підпису is not offered: nothing sets it
+**Then** only protocols in that state are listed, and the search filters apply together with it (AND); the choice stays when the tab is switched and does not change «Підписані рішення»; the warning of «Новий протокол» does not depend on it (it asks the server for the chosen date, AC-109). готовий до підпису is not offered: nothing sets it
 
 ### AC-114 (US-19) — domain invariant
 **Given** a protocol знятий з розгляду
@@ -405,7 +405,7 @@ Traceability and deliberate decisions:
 **When** a член правління closes it as знятий з розгляду with the reason "не підписано на засіданні"
 **Then** the protocol is знятий з розгляду, its frozen text and print copy are kept as never signed, and it keeps No 14, which is never given to another protocol
 
-> **Amended 2026-12-28** by AC-114: no screen or API answer shows a number for the withdrawn protocol, and the реєстр протоколів has no row for it; numbering itself is specified by the work on the protocol number (US-18).
+> **Amended 2026-12-28** by AC-114: no screen or API answer shows a number for the withdrawn protocol, and the реєстр протоколів has no row for it; numbering itself is specified by the work on the protocol number (US-18, PR #109).
 
 ### AC-38 (US-13) — domain invariant
 **Given** a locked protocol
@@ -472,7 +472,7 @@ Traceability and deliberate decisions:
 ### AC-55 (US-15) — happy path
 **Given** a current член правління of an association with filled settings (AC-42)
 **When** they press «Новий протокол», give the meeting date and, if known, the головуючий
-**Then** a чернетка with one empty item opens at once; the date is required, the головуючий may be added later and must sit on the board on that date; when another open protocol has the same date the window says so with a link and does not stop them
+**Then** a чернетка with one empty item opens at once; the date is required, the головуючий may be added later and must sit on the board on that date; when another open protocol has the same date the window says so with a link and does not stop them; when that check fails it says so
 
 ### AC-56 (US-15) — domain invariant
 **Given** a чернетка

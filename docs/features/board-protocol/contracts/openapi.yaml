@@ -957,7 +957,7 @@ paths:
       tags: [governance]
       summary: List protocol drafts and protocols, newest first, optionally by state
       description: |
-        The search filters combine with AND; `counterparty` and `subject` match as "contains", case-insensitive.
+        The search filters combine with AND; `counterparty` and `subject` match as "contains", case-insensitive after NFC normalization.
         A підписаний protocol is found by one registry decision meeting all of them (the signed values, date
         inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the period;
         `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met together
@@ -1016,7 +1016,7 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "422":
-          description: A broken parameter; range "from" above "to" or a bad period is `governance.search_invalid`, every filter named.
+          description: A broken parameter; range "from" above "to", a bad period, a NUL byte or invalid UTF-8 in `counterparty` / `subject` is `governance.search_invalid`, every filter named.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1683,7 +1683,7 @@ paths:
       tags: [governance]
       summary: Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
       description: |
-        Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
+        Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive after NFC normalization.
       parameters:
         - name: counterparty
           in: query
@@ -1736,7 +1736,7 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "422":
-          description: A broken filter — range "from" above "to", a bad period (`governance.search_invalid`, every filter named).
+          description: A broken filter — range "from" above "to", a bad period, a NUL byte or invalid UTF-8 in `counterparty` / `subject` (`governance.search_invalid`, every filter named).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }

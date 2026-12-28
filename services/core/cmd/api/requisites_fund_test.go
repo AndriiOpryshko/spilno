@@ -134,6 +134,10 @@ func TestAssociationFund(t *testing.T) {
 		"managing_company_name", "managing_company_edrpou", "contract_document_id", "agreement_document_id", "contract_id"} {
 		empty[k] = nil
 	}
+	// A contract of the register itself: the fund's saves leave it alone.
+	e.call(201, "POST", "/finance/associations/"+e.id+"/contracts", head,
+		map[string]any{"counterparty": "Test Counterparty", "amount_cents": 100, "currency": "UAH", "signed_at": "2026-01-01"}, nil)
+	ordinary := contracts().Items[0]
 	wantValues(t, e.answer("GET", path, auditor, nil), empty)
 	wantValues(t, e.answer("PUT", path, head, fundInput(false, false, nil)), empty)
 	e.refusedAs(422, "", "PUT", path, head, map[string]any{"company_manages_fund": false})
@@ -156,7 +160,8 @@ func TestAssociationFund(t *testing.T) {
 	}
 	wantValues(t, e.answer("GET", path, auditor, nil), got)
 	list := contracts()
-	if len(list.Items) != 1 || list.Items[0].ID != contractID || list.Items[0].Counterparty != "Test company" ||
+	// Newest first: the fee's contract, then the ordinary one.
+	if len(list.Items) != 2 || list.Items[1] != ordinary || list.Items[0].ID != contractID || list.Items[0].Counterparty != "Test company" ||
 		list.Items[0].AmountCents != 50000 || list.Items[0].Currency != "UAH" || list.Items[0].SignedAt != "2026-01-01" ||
 		list.Items[0].AmountPeriod != "month" || list.Items[0].EndsAt != nil {
 		t.Fatalf("contracts = %+v", list.Items)
@@ -175,7 +180,7 @@ func TestAssociationFund(t *testing.T) {
 	}
 	// What PUT answers without reading back is what is stored.
 	wantValues(t, e.answer("GET", path, auditor, nil), got)
-	if list = contracts(); len(list.Items) != 1 || list.Items[0].ID != contractID || list.Items[0].AmountCents != 60000 ||
+	if list = contracts(); len(list.Items) != 2 || list.Items[1] != ordinary || list.Items[0].ID != contractID || list.Items[0].AmountCents != 60000 ||
 		list.Items[0].Counterparty != "Other company" || list.Items[0].SignedAt != "2026-02-01" || list.Items[0].EndsAt != nil ||
 		list.Items[0].Currency != "UAH" || list.Items[0].AmountPeriod != "month" {
 		t.Errorf("contracts after the edit = %+v", list.Items)
@@ -203,7 +208,7 @@ func TestAssociationFund(t *testing.T) {
 		append([]string{"/managing_company_name", "/managing_company_edrpou", "/contract_document_id"}, ruledOut...)...)
 	e.refusedAs(422, "", "PUT", path, head, fundInput(false, true, nil), "/company_manages_fund")
 	wantValues(t, e.answer("GET", path, head, nil), got)
-	if list = contracts(); len(list.Items) != 1 {
+	if list = contracts(); len(list.Items) != 2 {
 		t.Errorf("contracts after the refusals = %+v", list.Items)
 	}
 
@@ -219,7 +224,7 @@ func TestAssociationFund(t *testing.T) {
 		t.Errorf("not managed = %v", got)
 	}
 	wantValues(t, e.answer("GET", path, auditor, nil), got)
-	if list = contracts(); len(list.Items) != 0 {
+	if list = contracts(); len(list.Items) != 1 || list.Items[0] != ordinary {
 		t.Errorf("contracts of a fund the company does not manage = %+v", list.Items)
 	}
 	e.refusedAs(409, "governance.document_in_use", "DELETE", "/governance/associations/"+e.id+"/documents/"+main, head, nil)

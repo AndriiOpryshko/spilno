@@ -7,7 +7,7 @@ import type { ProtocolSummary } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogFooter, DialogTitleWithHint } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -75,13 +75,13 @@ export function NewProtocolDialog({
     );
   };
 
-  const field = (name: string, label: string, control: (p: object) => React.ReactNode) => {
+  const field = (name: string, label: string, control: (p: object) => React.ReactNode, required = false) => {
     const error = errorOf(name);
     const id = `new-protocol-${name}`;
     return (
       <div className="grid gap-1.5">
-        <Label htmlFor={id}>{label}</Label>
-        {control({ id, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-error` : undefined })}
+        <Label htmlFor={id} required={required}>{label}</Label>
+        {control({ id, 'aria-required': required || undefined, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `${id}-error` : undefined })}
         {error && (
           <p id={`${id}-error`} className="text-[13px] text-destructive">
             {error}
@@ -111,6 +111,7 @@ export function NewProtocolDialog({
             />
           )}
           {atTop && <InlineAlert title={refusalText(failed, t.failed)} />}
+          <RequiredNote />
           {field('meeting_date', t.date, (p) => (
             <DateField
               {...p}
@@ -122,7 +123,7 @@ export function NewProtocolDialog({
                 setDateMissing(false);
               }}
             />
-          ))}
+          ), true)}
           {sameDate && (
             <p role="status" className="text-[13px]">
               <span>{t.sameDate}</span>{' '}

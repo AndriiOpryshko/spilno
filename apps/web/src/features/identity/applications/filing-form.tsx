@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { FileField } from '@/components/ui/file-field';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { uk } from '@/i18n/uk';
 
@@ -99,17 +99,22 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
   const set = (name: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [name]: e.target.value }));
 
-  const refuseExtract = () => {
-    setFieldErrors({ extract: t.fieldErrors.extract ?? t.fieldInvalid });
-    setSummary(uk.applications.invalid(t.fieldNames.extract ?? ''));
+  const refuseField = (name: string, text: string) => {
+    setFieldErrors({ [name]: text });
+    setSummary(uk.applications.invalid(t.fieldNames[name] ?? ''));
   };
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldErrors({});
     setRefusal(undefined);
     setSummary(undefined);
     setFiled(false);
+    // A partly typed date reads as '' and must not be sent as «no end».
+    if (e.currentTarget.querySelector<HTMLInputElement>('#filing-term_end')?.validity.badInput) {
+      refuseField('term_end', uk.partialDate);
+      return;
+    }
     // A refused file is never sent: the other fields go without it, the server names what else is broken
     // and the extract's own message is put under «Витяг».
     const sendable = extract && !extractRefused(extract) ? extract : undefined;
@@ -132,7 +137,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
         if (knownRefusalMessage(problem)) {
           setRefusal(problem);
         } else if ((err as { status?: number }).status === 413) {
-          refuseExtract();
+          refuseField('extract', t.fieldErrors.extract ?? t.fieldInvalid);
         } else if (problem.errors?.length) {
           const reported = problem.errors.map((x) => x.pointer.replace(/^\//, '')).filter((name) => name in t.fieldNames);
           // The server leaves /extract out when the multipart file is empty next to other errors.
@@ -165,13 +170,14 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
     }
   };
 
-  const field = (name: string, label: string, control: (p: object) => React.ReactNode) => {
+  const field = (name: string, label: string, control: (p: object) => React.ReactNode, required = true) => {
     const error = fieldErrors[name];
     return (
       <div className="grid gap-1.5">
-        <Label htmlFor={`filing-${name}`}>{label}</Label>
+        <Label htmlFor={`filing-${name}`} required={required}>{label}</Label>
         {control({
           id: `filing-${name}`,
+          'aria-required': required || undefined,
           'aria-invalid': error ? true : undefined,
           'aria-describedby': error ? `filing-${name}-error` : undefined,
         })}
@@ -201,6 +207,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
           action={refusal.code ? <RefusalLink code={refusal.code} /> : undefined}
         />
       )}
+      <RequiredNote />
       {!refile &&
         field('edrpou', t.edrpou, (p) => <Input {...p} inputMode="numeric" value={values.edrpou} onChange={set('edrpou')} />)}
       {textFields.map(([name, label]) => (
@@ -213,7 +220,7 @@ export function FilingForm({ kind, associationId, refile }: FilingFormProps) {
         <span>{t.positionHead}</span>
       </div>
       {field('term_start', t.termStart, (p) => <DateField {...p} value={values.term_start} onChange={set('term_start')} />)}
-      {field('term_end', t.termEnd, (p) => <DateField {...p} value={values.term_end} onChange={set('term_end')} />)}
+      {field('term_end', t.termEnd, (p) => <DateField {...p} value={values.term_end} onChange={set('term_end')} />, false)}
       {field('extract', t.extract, (p) => (
         <FileField key={kind} {...p} accept=".pdf,.p7s,.asice" onChange={(e) => setExtract(e.target.files?.[0])} />
       ))}

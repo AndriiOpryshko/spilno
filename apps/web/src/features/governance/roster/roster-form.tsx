@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
@@ -41,10 +41,12 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
 
   const set = (name: keyof typeof values) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setValues((v) => ({ ...v, [name]: e.target.value }));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setFieldErrors({});
     setRefusal(undefined);
+    // A partly typed date reads as '' and must not be saved as «no end».
+    if (e.currentTarget.querySelector<HTMLInputElement>('#roster-term_end')?.validity.badInput) return setFieldErrors({ term_end: uk.partialDate });
     const data = {
       full_name: values.full_name,
       sign_in_email: values.sign_in_email || null,
@@ -79,12 +81,12 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
     else create.mutate({ associationId, data }, handlers);
   };
 
-  const field = (name: keyof typeof values, label: string, control: (p: object) => React.ReactNode) => {
+  const field = (name: keyof typeof values, label: string, control: (p: object) => React.ReactNode, required = false) => {
     const error = fieldErrors[name];
     return (
       <div className="grid gap-1.5">
-        <Label htmlFor={`roster-${name}`}>{label}</Label>
-        {control({ id: `roster-${name}`, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `roster-${name}-error` : undefined })}
+        <Label htmlFor={`roster-${name}`} required={required}>{label}</Label>
+        {control({ id: `roster-${name}`, 'aria-required': required || undefined, 'aria-invalid': error ? true : undefined, 'aria-describedby': error ? `roster-${name}-error` : undefined })}
         {error && (
           <p id={`roster-${name}-error`} className="text-[13px] text-destructive">
             {error}
@@ -102,7 +104,8 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
         </DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
           {refusal && <InlineAlert title={refusal} />}
-          {field('full_name', t.fullName, (p) => <Input {...p} value={values.full_name} onChange={set('full_name')} />)}
+          <RequiredNote />
+          {field('full_name', t.fullName, (p) => <Input {...p} value={values.full_name} onChange={set('full_name')} />, true)}
           {field('sign_in_email', t.email, (p) => <Input {...p} type="email" value={values.sign_in_email} onChange={set('sign_in_email')} />)}
           {selfHosted &&
             field('position', t.people.position, (p) => (
@@ -121,7 +124,7 @@ export function RosterForm({ associationId, member, onClose }: { associationId: 
             </>
           ) : (
             <>
-              {field('term_start', t.termStart, (p) => <DateField {...p} value={values.term_start} onChange={set('term_start')} />)}
+              {field('term_start', t.termStart, (p) => <DateField {...p} value={values.term_start} onChange={set('term_start')} />, true)}
               {field('term_end', t.termEnd, (p) => <DateField {...p} value={values.term_end} onChange={set('term_end')} />)}
             </>
           )}

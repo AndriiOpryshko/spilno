@@ -47,6 +47,8 @@ interface Props<Values> {
     values: Values;
     errors: Partial<Record<keyof Values, string>>;
     set: <K extends keyof Values>(name: K, value: Values[K]) => void;
+    // Forgets what was typed: the fields follow the latest read again.
+    reset: (...names: (keyof Values)[]) => void;
   }) => React.ReactNode;
 }
 
@@ -79,6 +81,8 @@ export function RecordForm<Values extends Record<string, string | boolean>>({ la
         setDone(true);
       },
       onError: (err) => {
+        // Typed back to the saved value while the failed save was in flight: no edit, as in `set`.
+        setEdits((v) => Object.fromEntries(Object.entries(v).filter(([name, typed]) => typed !== current[name])) as Partial<Values>);
         const { status, info } = err as unknown as Problem;
         const conflict = status === 409 && info?.code ? conflicts?.[info.code] : undefined;
         if (conflict) return setErrors(conflict);
@@ -93,13 +97,21 @@ export function RecordForm<Values extends Record<string, string | boolean>>({ la
 
   const set = <K extends keyof Values>(name: K, value: Values[K]) => {
     setDone(false);
-    setEdits((v) => ({ ...v, [name]: value }));
+    setEdits((v) => {
+      const next = { ...v, [name]: value };
+      // The saved value is no edit and must follow the next read; during a save `current` is still the old one.
+      if (!save.isPending && value === current[name]) delete next[name];
+      return next;
+    });
   };
+
+  const reset = (...names: (keyof Values)[]) =>
+    setEdits((v) => Object.fromEntries(Object.entries(v).filter(([name]) => !names.includes(name))) as Partial<Values>);
 
   return (
     <form aria-label={label} noValidate onSubmit={submit} className="grid gap-4">
       {refusal && <InlineAlert title={refusal} />}
-      {children({ values, errors, set })}
+      {children({ values, errors, set, reset })}
       {canWrite && (
         <Button type="submit" disabled={save.isPending} className="justify-self-start">
           {submitLabel}

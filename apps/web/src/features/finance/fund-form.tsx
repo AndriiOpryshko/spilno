@@ -50,7 +50,7 @@ const labels = {
   service_fee_kopiyky: t.serviceFee,
 };
 // Saved or typed: what saving with the flag off would clear.
-const held = (flag: Flag, values: Values, saved: Values) => partOf[flag].filter((name) => values[name] || saved[name]);
+const held = (flag: Flag, values: Values, saved: Values) => partOf[flag].filter((name) => values[name].trim() || saved[name]);
 
 function unread(v: Values, form: HTMLFormElement) {
   const errors: Partial<Record<keyof Values, string>> = {};
@@ -59,7 +59,7 @@ function unread(v: Values, form: HTMLFormElement) {
     if (readAmount(v[name]) === undefined) errors[name] = t.fieldErrors[name];
   }
   // A partly typed date reads as '' and must not be saved as «no date».
-  if (form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) errors.agreement_signed_on = t.partialDate;
+  if (form.querySelector<HTMLInputElement>('input[type="date"]')?.validity.badInput) errors.agreement_signed_on = uk.partialDate;
   return errors;
 }
 
@@ -110,7 +110,7 @@ export function FundForm({ associationId }: { associationId: string }) {
           check={unread}
           send={send}
         >
-          {({ values, errors, set }) => {
+          {({ values, errors, set, reset }) => {
             const text = (name: Exclude<keyof Values, Flag>, label: string, inputMode?: 'numeric' | 'decimal', required?: boolean) => (
               <Field id={`fund-${name}`} label={label} error={errors[name]} required={required}>
                 {(p) => <Input {...p} inputMode={inputMode} disabled={!canManage} value={values[name]} onChange={(e) => set(name, e.target.value)} />}
@@ -127,6 +127,11 @@ export function FundForm({ associationId }: { associationId: string }) {
               />
             );
             const saved = fromFund(read);
+            // What was typed under a flag goes with it, or it would later hide somebody else's save.
+            const switchOff = (name: Flag) => {
+              set(name, false);
+              reset(...partOf[name], ...(name === 'has_managing_company' ? (['company_manages_fund'] as const) : []));
+            };
             const flag = (name: Flag, label: string) => (
               <FlagBox
                 id={`fund-${name}`}
@@ -136,13 +141,14 @@ export function FundForm({ associationId }: { associationId: string }) {
                 checked={values[name]}
                 onChange={(box) => {
                   if (!box.checked && held(name, values, saved).length > 0) setTurningOff({ flag: name, box });
-                  else set(name, box.checked);
+                  else if (box.checked) set(name, true);
+                  else switchOff(name);
                 }}
               />
             );
             const company = values.has_managing_company;
             // The fee and its date come together: either one, once entered, asks for the other.
-            const dateRequired = canManage && !!values.service_fee_kopiyky;
+            const dateRequired = canManage && !!values.service_fee_kopiyky.trim();
             const feeRequired = canManage && !!values.agreement_signed_on;
             const cleared = turningOff ? held(turningOff.flag, values, saved) : [];
             return (
@@ -206,7 +212,7 @@ export function FundForm({ associationId }: { associationId: string }) {
                         <Button
                           type="button"
                           onClick={() => {
-                            set(turningOff.flag, false);
+                            switchOff(turningOff.flag);
                             setTurningOff(undefined);
                           }}
                         >

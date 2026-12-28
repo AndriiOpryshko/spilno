@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 
 import {
   getListAssociationsForOperatorQueryKey,
@@ -10,6 +10,7 @@ import {
 import type { OperatorAssociation } from '@/api/gen/model';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -23,6 +24,7 @@ const messageFor = (err: unknown) => {
 };
 
 function AssociationRow({ association, onChanged }: { association: OperatorAssociation; onChanged: () => void }) {
+  const reasonId = useId();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +62,11 @@ function AssociationRow({ association, onChanged }: { association: OperatorAssoc
                 disable.mutate({ associationId: association.id, data: { reason } }, settle);
               }}
             >
-              <Textarea aria-label={uk.operator.reasonLabel} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <RequiredNote />
+              <Label htmlFor={reasonId} required>
+                {uk.operator.reasonLabel}
+              </Label>
+              <Textarea id={reasonId} aria-required value={reason} onChange={(e) => setReason(e.target.value)} />
               <Button type="submit" variant="destructive" disabled={disable.isPending}>
                 {uk.operator.disable}
               </Button>

@@ -683,13 +683,14 @@ Each is the default of its task and is named in the task's Notes with the altern
 
 ## Installation setup (2026-12-27)
 
-For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 is one PR, T137 and T138 are the next two; they have scope only.
+For an installation that serves one association ([repo ADR 0008](../../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)). T136 (PR #103) and T137 (PR #106) are merged; T138 has scope only.
 
 | Task | What | Blocked by |
 |---|---|---|
 | [T136](./T136-set-up-the-association-in-the-browser.md) | Set up the association in the browser | — |
 | [T137](./T137-association-contacts-accounts-fund.md) | Contacts, bank accounts, the fund and the managing company | T136 |
 | [T138](./T138-move-the-storage-to-another-account.md) | Change the Drive account when files exist | T136 |
+| [T139](./T139-mark-required-fields-in-the-remaining-forms.md) | Mark the required fields in the remaining forms | T137 |
 
 ## Board-protocol tasks this epic replaces or needs
 

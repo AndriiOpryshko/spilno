@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
@@ -11,7 +11,6 @@ import { routeTree } from '@/routeTree.gen';
 // «Запропонувати текст» (US-17) through the real route tree over a fake API.
 const page = uk.protocolPage;
 const t = page.proposal;
-configure({ asyncUtilTimeout: 5000 });
 
 const association = '00000000-0000-7000-8000-000000000001';
 const protocolId = '00000000-0000-7000-8000-00000000a001';

@@ -234,6 +234,7 @@ function Fields({
             type="number"
             disabled={!canManage}
             min={1}
+            max={999999}
             readOnly={locked}
             value={values.register_start_number}
             onChange={(e) => edit('register_start_number', e.target.value)}

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -23,8 +23,6 @@ import { routeTree } from '@/routeTree.gen';
 
 // The document library and the card (US-14) through the real route tree, on the generated client.
 const t = uk.documents;
-// The routes are lazy chunks: the first one of a cold run takes longer than the default second.
-configure({ asyncUtilTimeout: 5000 });
 const association = '00000000-0000-7000-8000-000000000001';
 const member = '00000000-0000-7000-8000-00000000b001';
 const v1 = '00000000-0000-7000-8000-000000000d01';

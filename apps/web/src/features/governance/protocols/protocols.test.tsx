@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
@@ -10,7 +10,6 @@ import { starsIn } from '@/test/required-marks';
 // «Протоколи» and «Новий протокол» (T46, AC-55, AC-66) through the real route tree over a fake API.
 const t = uk.protocols;
 const d = uk.protocols.dialog;
-configure({ asyncUtilTimeout: 5000 });
 const association = '00000000-0000-7000-8000-000000000001';
 const other = '00000000-0000-7000-8000-000000000002';
 const chairId = '00000000-0000-7000-8000-00000000b001';

@@ -30,7 +30,7 @@ implement-tasks promotes them. -->
 |---|---|---|
 | `protocols.state`, `.revision`, `.number` | Lifecycle (ADR-0009), number reserved once (ADR-0017) | `protocol_transitions` (who, when, from → to, revision) |
 | `decision_slots.status` | unconfirmed → confirmed → needs_review (AC-21, AC-28b, AC-09) | `slot_values` + `slot_confirmations` |
-| `protocol_registers.next_number` | Counter taken under the row lock at the first print | the numbers on `print_copies` / `protocols` |
+| `protocol_registers.next_number` | Counter taken under the row lock at creation (ADR-0024) | the numbers on `print_copies` / `protocols` |
 | `poll_rounds.closed_at`, `.closed_by_member_id` | Set once when the round closes (AC-05d, AC-33) | itself |
 | `print_copies.voided_at` | Set once when an edit voids the copy (AC-14b) | itself |
 | `sessions.last_seen_at` | Session bookkeeping (ADR-0003) | not needed |
@@ -488,7 +488,7 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 | `association_id` | UUID | NOT NULL, UNIQUE | One counter per association |
 | `next_number` | INTEGER | NOT NULL | Inserted with the first settings save as `register_start_number`; while `next_number` equals the latest start value a start change rewrites it, after the first issue a change gets 409 `governance.register_start_locked` (ADR-0017) |
 
-Since ADR-0024 at the creation of a protocol, and at the PDF of an older draft without a number; a number entered by hand N sets `next_number = GREATEST(next_number, N + 1)`, deleting a never-printed draft with `next_number - 1` lowers it by one: `UPDATE protocol_registers SET next_number = next_number + 1 WHERE association_id = $1 RETURNING next_number - 1` under the row lock, written to `protocols.number` (ADR-0017, moved from `association_settings.next_protocol_number`).
+Since ADR-0024 at the creation of a protocol, and at the PDF of an older draft without a number; the number taken is `max(next_number, largest used + 1)`; a number entered by hand N moves `next_number` to at least `N + 1`, except that changing the last number recounts from the largest used one (never below the start value), deleting a never-printed draft with `next_number - 1` lowers it by one; all under the register's row lock, the number written to `protocols.number` (ADR-0017, moved from `association_settings.next_protocol_number`).
 
 ### governance — meetings (existing, altered)
 

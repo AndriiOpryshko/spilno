@@ -16,7 +16,7 @@ files_hint:
   - "docs/privacy.md"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "todo"
+status: "review"
 ---
 
 # T49 — Number a protocol, make its PDF and vote on it
@@ -65,13 +65,13 @@ As in the mock-up the owner approved on 2026-12-27 (kept outside the repo; inven
 ## Definition of Done
 
 - [ ] Each AC above has a test that fails without the change
-- [ ] Two creations at once get different numbers; a number of another protocol, or on another protocol's voided PDF, is refused
-- [ ] Two presses at once make one `print_copies` row, one round and one referenced file; a card changed between the layout and the transaction answers 409 and leaves nothing
-- [ ] A failed upload or transaction leaves the protocol a чернетка with its number, and a repeat works
-- [ ] A later change of a card, the requisites, the settings or the board changes neither the PDF nor `poll_rounds.frozen`
-- [ ] The text of a PDF made in a test holds every part of the layout, Ukrainian letters and markup typed by a person as plain text; long texts and tables run over pages
-- [ ] Sums in words: 0, 1, 2, 5, 11, 21, 1000, 2000, 1 000 000, the largest card sum, kopiykas; the same table passes in Go and the web
-- [ ] A vote on behalf, outside the open round, by the ревізор or by the admin off the board is refused
+- [x] Two creations at once get different numbers; a number of another protocol, or on another protocol's voided PDF, is refused
+- [x] Two presses at once make one `print_copies` row, one round and one referenced file; a card changed between the layout and the transaction answers 409 and leaves nothing
+- [x] A failed upload or transaction leaves the protocol a чернетка with its number, and a repeat works
+- [x] A later change of a card, the requisites, the settings or the board changes neither the PDF nor `poll_rounds.frozen`
+- [x] The text of a PDF made in a test holds every part of the layout, Ukrainian letters and markup typed by a person as plain text; long texts and tables run over pages
+- [x] Sums in words: 0, 1, 2, 5, 11, 21, 1000, 2000, 1 000 000, the largest card sum, kopiykas; the same table passes in Go and the web
+- [x] A vote on behalf, outside the open round, by the ревізор or by the admin off the board is refused
 - [ ] A second association sees no protocol, number, PDF or vote; no text, name, requisite or file name in logs, errors, traces or metrics
 - [ ] The migration runs over a copy of a database with drafts without a number
 - [ ] Stories pass the a11y check; e2e: new protocol → number changed → PDF → vote → return → second PDF with the same number → empty vote

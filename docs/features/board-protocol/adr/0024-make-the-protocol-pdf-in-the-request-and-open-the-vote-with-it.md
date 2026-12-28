@@ -60,7 +60,7 @@ Shape:
 - **Number** ([ADR-0017](./0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md) amended): taken from
   `protocol_registers` under its row lock when a protocol is created, and changeable by hand in чернетка. A number is
   free when no other protocol has it and no PDF of another protocol, voided ones included, carries it. The next one is
-  `max(next_number, entered + 1)`. Deleting a never-printed draft with the last number gives it back; another leaves
+  `max(next_number, largest used + 1)`; changing the last number recounts from the largest used one, so a typo like 3400 does not stick. Deleting a never-printed draft with the last number gives it back; another leaves
   a gap that can be entered by hand. A draft made before this change takes a number with its PDF.
 - **Voting** uses the tables and domain of T04 and T18. AC-41 stands: the vote is an internal poll, the paper is
   signed at the meeting, so the PDF carries blank fields and no result.

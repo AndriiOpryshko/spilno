@@ -72,5 +72,5 @@ Mock-up seen by the owner: outside the repo, `15-mockup-protocol-sample.html` (i
 - [x] The migrations run over a copy of a database with templates, чернетки and rounds; every template still works [`TestLayoutMigrationsKeepTheVoteAndTheSample` (00076 and back over a template, a чернетка and a frozen round), `TestSampleMigrationKeepsTemplates`]
 - [x] Tests, e2e and CI use only the fake and invented documents [`SPILNO_DEV_READER` in `.github/workflows/ci.yml`; `TestComposeByHand` skips in CI; `us20-protocol-sample.spec.ts` with `fixtures/old-protocol.docx`]
 - [ ] `TestProposeByHand` has invented cases with a sample, run by the owner (the cases exist in `propose_eval_test.go`; no run by the owner is recorded)
-- [x] Stories pass the a11y check; e2e: example → sample → protocol → proposal in the preview → save → own layout → vote PDF (the e2e path: `us20-protocol-sample.spec.ts`; the story run is still to be confirmed)
+- [x] Stories pass the a11y check; e2e: example → sample → protocol → proposal in the preview → save → own layout → vote PDF (the e2e path: `us20-protocol-sample.spec.ts`; stories: 173 of 173 in `mise run test`)
 - [x] `mise run lint`, `mise run test`, `mise run e2e` green (b71ed6f, after the merge of #116; 58 hosted specs and the self-hosted one)

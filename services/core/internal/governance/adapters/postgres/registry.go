@@ -70,25 +70,6 @@ func (Registry) Search(ctx context.Context, association uuid.UUID, f ports.Regis
 	return out, nil
 }
 
-func (Registry) WithdrawnNumbers(ctx context.Context, association uuid.UUID, lo, hi int) ([]int, error) {
-	q, err := queries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	// Numbers come from stored int4 values, so the bounds fit int32.
-	rows, err := q.WithdrawnNumbersBetween(ctx, sqlcgen.WithdrawnNumbersBetweenParams{
-		AssociationID: uuidOf(association), Lo: int32(lo), Hi: int32(hi),
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := make([]int, len(rows))
-	for i, n := range rows {
-		out[i] = int(n)
-	}
-	return out, nil
-}
-
 func (Registry) SignedSnapshot(ctx context.Context, association, protocol uuid.UUID) (ports.SignedSnapshot, bool, error) {
 	q, err := queries(ctx)
 	if err != nil {

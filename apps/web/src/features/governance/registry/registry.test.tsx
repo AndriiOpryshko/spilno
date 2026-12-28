@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadFileUrl } from '@/api/gen/endpoints/governance/governance';
@@ -20,6 +20,8 @@ import { routeTree } from '@/routeTree.gen';
 // - a «показати ще / далі / наступна» button while next_cursor is set;
 // - the signed view links every file through the generated getDownloadFileUrl.
 
+// The first render also loads the route modules, which under load takes more than the default second.
+configure({ asyncUtilTimeout: 5000 });
 const lypky = '00000000-0000-7000-8000-000000000001';
 const protocolId = '00000000-0000-7000-8000-000000000e01';
 const principal = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false };
@@ -42,12 +44,10 @@ const pageOne = {
     decision(14, 'Про затвердження договору на гідроізоляцію покрівлі', 'ТОВ Тест Покрівля', 18450000),
     decision(12, 'Про заміну лічильників води', 'ФОП Тест Лічильник', 4200000, '00000000-0000-7000-8000-000000000e02'),
   ],
-  withdrawn_numbers: [13],
   next_cursor: 'cursor-2',
 };
 const pageTwo = {
   items: [decision(11, 'Про прибирання прибудинкової території', 'ТОВ Тест Чисто', 1500000, '00000000-0000-7000-8000-000000000e03')],
-  withdrawn_numbers: [],
   next_cursor: null,
 };
 
@@ -183,7 +183,7 @@ function open(initial: string) {
   return router;
 }
 
-const listPath = `/o/${lypky}/registry`;
+const listPath = `/o/${lypky}/protocols?tab=signed`;
 const signedPath = `/o/${lypky}/registry/${protocolId}`;
 const registryCalls = () => calls.filter((c) => c.includes('/registry/decisions'));
 const lastRegistryParams = () => new URL(registryCalls().at(-1) ?? '', 'http://localhost').searchParams;
@@ -206,7 +206,7 @@ afterEach(() => {
 describe('searching the реєстр протоколів (AC-18, AC-26)', () => {
   it('lists the signed decisions with number, date, subject, counterparty and amount, each opening its protocol', async () => {
     open(listPath);
-    expect(await screen.findByRole('heading', { level: 1, name: /Реєстр протоколів/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: uk.protocols.title })).toBeInTheDocument();
 
     const first = await screen.findByRole('link', { name: /гідроізоляці/ });
     expect(first.getAttribute('href')).toBe(signedPath);
@@ -219,6 +219,13 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
     expect(second.getAttribute('href')).toBe(`/o/${lypky}/registry/00000000-0000-7000-8000-000000000e02`);
   });
 
+  it('stops the text filters at the 500 characters of the contract', async () => {
+    open(listPath);
+    for (const name of [uk.registry.filters.counterparty, uk.registry.filters.subject]) {
+      expect(await screen.findByLabelText(name)).toHaveAttribute('maxlength', '500');
+    }
+  });
+
   it('reads the first page without any filter', async () => {
     open(listPath);
     await screen.findByRole('link', { name: /гідроізоляці/ });
@@ -228,13 +235,12 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
     expect(params.has('cursor')).toBe(false);
   });
 
-  it('shows a withdrawn number as a gap marked «знято з розгляду»', async () => {
+  it('lists the decisions in the order of the server, with no rows of its own for numbers that are missing', async () => {
+    // Newest meeting first: not the order of the numbers.
+    registry = () => json(200, { items: [decision(3, 'Пізніше засідання', null, null), decision(9, 'Раніше засідання', null, null)], next_cursor: null });
     open(listPath);
-    await screen.findByRole('link', { name: /гідроізоляці/ });
-    const gap = await screen.findByText(/знято з розгляду/i);
-    expect(rowOf(gap)).toHaveTextContent('13');
-    // The gap is a marker, not a decision: it opens nothing.
-    expect(within(rowOf(gap)).queryByRole('link')).toBeNull();
+    const rows = within(await screen.findByRole('list', { name: uk.registry.list })).getAllByRole('listitem');
+    expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['Пізніше засідання', 'Раніше засідання']);
   });
 
   it('pages by cursor: the next page is read with the cursor of the previous one, the last page has no more', async () => {
@@ -303,7 +309,7 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
   });
 
   it('explains an empty registry instead of showing a bare list', async () => {
-    registry = () => json(200, { items: [], withdrawn_numbers: [], next_cursor: null });
+    registry = () => json(200, { items: [], next_cursor: null });
     open(listPath);
     expect(await screen.findByText(/немає підписаних протоколів/i)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /гідроізоляці/ })).toBeNull();
@@ -311,7 +317,7 @@ describe('searching the реєстр протоколів (AC-18, AC-26)', () =>
   });
 
   it('says nothing was found and keeps the filters when a search matches nothing', async () => {
-    registry = (params) => json(200, hasFilter(params) ? { items: [], withdrawn_numbers: [], next_cursor: null } : pageOne);
+    registry = (params) => json(200, hasFilter(params) ? { items: [], next_cursor: null } : pageOne);
     open(listPath);
     await screen.findByRole('link', { name: /гідроізоляці/ });
 
@@ -447,7 +453,7 @@ describe('the registry of a вимкнене ОСББ stays readable (AC-26)', (
     open(listPath);
     await notice();
     expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Реєстр протоколів/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: uk.protocols.title })).toBeInTheDocument();
   });
 
   it('opens the signed protocol with its download links under the suspended notice', async () => {
@@ -460,22 +466,34 @@ describe('the registry of a вимкнене ОСББ stays readable (AC-26)', (
 });
 
 describe('the registry in the navigation (AC-09)', () => {
-  it('links «Реєстр протоколів» in the sidebar to the registry of its own association', async () => {
+  it('has no menu item of its own: the sidebar leads to «Протоколи»', async () => {
     const router = createRouter({
       routeTree: createRootRoute({ component: () => <Sidebar associationId={lypky} associationName="ОСББ «Липки»" /> }),
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
     render(<RouterProvider router={router} />);
     const nav = await screen.findByRole('complementary');
-    expect(within(nav).getByRole('link', { name: /Реєстр протоколів/ }).getAttribute('href')).toBe(listPath);
+    expect(within(nav).queryByRole('link', { name: /реєстр/i })).toBeNull();
   });
 
-  it('opens the registry from the sidebar of the association layout', async () => {
-    const router = open(`/o/${lypky}/association`);
-    const nav = await screen.findByRole('complementary');
-    fireEvent.click(await within(nav).findByRole('link', { name: /Реєстр протоколів/ }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+  it('keeps «Протоколи» marked on a signed protocol, and its crumb opens the tab without the redirect', async () => {
+    const router = open(signedPath);
+    await screen.findByRole('heading', { level: 1, name: /14/ });
+    const menu = within(screen.getByRole('complementary')).getByRole('link', { name: uk.nav.protocols });
+    expect(menu).toHaveAttribute('aria-current', 'page');
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    const crumb = within(crumbs).getByRole('link', { name: uk.nav.protocols });
+    expect(crumb).toHaveAttribute('href', listPath);
+    fireEvent.click(crumb);
     expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: uk.protocols.tabs.signed })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(listPath));
+  });
+
+  it('leads the old address of the реєстр to the tab', async () => {
+    const router = open(`/o/${lypky}/registry`);
+    expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(listPath));
   });
 });
 

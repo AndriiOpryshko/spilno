@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -35,8 +36,6 @@ func NewRegistryService(registry ports.RegistryReader) *RegistryService {
 // RegistryPage is one slice of the newest-meeting-first registry.
 type RegistryPage struct {
 	Items []ports.RegistryDecision
-	// WithdrawnNumbers are the numbers of withdrawn protocols inside the page's number range.
-	WithdrawnNumbers []int
 	// NextCursor resumes the search after Items; empty on the last page.
 	NextCursor string
 }
@@ -67,19 +66,10 @@ func (s *RegistryService) Search(ctx context.Context, association uuid.UUID, f p
 	if err != nil {
 		return RegistryPage{}, err
 	}
-	page := RegistryPage{Items: items, WithdrawnNumbers: []int{}}
+	page := RegistryPage{Items: items}
 	if len(items) > limit {
 		page.Items = items[:limit]
 		page.NextCursor = encodeRegistryCursor(page.Items[limit-1].Key)
-	}
-	if len(page.Items) > 0 {
-		lo, hi := page.Items[0].Number, page.Items[0].Number
-		for _, d := range page.Items {
-			lo, hi = min(lo, d.Number), max(hi, d.Number)
-		}
-		if page.WithdrawnNumbers, err = s.registry.WithdrawnNumbers(ctx, association, lo, hi); err != nil {
-			return RegistryPage{}, err
-		}
 	}
 	return page, nil
 }
@@ -93,9 +83,18 @@ func (s *RegistryService) SignedProtocol(ctx context.Context, association, proto
 	return snap, err
 }
 
-// validateFilter names every broken filter at once: an amount range or a period that runs backwards.
+// validateFilter names every broken filter at once: an amount range or a period that runs backwards, and text
+// Postgres would refuse as a 500.
 func validateFilter(f ports.RegistryFilter) error {
 	var issues []domain.FieldIssue
+	for _, t := range []struct {
+		pointer string
+		text    *string
+	}{{"/query/counterparty", f.Counterparty}, {"/query/subject", f.Subject}} {
+		if t.text != nil && (!utf8.ValidString(*t.text) || strings.ContainsRune(*t.text, 0)) {
+			issues = append(issues, domain.FieldIssue{Pointer: t.pointer, Detail: "must be text without the NUL character"})
+		}
+	}
 	if f.AmountFrom != nil && f.AmountTo != nil && *f.AmountFrom > *f.AmountTo {
 		issues = append(issues, domain.FieldIssue{Pointer: "/query/amount_from_kopiyky", Detail: "above amount_to_kopiyky"})
 	}

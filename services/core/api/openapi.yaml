@@ -1916,11 +1916,42 @@ paths:
       operationId: listProtocols
       tags: [governance]
       summary: List protocol drafts and protocols, newest first, optionally by state
+      description: |
+        The search filters combine with AND; `counterparty` and `subject` match as "contains", case-insensitive.
+        A підписаний protocol is found by one registry decision meeting all of them (the signed values, date
+        inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the period;
+        `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met together
+        by the latest card of the newest version of one document linked to that same item (confirmed or not).
+        `state` combines with them by AND.
       parameters:
         - name: state
           in: query
           schema: { $ref: "#/components/schemas/ProtocolState" }
           example: draft
+        - name: counterparty
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 500 }
+          example: ТОВ Тест Покрівля
+        - name: subject
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 500 }
+          example: гідроізоляція
+        - name: amount_from_kopiyky
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          example: 10000000
+        - name: amount_to_kopiyky
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          example: 20000000
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+          example: "2026-01-01"
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+          example: "2026-12-31"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -1943,7 +1974,12 @@ paths:
                 next_cursor: null
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "422":
+          description: A broken parameter; range "from" above "to" or a bad period is `governance.search_invalid`, every filter named.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { search_invalid: { $ref: "#/components/examples/SearchInvalid" } }
   /governance/associations/{association_id}/protocols/{protocol_id}:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -2700,8 +2736,8 @@ paths:
       responses:
         "200":
           description: |
-            знятий з розгляду; справи, versions, rounds and print copies kept as never signed; a reserved number
-            stays with it and shows as a gap in the реєстр протоколів; a never-printed draft takes no number.
+            знятий з розгляду; справи, versions, rounds and print copies kept as never signed; the protocol
+            is shown without a number.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Protocol" }
@@ -2761,8 +2797,6 @@ paths:
       summary: Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
       description: |
         Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
-        `withdrawn_numbers` lists numbers held by знятий з розгляду protocols inside the page's number range,
-        shown as gaps marked «знято з розгляду».
       parameters:
         - name: counterparty
           in: query
@@ -2811,7 +2845,6 @@ paths:
                     counterparty: ТОВ Тест Покрівля
                     amount_kopiyky: 18450000
                     currency: UAH
-                withdrawn_numbers: [13]
                 next_cursor: null
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
@@ -4853,7 +4886,7 @@ components:
         state: { $ref: "#/components/schemas/ProtocolState" }
         revision: { type: integer, format: int32, minimum: 1 }
         number:
-          description: Reserved at the first print copy, never cleared (ADR-0017).
+          description: Reserved at the first print copy (ADR-0017); null before that and for a withdrawn protocol.
           type: [integer, "null"]
           format: int32
         copied_from_protocol_id: { type: [string, "null"], format: uuid }
@@ -4898,7 +4931,10 @@ components:
         meeting_date: { type: string, format: date }
         state: { $ref: "#/components/schemas/ProtocolState" }
         revision: { type: integer, format: int32 }
-        number: { type: [integer, "null"], format: int32 }
+        number:
+          description: Null while the protocol has none, and for a withdrawn protocol.
+          type: [integer, "null"]
+          format: int32
         created_at: { type: string, format: date-time }
         case_titles:
           description: Titles of the справи on the agenda, in agenda order. The page shows `agenda_subjects` instead.
@@ -5034,15 +5070,11 @@ components:
             - type: "null"
     RegistryDecisionPage:
       type: object
-      required: [items, withdrawn_numbers, next_cursor]
+      required: [items, next_cursor]
       properties:
         items:
           type: array
           items: { $ref: "#/components/schemas/RegistryDecision" }
-        withdrawn_numbers:
-          description: Numbers of знятий з розгляду protocols inside this page's number range — gaps marked «знято з розгляду».
-          type: array
-          items: { type: integer, format: int32 }
         next_cursor: { type: [string, "null"] }
     MeetingPage:
       type: object

@@ -7,7 +7,7 @@ import type { FileRef, SignedProtocol } from '@/api/gen/model';
 
 import { emptyFilters } from './filters';
 import { RegistryFilters } from './registry-filters';
-import { pageRows, RegistryResults } from './registry-results';
+import { RegistryResults } from './registry-results';
 import { EmptyRegistry } from './registry-screen';
 import { SignedProtocolView } from './signed-protocol-view';
 
@@ -34,16 +34,13 @@ const decision = (n: number, subject: string, counterparty: string | null, amoun
   currency: amount === null ? null : ('UAH' as const),
 });
 
-const rows = pageRows(
-  [decision(14, 'Про затвердження договору на гідроізоляцію покрівлі', 'ТОВ Тест Покрівля', 18450000), decision(12, 'Про заміну лічильників води', 'ФОП Тест Лічильник', 4200000)],
-  [13],
-);
+const items = [decision(14, 'Про затвердження договору на гідроізоляцію покрівлі', 'ТОВ Тест Покрівля', 18450000), decision(12, 'Про заміну лічильників води', 'ФОП Тест Лічильник', 4200000)];
 
 const resultsMeta = {
   title: 'Governance/Registry',
   component: RegistryResults,
   decorators: [withRouter],
-  args: { associationId: association, rows, hasMore: true, onMore: () => {} },
+  args: { associationId: association, items, hasMore: true, onMore: () => {} },
 } satisfies Meta<typeof RegistryResults>;
 
 export default resultsMeta;
@@ -53,7 +50,6 @@ export const Results: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('link', { name: /гідроізоляцію/ })).toBeVisible();
-    await expect(canvas.getByText(/№ 13 — знято з розгляду/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Показати ще' })).toBeVisible();
   },
 };

@@ -14,7 +14,10 @@ export interface ProtocolSummary {
   meeting_date: string;
   state: ProtocolState;
   revision: number;
-  /** @nullable */
+  /**
+     * Null while the protocol has none, and for a withdrawn protocol.
+     * @nullable
+     */
   number: number | null;
   created_at: string;
   /** Titles of the справи on the agenda, in agenda order. The page shows `agenda_subjects` instead. */

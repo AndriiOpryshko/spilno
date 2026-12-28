@@ -2,8 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { getListProtocolsQueryKey, useCreateProtocol, useListBoardMembers } from '@/api/gen/endpoints/governance/governance';
-import type { ProtocolSummary } from '@/api/gen/model';
+import { getListProtocolsQueryKey, useCreateProtocol, useListBoardMembers, useListProtocols } from '@/api/gen/endpoints/governance/governance';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogFooter, DialogTitleWithHint } from '@/components/ui/dialog';
@@ -30,13 +29,10 @@ const gone = (error: ProblemError) => error?.status === 401 || isNoAccessProblem
 // A new protocol from a meeting date (AC-55). Mounted only while open, so typed values live as long as the window.
 export function NewProtocolDialog({
   associationId,
-  protocols,
   onCreated,
   onClose,
 }: {
   associationId: string;
-  // The protocols already listed: another open one on the date is told about, not refused.
-  protocols: ProtocolSummary[];
   onCreated: (protocolId: string) => void;
   onClose: () => void;
 }) {
@@ -46,6 +42,8 @@ export function NewProtocolDialog({
   const [chair, setChair] = useState('');
   const [dateMissing, setDateMissing] = useState(false);
   const board = useListBoardMembers(associationId, { on: date, limit: 100 }, { query: { retry: false, enabled: date !== '' } });
+  // Another open protocol on the date is told about, not refused. Read here, without the filters of the page.
+  const onDate = useListProtocols(associationId, { date_from: date, date_to: date, limit: 100 }, { query: { retry: false, enabled: date !== '' } });
   // On the hook, not on mutate(): the list is read again even when the window was closed before the answer.
   const create = useCreateProtocol({
     mutation: { onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListProtocolsQueryKey(associationId) }) },
@@ -53,15 +51,16 @@ export function NewProtocolDialog({
 
   const failed = create.error as ProblemError;
   const boardError = board.error as ProblemError;
+  const onDateError = onDate.error as ProblemError;
   // RequestFallback navigates to /sign-in or /no-access.
-  const lost = [failed, boardError].find(gone);
+  const lost = [failed, boardError, onDateError].find(gone);
   if (lost) return <RequestFallback error={lost} onRetry={create.reset} />;
 
   const named = failed?.status === 422 ? pointerNames(failed) : [];
   const errorOf = (field: string) => (named.includes(field) || (field === 'meeting_date' && dateMissing) ? t.fieldErrors[field] : undefined);
   const settingsMissing = failed?.info?.code === 'governance.settings_missing';
   const atTop = failed && !settingsMissing && !(named.length > 0 && named.every((name) => t.fieldErrors[name]));
-  const sameDate = protocols.find((p) => isOpen(p) && p.meeting_date === date);
+  const sameDate = onDate.data?.data.items.find((p) => isOpen(p) && p.meeting_date === date);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -132,6 +131,16 @@ export function NewProtocolDialog({
               </Link>
             </p>
           )}
+          {onDate.isError && (
+            <InlineAlert
+              title={refusalText(onDateError, t.sameDateFailed)}
+              action={
+                <Button type="button" variant="outline" onClick={() => void onDate.refetch()}>
+                  {uk.association.retry}
+                </Button>
+              }
+            />
+          )}
           {board.isError && (
             <InlineAlert
               title={refusalText(boardError, t.boardFailed)}
@@ -157,7 +166,8 @@ export function NewProtocolDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t.cancel}
             </Button>
-            <Button type="submit" disabled={create.isPending}>
+            {/* Waits for the check of the date, so its warning is not missed. */}
+            <Button type="submit" disabled={create.isPending || onDate.isLoading}>
               {create.isPending ? t.creating : t.submit}
             </Button>
           </DialogFooter>

@@ -299,6 +299,9 @@ Traceability and deviations:
 **Then** the system refuses with «Доступ призупинено» and the reason, and nothing changes
 
 ### AC-26 (US-07) — happy path
+
+> **Amended 2026-12-28** ([board-protocol](../board-protocol/PRD.md) AC-107, AC-112): the реєстр is the tab «Підписані рішення» of «Протоколи»; the tab «Усі» stays unavailable.
+
 **Given** a member of a вимкнене ОСББ
 **When** they open the реєстр протоколів and download a signed protocol
 **Then** the system shows the registry and serves the signed copy as before disabling

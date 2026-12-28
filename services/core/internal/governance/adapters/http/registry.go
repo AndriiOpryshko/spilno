@@ -46,15 +46,9 @@ func (h *Handler) SearchRegistry(ctx context.Context, req gen.SearchRegistryRequ
 	if err != nil {
 		return nil, err
 	}
-	out := gen.SearchRegistry200JSONResponse{
-		Items:            make([]gen.RegistryDecision, len(page.Items)),
-		WithdrawnNumbers: make([]int32, len(page.WithdrawnNumbers)),
-	}
+	out := gen.SearchRegistry200JSONResponse{Items: make([]gen.RegistryDecision, len(page.Items))}
 	for i, d := range page.Items {
 		out.Items[i] = registryDecisionToAPI(d)
-	}
-	for i, n := range page.WithdrawnNumbers {
-		out.WithdrawnNumbers[i] = int32(n)
 	}
 	if page.NextCursor != "" {
 		out.NextCursor = &page.NextCursor

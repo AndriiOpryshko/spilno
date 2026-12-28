@@ -207,7 +207,7 @@ func SeedSigned(t testing.TB, tx db.DBTX, association uuid.UUID, spec SignedSpec
 }
 
 // SeedWithdrawn writes a withdrawn protocol that holds number, with its withdrawn snapshot and no registry
-// entry: the registry shows it only as a gap marked «знято з розгляду» (ADR-0007, ADR-0017).
+// entry: the registry never shows it (ADR-0007).
 func SeedWithdrawn(t testing.TB, tx db.DBTX, association uuid.UUID, number int, meetingDate time.Time, by uuid.UUID) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()

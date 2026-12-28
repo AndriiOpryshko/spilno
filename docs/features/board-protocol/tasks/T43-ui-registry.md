@@ -51,3 +51,5 @@ stories (`registry.test.tsx`, `registry.stories.tsx`). The correction note rende
 (`signed-protocol-view.tsx`); placing it beside each corrected item needs one note per item, while the data
 model holds one per protocol (`meeting_facts.corrections_note`). That is a product question, now in
 [PRD §8](../PRD.md#8-open-questions).
+
+Amended 2026-12-28 ([T50](./T50-one-protocols-page.md), AC-114): the gap rows of withdrawn numbers are removed.

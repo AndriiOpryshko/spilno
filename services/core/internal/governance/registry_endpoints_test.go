@@ -54,9 +54,8 @@ type regDecision struct {
 }
 
 type regPage struct {
-	Items            []regDecision `json:"items"`
-	WithdrawnNumbers []int         `json:"withdrawn_numbers"`
-	NextCursor       *string       `json:"next_cursor"`
+	Items      []regDecision `json:"items"`
+	NextCursor *string       `json:"next_cursor"`
 }
 
 func (p regPage) numbers() []int {
@@ -136,7 +135,6 @@ type registryEnv struct {
 	headID           string // board_members.id of A's голова
 	signedA, signedB map[int]governancetest.Signed
 	withdrawnA       map[int]uuid.UUID
-	withdrawnB       map[int]uuid.UUID
 }
 
 func date(s string) time.Time {
@@ -154,7 +152,7 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 	e := &registryEnv{
 		rosterEnv: newRosterEnv(t),
 		signedA:   map[int]governancetest.Signed{}, signedB: map[int]governancetest.Signed{},
-		withdrawnA: map[int]uuid.UUID{}, withdrawnB: map[int]uuid.UUID{},
+		withdrawnA: map[int]uuid.UUID{},
 	}
 	e.headID = mustEntry(t, e.list(t, "head", e.a, ""), rosterHeadEmail).ID
 	operatorB := mustEntry(t, e.list(t, "operator", e.b, ""), rosterOperatorEmail).ID
@@ -196,7 +194,7 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		e.signedB[1] = governancetest.SeedSigned(t, tx, b, governancetest.SignedSpec{
 			Number: 1, MeetingDate: date("2026-05-05"), Subject: "Про ремонт покрівлі", Counterparty: cpRoof, AmountKopiyky: kop(18450000), LockedBy: bm,
 		})
-		e.withdrawnB[3] = governancetest.SeedWithdrawn(t, tx, b, 3, date("2026-05-20"), bm)
+		governancetest.SeedWithdrawn(t, tx, b, 3, date("2026-05-20"), bm)
 	})
 	return e
 }
@@ -275,7 +273,7 @@ func TestSearchRegistryAnswersAnEmptyPageForANewAssociation(t *testing.T) {
 	if err := json.Unmarshal(raw, &body); err != nil {
 		t.Fatalf("decode %s: %v", raw, err)
 	}
-	for field, want := range map[string]string{"items": "[]", "withdrawn_numbers": "[]", "next_cursor": "null"} {
+	for field, want := range map[string]string{"items": "[]", "next_cursor": "null"} {
 		if got := strings.TrimSpace(string(body[field])); got != want {
 			t.Errorf("%s = %s, want %s on an empty registry; body %s", field, got, want, raw)
 		}
@@ -283,7 +281,7 @@ func TestSearchRegistryAnswersAnEmptyPageForANewAssociation(t *testing.T) {
 }
 
 // AC-18: the registry lists the decisions of signed protocols newest meeting first, each with its number, date,
-// subject, counterparty, amount and currency; a withdrawn protocol is only a gap in the numbers.
+// subject, counterparty, amount and currency; a withdrawn protocol appears nowhere in the answer.
 func TestSearchRegistryListsSignedDecisionsNewestFirst(t *testing.T) {
 	e := newRegistryEnv(t)
 	page := e.search(t, "head", e.a, nil)
@@ -294,8 +292,20 @@ func TestSearchRegistryListsSignedDecisionsNewestFirst(t *testing.T) {
 	if page.NextCursor != nil {
 		t.Errorf("next_cursor = %q, want null on the only page", *page.NextCursor)
 	}
-	if want := []int{6}; !slices.Equal(page.WithdrawnNumbers, want) {
-		t.Errorf("withdrawn_numbers = %v, want %v (number 8 is above this page's range 1..7)", page.WithdrawnNumbers, want)
+	_, raw := e.searchRaw(t, "head", e.a, nil)
+	var body map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &body); err != nil {
+		t.Fatalf("decode %s: %v", raw, err)
+	}
+	for field := range body {
+		if field != "items" && field != "next_cursor" {
+			t.Errorf("the answer carries %q besides the decisions: %s", field, raw)
+		}
+	}
+	for n, id := range e.withdrawnA {
+		if bytes.Contains(raw, []byte(id.String())) {
+			t.Errorf("the answer names the withdrawn protocol holding %d: %s", n, raw)
+		}
 	}
 
 	two := page.Items[4] // number 2
@@ -314,18 +324,16 @@ func TestSearchRegistryListsSignedDecisionsNewestFirst(t *testing.T) {
 	}
 }
 
-// AC-18: cursor pages over the whole registry, and over a filtered one; the withdrawn numbers follow each page's
-// number range.
+// AC-18: cursor pages over the whole registry, and over a filtered one.
 func TestSearchRegistryPagesWithACursor(t *testing.T) {
 	e := newRegistryEnv(t)
 
 	t.Run("whole registry, two a page", func(t *testing.T) {
 		type step struct {
-			numbers   []int
-			withdrawn []int
-			last      bool
+			numbers []int
+			last    bool
 		}
-		steps := []step{{[]int{7, 5}, []int{6}, false}, {[]int{4, 3}, []int{}, false}, {[]int{2, 1}, []int{}, true}}
+		steps := []step{{[]int{7, 5}, false}, {[]int{4, 3}, false}, {[]int{2, 1}, true}}
 		cursor := ""
 		for i, want := range steps {
 			query := q("limit", "2")
@@ -335,9 +343,6 @@ func TestSearchRegistryPagesWithACursor(t *testing.T) {
 			page := e.search(t, "head", e.a, query)
 			if got := page.numbers(); !slices.Equal(got, want.numbers) {
 				t.Fatalf("page %d numbers = %v, want %v", i+1, got, want.numbers)
-			}
-			if got := page.WithdrawnNumbers; !slices.Equal(got, want.withdrawn) && (len(got) != 0 || len(want.withdrawn) != 0) {
-				t.Errorf("page %d withdrawn_numbers = %v, want %v", i+1, got, want.withdrawn)
 			}
 			if want.last != (page.NextCursor == nil) {
 				t.Fatalf("page %d next_cursor = %v, want null only on the last page", i+1, page.NextCursor)
@@ -436,7 +441,7 @@ func TestSearchRegistryRejectsBrokenFilters(t *testing.T) {
 	}
 }
 
-// ADR-0015: the second association's entries, withdrawn numbers and protocols are never returned.
+// ADR-0015: the second association's entries and protocols are never returned.
 func TestRegistryIsScopedToOneAssociation(t *testing.T) {
 	e := newRegistryEnv(t)
 	foreign := e.signedB[1].ProtocolID.String()
@@ -450,17 +455,9 @@ func TestRegistryIsScopedToOneAssociation(t *testing.T) {
 			}
 		}
 	}
-	whole := e.search(t, "head", e.a, nil)
-	if want := []int{6}; !slices.Equal(whole.WithdrawnNumbers, want) {
-		t.Errorf("withdrawn_numbers of A = %v, want %v (B's withdrawn number 3 is not A's)", whole.WithdrawnNumbers, want)
-	}
-
 	b := e.search(t, "operator", e.b, nil)
 	if got, want := b.numbers(), []int{1}; !slices.Equal(got, want) || b.Items[0].ProtocolID != foreign {
 		t.Errorf("registry of B = %v, want only its number 1 (%s)", b.Items, foreign)
-	}
-	if want := []int{}; len(b.WithdrawnNumbers) != 0 {
-		t.Errorf("withdrawn_numbers of B = %v, want %v (range 1..1 holds none of 3)", b.WithdrawnNumbers, want)
 	}
 
 	// A signed protocol opened under the other association's path is a missing one.

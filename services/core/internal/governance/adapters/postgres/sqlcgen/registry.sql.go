@@ -49,8 +49,10 @@ SELECT r.id, r.agenda_item_id, s.protocol_id, r.number, r.meeting_date, r.subjec
 FROM registry_entries r
 JOIN protocol_snapshots s ON s.id = r.snapshot_id
 WHERE r.association_id = $1
-  AND ($2::text IS NULL OR strpos(lower(r.counterparty), lower($2::text)) > 0)
-  AND ($3::text IS NULL OR strpos(lower(r.subject), lower($3::text)) > 0)
+  AND ($2::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize($2::text, NFC))) > 0)
+  AND ($3::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize($3::text, NFC))) > 0)
   AND ($4::bigint IS NULL OR r.amount_kopiyky = $4::bigint)
   AND ($5::bigint IS NULL OR r.amount_kopiyky >= $5::bigint)
   AND ($6::bigint IS NULL OR r.amount_kopiyky <= $6::bigint)
@@ -88,7 +90,8 @@ type SearchRegistryDecisionsRow struct {
 }
 
 // Decisions of signed protocols, newest meeting first by the (meeting_date, id) keyset. A NULL filter is
-// off; counterparty and subject match as case-insensitive "contains" (strpos, so % and _ stay literal).
+// off; counterparty and subject match as case-insensitive "contains" on the NFC form of both sides (strpos, so % and _
+// stay literal).
 func (q *Queries) SearchRegistryDecisions(ctx context.Context, arg SearchRegistryDecisionsParams) ([]SearchRegistryDecisionsRow, error) {
 	rows, err := q.db.Query(ctx, searchRegistryDecisions,
 		arg.AssociationID,
@@ -124,42 +127,6 @@ func (q *Queries) SearchRegistryDecisions(ctx context.Context, arg SearchRegistr
 			return nil, err
 		}
 		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const withdrawnNumbersBetween = `-- name: WithdrawnNumbersBetween :many
-SELECT number::int4 AS number
-FROM protocol_snapshots
-WHERE association_id = $1
-  AND kind = 'withdrawn'
-  AND number BETWEEN $2::int4 AND $3::int4
-ORDER BY number
-`
-
-type WithdrawnNumbersBetweenParams struct {
-	AssociationID pgtype.UUID
-	Lo            int32
-	Hi            int32
-}
-
-// Numbers held by withdrawn protocols inside lo..hi (inclusive), the gaps the registry marks «знято з розгляду».
-func (q *Queries) WithdrawnNumbersBetween(ctx context.Context, arg WithdrawnNumbersBetweenParams) ([]int32, error) {
-	rows, err := q.db.Query(ctx, withdrawnNumbersBetween, arg.AssociationID, arg.Lo, arg.Hi)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []int32
-	for rows.Next() {
-		var number int32
-		if err := rows.Scan(&number); err != nil {
-			return nil, err
-		}
-		items = append(items, number)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

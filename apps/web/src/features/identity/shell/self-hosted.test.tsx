@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardPosition } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
+import { starsIn } from '@/test/required-marks';
 
 import { rightsOf } from './use-rights';
 
@@ -421,12 +422,15 @@ describe('the first run', () => {
     typeIn(form, data.name, 'ОСББ «Нове»');
     typeIn(form, data.edrpou, '87654321');
     typeIn(form, data.address, 'вул. Нова, 2');
+    const element = screen.getByRole('form', { name: data.openTitle });
     fireEvent.click(form.getByRole('button', { name: data.open }));
-    return { router, form };
+    return { router, form, element };
   };
 
   it('asks for the three values only, lets one sign out, opens and lands in the settings', async () => {
-    const { router, form } = await submit();
+    const { router, form, element } = await submit();
+    expect(starsIn(element)).toBe(3);
+    expect(within(element).getByText(uk.requiredNote)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: uk.shell.signOut })).toBeInTheDocument();
     expect(form.getAllByRole('textbox')).toHaveLength(3);
     await waitFor(() => expect(router.state.location.pathname).toBe(at('/settings')));
@@ -532,11 +536,27 @@ describe('the settings of a self-hosted installation', () => {
     expect(await screen.findByDisplayValue('Теж не збережено')).toBeVisible();
   });
 
+  it('stays on the tab the browser went back to when the other one is focused', async () => {
+    const router = open(at('/settings'));
+    await dataForm();
+    choose('company');
+    await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
+    router.history.back();
+    await waitFor(() => expect(selected()).toEqual([uk.settingsTabs.association]));
+    // What the browser does on a return to the window: the focus is still on the tab pressed last.
+    fireEvent.focus(tab('company'));
+    await expect(waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }), { timeout: 300 })).rejects.toThrow();
+    expect(selected()).toEqual([uk.settingsTabs.association]);
+  });
+
   it('moves between the tabs with the arrow keys', async () => {
     const router = open(at('/settings'));
     await dataForm();
     tab('association').focus();
     fireEvent.keyDown(tab('association'), { key: 'ArrowRight' });
+    await waitFor(() => expect(tab('company')).toHaveFocus());
+    expect(router.state.location.search).toEqual({});
+    fireEvent.keyDown(tab('company'), { key: 'Enter' });
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'company' }));
   });
 
@@ -696,7 +716,7 @@ describe('the requisites and the fund in the settings', () => {
     save(form);
     expect(await form.findByText(f.fieldErrors.contribution_kopiyky)).toBeInTheDocument();
     expect(form.getByText(f.fieldErrors.service_fee_kopiyky)).toBeInTheDocument();
-    expect(form.getByText(f.partialDate)).toBeInTheDocument();
+    expect(form.getByText(uk.partialDate)).toBeInTheDocument();
     expect(bodies).toEqual([]);
   });
 
@@ -774,6 +794,102 @@ describe('the requisites and the fund in the settings', () => {
     expect(flag(form, f.hasCompany)).not.toBeChecked();
   });
 
+  it('lets a flag ticked and unticked again follow the next read', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(flag(form, f.hasCompany));
+    // Somebody else saves a company meanwhile.
+    fund = { ...stored, contract_id: 'c1' };
+    await router.options.context.queryClient.refetchQueries();
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeChecked());
+    expect(field(form, f.companyName)).toHaveValue(stored.managing_company_name);
+    expect(await sent(form)).toEqual(stored);
+  });
+
+  it('keeps a value typed back to the old one while the save is in flight', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await held;
+      return fakeApi(input, init);
+    }));
+    open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.email, 'new@example.test');
+    save(form);
+    await waitFor(() => expect(form.getByRole('button', { name: uk.settings.save })).toBeDisabled());
+    typeIn(form, r.email, 'old@example.test');
+    answer();
+    expect(await form.findByText(r.saved)).toBeInTheDocument();
+    expect(field(form, r.email)).toHaveValue('old@example.test');
+  });
+
+  // Somebody else's save, as the next read brings it.
+  const foreign = async (router: ReturnType<typeof open>, change: () => void) => {
+    change();
+    await router.options.context.queryClient.refetchQueries();
+  };
+
+  it('forgets what was typed under a flag switched off after a question', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    typeIn(form, f.companyName, 'ТОВ «Чернетка»');
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(within(dialog()!).getByRole('button', { name: f.off }));
+    await foreign(router, () => (fund = { ...stored, contract_id: 'c1' }));
+    await waitFor(() => expect(field(form, f.companyName)).toHaveValue(stored.managing_company_name));
+    expect(await sent(form)).toEqual(stored);
+  });
+
+  it('forgets the fund flag when the company is switched off without a question', async () => {
+    const router = open(at('/settings?tab=company'));
+    const form = await formOf(f.title);
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeEnabled());
+    fireEvent.click(flag(form, f.hasCompany));
+    fireEvent.click(flag(form, f.companyManagesFund));
+    fireEvent.click(flag(form, f.hasCompany));
+    expect(dialog()).toBeNull();
+    await foreign(router, () => (fund = { ...fund, has_managing_company: true, managing_company_name: stored.managing_company_name }));
+    await waitFor(() => expect(flag(form, f.hasCompany)).toBeChecked());
+    expect(flag(form, f.companyManagesFund)).not.toBeChecked();
+    expect(await sent(form)).toMatchObject({ company_manages_fund: false });
+  });
+
+  it('takes a fee of only spaces for nothing to ask about', async () => {
+    fund = { ...fund, has_managing_company: true, company_manages_fund: true };
+    const form = await openFund();
+    typeIn(form, f.serviceFee, '  ');
+    fireEvent.click(flag(form, f.companyManagesFund));
+    expect(dialog()).toBeNull();
+    expect(flag(form, f.companyManagesFund)).not.toBeChecked();
+  });
+
+  it('lets a value typed back during a save that fails follow the next read', async () => {
+    requisites = { phone: null, email: 'old@example.test', iban: null, bank_name: null };
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'PUT') await held;
+      return fakeApi(input, init);
+    }));
+    refusal = problem(500);
+    const router = open(at('/settings'));
+    const form = await formOf(r.title);
+    typeIn(form, r.email, 'new@example.test');
+    save(form);
+    await waitFor(() => expect(form.getByRole('button', { name: uk.settings.save })).toBeDisabled());
+    typeIn(form, r.email, 'old@example.test');
+    answer();
+    expect(await form.findByText(r.failed)).toBeInTheDocument();
+    await foreign(router, () => (requisites = { ...requisites, email: 'foreign@example.test' }));
+    await waitFor(() => expect(field(form, r.email)).toHaveValue('foreign@example.test'));
+  });
+
   it('asks before clearing the fund part, keeps everything on cancel and until the save', async () => {
     fund = { ...stored, contract_id: 'c1' };
     const form = await openFund();
@@ -833,10 +949,13 @@ describe('the requisites and the fund in the settings', () => {
     fund = { ...stored, contract_id: 'c1' };
     const form = await openFund();
     for (const name of [f.hasCompany, f.companyManagesFund]) expect(flag(form, name)).toBeDisabled();
+    await waitFor(() => expect(note().length).toBeGreaterThan(0));
+    const element = screen.getByRole('form', { name: f.title });
+    expect(element.querySelector('[aria-required]')).toBeNull();
+    expect(starsIn(element)).toBe(0);
   });
 
   const marked = (form: ReturnType<typeof within>, names: string[]) => names.map((name) => form.getByLabelText(name).getAttribute('aria-required') === 'true');
-  const stars = (formElement: HTMLElement) => formElement.querySelectorAll('span[aria-hidden]:not(svg)').length;
 
   it.each([
     [data.title, '/settings', [data.name, data.edrpou, data.address]],
@@ -846,7 +965,7 @@ describe('the requisites and the fund in the settings', () => {
     const element = await screen.findByRole('form', { name: title });
     const form = within(element);
     await waitFor(() => expect(marked(form, names)).toEqual(names.map(() => true)));
-    expect(stars(element)).toBe(names.length);
+    expect(starsIn(element)).toBe(names.length);
     expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
     cleanup();
     position = 'auditor';
@@ -854,6 +973,7 @@ describe('the requisites and the fund in the settings', () => {
     const read = within(await screen.findByRole('form', { name: title }));
     await waitFor(() => expect(read.getByLabelText(names[0]!)).toBeDisabled());
     expect(marked(read, names)).toEqual(names.map(() => false));
+    expect(starsIn(screen.getByRole('form', { name: title }))).toBe(0);
     expect(read.queryByText(uk.requiredNote)).toBeNull();
   });
 
@@ -873,6 +993,9 @@ describe('the requisites and the fund in the settings', () => {
     expect(marked(form, [f.companyName, f.edrpou])).toEqual([true, false]);
     expect(form.getByText(uk.requiredNote)).toBeInTheDocument();
     fireEvent.click(flag(form, f.companyManagesFund));
+    expect(marked(form, fundFields)).toEqual([false, false]);
+    // Only spaces are not a fee.
+    typeIn(form, f.serviceFee, '  ');
     expect(marked(form, fundFields)).toEqual([false, false]);
     typeIn(form, f.serviceFee, '10');
     expect(marked(form, fundFields)).toEqual([true, false]);

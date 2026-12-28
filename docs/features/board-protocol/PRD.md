@@ -164,6 +164,11 @@ Traceability and deliberate decisions:
 **When** they save the association settings
 **Then** the settings are saved as for a член правління, the revision names no author, and a protocol or a document they try to create or change is still refused (`identity.board_only`)
 
+### AC-98 (US-14, US-15) — happy path (required fields are marked)
+**Given** the «Новий протокол» dialog, the meeting dialog or the upload of a document
+**When** a член правління fills it in
+**Then** the date of the meeting, not the головуючий, and the file have a visible «*», are read to assistive technology as required, and the form shows «* обов'язкове поле»; while nothing can be uploaded, the upload has neither the mark nor the note
+
 ### AC-02 (US-01) — error
 **Given** a член правління adding a person to the board roster
 **When** they save the entry without a term start, or with a term end before the term start

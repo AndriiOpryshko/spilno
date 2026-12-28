@@ -1,6 +1,6 @@
 ---
 id: T137
-title: "Keep the contacts, bank accounts, fund and managing company of the association"
+title: "Keep the contacts, bank accounts, fund and managing company of the association; settings in tabs"
 layer: "app"
 deps: ["T136"]
 acs: ["AC-34", "AC-35", "AC-36", "AC-37", "AC-38", "AC-39", "AC-40", "AC-41", "AC-42", "AC-43", "AC-44", "AC-45", "AC-46", "AC-47", "AC-48"]
@@ -11,10 +11,10 @@ files_hint:
   - "docs/"
 owner: "Andrii Opryshko"
 estimate: "L"
-status: "in_progress"
+status: "done"
 ---
 
-# T137 — Keep the contacts, bank accounts, fund and managing company of the association
+# T137 — Keep the contacts, bank accounts, fund and managing company of the association; settings in tabs
 
 ## Why
 

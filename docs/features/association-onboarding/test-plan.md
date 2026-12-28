@@ -250,13 +250,14 @@ Added 2026-12-27 ([repo ADR 0009](../../adr/0009-keep-the-associations-requisite
 | AC-39 linked documents | `internal/governance/documents_linked_test.go` `TestLinkedDocumentIsNeitherDeletedNorSplit` (with a document added while the справа is deleted), `TestHoldDocumentIsScopedToItsAssociation`; `internal/finance/app/funds_test.go` `TestFundSaveHoldsDocumentsInIDOrder`; `api` `TestAssociationFund` | - |
 | AC-40 who | `api` `TestAssociationRequisites`, `TestAssociationFund`; `internal/identity/domain/access_test.go`; `cmd/api/installation_test.go` `TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin`, `TestInstallationAssociationIsCorrected` (a вимкнене ОСББ); `internal/platform/isolation_test.go` | stories `ReadOnly`; browser (the ревізор's fields are disabled; the admin saves both) |
 | AC-41 hosted | `cmd/api/installation_test.go` `TestHostedInstallationHasNoOpeningAndNoEditing` | `settings` (a hosted installation shows and reads neither) |
-| AC-42 nothing filled in | `api` `TestAssociationRequisites`, `TestAssociationFund`, `TestContractWithoutAPeriodIsOneOff`; `internal/finance/uah_equivalent_test.go` `TestContractAmountPeriod`; `internal/platform/postgres/fund_migration_test.go` `TestFundMigrationsKeepContracts` | stories `Empty` |
+| AC-42 nothing filled in | `api` `TestAssociationRequisites`, `TestAssociationFund`, `TestContractWithoutAPeriodIsOneOff`; `internal/finance/uah_equivalent_test.go` `TestContractAmountPeriod`; `internal/platform/postgres/fund_migration_test.go` `TestFundMigrationsKeepContracts` | stories `Empty` (requisites), `NoCompany` (fund) |
 | AC-43 isolation | `internal/identity/adapters/postgres/requisites_test.go` `TestRequisitesAreScopedToTheirAssociation`; `internal/finance/adapters/postgres/funds_test.go` `TestFundIsScopedToItsAssociation` | - |
 | AC-44 tabs | - | `settings`; `src/features/identity/storage/storage-line.test.tsx`; `src/components/ui/tabs.stories.tsx`; browser |
 | AC-45 flags | `api` `TestAssociationFund`; `internal/finance/domain/fund_test.go` `TestFundNormalizeByFlags` | `settings`; `src/features/finance/fund-form.stories.tsx`; browser |
 | AC-46 ruled-out values | `api` `TestAssociationFund`; `TestFundNormalizeByFlags`; `internal/finance/app/funds_test.go` `TestFundSaveDoesNotLookUpARuledOutDocument` | - |
 | AC-47 switching off | `api` `TestAssociationFund` (the fee's record goes, the files stay) | `settings`; `src/features/finance/fund-form.stories.tsx` |
 | AC-48 required fields | - | `src/features/identity/shell/self-hosted.test.tsx`; `src/features/finance/fund-form.stories.tsx` |
+| AC-49 required fields, the other forms | - | `src/features/identity/applications/filing-form.test.tsx`; `src/features/identity/operator/check-form.test.tsx`, `decision-panel.test.tsx`, `associations.test.tsx` and `associations.stories.tsx` (`Disabling`); `src/features/governance/roster/roster-screen.test.tsx`; visual baselines `filing-form` and `review-page` |
 
 ### Quality checks behind the criteria (PRD §6)
 

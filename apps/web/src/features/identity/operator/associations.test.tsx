@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { OperatorAssociations } from './associations';
 
@@ -84,6 +85,16 @@ afterEach(() => {
 });
 
 describe('OperatorAssociations', () => {
+  it('marks the reason of the opened disable form, keeping its name', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByRole('button', { name: uk.operator.disable }));
+    const reason = screen.getByRole('textbox', { name: uk.operator.reasonLabel });
+    const form = reason.closest('form')!;
+    expect(markedIn(form)).toEqual([uk.operator.reasonLabel]);
+    expect(starsIn(form)).toBe(1);
+    expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+
   it('shows no list, empty or not, to a person the server refuses (AC-16)', async () => {
     vi.stubGlobal(
       'fetch',

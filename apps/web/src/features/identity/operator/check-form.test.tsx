@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { CheckForm } from './check-form';
 
@@ -42,6 +43,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe('CheckForm required marks', () => {
+  it('marks every field but the checkbox', () => {
+    renderForm();
+    const form = document.querySelector('form')!;
+    const o = uk.operator;
+    expect(markedIn(form)).toEqual([o.signer, o.signedOn, o.head, o.edrpou, o.extractDatedOn]);
+    expect(starsIn(form)).toBe(5);
+    expect(screen.getByText(uk.requiredNote)).toBeInTheDocument();
+  });
 });
 
 describe('CheckForm refusals (AC-13)', () => {

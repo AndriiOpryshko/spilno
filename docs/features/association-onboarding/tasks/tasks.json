@@ -3030,7 +3030,7 @@
     },
     {
       "id": "T137",
-      "title": "Keep the contacts, bank accounts, fund and managing company of the association",
+      "title": "Keep the contacts, bank accounts, fund and managing company of the association; settings in tabs",
       "layer": "app",
       "deps": [
         "T136"
@@ -3074,6 +3074,23 @@
       "files_hint": [
         "services/core/",
         "apps/web/src/features/identity/storage/"
+      ]
+    },
+    {
+      "id": "T139",
+      "title": "Mark the required fields in the remaining forms",
+      "layer": "ui",
+      "deps": [
+        "T137"
+      ],
+      "acs": [
+        "AC-49"
+      ],
+      "dod": "Every field the server refuses when empty is marked in the filing, operator, roster, new protocol, meeting and upload forms, and optional fields are not; `mise run lint`, `mise run test` and `mise run e2e` are green.",
+      "files_hint": [
+        "apps/web/src/features/identity/",
+        "apps/web/src/features/governance/",
+        "docs/"
       ]
     }
   ]

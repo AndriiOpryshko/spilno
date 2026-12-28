@@ -70,7 +70,8 @@ function SettingsPage() {
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">{uk.nav.settings}</h1>
-      <Tabs value={tab} onValueChange={(next) => next !== tab && void navigate({ search: next === tabs[0] ? {} : { tab: next as Tab } })}>
+      {/* Manual: focus alone, as on a return to the window after Back, must not navigate. */}
+      <Tabs activationMode="manual" value={tab} onValueChange={(next) => next !== tab && void navigate({ search: next === tabs[0] ? {} : { tab: next as Tab } })}>
         <TabsList aria-label={uk.shell.settingsTabs}>
           {tabs.map((name) => (
             <TabsTrigger key={name} value={name}>

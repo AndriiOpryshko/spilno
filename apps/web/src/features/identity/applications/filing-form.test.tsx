@@ -3,6 +3,9 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
+
 import { FilingForm } from './filing-form';
 
 type Kind = 'connection' | 'transfer';
@@ -66,6 +69,14 @@ const submit = () => fireEvent.click(screen.getByRole('button', { name: /Под�
 afterEach(() => vi.unstubAllGlobals());
 
 describe('FilingForm', () => {
+  it('marks every required field, and not the term end', async () => {
+    await renderForm('connection');
+    const form = document.querySelector('form')!;
+    expect(markedIn(form)).toEqual(['ЄДРПОУ', 'Назва ОСББ', 'Адреса', 'ПІБ', 'Початок строку', 'Витяг'].map((name) => expect.stringContaining(name)));
+    expect(starsIn(form)).toBe(6);
+    expect(screen.getByText(uk.requiredNote)).toBeInTheDocument();
+  });
+
   it('shows the position as fixed text, with no control to change it (AC-01)', async () => {
     await renderForm('connection');
     expect(screen.getByText('голова правління')).toBeInTheDocument();
@@ -85,6 +96,26 @@ describe('FilingForm', () => {
     expect(body.get('kind')).toBe('connection');
     expect(body.get('position')).toBe('head');
     expect(body.get('term_end')).toBeNull();
+  });
+
+  it('sends nothing while the term end is partly typed (AC-49)', async () => {
+    const fetchMock = stubApi(() => filed('connection'));
+    await renderForm('connection');
+    fillValid();
+    const end = screen.getByLabelText(/Кінець строку/);
+    Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
+    submit();
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.partialDate);
+    expect(screen.getByRole('alert')).toHaveTextContent(uk.applications.invalid('Кінець строку'));
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    Object.defineProperty(end, 'validity', { value: { badInput: false } });
+    fireEvent.change(end, { target: { value: '2027-12-31' } });
+    submit();
+    expect(await screen.findByText('Заявку подано, очікує розгляду оператором')).toBeInTheDocument();
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect((calls[0]![1].body as FormData).get('term_end')).toBe('2027-12-31');
   });
 
   it('shows the success message of a запит на передачу (AC-17)', async () => {

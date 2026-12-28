@@ -18,6 +18,7 @@ import {
 } from '@/api/gen/endpoints/governance/governance';
 import type { DocumentCard, DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 import { routeTree } from '@/routeTree.gen';
 
 // The document library and the card (US-14) through the real route tree, on the generated client.
@@ -1289,6 +1290,14 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     await waitFor(() => expect(bodies[0]).toMatchObject({ number: '5', reading_id: null }));
   });
 
+  it('marks both page numbers of every part, with one note', async () => {
+    setup();
+    await openCard();
+    expect(markedIn(offer())).toEqual([1, 2].flatMap((n) => [s.from, s.to].map((label) => `${s.document(n)}, ${label}`)));
+    expect(starsIn(offer())).toBe(4);
+    expect(within(offer()).getAllByText(uk.requiredNote)).toHaveLength(1);
+  });
+
   it('stays after a saved card, and closes and opens again without a request', async () => {
     setup({ card: card(), reading: several({ unsaved: false }) });
     await openCard();
@@ -1342,6 +1351,8 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(offer().textContent).toContain(s.pages(2, 3));
     expect(screen.queryByRole('button', { name: s.split })).toBeNull();
     expect(screen.queryByLabelText(`${s.document(1)}, ${s.from}`)).toBeNull();
+    expect(starsIn(offer())).toBe(0);
+    expect(within(offer()).queryByText(uk.requiredNote)).toBeNull();
   });
 
   it('splits and opens one window with every new document, without reading the original again (AC-79, AC-82)', async () => {

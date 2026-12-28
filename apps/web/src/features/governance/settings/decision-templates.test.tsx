@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getListDocumentsQueryKey } from '@/api/gen/endpoints/governance/governance';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { hundredths } from '../protocols/computed';
 import { DecisionTemplates } from './decision-templates';
@@ -123,6 +124,8 @@ describe('the list', () => {
     expect(screen.queryByRole('button', { name: t.editLabel('Фонд') })).toBeNull();
     expect(screen.queryByRole('button', { name: t.deleteLabel('Фонд') })).toBeNull();
     expect(!!screen.queryByText(uk.association.adminOffBoard.title)).toBe(who === null);
+    expect(starsIn(window.document.body) + markedIn(window.document.body).length).toBe(0);
+    expect(screen.queryByText(uk.requiredNote)).toBeNull();
   });
 
   it('turns the add button off at 20 and says why', async () => {
@@ -153,6 +156,22 @@ describe('a new template', () => {
     expect(input(t.name)).toHaveValue('');
     expect(input(t.context)).toHaveValue('');
     expect(input(t.context)).toHaveAccessibleDescription(t.contextHint);
+  });
+
+  it('marks the name and the context, and both areas while the share is on', async () => {
+    open();
+    await begin(t.fromEmpty);
+    const form = screen.getByRole('form', { name: t.newTitle });
+    const marks = (labels: string[]) => {
+      expect(markedIn(form)).toEqual(labels);
+      expect(starsIn(form)).toBe(labels.length);
+    };
+    expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
+    marks([t.name, t.context]);
+    fireEvent.click(input(t.share));
+    marks([t.name, t.context, t.part, t.whole]);
+    fireEvent.click(input(t.share));
+    marks([t.name, t.context]);
   });
 
   it('names every broken field at once and sends nothing', async () => {

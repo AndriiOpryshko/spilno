@@ -300,6 +300,37 @@ func TestSampleMigrationKeepsTemplates(t *testing.T) {
 	}
 }
 
+// A vote frozen before layouts, a чернетка and a sample go down to before this feature's migrations and up again.
+func TestLayoutMigrationsKeepTheVoteAndTheSample(t *testing.T) {
+	ctx := context.Background()
+	e := newPollEnv(t)
+	in := sampleInput("Заміна насоса", "", "", "Так.")
+	in["context"] = "Коли ламається насос."
+	sample := e.sample(t, in)
+	voting := e.inVote(t, "")
+	draft := e.newProtocol(t)
+	e.sql(t, `UPDATE poll_rounds SET frozen = frozen - 'layout'`)
+
+	owner := e.pool.Config().ConnConfig.Copy()
+	owner.User, owner.Password = "spilno", "spilno"
+	sqlDB := stdlib.OpenDB(*owner)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
+	if err != nil {
+		t.Fatalf("goose provider: %v", err)
+	}
+	if _, err := provider.DownTo(ctx, 74); err != nil {
+		t.Fatalf("down to 74: %v", err)
+	}
+	if _, err := provider.Up(ctx); err != nil {
+		t.Fatalf("up: %v", err)
+	}
+	e.pool.Reset() // the plans of the dropped columns
+
+	wantPage(t, e.addSamples(t, draft, sample.ID), http.StatusCreated)
+	e.wantNumber(t, wantVoted(t, e.finishPoll(t, "head", voting, 1), http.StatusOK), 31)
+}
+
 func TestSamplesLogNoText(t *testing.T) {
 	e := newPollEnv(t)
 	logs := captureLog(t)

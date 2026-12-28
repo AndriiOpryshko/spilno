@@ -101,16 +101,22 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 	if req.Params.Cursor != nil {
 		cursor = *req.Params.Cursor
 	}
-	page, err := h.drafts.List(ctx, req.AssociationId, state, limit, cursor)
+	f := ports.RegistryFilter{
+		Counterparty: req.Params.Counterparty, Subject: req.Params.Subject,
+		AmountFrom: req.Params.AmountFromKopiyky, AmountTo: req.Params.AmountToKopiyky,
+		DateFrom: dayOf(req.Params.DateFrom), DateTo: dayOf(req.Params.DateTo),
+	}
+	page, err := h.drafts.List(ctx, req.AssociationId, state, f, limit, cursor)
 	if errors.Is(err, app.ErrInvalidCursor) {
-		return gen.ListProtocols422ApplicationProblemPlusJSONResponse{
-			ValidationFailedApplicationProblemPlusJSONResponse: gen.ValidationFailedApplicationProblemPlusJSONResponse{
-				Type:   "about:blank",
-				Title:  "Validation failed",
-				Status: http.StatusUnprocessableEntity,
-				Errors: &[]gen.FieldError{{Pointer: "/query/cursor", Detail: "is not a cursor returned by this endpoint"}},
-			},
-		}, nil
+		return gen.ListProtocols422ApplicationProblemPlusJSONResponse(gen.Problem{
+			Type:   "about:blank",
+			Title:  "Validation failed",
+			Status: http.StatusUnprocessableEntity,
+			Errors: &[]gen.FieldError{{Pointer: "/query/cursor", Detail: "is not a cursor returned by this endpoint"}},
+		}), nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.ListProtocols422ApplicationProblemPlusJSONResponse(fieldsProblem(fields)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -119,7 +125,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 	for i, p := range page.Items {
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
-			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: int32Ptr(p.Number),
+			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: shownNumber(p.State, p.Number),
 			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
 		}
 	}
@@ -131,6 +137,14 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 
 // kyivDate is the Europe/Kyiv calendar date of t, the meeting date of a protocol.
 func kyivDate(t time.Time) time.Time { return kyivday.Today(t) }
+
+// shownNumber is the number as the answers carry it: a withdrawn protocol shows none.
+func shownNumber(state string, number *int) *int32 {
+	if state == string(domain.ProtocolWithdrawn) {
+		return nil
+	}
+	return int32Ptr(number)
+}
 
 func int32Ptr(v *int) *int32 {
 	if v == nil {
@@ -166,7 +180,7 @@ func notFound(detail string) gen.NotFoundApplicationProblemPlusJSONResponse {
 func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	r := v.Protocol
 	out := gen.Protocol{
-		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: int32Ptr(r.Number),
+		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: shownNumber(r.State, r.Number),
 		CopiedFromProtocolId: r.CopiedFromProtocolID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
 		Meeting: gen.ProtocolMeeting{
 			Id: v.Meeting.ID, HeldAt: v.Meeting.HeldAt.UTC(), MeetingDate: openapi_types.Date{Time: v.MeetingDate},

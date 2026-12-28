@@ -1,4 +1,6 @@
-import type { SearchRegistryParams } from '@/api/gen/model';
+import type { Dispatch, SetStateAction } from 'react';
+
+import type { ProtocolState, SearchRegistryParams } from '@/api/gen/model';
 
 // The registry filter form as typed: amounts in hryvnias, dates as YYYY-MM-DD.
 export interface FilterValues {
@@ -8,11 +10,21 @@ export interface FilterValues {
   amountTo: string;
   dateFrom: string;
   dateTo: string;
+  // Only the list of all protocols has it: toSearchParams leaves it out.
+  state: ProtocolState | '';
 }
 
-export const emptyFilters: FilterValues = { counterparty: '', subject: '', amountFrom: '', amountTo: '', dateFrom: '', dateTo: '' };
+export const emptyFilters: FilterValues = { counterparty: '', subject: '', amountFrom: '', amountTo: '', dateFrom: '', dateTo: '', state: '' };
 
 export type FilterField = keyof FilterValues;
+
+// One search shared by both tabs: what is typed and what was last submitted.
+export interface Search {
+  form: FilterValues;
+  setForm: Dispatch<SetStateAction<FilterValues>>;
+  applied: FilterValues;
+  apply: () => void;
+}
 
 const toKopiyky = (hryvnias: string) => {
   const value = Number(hryvnias.replace(',', '.'));

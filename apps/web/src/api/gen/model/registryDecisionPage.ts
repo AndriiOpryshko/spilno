@@ -10,8 +10,6 @@ import type { RegistryDecision } from './registryDecision';
 
 export interface RegistryDecisionPage {
   items: RegistryDecision[];
-  /** Numbers of знятий з розгляду protocols inside this page's number range — gaps marked «знято з розгляду». */
-  withdrawn_numbers: number[];
   /** @nullable */
   next_cursor: string | null;
 }

@@ -27,6 +27,7 @@ const pump = {
 let position: 'member' | 'auditor';
 let documentsStatus: number;
 let searches: string[];
+let protocolState: 'draft' | 'withdrawn';
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
@@ -38,7 +39,7 @@ function fakeApi(input: RequestInfo | URL): Response {
   if (path === '/api/identity/memberships')
     return json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: 'connected', board_member_id: person, position }], next_cursor: null });
   if (path === `${gov}/protocols`)
-    return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: 'draft', revision: 1, number: null, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ремонт ліфта'] }], next_cursor: null });
+    return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: protocolState, revision: 1, number: null, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ремонт ліфта'] }], next_cursor: null });
   if (path === `${gov}/documents`) {
     const q = url.searchParams.get('q');
     if (q) searches.push(q);
@@ -50,7 +51,7 @@ function fakeApi(input: RequestInfo | URL): Response {
 
 async function open() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [at('/registry')] }) });
+  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [at('/roster')] }) });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -67,6 +68,7 @@ const dialog = () => within(screen.getByRole('dialog'));
 
 beforeEach(() => {
   position = 'member';
+  protocolState = 'draft';
   documentsStatus = 200;
   searches = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => fakeApi(input)));
@@ -84,6 +86,8 @@ it('opens from the menu and by the shortcut on any layout, and closes by it', as
   expect(screen.queryByRole('dialog')).toBeNull();
   pressK();
   expect(dialog().getByRole('link', { name: uk.nav.roster })).toBeInTheDocument();
+  // The реєстр is a tab of «Протоколи», not a page of its own.
+  expect(dialog().queryByRole('link', { name: /реєстр/i })).toBeNull();
 });
 
 it('finds a protocol by its subject and Enter opens it', async () => {
@@ -136,4 +140,14 @@ it('starts a new protocol for the board, and offers it to no ревізор', as
   pressK();
   expect(dialog().getByRole('link', { name: uk.nav.protocols })).toBeInTheDocument();
   expect(dialog().queryByRole('button', { name: uk.protocols.new })).toBeNull();
+});
+
+it('finds a withdrawn protocol by its name and shows it with the meeting alone', async () => {
+  protocolState = 'withdrawn';
+  await open();
+  pressK();
+  type('ліфта');
+  const link = await dialog().findByRole('link', { name: /Ремонт ліфта/ });
+  expect(link).toHaveTextContent(uk.protocols.meeting('12.01.2027'));
+  expect(link.textContent).not.toMatch(/[№·]/);
 });

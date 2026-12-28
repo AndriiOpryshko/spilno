@@ -118,8 +118,8 @@ type ProtocolRepository interface {
 	// Get returns false when the association has no protocol with the id.
 	Get(ctx context.Context, association, id uuid.UUID) (ProtocolRecord, bool, error)
 	// List returns up to limit protocols, newest first, strictly after the key (from the top when nil);
-	// a non-nil state keeps the protocols in that state.
-	List(ctx context.Context, association uuid.UUID, state *string, after *MeetingKey, limit int) ([]ProtocolSummary, error)
+	// a non-nil state keeps the protocols in that state, a set filter those it finds (its Amount is not applied).
+	List(ctx context.Context, association uuid.UUID, state *string, f RegistryFilter, after *MeetingKey, limit int) ([]ProtocolSummary, error)
 	// OpenForMeeting returns the meeting's protocol that is not withdrawn (AC-03c); false when none. It first
 	// takes the meeting's row lock until the transaction ends, so two requests for one meeting open one draft.
 	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)

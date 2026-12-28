@@ -20,6 +20,8 @@ ticket: ""
 
 > **Amended 2026-12-27 (product owner, after trying the first release by hand):** a чернетка that never took a number and never had a poll round may be deleted for good (AC-44). A mistaken or trial draft is not a record of the board, and with it in place its справа could not be deleted either (AC-43). The trigger on `protocols` lets through only a row in `draft` with no number; the foreign key of `poll_rounds` refuses one that was voted on. Everything else is unchanged: no protocol in any other state, and none with a number, is ever deleted. This replaces "in any state" and "a wrongly created draft cannot be deleted" below.
 
+> **Amended 2026-12-28 (product owner):** the registry no longer shows a `withdrawn` row in any form, and no number is shown for a withdrawn protocol (PRD AC-114); numbering itself is specified by the work on the protocol number (US-18, PR #109). The stored snapshot is unchanged.
+
 ## Context
 
 Once the signed scan and the meeting facts are uploaded, the protocol is locked (AC-14) and nothing about it may change (AC-17): not its text, its meeting facts or its signed copy. PRD §6 requires 0 changes after lock, checked by a periodic fingerprint comparison with an alert on mismatch, and requires that locked and withdrawn protocols, print copies and scans are kept ≥ 5 years and never hard-deleted. The registry and search read locked protocols; a withdrawn protocol is an internal record that must not change either (CONTEXT «знятий з розгляду»).

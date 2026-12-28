@@ -150,7 +150,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
-| AC-55 happy path | a date opens a чернетка with one empty item | integration + component | the meeting and the draft are created together or not at all; missing settings are named; an open protocol of the same date is shown with a link |
+| AC-55 happy path | a date opens a чернетка with one empty item | integration + component | the meeting and the draft are created together or not at all; missing settings are named; an open protocol of the same date is shown with a link; the server is asked for the chosen date, a failed check is said, and nothing is refused |
 | AC-56 domain invariant | the date and the головуючий of a draft change | integration + component | roster and text follow; a головуючий not on the board that day is refused at the field; summer and winter time keep the calendar date |
 | AC-57 happy path | an item is added and deleted | integration + component | numbered without gaps; its documents stay in the library |
 | AC-58 happy path | several documents on one item, one document on several items | integration + component | newest version shown; an earlier version of a linked document is not added again; the library names the protocols; a failed link after an upload is explained |
@@ -218,13 +218,30 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 | AC-18 | member finds and opens a past decision | e2e-through-UI | search → result → decision page with its basis |
 | AC-19 authorization | a former or never member is denied the registry and cases without revealing existence | integration + contract | denied; the same answer for an existing and a missing id |
 
+### US-19 — one page of protocols
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
+|---|---|---|---|
+| AC-107 happy path | one menu entry and two tabs | component | no «Реєстр протоколів» in the menu or ⌘K; «Усі» and «Підписані рішення», the second at `?tab=signed` |
+| AC-108 happy path | old addresses | component | the реєстр address leads to the tab; the signed protocol's breadcrumb and «До реєстру» lead there |
+| AC-109, AC-110 domain invariant | drafts are found by the current cards, signed protocols by the signed values, the date by Kyiv (`governance/protocol_search_test.go`) | integration | one item meets all conditions; a card changed after signing moves nothing; pages keep the order |
+| AC-109 | the form survives a switch of tabs; «Новий протокол» warns with a filter on | component | typed and applied values stay; the server is asked for the chosen date (no limit of the 100 newest); a failed check is said; creating is never refused |
+| AC-109, AC-110 | the conditions meet on one decision of a signed protocol (`protocol_search_test.go`) | integration | a subject of one decision with the counterparty of another finds nothing |
+| AC-109 | composed and decomposed text find each other (`protocol_search_test.go`) | integration | NFC on both sides, on cards and on signed values, in both searches |
+| AC-111 error | a reversed range or period, a text too long (`protocol_search_test.go`) | integration + component | a reversed range: `governance.search_invalid` names every broken filter; a long text: the request validator, without a code; neither echoes the typed text |
+| AC-111 error | a NUL byte in counterparty or subject (`protocol_search_test.go`) | integration | `governance.search_invalid` names the field, not the text |
+| AC-112 isolation | one association's search never reads another's (`protocol_search_test.go`) | integration | a link to a foreign document matches nothing; a search in another association is 403 |
+| AC-112 authorization | another association, a вимкнене ОСББ, typed text in logs | integration + component | nothing of another association; only «Підписані рішення» readable when disabled; no typed text in the log or the browser address; the proxy's error log keeps no query string (checked by hand on the Dockerfile's caddy image) |
+| AC-113 happy path | the status filter on «Усі» | component + integration | only the chosen state, together with the search filters; the choice survives a switch of tabs; «Підписані рішення» and the warning of «Новий протокол» do not depend on it; готовий до підпису is not offered |
+| AC-114 domain invariant | a withdrawn protocol shows no number | integration + component | `number` null in `listProtocols` and `getProtocol`; no number on «Усі», in ⌘K or on its page; no row in «Підписані рішення»; the stored number unchanged |
+
 ### US-13 — withdrawal
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
 | AC-35 happy path | a чернетка is withdrawn with a reason and takes no number | unit + integration | знятий з розгляду; cases and versions kept; no number |
 | AC-36 happy path | a draft готовий до голосування is withdrawn with its poll rounds | integration | знятий з розгляду; rounds kept; never printed; no number |
-| AC-37 happy path | a printed unsigned No 14 is withdrawn and keeps its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 never reused |
+| AC-37 happy path | a printed unsigned No 14 is withdrawn and keeps its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 never reused, and shown nowhere (AC-114) |
 | AC-38 domain invariant | a locked protocol cannot be withdrawn | unit | refused; a new revoking or correcting decision is offered |
 | AC-39 domain invariant | a withdrawn draft cannot be edited or polled | unit | refused; a new draft copied from it is offered |
 

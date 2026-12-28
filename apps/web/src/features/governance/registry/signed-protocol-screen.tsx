@@ -21,7 +21,7 @@ export function SignedProtocolScreen({ protocolId }: { protocolId: string }) {
   const { data: roster } = useAllMemberships({ refetchOnMount: false });
   const associationName = roster?.data.items.find((m) => m.association_id === associationId)?.association_name;
 
-  const crumbs = [{ label: uk.nav.registry, to: `/o/${associationId}/registry` }, ...(protocol ? [{ label: uk.registry.signed.breadcrumb(protocol.number) }] : [])];
+  const crumbs = [{ label: uk.nav.protocols, to: `/o/${associationId}/protocols`, search: { tab: 'signed' } }, ...(protocol ? [{ label: uk.registry.signed.breadcrumb(protocol.number) }] : [])];
   return (
     <>
       <TopBar crumbs={crumbs} associationName={associationName} />
@@ -38,7 +38,7 @@ export function SignedProtocolScreen({ protocolId }: { protocolId: string }) {
             onRetry={() => void query.refetch()}
             action={
               <Button variant="outline" asChild>
-                <Link to="/o/$associationId/registry" params={{ associationId }}>
+                <Link to="/o/$associationId/protocols" params={{ associationId }} search={{ tab: 'signed' }}>
                   {uk.registry.signed.back}
                 </Link>
               </Button>

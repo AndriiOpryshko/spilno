@@ -40,3 +40,5 @@ four filters, cursor pages and `governance.search_invalid`, `getSignedProtocol`,
 (`registry_endpoints_test.go`, `registry_index_test.go`). The tests run on signed protocols written by the
 fixture `governancetest.SeedSigned`, fewer than the 30 this task names; real rows appear with the lock of
 [T29](./T29-lock-with-signed-copy.md), which stays the only open dependency.
+
+Amended 2026-12-28 ([T50](./T50-one-protocols-page.md), AC-114): `searchRegistry` no longer answers `withdrawn_numbers`.

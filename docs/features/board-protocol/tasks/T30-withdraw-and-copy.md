@@ -28,5 +28,5 @@ status: "todo"
 ## Definition of Done
 
 - [ ] Acceptance: Handler tests show withdrawProtocol from чернетка, готовий до голосування or готовий до підпису writes a `withdrawn` snapshot with the reason and keeps справи, versions, rounds and any number (AC-35–37), refuses a locked protocol (AC-38) and a missing reason (`governance.reason_required`), and copyWithdrawnProtocol starts a new draft from a withdrawn one (AC-39).
-- [ ] test: a withdrawn protocol with No 14 leaves a gap marked «знято з розгляду» in the register
+- [ ] test: a withdrawn protocol with No 14 is shown without a number and has no row in the register (amended 2026-12-28, AC-114)
 - [ ] `mise run lint` and `mise run test` green

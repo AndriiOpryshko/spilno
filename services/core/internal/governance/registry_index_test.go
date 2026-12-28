@@ -43,8 +43,7 @@ func querySQL(t *testing.T, file, name string) (sql string, names []string) {
 }
 
 // T63 (board-protocol T31): on a registry of many decisions the search is served by the newest-meeting
-// index of registry_entries, and the withdrawn numbers by the (association, kind, number) index of the
-// snapshots, never by a sequential scan of either table.
+// index of registry_entries, never by a sequential scan of it.
 func TestRegistryQueriesUseTheirIndexes(t *testing.T) {
 	pool, owner, as, _ := testdb.NewTwoAssociationsWithOwner(t)
 	ctx := context.Background()
@@ -62,10 +61,6 @@ func TestRegistryQueriesUseTheirIndexes(t *testing.T) {
 		}
 		for n := 1; n <= 400; n++ {
 			d := day.AddDate(0, 0, n)
-			if n%4 == 0 {
-				governancetest.SeedWithdrawn(t, tx, a, n, d, member)
-				continue
-			}
 			governancetest.SeedSigned(t, tx, a, governancetest.SignedSpec{Number: n, MeetingDate: d, Subject: "Про тест", LockedBy: member})
 		}
 		return nil
@@ -85,9 +80,6 @@ func TestRegistryQueriesUseTheirIndexes(t *testing.T) {
 	}{
 		{"SearchRegistryDecisions", "idx_registry_entries_association_meeting_date", "Seq Scan on registry_entries", map[string]any{
 			"association_id": a, "row_limit": int32(21),
-		}},
-		{"WithdrawnNumbersBetween", "idx_protocol_snapshots_association_kind_number", "Seq Scan on protocol_snapshots", map[string]any{
-			"association_id": a, "lo": int32(100), "hi": int32(140),
 		}},
 	} {
 		t.Run(tc.query, func(t *testing.T) {

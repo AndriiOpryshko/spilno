@@ -619,7 +619,9 @@ describe('the settings of a self-hosted installation', () => {
     open(at('/protocols'));
     fireEvent.click(await screen.findByRole('button', { name: uk.protocols.new }));
     fireEvent.change(screen.getByLabelText(uk.protocols.dialog.date), { target: { value: '2027-01-13' } });
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: uk.protocols.dialog.submit }));
+    const create = within(screen.getByRole('dialog')).getByRole('button', { name: uk.protocols.dialog.submit });
+    await waitFor(() => expect(create).toBeEnabled()); // the check of the date
+    fireEvent.click(create);
     expect(await screen.findByRole('link', { name: uk.protocols.dialog.settingsLink })).toHaveAttribute('href', at('/settings?tab=protocols'));
   });
 

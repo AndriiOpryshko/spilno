@@ -14,6 +14,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/kyivday"
 )
 
 // Protocols stores protocol aggregates on the transaction in ctx (ADR-0009, ADR-0015).
@@ -185,16 +186,32 @@ func (Protocols) LockMeeting(ctx context.Context, association, meeting uuid.UUID
 	})
 }
 
-func (Protocols) List(ctx context.Context, association uuid.UUID, state *string, after *ports.MeetingKey, limit int) ([]ports.ProtocolSummary, error) {
+func (Protocols) List(ctx context.Context, association uuid.UUID, state *string, f ports.RegistryFilter, after *ports.MeetingKey, limit int) ([]ports.ProtocolSummary, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	// limit is bounded by app.MaxPageSize, so it fits int32.
-	arg := sqlcgen.ListProtocolsParams{AssociationID: uuidOf(association), State: textOf(state), RowLimit: int32(limit)}
+	arg := sqlcgen.ListProtocolsParams{
+		AssociationID: uuidOf(association), State: textOf(state), RowLimit: int32(limit),
+		Searching:    f != ports.RegistryFilter{},
+		Counterparty: textOf(f.Counterparty), Subject: textOf(f.Subject),
+		AmountFrom: int8Of(f.AmountFrom), AmountTo: int8Of(f.AmountTo),
+		DateFrom: optDateOf(f.DateFrom), DateTo: optDateOf(f.DateTo),
+		HeldFrom: kyivStartOf(f.DateFrom, 0), HeldBefore: kyivStartOf(f.DateTo, 1),
+	}
 	if after != nil {
 		arg.AfterCreatedAt = pgtype.Timestamptz{Time: after.CreatedAt, Valid: true}
 		arg.AfterID = uuidOf(after.ID)
+	}
+	if f.Counterparty != nil || f.AmountFrom != nil || f.AmountTo != nil {
+		arg.ByCard = true
+		arg.MatchedDocumentIds, err = q.MatchDocumentsByCard(ctx, sqlcgen.MatchDocumentsByCardParams{
+			AssociationID: arg.AssociationID, Counterparty: arg.Counterparty, AmountFrom: arg.AmountFrom, AmountTo: arg.AmountTo,
+		})
+		if err != nil {
+			return nil, err
+		}
 	}
 	rows, err := q.ListProtocols(ctx, arg)
 	if err != nil {
@@ -209,6 +226,15 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 		}
 	}
 	return out, nil
+}
+
+// kyivStartOf is the instant the Europe/Kyiv day `days` after the calendar date begins; NULL without a date.
+func kyivStartOf(date *time.Time, days int) pgtype.Timestamptz {
+	if date == nil {
+		return pgtype.Timestamptz{}
+	}
+	y, m, d := date.Date()
+	return pgtype.Timestamptz{Time: time.Date(y, m, d+days, 0, 0, 0, 0, kyivday.Zone()), Valid: true}
 }
 
 func (Protocols) ProposalRunning(ctx context.Context, association, item uuid.UUID) (bool, error) {

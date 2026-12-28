@@ -13,6 +13,26 @@ import type { ProtocolState } from './protocolState';
 export type ListProtocolsParams = {
 state?: ProtocolState;
 /**
+ * @minLength 1
+ * @maxLength 500
+ */
+counterparty?: string;
+/**
+ * @minLength 1
+ * @maxLength 500
+ */
+subject?: string;
+/**
+ * @minimum 0
+ */
+amount_from_kopiyky?: number;
+/**
+ * @minimum 0
+ */
+amount_to_kopiyky?: number;
+date_from?: string;
+date_to?: string;
+/**
  * Page size.
  * @minimum 1
  * @maximum 100

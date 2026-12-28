@@ -1,0 +1,422 @@
+{
+  "slug": "protocol-sample",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "retrospective": false,
+  "state": "in progress",
+  "tasks": [
+    {
+      "id": "PS1",
+      "title": "Specify samples, layouts and the preview in the parent documents",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "governance",
+      "deps": [],
+      "acs": [],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "The owner approved the parent documents; spectral lint gives 0 errors (PR #113). mise run lint not run, no code.",
+      "files_hint": [
+        "docs/features/board-protocol/",
+        "docs/privacy.md"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "PS2",
+      "title": "Show a чернетка as the PDF of the vote with marks",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-05",
+        "AC-14"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [
+        "governance.transition_not_allowed",
+        "governance.settings_missing",
+        "identity.not_current_member",
+        "identity.association_disabled"
+      ],
+      "dod": "The six TestPreview* tests of governance/preview_test.go and the marks tests are green in mise run test; committed.",
+      "files_hint": [
+        "services/core/internal/governance/app/preview.go",
+        "services/core/internal/governance/app/poll.go",
+        "services/core/internal/governance/domain/print_preview.go",
+        "services/core/internal/governance/adapters/pdf/marks.go",
+        "services/core/internal/governance/adapters/pdf/printer.go",
+        "services/core/internal/governance/adapters/http/preview.go",
+        "services/core/internal/governance/preview_test.go",
+        "services/core/api/openapi.yaml"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "in_progress"
+    },
+    {
+      "id": "PS3",
+      "title": "Put the preview beside the texts",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PS2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "Stories pass the a11y check and mise run test is green; the place on the page is kept after a refresh.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/protocol-page.tsx",
+        "apps/web/package.json",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS4",
+      "title": "Promote the six staged migrations",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-09",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-16"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "The migrations run up and down over a copy with templates, drafts and rounds; mise run test green.",
+      "files_hint": [
+        "services/core/migrations/"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS5",
+      "title": "Read the layout from a text and keep the association's own",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PS2",
+        "PS4"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-14",
+        "AC-20",
+        "AC-21"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [
+        "governance.layout_conflict",
+        "governance.layout_invalid",
+        "governance.layout_limit_reached",
+        "governance.sample_facts_unconfirmed",
+        "governance.draft_revision_conflict",
+        "identity.board_only"
+      ],
+      "dod": "The standard layout gives the same pages as the fixed code over the cases of printer_test.go; mise run test green.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/pdf/",
+        "services/core/internal/governance/app/",
+        "services/core/internal/governance/domain/",
+        "services/core/api/openapi.yaml"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS6",
+      "title": "Edit layouts and pick one for a чернетка",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PS3",
+        "PS5"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-09",
+        "AC-10",
+        "AC-11"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "Every refusal reason is shown at once and mise run test is green.",
+      "files_hint": [
+        "apps/web/src/features/governance/settings/",
+        "apps/web/src/features/governance/protocols/protocol-page.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS7",
+      "title": "Print tables typed in a text",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PS5"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "The shared table of cases passes in Go; mise run test green.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/pdf/printer.go",
+        "services/core/internal/governance/adapters/gemini/writer_prompt.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS8",
+      "title": "Show and insert tables in the editor",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PS7"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "The shared table of cases passes in Vitest; mise run test green.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/decision-text.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS9",
+      "title": "Give samples three texts and propose by them",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PS4",
+        "PS5"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-13",
+        "AC-14",
+        "AC-16",
+        "AC-18",
+        "AC-19",
+        "AC-20",
+        "AC-21"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [
+        "governance.template_conflict",
+        "governance.template_limit_reached",
+        "governance.sample_facts_unconfirmed"
+      ],
+      "dod": "Old templates give the same request as before and a left-over variable becomes a blank with a remark; mise run test green.",
+      "files_hint": [
+        "services/core/internal/governance/app/templates.go",
+        "services/core/internal/governance/app/proposals.go",
+        "services/core/internal/governance/domain/decision_template.go",
+        "services/core/internal/governance/domain/typed_facts.go",
+        "services/core/internal/governance/adapters/gemini/"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS10",
+      "title": "Turn «Шаблони рішень» into «Зразки»",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PS6",
+        "PS8",
+        "PS9"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-16",
+        "AC-18",
+        "AC-19"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "A fact from the sample is highlighted in the proposal; mise run test green.",
+      "files_hint": [
+        "apps/web/src/features/governance/settings/template-form.tsx",
+        "apps/web/src/features/governance/settings/decision-templates.tsx",
+        "apps/web/src/features/governance/protocols/ask-proposal.tsx",
+        "apps/web/src/features/governance/protocols/proposal.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS11",
+      "title": "Take an example apart and compose samples from it",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PS9"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-20"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [
+        "governance.example_invalid",
+        "governance.file_invalid",
+        "governance.reading_limit_reached",
+        "governance.reading_unavailable",
+        "governance.reading_timeout",
+        "governance.reading_refused",
+        "governance.drive_not_connected",
+        "governance.storage_unavailable"
+      ],
+      "dod": "The fake model receives exactly the shown text and nothing before the press for a scan; mise run test green.",
+      "files_hint": [
+        "services/core/internal/governance/app/",
+        "services/core/internal/governance/domain/",
+        "services/core/internal/governance/adapters/gemini/",
+        "services/core/internal/identity/guard.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS12",
+      "title": "Make samples from an example in one dialog",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PS10",
+        "PS11"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-15",
+        "AC-16"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "A failed upload leaves the samples saved; stories pass the a11y check and mise run test is green.",
+      "files_hint": [
+        "apps/web/src/features/governance/settings/",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    },
+    {
+      "id": "PS13",
+      "title": "Prove the whole path end to end",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "governance",
+      "deps": [
+        "PS12"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-09",
+        "AC-11",
+        "AC-12"
+      ],
+      "adrs": [
+        "0025"
+      ],
+      "errors": [],
+      "dod": "The PDF has the heading of the own layout and the new sum, not the old one; mise run e2e green.",
+      "files_hint": [
+        "apps/web/e2e/",
+        "docs/privacy.md"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "todo"
+    }
+  ]
+}

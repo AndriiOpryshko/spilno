@@ -1,0 +1,1222 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: self-hosted-setup"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: identity
+    description: Sign-in, sessions and the current principal.
+  - name: governance
+    description: Board meetings and their decisions.
+security:
+  - SessionCookie: []
+paths:
+  /identity/sign-in:
+    get:
+      operationId: startSignIn
+      tags:
+        - identity
+      summary: Redirect to the identity provider (OIDC authorization code + PKCE)
+      description: >
+        ADR-0003. Public. The server keeps no pending state: the PKCE verifier and the state are sealed into
+        the
+
+        short-lived `spilno_signin` cookie (HttpOnly, Secure, SameSite=Lax, scoped to the callback address)
+
+        that the 302 sets and the callback reads.
+      security: []
+      parameters:
+        - name: as
+          in: query
+          description: Development sign-in only, the address to sign in as; every real provider ignores it.
+          schema:
+            type: string
+            format: email
+            maxLength: 320
+          example: member@example.test
+      responses:
+        "302":
+          description: Redirect to the provider's authorization endpoint; the sealed pending sign-in is set as a cookie.
+          headers:
+            Set-Cookie:
+              description: The sealed pending sign-in, `spilno_signin`; HttpOnly, Secure, SameSite=Lax, scoped to the
+                callback address.
+              schema:
+                type: string
+              example: spilno_signin=<sealed>; Path=/api/identity/sign-in/callback; Max-Age=600; HttpOnly; Secure;
+                SameSite=Lax
+            Location:
+              schema:
+                type: string
+                format: uri
+              example: https://accounts.example.test/o/oauth2/auth?client_id=test-client&state=test-state
+  /identity/sign-in/callback:
+    get:
+      operationId: completeSignIn
+      tags:
+        - identity
+      summary: Finish sign-in, create the session and redirect to the SPA
+      description: >
+        ADR-0003, ADR-0004. Public. An installation of one association admits its admin and the addresses on
+        its
+
+        current roster; anyone else is redirected to `/no-access` with no session. A hosted installation
+        admits
+
+        the оператор alone (every verified address with the development sign-in). The associations of the
+        person
+
+        come from `listMemberships`. The `state` must match the pending
+
+        sign-in sealed in the `spilno_signin` cookie that `startSignIn` set; the callback clears that cookie.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: <authorization-code>
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: <state>
+      responses:
+        "302":
+          description: >
+            Session created; redirect to the SPA root. A person the installation does not admit is redirected
+            to
+
+            `/no-access`: only the pending cookie is cleared, no session is set.
+          headers:
+            Location:
+              schema:
+                type: string
+              example: /
+            Set-Cookie:
+              description: |
+                The HttpOnly, Secure, SameSite=Lax session cookie; a second `Set-Cookie` clears the pending
+                `spilno_signin` cookie.
+              schema:
+                type: string
+              example: spilno_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax
+        "401":
+          description: The `spilno_signin` cookie is missing or was set for another sign-in, or the state is unknown,
+            expired or replayed — start sign-in again.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                session_required:
+                  $ref: "#/components/examples/SessionRequired"
+  /identity/session:
+    get:
+      operationId: getSession
+      tags:
+        - identity
+      summary: The signed-in person; associations come from listMemberships (ADR-0004)
+      description: Changed repo operation — a person off every roster now has a session (AC-05), so the principal no
+        longer carries one association.
+      x-problem-types:
+        "401":
+          - identity.session_required
+      responses:
+        "200":
+          description: The current principal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Principal"
+              examples:
+                principal:
+                  $ref: "#/components/examples/Principal"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+  /identity/memberships:
+    get:
+      operationId: listMemberships
+      tags:
+        - identity
+      summary: Associations whose roster has the signed-in person with a term covering today (AC-04d)
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "422":
+          - about:blank
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of memberships; empty for an applicant.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MembershipPage"
+              examples:
+                memberships:
+                  $ref: "#/components/examples/MembershipPage"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /identity/associations:
+    post:
+      operationId: openAssociation
+      tags:
+        - identity
+      summary: The admin opens the installation's one association (repo ADR 0008)
+      description: >
+        Only where one association is served; with `SPILNO_HOSTED=true` it answers `404
+        identity.self_hosted_only`
+
+        before anything is read. Seats no голова. The three values are trimmed.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_operator
+        "404":
+          - identity.self_hosted_only
+        "409":
+          - identity.association_already_connected
+        "422":
+          - identity.application_invalid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssociationInput"
+            example:
+              association_name: ОСББ Тест
+              edrpou: "12345678"
+              association_address: Test street 1
+      responses:
+        "201":
+          description: Opened.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssociationData"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/NotOperator"
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: The installation already has its association (`identity.association_already_connected`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Every broken field at once (`identity.application_invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /identity/associations/{association_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    put:
+      operationId: updateAssociation
+      tags:
+        - identity
+      summary: Correct the name, code and address of the installation's association (repo ADR 0008)
+      description: >
+        Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it
+        answers
+
+        `404 identity.self_hosted_only`. The three values are trimmed; the last save wins, and the history of
+        changes
+
+        keeps what it replaced.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "404":
+          - identity.self_hosted_only
+        "409":
+          - identity.association_already_connected
+        "422":
+          - identity.application_invalid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssociationInput"
+            example:
+              association_name: ОСББ Тест
+              edrpou: "12345678"
+              association_address: Test street 1
+      responses:
+        "200":
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssociationData"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "409":
+          description: Another association has this code (`identity.association_already_connected`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          description: Every broken field at once (`identity.application_invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+  /identity/associations/{association_id}/storage-connection:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: getStorageConnection
+      tags:
+        - identity
+      summary: Whether the document storage is connected and which account holds the files (AC-27, AC-09)
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.association_disabled
+      responses:
+        "200":
+          description: The connection status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+              examples:
+                connected:
+                  $ref: "#/components/examples/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+    post:
+      operationId: completeStorageConnection
+      tags:
+        - identity
+      summary: Finish the storage consent the SPA received back from Google (ADR-0008, AC-27, AC-28b)
+      description: >
+        The SPA's callback route posts the authorization code and state; the state is bound to the session and
+
+        the association. When a storage is already connected, the new account replaces the stored one under
+        the
+
+        same rules and no file is moved; the replacement is refused with `identity.storage_has_files` while
+        the
+
+        association has a file and the new account is not the connected one (same address, any letter case),
+        so no
+
+        file is left on an account the app no longer reads (ADR-0008 amendment, PRD §8).
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "409":
+          - identity.storage_account_personal
+          - identity.storage_has_files
+        "422":
+          - about:blank
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteStorageConnectionRequest"
+            example:
+              code: <authorization-code>
+              state: <state>
+      responses:
+        "201":
+          description: Connected; the `spilno/` folder exists in the account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+              examples:
+                connected:
+                  $ref: "#/components/examples/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: The Google account is a member's sign-in account, or it is another account than the connected one
+            while the association has files.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_account_personal:
+                  $ref: "#/components/examples/StorageAccountPersonal"
+                storage_has_files:
+                  $ref: "#/components/examples/StorageHasFiles"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /identity/associations/{association_id}/storage-connection/authorization:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: startStorageConnection
+      tags:
+        - identity
+      summary: Redirect a член правління to the storage consent (drive.file, offline) — ADR-0008
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+      responses:
+        "302":
+          description: Redirect to the provider's consent screen.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+              example: https://accounts.example.test/o/oauth2/auth?client_id=test-client&state=test-state
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+  /governance/associations/{association_id}/settings:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: getAssociationSettings
+      tags:
+        - governance
+      summary: Current association settings (latest saved revision)
+      responses:
+        "200":
+          description: Current settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssociationSettings"
+              examples:
+                association_settings:
+                  $ref: "#/components/examples/AssociationSettings"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: Nothing saved yet (`governance.settings_missing`, every setting named in `errors`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                settings_missing:
+                  $ref: "#/components/examples/SettingsMissing"
+    put:
+      operationId: saveAssociationSettings
+      tags:
+        - governance
+      summary: Save a new revision of the association settings (AC-42, Flow 12)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssociationSettingsInput"
+            example:
+              meeting_form: Засідання правління в очній формі
+              signers: Головуючий і секретар засідання
+              register_start_number: 31
+      responses:
+        "200":
+          description: Saved; this revision is now current.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssociationSettings"
+              examples:
+                association_settings:
+                  $ref: "#/components/examples/AssociationSettings"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: The start number changed while a protocol holds a number (ADR-0024).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                register_start_locked:
+                  $ref: "#/components/examples/RegisterStartLocked"
+        "422":
+          description: A setting is missing (`governance.settings_invalid`, every missing setting named at once).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                settings_invalid:
+                  $ref: "#/components/examples/SettingsInvalid"
+  /governance/associations/{association_id}/board-members:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: createBoardMember
+      tags:
+        - governance
+      summary: Add a person to the board roster for one term (AC-02, Flow 12)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardMemberInput"
+            example:
+              full_name: Test User
+              sign_in_email: user-2@example.test
+              term_start: 2025-03-01
+              term_end: null
+      responses:
+        "201":
+          description: Roster entry created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BoardMember"
+              examples:
+                board_member:
+                  $ref: "#/components/examples/BoardMember"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "422":
+          description: Term start missing or term end before term start (`governance.roster_entry_invalid`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                roster_entry_invalid:
+                  $ref: "#/components/examples/RosterEntryInvalid"
+  /governance/associations/{association_id}/board-members/{board_member_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/BoardMemberId"
+    put:
+      operationId: updateBoardMember
+      tags:
+        - governance
+      summary: Save a new revision of a roster entry (e.g. the term ends) (AC-02, Flow 12)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BoardMemberInput"
+            example:
+              full_name: Test User
+              sign_in_email: user-2@example.test
+              term_start: 2025-03-01
+              term_end: 2027-02-28
+      responses:
+        "200":
+          description: Revision saved; it is now the current one.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BoardMember"
+              examples:
+                board_member:
+                  $ref: "#/components/examples/BoardMember"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: >
+            Term start missing or term end before term start (`governance.roster_entry_invalid`); also the
+            refusal on
+
+            `/term_end` of an entry a decision ended: its term end cannot be cleared or moved later; and on
+            `/position`
+
+            of a change between `auditor` and `head` or `member`, either way: end the entry and add a new one
+
+            (repo ADR 0007).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                roster_entry_invalid:
+                  $ref: "#/components/examples/RosterEntryInvalid"
+components:
+  schemas:
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+    Principal:
+      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator`
+        = the session address equals the configured оператор (ADR-0001); the same person may also have
+        memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise
+        `is_operator` marks the installation's admin, who reads its association and manages the roster, the
+        storage, the association's data and the protocol settings without a roster entry (repo ADR 0007,
+        0008).
+      type: object
+      additionalProperties: false
+      required:
+        - account_id
+        - email
+        - is_operator
+        - hosted
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        is_operator:
+          type: boolean
+        hosted:
+          description: The installation serves many associations; false = one, run by the association itself.
+          type: boolean
+    MembershipPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Membership"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    Membership:
+      type: object
+      additionalProperties: false
+      required:
+        - association_id
+        - association_name
+        - association_state
+        - board_member_id
+        - position
+      properties:
+        association_id:
+          type: string
+          format: uuid
+        association_name:
+          type: string
+          maxLength: 200
+        association_state:
+          $ref: "#/components/schemas/AssociationState"
+        board_member_id:
+          description: Null for the installation's admin who is not on the roster.
+          type:
+            - string
+            - "null"
+          format: uuid
+        position:
+          description: Null together with board_member_id.
+          oneOf:
+            - $ref: "#/components/schemas/BoardPosition"
+            - type: "null"
+    AssociationState:
+      description: associations.state — підключене ОСББ / вимкнене ОСББ.
+      type: string
+      enum:
+        - connected
+        - disabled
+    BoardPosition:
+      description: |
+        application_filings.position and board_member_revisions.position — голова правління / член правління /
+        ревізор (`auditor`, reads what the board reads and changes nothing). A заявка accepts only `head`.
+      type: string
+      enum:
+        - head
+        - member
+        - auditor
+    AssociationInput:
+      type: object
+      additionalProperties: false
+      required:
+        - association_name
+        - edrpou
+        - association_address
+      properties:
+        association_name:
+          type: string
+        edrpou:
+          type: string
+        association_address:
+          type: string
+    AssociationData:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - edrpou
+        - address
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 200
+        edrpou:
+          type: string
+        address:
+          type: string
+          maxLength: 500
+    StorageConnection:
+      type: object
+      additionalProperties: false
+      required:
+        - connected
+        - google_account_email
+        - connected_by_member_id
+        - connected_at
+        - has_files
+      properties:
+        connected:
+          type: boolean
+        has_files:
+          description: The association has a stored file, so only the connected account may be connected again; false
+            when not connected.
+          type: boolean
+        google_account_email:
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        connected_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        connected_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    CompleteStorageConnectionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+    AssociationSettings:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - meeting_form
+        - signers
+        - register_start_number
+        - next_number
+        - created_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        meeting_form:
+          type: string
+          maxLength: 500
+        signers:
+          type: string
+          maxLength: 500
+        register_start_number:
+          type: integer
+          format: int32
+        next_number:
+          description: protocol_registers.next_number — the number the next finished vote gives, the settings' first
+            number or one past the largest a protocol holds (AC-100).
+          type: integer
+          format: int32
+        created_by_member_id:
+          description: Null when the admin who is not on the board saved this revision.
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    AssociationSettingsInput:
+      type: object
+      additionalProperties: false
+      required:
+        - meeting_form
+        - signers
+        - register_start_number
+      properties:
+        meeting_form:
+          type: string
+          minLength: 1
+          maxLength: 500
+        signers:
+          type: string
+          minLength: 1
+          maxLength: 500
+        register_start_number:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999999
+    BoardMemberInput:
+      type: object
+      additionalProperties: false
+      required:
+        - full_name
+        - term_start
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        sign_in_email:
+          description: Null for a person who never signs in.
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        term_start:
+          type: string
+          format: date
+        term_end:
+          description: Not before term_start (domain). Null = open term.
+          type:
+            - string
+            - "null"
+          format: date
+        position:
+          description: >
+            Absent: a new entry is a `member`, a changed one keeps its position. A hosted installation refuses
+            a
+
+            position here (`governance.roster_entry_invalid` on `/position`): there it comes from an approval.
+          allOf:
+            - $ref: "#/components/schemas/BoardPosition"
+    BoardMember:
+      description: board_members + its latest board_member_revisions row.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - full_name
+        - sign_in_email
+        - term_start
+        - term_end
+        - revised_by_member_id
+        - revised_at
+        - position
+        - decision_id
+        - decision_effect
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          maxLength: 200
+        sign_in_email:
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        term_start:
+          type: string
+          format: date
+        term_end:
+          type:
+            - string
+            - "null"
+          format: date
+        revised_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        revised_at:
+          type: string
+          format: date-time
+        position:
+          $ref: "#/components/schemas/BoardPosition"
+        decision_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        decision_effect:
+          description: |
+            What the entry's decision did to it: `seated` (the approval made this entry голова) or `ended`
+            (it ended this entry); null for an entry without a decision. The board cannot clear or move later
+            the term end of an `ended` entry (422 `governance.roster_entry_invalid` on `/term_end`).
+          oneOf:
+            - $ref: "#/components/schemas/DecisionEffect"
+            - type: "null"
+    DecisionEffect:
+      description: What a decision did to a roster entry. `seated` — the approval made the entry голова; `ended` —
+        it ended the entry.
+      type: string
+      enum:
+        - seated
+        - ended
+  examples:
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    Principal:
+      value:
+        account_id: 00000000-0000-7000-8000-00000000a001
+        email: user-1@example.test
+        is_operator: false
+    MembershipPage:
+      value:
+        items:
+          - association_id: 00000000-0000-7000-8000-000000000001
+            association_name: ОСББ «Тестовий Будинок»
+            association_state: connected
+            board_member_id: 00000000-0000-7000-8000-00000000b001
+            position: head
+        next_cursor: null
+    NotOperator:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_operator
+        detail: Немає доступу
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+    StorageConnection:
+      value:
+        connected: true
+        google_account_email: osbb-1@example.test
+        connected_by_member_id: 00000000-0000-7000-8000-00000000b001
+        connected_at: 2026-11-11T09:00:00Z
+        has_files: false
+    StorageAccountPersonal:
+      value:
+        type: about:blank
+        title: Storage account personal
+        status: 409
+        code: identity.storage_account_personal
+        detail: Це особистий акаунт члена правління — підключіть акаунт ОСББ
+    StorageHasFiles:
+      value:
+        type: about:blank
+        title: Storage has files
+        status: 409
+        code: identity.storage_has_files
+        detail: У сховищі ОСББ уже є файли — підключіть той самий акаунт
+        з яким вони були збережені: null
+    AssociationSettings:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000501
+        meeting_form: Засідання правління в очній формі
+        signers: Головуючий і секретар засідання
+        register_start_number: 31
+        next_number: 31
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: 2026-10-27T09:00:00Z
+    SettingsMissing:
+      value:
+        type: about:blank
+        title: Settings missing
+        status: 409
+        code: governance.settings_missing
+        detail: Заповніть налаштування об'єднання перед першою чернеткою
+        errors:
+          - pointer: /meeting_form
+            detail: not set
+          - pointer: /signers
+            detail: not set
+          - pointer: /register_start_number
+            detail: not set
+    RegisterStartLocked:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.register_start_locked
+        detail: Номер, з якого продовжується реєстр, не змінюється, поки хоч один протокол має номер.
+    SettingsInvalid:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.settings_invalid
+        errors:
+          - pointer: /signers
+            detail: required
+    BoardMember:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000b02
+        full_name: Test User
+        sign_in_email: user-2@example.test
+        term_start: 2025-03-01
+        term_end: null
+        revised_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        revised_at: 2026-10-27T09:05:00Z
+        position: member
+        decision_id: null
+        decision_effect: null
+    RosterEntryInvalid:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.roster_entry_invalid
+        errors:
+          - pointer: /term_end
+            detail: before term_start
+  responses:
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+    ValidationFailed:
+      description: Request failed validation; every broken field named in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Validation failed
+            status: 422
+            errors:
+              - pointer: /protocol_revision
+                detail: property "protocol_revision" is missing
+    NotOperator:
+      description: >
+        Only the оператор reaches the back office (`identity.not_operator`, AC-16); a roster membership gives
+        no way in
+
+        (ADR-0009). An installation of one association has no заявки and no back office: every
+        `/identity/applications`
+
+        and `/identity/operator` operation answers `404 identity.hosted_only` there, before anything is read.
+
+        `openAssociation` asks for this role too, on such an installation only.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_operator:
+              $ref: "#/components/examples/NotOperator"
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    NotFound:
+      description: No such resource in the association.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor; omit for the first page.
+      schema:
+        type: string
+        minLength: 1
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+    BoardMemberId:
+      name: board_member_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

@@ -59,6 +59,11 @@ are written in both modes, except for an association that approving a заявк
 - Neutral: the migration is `00073` and `00072` stays unused. goose refuses a lower number that appears after a higher
   one was applied, so the next migration (PR #109) takes a later number.
 
+> **Amended 2026-12-28** by [ADR 0011](0011-move-the-files-through-spilno-when-the-drive-account-changes.md): a move of
+> the storage writes into the section `storage` with two new keys, `storage_move_to` (a move started or cancelled) and
+> `files_left_behind` (finished without some files). The author of the switch is whoever started the move, or whoever finished it
+> without the unreadable files; a check again does not change it.
+
 ## Considered alternatives
 
 - A separate `history` context: rejected, the whole context wiring, and it would read governance's revisions through a

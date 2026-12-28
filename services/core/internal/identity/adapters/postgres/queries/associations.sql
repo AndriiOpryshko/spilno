@@ -45,3 +45,8 @@ SELECT name, edrpou, address FROM associations WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: ListAssociationIDs :many
 SELECT id FROM associations ORDER BY id;
+
+-- name: ShareLockAssociation :one
+-- Held to the end of the transaction by whoever uses the storage: a change of the connection or of a move takes
+-- LockAssociation and so waits for them, and they for it.
+SELECT id FROM associations WHERE id = @id FOR SHARE;

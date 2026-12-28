@@ -29,6 +29,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/app"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/drivemove"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 )
 
@@ -41,6 +42,7 @@ type Module struct {
 	proposals *app.ProposalService
 	polls     *app.PollService
 	history   *app.HistoryService
+	moves     *app.FileMoveService
 	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
@@ -89,6 +91,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	}, hasStorage, access)
 	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
 	m.polls, m.history = polls, history
+	m.moves = app.NewFileMoveService(postgres.NewFileMoves())
 	return m
 }
 
@@ -110,6 +113,9 @@ func (m *Module) EnableHosted() { m.roster.SetHosted() }
 
 // Files is the association-owned file storage the downloads read from.
 type Files = ports.Files
+
+// Folder is one folder on the way to a file of Files.
+type Folder = ports.Folder
 
 // FilesResolver yields the storage of one association; nil Files means it has none.
 type FilesResolver = ports.FilesResolver
@@ -195,6 +201,73 @@ type PrintedAssociation = domain.PrintedAssociation
 func (m *Module) WithRequisites(requisites func(ctx context.Context, association uuid.UUID) (PrintedAssociation, error)) *Module {
 	m.polls.SetRequisites(requisites)
 	return m
+}
+
+// StorageHold takes a share lock on the storage connection; see ports.StorageHold.
+type StorageHold = ports.StorageHold
+
+// WithStorageHold wires the lock every use of the storage takes, so that a change of the Drive account cannot pass
+// an upload or pair a file's id with the other account; without it nothing is ever moving. Call it before Routes.
+func (m *Module) WithStorageHold(hold StorageHold) *Module {
+	m.files.SetHold(hold)
+	m.cases.SetHold(hold)
+	m.documents.SetHold(hold)
+	m.proposals.SetHold(hold)
+	m.polls.SetHold(hold)
+	return m
+}
+
+// MoveError is what CopyFiles returns when it cannot go on now; Code is one of the Move constants.
+type MoveError = app.MoveError
+
+const (
+	MoveSourceAccessLost   = app.MoveSourceAccessLost
+	MoveTargetAccessLost   = app.MoveTargetAccessLost
+	MoveTargetFull         = app.MoveTargetFull
+	MoveStorageUnavailable = app.MoveStorageUnavailable
+)
+
+// The methods below are identity's view of a change of the Drive account; all run on the transaction in ctx
+// (db.InAssociation).
+
+// StoredFiles is the number and size of the association's files, without those left behind.
+func (m *Module) StoredFiles(ctx context.Context, association uuid.UUID) (files int, bytes int64, err error) {
+	return m.moves.Total(ctx, association)
+}
+
+// MoveProgress reports what is copied and the files with a problem.
+func (m *Module) MoveProgress(ctx context.Context, association uuid.UUID) (drivemove.Progress, error) {
+	return m.moves.Progress(ctx, association)
+}
+
+// LeftFiles are the files earlier moves left behind in the accounts they moved from.
+func (m *Module) LeftFiles(ctx context.Context, association uuid.UUID) ([]drivemove.File, error) {
+	return m.moves.Left(ctx, association)
+}
+
+// LeaveFiles accepts that files with a problem stay behind in account.
+func (m *Module) LeaveFiles(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error {
+	return m.moves.Leave(ctx, association, files, account)
+}
+
+// ClearMove forgets every copy and problem, or with problemsOnly only the problems so that those files are tried
+// again. The files left behind stay, except those left in current, the connected account.
+func (m *Module) ClearMove(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error {
+	return m.moves.Clear(ctx, association, current, problemsOnly)
+}
+
+// SwitchFiles points the files at their copies and returns how many stay left in from; the transaction holds the lock
+// that keeps uploads out. drivemove.ErrFilesNotMoved when a file is neither copied nor left behind.
+func (m *Module) SwitchFiles(ctx context.Context, association uuid.UUID, from, to string) (left int, err error) {
+	return m.moves.Switch(ctx, association, from, to)
+}
+
+// CopyFiles copies the association's files from source to target; it opens its own transactions, so ctx carries
+// db.WithScope. still runs first in each writing one. See app.FileMoveService.CopyFiles for the errors.
+func (m *Module) CopyFiles(ctx context.Context, association uuid.UUID, source, target Files,
+	still func(context.Context) error,
+) error {
+	return m.moves.CopyFiles(ctx, association, source, target, still)
 }
 
 // DocumentReader asks a model what a document says.

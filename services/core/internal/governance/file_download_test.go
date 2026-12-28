@@ -144,6 +144,7 @@ func (d *driveFiles) Stat(_ context.Context, id string) (ports.FileStatus, error
 	return ports.FileStatus{StoredFile: ports.StoredFile{ID: id, Revision: "rev-" + id, SHA256: hex.EncodeToString(sum[:]), Size: int64(len(b)), MediaType: "application/pdf"}}, nil
 }
 
+func (d *driveFiles) CheckRoot(context.Context) error                             { return nil }
 func (d *driveFiles) TrashFolder(context.Context, []ports.Folder, []string) error { return nil }
 
 func (d *driveFiles) Upload(context.Context, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
@@ -151,6 +152,13 @@ func (d *driveFiles) Upload(context.Context, []ports.Folder, string, string, io.
 }
 func (d *driveFiles) SetReadOnly(context.Context, string) error { return nil }
 func (d *driveFiles) Untrash(context.Context, string) error     { return nil }
+func (d *driveFiles) ReserveID(context.Context) (string, error) { panic("unused") }
+func (d *driveFiles) Locate(context.Context, string) (string, []ports.Folder, error) {
+	panic("unused")
+}
+func (d *driveFiles) UploadAs(context.Context, string, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
+	panic("unused")
+}
 
 type downloadEnv struct {
 	srv                   *httptest.Server

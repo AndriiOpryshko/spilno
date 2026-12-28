@@ -36,6 +36,8 @@ schema diff empty except the column position of `accounts.association_id` after 
 | 23 | `NNNNN_index_files_association_id.sql` | second re-review follow-up (T114) | - | - (NO TRANSACTION) |
 | 24 | `NNNNN_create_association_requisites.sql` | T137 (live `00064`) | - | expand (new table) |
 | 25 | `NNNNN_create_change_records.sql` | change history (live `00073`) | - | expand (new table) |
+| 26 | `NNNNN_create_storage_moves.sql` | T138 (live `00075`) | - | expand (new table, new nullable column) |
+| 27 | `NNNNN_create_file_moves.sql` | T138 (live `00076`) | - | expand (new table) |
 
 The planned PR 3 was to ship together with the app change that connects as a login role in `spilno_app` and runs every
 association-scoped request through `platform/db.InAssociation` (ADR-0003); before that change, enabling

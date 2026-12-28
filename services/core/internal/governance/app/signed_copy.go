@@ -60,10 +60,11 @@ func (s *PollService) Lock(ctx context.Context, association, protocolID uuid.UUI
 ) (ports.SignedProtocol, error) {
 	none := ports.SignedProtocol{}
 	var (
-		was   signing
-		store ports.Files
-		by    uuid.UUID
-		media string
+		was     signing
+		store   ports.Files
+		account string
+		by      uuid.UUID
+		media   string
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
@@ -78,6 +79,9 @@ func (s *PollService) Lock(ctx context.Context, association, protocolID uuid.UUI
 		}
 		if !connected {
 			return &domain.DomainError{Code: domain.CodeDriveNotConnected}
+		}
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
+			return err
 		}
 		store, err = resolveFiles(ctx, s.files, association)
 		return err
@@ -97,6 +101,9 @@ func (s *PollService) Lock(ctx context.Context, association, protocolID uuid.UUI
 	record, cancel := context.WithTimeout(context.WithoutCancel(ctx), pdfRecordTimeout)
 	defer cancel()
 	err = db.InScope(record, func(ctx context.Context) error {
+		if err := holdSame(ctx, s.hold, association, account); err != nil {
+			return err
+		}
 		d := s.drafts
 		var err error
 		if by, err = d.member(ctx, association); err != nil {
@@ -369,6 +376,7 @@ func (s *PollService) Correct(ctx context.Context, association, protocolID uuid.
 		current ports.SignedSnapshot
 		payload domain.SignedPayload
 		store   ports.Files
+		account string
 		by      uuid.UUID
 		media   string
 	)
@@ -410,6 +418,9 @@ func (s *PollService) Correct(ctx context.Context, association, protocolID uuid.
 		if !connected {
 			return &domain.DomainError{Code: domain.CodeDriveNotConnected}
 		}
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
+			return err
+		}
 		store, err = resolveFiles(ctx, s.files, association)
 		return err
 	})
@@ -430,6 +441,12 @@ func (s *PollService) Correct(ctx context.Context, association, protocolID uuid.
 	defer cancel()
 	// No row lock: of two corrections of one version the unique index lets one in.
 	err = db.InScope(record, func(ctx context.Context) error {
+		// Only a new scan went to the storage: a correction of the facts alone is allowed during a move.
+		if scan != nil {
+			if err := holdSame(ctx, s.hold, association, account); err != nil {
+				return err
+			}
+		}
 		if err := read(ctx); err != nil {
 			return err
 		}

@@ -23,6 +23,7 @@ var signedCopyConflicts = map[string]string{
 	domain.CodeProtocolLocked:     "Протокол уже підписано.",
 	domain.CodeTransitionDenied:   "Знятий з розгляду протокол не можна підписати.",
 	domain.CodeSignedCopyChanged:  "Підписаний протокол щойно виправили: відкрийте його знову і повторіть.",
+	domain.CodeStorageMoving:      storageMovingDetail,
 	domain.CodeDriveNotConnected:  "Спершу підключіть сховище документів ОСББ: це може зробити будь-який член правління.",
 }
 

@@ -260,6 +260,7 @@ describe('«Завантажити підписаний скан» (AC-14, AC-34
     [409, 'governance.draft_revision_conflict'],
     [409, 'governance.transition_not_allowed'],
     [409, 'governance.drive_not_connected'],
+    [409, 'governance.storage_moving'],
     [422, 'governance.file_invalid'],
     [503, 'governance.storage_unavailable'],
   ])('words the refusal %i %s and keeps what was typed', async (status, code) => {
@@ -267,7 +268,8 @@ describe('«Завантажити підписаний скан» (AC-14, AC-34
     await openSign();
     await fillAll();
     fireEvent.click(submit());
-    const words = code === 'governance.drive_not_connected' ? uk.storage.notConnected : (t.refusal[code] ?? uk.protocolPage.refusal[code]!);
+    const shared: Record<string, string> = { 'governance.drive_not_connected': uk.storage.notConnected, 'governance.storage_moving': uk.storage.moving };
+    const words = shared[code] ?? t.refusal[code] ?? uk.protocolPage.refusal[code]!;
     expect(await form().findByText(words)).toBeInTheDocument();
     expect(count(t.for)).toHaveValue(2);
     expect(person('Test User One')).toBeChecked();
@@ -514,6 +516,17 @@ describe('«Виправити скан чи дані» (AC-136, AC-137, AC-141)
     reason('Причина');
     fireEvent.click(submit());
     expect(await form().findByText(t.cutUnchanged)).toBeInTheDocument();
+  });
+
+  it.each([[409, 'governance.storage_moving']])('words the refusal %i %s and keeps what was typed', async (status, code) => {
+    save = () => problem(status, code);
+    await openCorrect();
+    reason('Причина');
+    choose();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    fireEvent.click(submit());
+    expect(await form().findByText(uk.storage.moving)).toBeInTheDocument();
+    expect(form().getByRole('textbox', { name: t.reason })).toHaveValue('Причина');
   });
 
   it('words a validator 422 on the reason and keeps the values', async () => {

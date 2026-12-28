@@ -29,6 +29,7 @@ type PollService struct {
 	requisites ports.AssociationRequisites // wired by SetRequisites
 	registry   ports.RegistryReader        // the signed snapshots
 	reader     ports.DocumentReader        // nil while the check of a scan is off
+	hold       ports.StorageHold
 }
 
 func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter, registry ports.RegistryReader) *PollService {
@@ -37,6 +38,9 @@ func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter, registr
 
 // SetFiles wires the storage the PDF goes to; call it before serving.
 func (s *PollService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// SetHold wires the lock on the storage connection; call it before serving.
+func (s *PollService) SetHold(hold ports.StorageHold) { s.hold = hold }
 
 // SetRequisites wires who knows the association's requisites; call it before serving.
 func (s *PollService) SetRequisites(requisites ports.AssociationRequisites) {
@@ -51,6 +55,7 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 	var (
 		content domain.Printed
 		store   ports.Files
+		account string
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		d := s.drafts
@@ -67,6 +72,9 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 			return err
 		}
 		if content, err = s.content(ctx, association, rec); err != nil {
+			return err
+		}
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
 			return err
 		}
 		store, err = resolveFiles(ctx, s.files, association)
@@ -102,7 +110,7 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 	}
 	rows, cancelRows := context.WithTimeout(detached, pdfRecordTimeout)
 	defer cancelRows()
-	out, by, err := s.open(rows, association, round, content)
+	out, by, err := s.open(rows, association, account, round, content)
 	if err != nil {
 		removeOrphan(ctx, store, stored.ID, err)
 		return ProtocolView{}, err
@@ -127,11 +135,15 @@ func upload(ctx context.Context, store ports.Files, protocol uuid.UUID, date tim
 
 // open records the preview and the round in one transaction, when what was printed is still what the protocol says.
 // The locks are taken in the order of every writer: the meeting, the documents by id, the protocol.
-func (s *PollService) open(ctx context.Context, association uuid.UUID, round ports.NewPollRound, printed domain.Printed,
+func (s *PollService) open(ctx context.Context, association uuid.UUID, account string, round ports.NewPollRound,
+	printed domain.Printed,
 ) (out ProtocolView, by uuid.UUID, err error) {
 	d := s.drafts
 	changed := &domain.DomainError{Code: domain.CodeRevisionConflict}
 	err = db.InScope(ctx, func(ctx context.Context) error {
+		if err := holdSame(ctx, s.hold, association, account); err != nil {
+			return err
+		}
 		rec, err := d.record(ctx, association, round.Copy.ProtocolID)
 		if err != nil {
 			return err

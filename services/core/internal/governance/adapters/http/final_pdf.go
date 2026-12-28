@@ -22,6 +22,7 @@ var finalConflicts = map[string]string{
 	domain.CodePollNotOpen:         "Це голосування вже не триває.",
 	domain.CodeProtocolNumberTaken: "Цей номер зайнятий: його має інший протокол.",
 	domain.CodeRenumberingChanged:  "Протоколи щойно змінилися: перегляньте новий список номерів.",
+	domain.CodeStorageMoving:       storageMovingDetail,
 	domain.CodeDriveNotConnected:   "Спершу підключіть сховище документів ОСББ: це може зробити будь-який член правління.",
 }
 

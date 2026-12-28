@@ -864,6 +864,26 @@ describe('deleting a document', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('шаблон рішень');
   });
 
+  it('words a delete refused because the files are being moved', async () => {
+    await openCard();
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === 'DELETE' ? Promise.resolve(problem(409, 'governance.storage_moving')) : fakeApi(url, init)));
+    await remove();
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.storage.moving);
+  });
+
+  it('keeps delete and split off with the reason while the files are being moved', async () => {
+    documents = { [v2]: document(v2, { card: card(), reading: reading({ page_count: 2, parts: [1, 2].map((n) => ({ ...reading(), first_page: n, last_page: n, amounts_issue: null })) }) }) };
+    vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
+      String(url).endsWith('/storage-connection') ? Promise.resolve(json(200, { move: { state: 'running' } })) : fakeApi(url, init)));
+    await openCard();
+    await waitFor(() => expect(screen.getByRole('button', { name: uk.documents.delete })).toHaveAttribute('aria-disabled', 'true'));
+    expect(screen.getByRole('button', { name: uk.documents.delete })).toHaveAccessibleDescription(uk.storage.moving);
+    const split = screen.getByRole('button', { name: t.parts.split });
+    expect(split).toBeDisabled();
+    expect(split).toHaveAccessibleDescription(uk.storage.moving);
+  });
+
   it('keeps the dialog with the reason open when the refreshed card turns out to be in use', async () => {
     await openCard();
     vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
@@ -1444,6 +1464,7 @@ describe('a file with several documents (AC-78–AC-81)', () => {
   });
 
   it.each([
+    [409, 'governance.storage_moving', undefined, uk.storage.moving, false],
     [409, 'governance.document_not_splittable', undefined, s.refusal['governance.document_not_splittable']!, false],
     [409, 'governance.document_superseded', undefined, s.refusal['governance.document_superseded']!, true],
     [409, 'governance.document_in_text', undefined, s.refusal['governance.document_in_text']!, false],

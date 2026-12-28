@@ -17,7 +17,7 @@ var ChangeFields = []string{
 	"has_managing_company", "managing_company_name", "managing_company_edrpou", "contract_document",
 	"company_manages_fund", "agreement_document", "agreement_signed_on", "service_fee_kopiyky",
 	"fund_name", "fund_iban", "fund_bank_name", "contribution_kopiyky",
-	"storage_account",
+	"storage_account", "storage_move_to", "files_left_behind",
 	"meeting_form", "signers", "register_start_number",
 	"full_name", "sign_in_email", "position", "term_start", "term_end",
 	"file_name", "split_into", "kind", "number", "document_date", "counterparty", "counterparty_code", "subject",

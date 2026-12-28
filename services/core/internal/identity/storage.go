@@ -27,6 +27,9 @@ type StorageConnectionConfig struct {
 	Members app.StorageMembers
 	// PersonalAccount is the one member address allowed to hold the storage (repo ADR 0006); empty: none.
 	PersonalAccount string
+	// ReplaceAtOnce is for a storage whose files do not depend on the account (development's in-memory one): another
+	// account replaces the connection instead of proposing a move of the files.
+	ReplaceAtOnce bool
 }
 
 // EnableStorageConnection turns the storage connection operations on. It needs EnableGoogle first;
@@ -36,7 +39,10 @@ func (m *Module) EnableStorageConnection(cfg StorageConnectionConfig) {
 		return
 	}
 	m.storage = app.NewStorageConnections(
-		googleConsent{cfg.Consent}, scopedMembers{m.pool, cfg.Members}, m.google.connections, postgres.NewGoogleConnections(m.pool))
+		googleConsent{cfg.Consent}, scopedMembers{m.pool, cfg.Members}, m.google.connections, postgres.NewGoogleConnections(m.pool), postgres.NewStorageMoves(m.pool))
+	if cfg.ReplaceAtOnce {
+		m.storage.ReplaceAtOnce()
+	}
 	m.storage.AllowPersonal(cfg.PersonalAccount)
 	m.storage.SetClock(m.now)
 	m.storage.SetTransactor(db.InScope)

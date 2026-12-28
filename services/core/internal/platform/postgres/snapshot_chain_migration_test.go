@@ -13,7 +13,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/migrations"
 )
 
-// AC-136, AC-137 (ADR-0026): 00075-00080 go onto a signed snapshot and back while there is no correction; then one
+// AC-136, AC-137 (ADR-0026): 00077-00082 go onto a signed snapshot and back while there is no correction; then one
 // protocol has one first snapshot and each version one replacement, and a correction keeps the old key from returning.
 func TestSnapshotChainMigrations(t *testing.T) {
 	ctx := context.Background()
@@ -24,8 +24,8 @@ func TestSnapshotChainMigrations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("goose provider: %v", err)
 	}
-	if _, err := provider.DownTo(ctx, 74); err != nil {
-		t.Fatalf("down to 74: %v", err)
+	if _, err := provider.DownTo(ctx, 76); err != nil {
+		t.Fatalf("down to 76: %v", err)
 	}
 	for _, q := range []string{
 		`INSERT INTO board_members (id, association_id) VALUES ('` + member + `', '` + assoc + `')`,
@@ -42,7 +42,7 @@ func TestSnapshotChainMigrations(t *testing.T) {
 	}
 	for _, step := range []func() error{
 		func() error { _, err := provider.Up(ctx); return err },
-		func() error { _, err := provider.DownTo(ctx, 74); return err },
+		func() error { _, err := provider.DownTo(ctx, 76); return err },
 		func() error { _, err := provider.Up(ctx); return err },
 	} {
 		if err := step(); err != nil {
@@ -68,7 +68,7 @@ func TestSnapshotChainMigrations(t *testing.T) {
 		t.Fatalf("a correction: %v", err)
 	}
 	refused("a second replacement of one version", "uq_protocol_snapshots_replaces", add(snapshot))
-	if _, err := provider.DownTo(ctx, 74); err == nil {
+	if _, err := provider.DownTo(ctx, 76); err == nil {
 		t.Error("down with a correction succeeded, want the old unique key to refuse")
 	}
 }

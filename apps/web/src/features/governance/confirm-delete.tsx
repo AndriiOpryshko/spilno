@@ -26,7 +26,7 @@ interface ConfirmDeleteProps {
   onConfirm: () => void;
   onClose: () => void;
   /** For a confirmation that is not a deletion. */
-  words?: { confirm: string; deleting: string };
+  words?: { confirm: string; deleting: string; cancel?: string };
 }
 
 function refusalText(error: unknown, refusals: ConfirmDeleteProps['refusals']) {
@@ -71,7 +71,7 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, er
           {error ? <InlineAlert title={refusalText(error, refusals)} /> : null}
           <DialogFooter>
             <Button variant="outline" disabled={pending} onClick={close}>
-              {t.cancel}
+              {words.cancel ?? t.cancel}
             </Button>
             <Button variant="destructive" disabled={pending} onClick={onConfirm}>
               {pending ? words.deleting : words.confirm}

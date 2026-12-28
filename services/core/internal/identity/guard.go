@@ -189,19 +189,22 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 }
 
 // namedOperations are the operations the decision table tells apart, by method and route: the three a disabled
-// association still serves and the eight the admin off the board may run.
+// association still serves and the eleven the admin off the board may run.
 var namedOperations = map[string]string{
-	"POST /governance/associations/{association_id}/board-members":                   "createBoardMember",
-	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":  "updateBoardMember",
-	"GET /identity/associations/{association_id}/storage-connection/authorization":   "startStorageConnection",
-	"POST /identity/associations/{association_id}/storage-connection":                "completeStorageConnection",
-	"PUT /governance/associations/{association_id}/settings":                         "saveAssociationSettings",
-	"PUT /identity/associations/{association_id}":                                    "updateAssociation",
-	"PUT /identity/associations/{association_id}/requisites":                         "updateAssociationRequisites",
-	"PUT /finance/associations/{association_id}/fund":                                "updateAssociationFund",
-	"GET /governance/associations/{association_id}/registry/decisions":               "searchRegistry",
-	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}": "getSignedProtocol",
-	"GET /governance/associations/{association_id}/files/{file_id}":                  "downloadFile",
+	"POST /governance/associations/{association_id}/board-members":                    "createBoardMember",
+	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":   "updateBoardMember",
+	"GET /identity/associations/{association_id}/storage-connection/authorization":    "startStorageConnection",
+	"POST /identity/associations/{association_id}/storage-connection":                 "completeStorageConnection",
+	"POST /identity/associations/{association_id}/storage-connection/move":            "startStorageMove",
+	"DELETE /identity/associations/{association_id}/storage-connection/move":          "cancelStorageMove",
+	"POST /identity/associations/{association_id}/storage-connection/move/completion": "completeStorageMove",
+	"PUT /governance/associations/{association_id}/settings":                          "saveAssociationSettings",
+	"PUT /identity/associations/{association_id}":                                     "updateAssociation",
+	"PUT /identity/associations/{association_id}/requisites":                          "updateAssociationRequisites",
+	"PUT /finance/associations/{association_id}/fund":                                 "updateAssociationFund",
+	"GET /governance/associations/{association_id}/registry/decisions":                "searchRegistry",
+	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}":  "getSignedProtocol",
+	"GET /governance/associations/{association_id}/files/{file_id}":                   "downloadFile",
 }
 
 // outsideIOOperations are the operations that talk to an outside service (file storage, the Google
@@ -218,14 +221,18 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
 	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                             true, // startPollRound
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/check":                       true, // checkSignedCopy
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/corrections":                 true, // correctSignedCopy
-	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish":       true, // finishPollRound
-	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                                   true, // setProtocolNumber
-	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                                     true, // setProtocolDate
-	"POST /governance/associations/{association_id}/protocols/renumbering":                                           true, // renumberProtocols
+	// The three open their own transactions; start and completion wake the runner after the commit.
+	"POST /identity/associations/{association_id}/storage-connection/move":                                     true, // startStorageMove
+	"DELETE /identity/associations/{association_id}/storage-connection/move":                                   true, // cancelStorageMove
+	"POST /identity/associations/{association_id}/storage-connection/move/completion":                          true, // completeStorageMove
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                       true, // startPollRound
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                       true, // lockProtocolWithSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish": true, // finishPollRound
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                             true, // setProtocolNumber
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                               true, // setProtocolDate
+	"POST /governance/associations/{association_id}/protocols/renumbering":                                     true, // renumberProtocols
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/check":                 true, // checkSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/corrections":           true, // correctSignedCopy
 }
 
 func routePattern(r *http.Request) string {

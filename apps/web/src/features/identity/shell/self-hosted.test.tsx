@@ -91,7 +91,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
     return json(200, { items, next_cursor: null });
   }
   if (path === `/api/identity/associations/${association}`) return json(200, { id: association, ...card, state: 'connected', head_full_name: null, connected_by_hand: false, history: [] });
-  if (path.endsWith('/storage-connection')) return json(200, { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null });
+  if (path.endsWith('/storage-connection')) return json(200, { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null, move: null, left_files: [], moved_from_account_email: null });
   if (path === `${gov}/board-members`) return json(200, { items: [member(person, 'Перша Особа', 'member'), member(auditor, 'Ревізор Тестовий', 'auditor')], next_cursor: null });
   if (path === `${gov}/protocols`) return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: 'draft', revision: 1, number: null, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ліфт'] }], next_cursor: null });
   if (path === `${gov}/protocols/${protocolId}`) return json(200, protocol);
@@ -653,7 +653,8 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.decisionTemplates.title]);
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
-    expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);
+    // The storage is read by the layout's notice of a move only (AC-62); nothing of the other settings.
+    expect(calls.filter((c) => /identity\/associations\//.test(c) && !c.endsWith('/storage-connection'))).toEqual([]);
   });
 });
 

@@ -884,6 +884,7 @@ describe('the number (AC-101)', () => {
   });
 
   it.each([
+    [409, 'governance.storage_moving', t.refusal['governance.storage_moving']!],
     [409, 'governance.transition_not_allowed', t.number.refusal['governance.transition_not_allowed']!],
     [409, 'governance.protocol_locked', t.refusal['governance.protocol_locked']!],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
@@ -993,6 +994,7 @@ describe('«Сформувати PDF і почати голосування» (A
   });
 
   it.each([
+    [409, 'governance.storage_moving', t.refusal['governance.storage_moving']!],
     [409, 'governance.draft_incomplete', p.refusal['governance.draft_incomplete']!],
     [409, 'governance.draft_revision_conflict', p.refusal['governance.draft_revision_conflict']!],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
@@ -1311,6 +1313,7 @@ describe('«Завершити голосування» (AC-115, AC-104, AC-106)
   });
 
   it.each([
+    [409, 'governance.storage_moving', t.refusal['governance.storage_moving']!],
     [409, 'governance.poll_not_open', t.finish.refusal['governance.poll_not_open']!],
     [409, 'governance.draft_revision_conflict', t.finish.refusal['governance.draft_revision_conflict']!],
     [409, 'governance.transition_not_allowed', t.finish.refusal['governance.transition_not_allowed']!],
@@ -1462,6 +1465,7 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
   });
 
   it.each([
+    [409, 'governance.storage_moving', t.refusal['governance.storage_moving']!],
     [409, 'governance.transition_not_allowed', t.date.refusal['governance.transition_not_allowed']!],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
     [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],

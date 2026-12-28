@@ -59,6 +59,8 @@ func financeOf(pool *pgxpool.Pool, cfg finance.Config, gov *governance.Module) *
 // serve through it too, so none of the wiring can be left out unnoticed.
 func serveContexts(r chi.Router, pool *pgxpool.Pool, idm *identity.Module, gov *governance.Module, fin finance.Config) error {
 	idm.RecordChanges(gov.RecordChange)
+	// Whatever uses the storage holds it against a change of the Drive account (repo ADR 0011).
+	gov.WithStorageHold(idm.HoldStorage)
 	var routeErr error
 	r.Group(func(r chi.Router) {
 		r.Use(idm.Guard(rosterOf{gov}))
@@ -133,6 +135,39 @@ func checkDevShims(cfg config.Config) error {
 // connection or no folder yet.
 func driveFiles(idm *identity.Module, apiURL, uploadURL string) governance.FilesResolver {
 	return governance.NewDriveResolver(idm, identity.ErrGoogleNotConnected, apiURL, uploadURL)
+}
+
+// moveDriveTimeout bounds one request to Drive of a move, which nobody waits for.
+const moveDriveTimeout = 10 * time.Minute
+
+// storageCopier is what the runner of the storage moves calls: it copies the files from the connected account's
+// Drive to the move's one.
+func storageCopier(idm *identity.Module, gov *governance.Module, apiURL, uploadURL string) identity.CopyFiles {
+	slow := governance.WithDriveTimeout(moveDriveTimeout)
+	source := governance.NewDriveResolver(idm, identity.ErrGoogleNotConnected, apiURL, uploadURL, slow)
+	target := governance.NewDriveResolver(idm.StorageMoveTarget(), identity.ErrGoogleNotConnected, apiURL, uploadURL, slow)
+	return func(ctx context.Context, association uuid.UUID, still func(context.Context) error) (string, error) {
+		from, err := source(ctx, association)
+		if errors.Is(err, identity.ErrGoogleTokenUnreadable) || err == nil && from == nil {
+			return governance.MoveSourceAccessLost, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		to, err := target(ctx, association)
+		if errors.Is(err, identity.ErrGoogleTokenUnreadable) || err == nil && to == nil {
+			return governance.MoveTargetAccessLost, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		err = gov.CopyFiles(ctx, association, from, to, still)
+		if stop, ok := errors.AsType[*governance.MoveError](err); ok {
+			slog.WarnContext(ctx, "storage move stopped", "association_id", association, "file_id", stop.FileID, "code", stop.Code)
+			return stop.Code, nil
+		}
+		return "", err
+	}
 }
 
 // wireGoogle turns the Google connection and the storage connection operations on when the
@@ -365,6 +400,8 @@ func run() error {
 		idm.EnableStorageConnection(identity.StorageConnectionConfig{
 			Consent: google.DevConsent{ReturnURL: cfg.WebOrigin + "/storage/callback", Account: "osbb-storage@example.test"},
 			Members: gov,
+			// The in-memory storage has no accounts, so there is nothing to move and no runner.
+			ReplaceAtOnce: true,
 		})
 	}
 	for _, m := range []module{system.New(pool)} {
@@ -381,6 +418,16 @@ func run() error {
 		return err
 	}
 	purgeHistory(ctx, pool, gov)
+	if wired && !cfg.DevStorage {
+		// Deferred after pool.Close, so it runs before: the pool outlives the runner.
+		moveCtx, stopMoves := context.WithCancel(ctx)
+		moved := make(chan struct{})
+		go func() {
+			defer close(moved)
+			idm.RunStorageMoves(moveCtx, storageCopier(idm, gov, gcfg.DriveAPIURL, gcfg.DriveUploadURL))
+		}()
+		defer func() { stopMoves(); <-moved }()
+	}
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

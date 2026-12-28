@@ -1,0 +1,300 @@
+{
+  "slug": "web-navigation",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "retrospective": true,
+  "sources": [
+    "PR #90",
+    "PR #98",
+    "PR #102"
+  ],
+  "updated_at": "2026-12-28",
+  "tasks": [
+    {
+      "id": "WN1",
+      "title": "Show a header with links and a way back outside an association",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "adrs": [
+        "association-onboarding/0001"
+      ],
+      "errors": [
+        "identity.not_operator"
+      ],
+      "dod": "Links by role and no header on the sign-in page: `site-header.test.tsx`. «Назад» leads to the list, not to the browser history: `settings-shell.test.tsx` «keeps `from` across the tabs, into a record and back». PR #90: `eslint` and `tsc` of the web part, 576 unit and 119 story tests passed. Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/site-header.tsx",
+        "apps/web/src/features/identity/shell/site-header.test.tsx",
+        "apps/web/src/routes/__root.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a0afa9d"
+      ]
+    },
+    {
+      "id": "WN2",
+      "title": "Open the association menu on a phone and link the brand to the entry page",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-04"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "The phone menu opens the same links after «Головна»: `shell.test.tsx`, story `Mobile`. PR #90: the phone menu was also checked by hand in a browser. Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/components/app-shell-layout.stories.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a0afa9d",
+        "a7287c2"
+      ]
+    },
+    {
+      "id": "WN3",
+      "title": "End the session with «Вийти» and leave nothing on the screen",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "WN1",
+        "WN2"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-06"
+      ],
+      "adrs": [
+        "board-protocol/0003"
+      ],
+      "errors": [
+        "identity.session_required"
+      ],
+      "dod": "204 and 401 load the sign-in page anew, also when the button is gone: `site-header.test.tsx`. A failure keeps the person on the page with an alert: `site-header.test.tsx`, story `Mobile`. PR #90: browser back after sign-out showed no association data, a manual check in Chromium. Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/sign-out-button.tsx",
+        "apps/web/src/features/identity/shell/site-header.test.tsx",
+        "apps/web/src/routes/o.$associationId.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a0afa9d",
+        "a7287c2"
+      ]
+    },
+    {
+      "id": "WN4",
+      "title": "Wait for fresh memberships before leaving the entry page",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "WN1"
+      ],
+      "acs": [
+        "AC-07"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "`entry-page.test.tsx` «leads a newly accepted person into their association, not back to the заявки». Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/routes/index.tsx",
+        "apps/web/src/features/identity/shell/entry-page.test.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "fa84609"
+      ]
+    },
+    {
+      "id": "WN5",
+      "title": "Gather settings, заявки and the оператор's section in one frame with tabs",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "WN1",
+        "WN3"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-09",
+        "AC-10"
+      ],
+      "adrs": [
+        "association-onboarding/0001",
+        "association-onboarding/0002",
+        "association-onboarding/0009"
+      ],
+      "errors": [
+        "identity.not_operator"
+      ],
+      "dod": "Tabs per person, the active tab, `from`: `settings-shell.test.tsx`. Stories `Member`, `Operator`, `WithoutAssociation` in `settings-shell.stories.tsx`. PR #98 on `bdb98b2`: `mise run lint` and `mise run test` passed. Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/settings-shell.tsx",
+        "apps/web/src/features/identity/shell/settings-shell.test.tsx",
+        "apps/web/src/features/identity/shell/settings-shell.stories.tsx",
+        "apps/web/src/routes/applications.tsx",
+        "apps/web/src/routes/operator.tsx",
+        "apps/web/src/routes/o.$associationId.tsx"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "9c13c69"
+      ]
+    },
+    {
+      "id": "WN6",
+      "title": "Keep only daily work in the association menu",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "WN2",
+        "WN5"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "`shell.test.tsx` «holds the daily sections and «Налаштування», nothing else, after the link home». Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/components/app-shell.stories.tsx",
+        "apps/web/src/features/identity/shell/shell.test.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "9c13c69"
+      ]
+    },
+    {
+      "id": "WN7",
+      "title": "Close the gaps found in the review of the settings area",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "WN4",
+        "WN5"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-07",
+        "AC-11"
+      ],
+      "adrs": [],
+      "errors": [
+        "identity.not_current_member"
+      ],
+      "dod": "`settings-shell.test.tsx`: «a change of `kind` on /applications/new», «a person approved while the list of their memberships is cached empty». `site-header.test.tsx` «stays on an unknown address, so a signed-in person has a way out». Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/features/identity/applications/filing-form.tsx",
+        "apps/web/src/routes/o.$associationId.tsx",
+        "apps/web/src/features/identity/shell/settings-shell.tsx",
+        "apps/web/src/features/identity/shell/site-header.tsx",
+        "apps/web/src/features/identity/shell/settings-shell.test.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "fc95f39"
+      ]
+    },
+    {
+      "id": "WN8",
+      "title": "Lead the e2e suite and the parent test plan through the new places of the links",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "identity",
+      "deps": [
+        "WN5",
+        "WN6",
+        "WN7"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "PR #90: the full Playwright suite, 40 passed, on a throwaway database. PR #98 on `bdb98b2`: 43 of 43 with one worker on a throwaway database. Command: `mise run e2e`.",
+      "files_hint": [
+        "apps/web/e2e/support.ts",
+        "apps/web/e2e/access.spec.ts",
+        "apps/web/e2e/association-support.ts",
+        "apps/web/e2e/protocol-draft.spec.ts",
+        "apps/web/e2e/refusals.spec.ts",
+        "docs/features/association-onboarding/test-plan.md"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a0afa9d",
+        "9c13c69",
+        "8e9be2e",
+        "fc95f39",
+        "bdb98b2"
+      ]
+    },
+    {
+      "id": "WN9",
+      "title": "Make «Пошук і команди» open pages, protocols and documents and start a protocol",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "WN6"
+      ],
+      "acs": [
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "`command-search.test.tsx`: opening, finding, failure, and «Новий протокол» for the board only. PR #102: `mise run lint`, 662 web tests and 93 story tests passed; checked by hand at 1280 and 375 px. Command: `pnpm --filter @spilno/web test`.",
+      "files_hint": [
+        "apps/web/src/features/governance/command-search.tsx",
+        "apps/web/src/features/governance/command-search.test.tsx",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/routes/o.$associationId.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "3095687"
+      ]
+    }
+  ]
+}

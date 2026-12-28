@@ -257,12 +257,12 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
       </section>
 
       {voting && isUnknownOutcome(pdf.error) && <InlineAlert title={t.beforePdf.cutVoting} />}
-      {!voting && <Refused error={vote.error} onRetry={vote.reset} />}
+      {!voting && <Refused dismissible error={vote.error} onRetry={vote.reset} />}
       {/* A refused action whose button or window is gone with the state it needed. A lost answer is not a refusal. */}
-      {!draft && !isUnknownOutcome(pdf.error) && <FinalRefused associationId={associationId} error={pdf.error} onRetry={pdf.reset} words={t.beforePdf.refusal} />}
-      {!voting && !isUnknownOutcome(finish.error) && <FinalRefused associationId={associationId} error={finish.error} onRetry={finish.reset} words={t.finish.refusal} />}
-      {!signing && refused && <FinalRefused associationId={associationId} error={refused.error} onRetry={() => setRefused(undefined)} words={refused.words} />}
-      {!polled && !isUnknownOutcome(back.error) && <Refused error={back.error} onRetry={back.reset} words={returnRefusals} />}
+      {!draft && !isUnknownOutcome(pdf.error) && <FinalRefused dismissible associationId={associationId} error={pdf.error} onRetry={pdf.reset} words={t.beforePdf.refusal} />}
+      {!voting && !isUnknownOutcome(finish.error) && <FinalRefused dismissible associationId={associationId} error={finish.error} onRetry={finish.reset} words={t.finish.refusal} />}
+      {!signing && refused && <FinalRefused dismissible associationId={associationId} error={refused.error} onRetry={() => setRefused(undefined)} words={refused.words} />}
+      {!polled && !isUnknownOutcome(back.error) && <Refused dismissible error={back.error} onRetry={back.reset} words={returnRefusals} />}
       {polled && isUnknownOutcome(finish.error) && <InlineAlert title={voting ? t.finish.cutOpen : t.finish.cutDone} />}
       {signing && <OutOfOrder associationId={associationId} />}
 

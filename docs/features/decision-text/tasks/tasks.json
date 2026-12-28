@@ -1,0 +1,426 @@
+{
+  "slug": "decision-text",
+  "generated_by": "ao-break-tasks (retrospective)",
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "DT1",
+      "title": "Add the contract and tables of proposed texts, drop the conversation",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-18"
+      ],
+      "adrs": [
+        "0023",
+        "0015"
+      ],
+      "errors": [],
+      "dod": "mise run migrate:new made the five files; TestProposalMigrationsKeepTexts takes a filled database down to 63 and up again with every old column unchanged.",
+      "files_hint": [
+        "services/core/migrations/00067_create_decision_templates.sql",
+        "services/core/migrations/00068_create_decision_proposals.sql",
+        "services/core/migrations/00069_add_agenda_item_versions_report_motion.sql",
+        "services/core/migrations/00070_index_agenda_item_versions_proposal.sql",
+        "services/core/migrations/00071_add_counterparty_code.sql",
+        "services/core/api/openapi.yaml"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "2ac3058",
+        "ae1a1cb"
+      ]
+    },
+    {
+      "id": "DT2",
+      "title": "Keep the counterparty's ЄДРПОУ on a document card",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "governance",
+      "deps": [
+        "DT1"
+      ],
+      "acs": [
+        "AC-19"
+      ],
+      "adrs": [
+        "0023"
+      ],
+      "errors": [],
+      "dod": "go test ./internal/governance/...: TestCounterpartyCode, TestReadingCounterpartyCode and TestDocumentCardCounterpartyCode pass.",
+      "files_hint": [
+        "services/core/internal/governance/domain/document_card.go",
+        "services/core/internal/governance/domain/document_reading.go",
+        "services/core/internal/governance/adapters/gemini/prompt.go",
+        "services/core/internal/governance/adapters/postgres/documents.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "d92c83d"
+      ]
+    },
+    {
+      "id": "DT3",
+      "title": "Store three texts of an item and sums computed from cards",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "governance",
+      "deps": [
+        "DT1"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-18"
+      ],
+      "adrs": [
+        "0011",
+        "0020",
+        "0023"
+      ],
+      "errors": [
+        "governance.document_in_text"
+      ],
+      "dod": "go test ./internal/governance/...: TestComputeSum over computed_sums.json, TestThreeTexts, TestADocumentOfAnyTextStays and TestBeforePDFOfThreeTexts pass.",
+      "files_hint": [
+        "services/core/internal/governance/domain/computed.go",
+        "services/core/internal/governance/domain/decision_text.go",
+        "services/core/internal/governance/domain/readiness.go",
+        "services/core/internal/governance/app/protocol_page.go",
+        "services/core/internal/governance/domain/testdata/computed_sums.json"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0368403"
+      ]
+    },
+    {
+      "id": "DT4",
+      "title": "Keep decision templates of an association",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "DT1",
+        "DT3"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-10",
+        "AC-16"
+      ],
+      "adrs": [
+        "0023",
+        "0015"
+      ],
+      "errors": [
+        "governance.template_conflict",
+        "governance.template_limit_reached",
+        "governance.document_in_use",
+        "identity.board_only",
+        "identity.not_current_member"
+      ],
+      "dod": "go test ./internal/governance/...: the TestDecisionTemplate* tests pass; every query filters by association_id.",
+      "files_hint": [
+        "services/core/internal/governance/app/templates.go",
+        "services/core/internal/governance/domain/decision_template.go",
+        "services/core/internal/governance/ports/templates.go",
+        "services/core/internal/governance/adapters/postgres/templates.go",
+        "services/core/internal/governance/adapters/postgres/queries/decision_templates.sql",
+        "services/core/internal/governance/adapters/http/templates.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "d16caa0"
+      ]
+    },
+    {
+      "id": "DT5",
+      "title": "Ask Gemini for item texts and check its answer",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "governance",
+      "deps": [
+        "DT3"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04",
+        "AC-06",
+        "AC-17"
+      ],
+      "adrs": [
+        "0021",
+        "0023"
+      ],
+      "errors": [],
+      "dod": "go test ./internal/governance/...: TestCheckAnswerPieces, TestTypedFacts and TestWriteRequestHoldsOnlyWhatIsAllowed pass; TestProposeByHand is skipped without a key and a folder.",
+      "files_hint": [
+        "services/core/internal/governance/domain/proposal.go",
+        "services/core/internal/governance/domain/typed_facts.go",
+        "services/core/internal/governance/ports/writer.go",
+        "services/core/internal/governance/adapters/gemini/writer.go",
+        "services/core/internal/governance/adapters/gemini/writer_prompt.go",
+        "services/core/internal/governance/adapters/readerfake/writer.go",
+        "services/core/internal/governance/adapters/gemini/propose_eval_test.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "82df45c",
+        "1fd4a07"
+      ]
+    },
+    {
+      "id": "DT6",
+      "title": "Propose, refine, reject and apply the texts of an item",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "DT4",
+        "DT5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-07",
+        "AC-08",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-20",
+        "AC-22",
+        "AC-23"
+      ],
+      "adrs": [
+        "0021",
+        "0023",
+        "0015"
+      ],
+      "errors": [
+        "governance.proposal_in_progress",
+        "governance.proposal_outdated",
+        "governance.proposal_input_invalid",
+        "governance.reading_limit_reached",
+        "governance.reading_unavailable",
+        "governance.reading_refused",
+        "governance.storage_unavailable",
+        "governance.drive_not_connected",
+        "governance.transition_not_allowed",
+        "governance.draft_revision_conflict",
+        "identity.board_only",
+        "identity.not_current_member"
+      ],
+      "dod": "go test ./internal/governance/...: the tests of item_proposals_test.go pass; every query filters by association_id.",
+      "files_hint": [
+        "services/core/internal/governance/app/proposals.go",
+        "services/core/internal/governance/adapters/http/proposals.go",
+        "services/core/internal/governance/adapters/postgres/protocols.go",
+        "services/core/internal/governance/adapters/postgres/queries/proposals.sql",
+        "services/core/internal/identity/guard.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "63fb8fb"
+      ]
+    },
+    {
+      "id": "DT7",
+      "title": "Edit three texts of an item and the ЄДРПОУ in the web",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "DT2",
+        "DT3"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-18",
+        "AC-19"
+      ],
+      "adrs": [
+        "0020",
+        "0023"
+      ],
+      "errors": [
+        "governance.document_in_text"
+      ],
+      "dod": "pnpm --filter @spilno/web test: computed.test.ts reads the same table as Go, tokens.test.ts and protocol-page.test.tsx pass; story ThreeTexts passes a11y.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/decision-text.tsx",
+        "apps/web/src/features/governance/protocols/computed-sum.tsx",
+        "apps/web/src/features/governance/protocols/computed.ts",
+        "apps/web/src/features/governance/protocols/tokens.ts",
+        "apps/web/src/features/governance/documents/card-form.tsx",
+        "apps/web/src/features/governance/documents/amounts.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "cc681a1"
+      ]
+    },
+    {
+      "id": "DT8",
+      "title": "Manage templates and show the proposal beside the person's text",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "DT6",
+        "DT7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-06",
+        "AC-07",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-15",
+        "AC-16",
+        "AC-20",
+        "AC-22"
+      ],
+      "adrs": [
+        "0023"
+      ],
+      "errors": [
+        "governance.proposal_outdated",
+        "governance.template_conflict"
+      ],
+      "dod": "pnpm --filter @spilno/web test: proposal.test.tsx and decision-templates.test.tsx pass; us17-propose-texts.spec.ts green in CI.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/ask-proposal.tsx",
+        "apps/web/src/features/governance/protocols/proposal.tsx",
+        "apps/web/src/features/governance/protocols/agenda-item.tsx",
+        "apps/web/src/features/governance/settings/decision-templates.tsx",
+        "apps/web/src/features/governance/settings/template-form.tsx",
+        "apps/web/e2e/us17-propose-texts.spec.ts",
+        "docs/privacy.md"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "3d4df8b",
+        "65f6eaa",
+        "55f27cc"
+      ]
+    },
+    {
+      "id": "DT9",
+      "title": "Close what the review and the first hand run found",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "DT6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-04",
+        "AC-06",
+        "AC-20"
+      ],
+      "adrs": [
+        "0021",
+        "0023"
+      ],
+      "errors": [],
+      "dod": "go test ./internal/governance/... and pnpm --filter @spilno/web test: TestCheckAnswerBesideASum, TestCheckAnswerSumCountsOnce, TestCheckAnswerTidies and TestRefinementKeepsTheTemplate pass; CI green on da28204.",
+      "files_hint": [
+        "services/core/internal/governance/domain/proposal_tidy.go",
+        "services/core/internal/governance/domain/proposal.go",
+        "services/core/internal/governance/domain/typed_facts.go",
+        "services/core/internal/governance/app/proposals.go",
+        "apps/web/src/features/governance/protocols/agenda-item.tsx",
+        "apps/web/src/features/governance/protocols/proposal.tsx",
+        "services/core/internal/platform/config/config.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a4dee3e",
+        "541fa38",
+        "22beb23",
+        "80e6ae3",
+        "94da201",
+        "c7ea1cc",
+        "0412563",
+        "da28204"
+      ]
+    },
+    {
+      "id": "DT10",
+      "title": "Write a proposed text as one string with references",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "DT9"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-06",
+        "AC-13",
+        "AC-21"
+      ],
+      "adrs": [
+        "0021",
+        "0023"
+      ],
+      "errors": [
+        "governance.reading_timeout"
+      ],
+      "dod": "go test ./internal/governance/...: TestParseText, TestLostReferencesInTheNotation, TestCheckAnswerInvisibleCharacters and TestRefinementKeepsTheTemplate pass; mise run lint and CI green on 82a00fa.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/gemini/notation.go",
+        "services/core/internal/governance/adapters/gemini/reader.go",
+        "services/core/internal/governance/adapters/gemini/writer_prompt.go",
+        "services/core/internal/governance/domain/proposal_tidy.go",
+        "services/core/internal/governance/domain/typed_facts.go",
+        "services/core/internal/governance/app/proposals.go",
+        "apps/web/src/features/governance/protocols/agenda-item.tsx"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "4370015",
+        "aa1d765",
+        "bc11a05",
+        "fab0b6a",
+        "764cc2e",
+        "82a00fa"
+      ]
+    }
+  ]
+}

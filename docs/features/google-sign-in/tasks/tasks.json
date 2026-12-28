@@ -1,0 +1,318 @@
+{
+  "slug": "google-sign-in",
+  "generated_by": "ao-break-tasks",
+  "retrospective": true,
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "GS1",
+      "title": "Sign the оператор in with a configured password",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-08",
+        "AC-08b"
+      ],
+      "adrs": [
+        "0005"
+      ],
+      "errors": [
+        "identity.session_required"
+      ],
+      "dod": "Done in PR #87: AC-07: TestPasswordSignInOpensAnOperatorSession; AC-08: TestPasswordSignInRefusesTheSameWay; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/adapters/oidc/password.go",
+        "services/core/internal/identity/app/signin.go",
+        "services/core/internal/identity/adapters/http/handler.go",
+        "services/core/api/openapi.yaml",
+        "services/core/cmd/api/main.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "8538cb1"
+      ],
+      "pr": 87
+    },
+    {
+      "id": "GS2",
+      "title": "Harden the password sign-in",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "GS1"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-10b",
+        "AC-13",
+        "AC-13b"
+      ],
+      "adrs": [
+        "0005"
+      ],
+      "errors": [
+        "identity.session_required"
+      ],
+      "dod": "Done in PR #87: AC-09: TestChangingThePasswordEndsItsSessions; AC-10b: TestPasswordSignInProviderRefusesWeakSettings, TestPasswordSignInProviderAcceptsSafeOrigins; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/adapters/oidc/password.go",
+        "services/core/internal/identity/app/signin.go",
+        "services/core/internal/identity/password_signin_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "ea62a25",
+        "8f8dfe8"
+      ],
+      "pr": 87
+    },
+    {
+      "id": "GS3",
+      "title": "Add the password form",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "GS1"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-08",
+        "AC-08b"
+      ],
+      "adrs": [
+        "0005"
+      ],
+      "errors": [],
+      "dod": "Done in PR #87: password-sign-in-page.test.tsx: 204, 401, 501 and 500 (run by pnpm --filter @spilno/web tests; PR #87 reports 487 web unit tests); checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/password-sign-in-page.tsx",
+        "apps/web/src/routes/sign-in_.password.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0f2e549"
+      ],
+      "pr": 87
+    },
+    {
+      "id": "GS4",
+      "title": "Pass the sign-in settings to the server safely",
+      "layer": "wiring",
+      "ao_layer": "wiring",
+      "context": "identity",
+      "deps": [],
+      "acs": [
+        "AC-07"
+      ],
+      "adrs": [
+        "0005"
+      ],
+      "errors": [],
+      "dod": "Done in PR #87: PR #87 reports a manual run of the production images: the right password signs in, the wrong one is refused, the password is not in the core logs; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "infra/vps/compose.yaml",
+        "infra/vps/.env.example",
+        "infra/vps/Caddyfile",
+        "scripts/deploy-vps.sh"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f5793b2",
+        "8f58558",
+        "8641e34"
+      ],
+      "pr": 87
+    },
+    {
+      "id": "GS5",
+      "title": "Sign in with one allowed Google account",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "GS1",
+        "GS2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-05",
+        "AC-06",
+        "AC-09b",
+        "AC-10",
+        "AC-10b"
+      ],
+      "adrs": [
+        "0006"
+      ],
+      "errors": [
+        "identity.session_required"
+      ],
+      "dod": "Done in PR #92: AC-01, AC-02: TestGoogleSignInOpensASessionForTheAllowedAccount, TestGoogleSignInKeepsThePasswordAccount; AC-05, AC-06: TestGoogleSignInRefusesEveryoneElse, TestSignInCallbackNeedsTheCookieOfItsState (older than this task); checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/adapters/oidc/google.go",
+        "services/core/internal/identity/adapters/postgres/queries/identity.sql",
+        "services/core/internal/identity/app/signin.go",
+        "services/core/internal/identity/signin.go",
+        "services/core/cmd/api/main.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "c863f5a",
+        "53e08cb"
+      ],
+      "pr": 92
+    },
+    {
+      "id": "GS6",
+      "title": "Let the allowed account hold the files under drive.file only",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "GS5"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-11b",
+        "AC-12"
+      ],
+      "adrs": [
+        "0006"
+      ],
+      "errors": [
+        "identity.storage_account_personal"
+      ],
+      "dod": "Done in PR #92: AC-11, AC-11b: TestStorageConnectionAcceptsOnlyTheAllowedPersonalAccount; AC-12: TestConsent_AC1_AuthURLAsksForOfflineConsentOnItsOwnFilesOnly, TestConsent_AC5_CompleteChecksTheGrantedScopes; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/app/storage.go",
+        "services/core/internal/identity/storage.go",
+        "services/core/internal/platform/google/consent.go",
+        "services/core/cmd/api/main.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "8e796ba",
+        "c863f5a"
+      ],
+      "pr": 92
+    },
+    {
+      "id": "GS7",
+      "title": "Publish the privacy policy Google asks for",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "identity",
+      "deps": [
+        "GS6"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "adrs": [
+        "0006"
+      ],
+      "errors": [],
+      "dod": "Done in PR #92: docs/privacy.md is on main and names openid, email and drive.file; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "docs/privacy.md"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "997cc61"
+      ],
+      "pr": 92
+    },
+    {
+      "id": "GS8",
+      "title": "Admit the адміністратор and the roster, show «Немає доступу» to others",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "GS5"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-03b",
+        "AC-04",
+        "AC-04b"
+      ],
+      "adrs": [
+        "0007"
+      ],
+      "errors": [
+        "identity.not_current_member"
+      ],
+      "dod": "Done in PR #100: AC-03: TestGoogleSignInAdmitsTheRoster, TestInstallationSignInAdmitsTheAdminAndTheRoster; AC-03b: the latter and TestGuardRefusesEveryoneOffTheRoster; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/signin.go",
+        "services/core/internal/identity/app/signin.go",
+        "services/core/internal/identity/adapters/oidc/google.go",
+        "services/core/internal/identity/adapters/http/handler.go",
+        "services/core/cmd/api/main.go",
+        "apps/web/src/features/identity/shell/no-access-page.tsx"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "5fe061a",
+        "855c81e",
+        "bd7129d"
+      ],
+      "pr": 100
+    },
+    {
+      "id": "GS9",
+      "title": "Refuse the development sign-in off the same machine",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "GS8"
+      ],
+      "acs": [
+        "AC-10c"
+      ],
+      "adrs": [
+        "0007"
+      ],
+      "errors": [],
+      "dod": "Done in PR #100: AC-10c: TestDevSignInIsRefusedOffLocalhost, TestDevSignInServesOnlyThisMachine; PR #100 reports mise run lint and mise run test passed; checked then with `go test ./...` or `mise run test`.",
+      "files_hint": [
+        "services/core/internal/identity/adapters/oidc/dev.go",
+        "services/core/cmd/api/main.go",
+        "services/core/cmd/api/open_association.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "8778e66",
+        "b70347f"
+      ],
+      "pr": 100
+    }
+  ]
+}

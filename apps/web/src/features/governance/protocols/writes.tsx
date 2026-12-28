@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 
 import { getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListDocumentsQueryKey, getListProtocolsQueryKey, getPreviewProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
 import type { Protocol } from '@/api/gen/model';
+import { Button } from '@/components/ui/button';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -68,8 +69,9 @@ export const pointersOf = (error: unknown) => {
   return status === 422 ? (info?.errors ?? []).map((e) => e.pointer.replace(/^\//, '')) : [];
 };
 
-// Words a refused change: the code picks them, the only server text is the reason of a вимкнене ОСББ.
-export function Refused({ error, onRetry, words }: { error: unknown; onRetry: () => void; words?: Record<string, string> }) {
+// Words a refused change: the code picks them, the only server text is the reason of a вимкнене ОСББ. `dismissible` for
+// one that outlived its button or window, which nothing else on the page clears.
+export function Refused({ error, onRetry, words, dismissible }: { error: unknown; onRetry: () => void; words?: Record<string, string>; dismissible?: boolean }) {
   if (!error) return null;
   const { status, info } = error as ProblemError;
   // RequestFallback navigates to /sign-in or /no-access.
@@ -78,7 +80,18 @@ export function Refused({ error, onRetry, words }: { error: unknown; onRetry: ()
     info?.code === 'identity.association_disabled'
       ? uk.association.disabled(info.detail ?? '')
       : (boardOnlyText(error) ?? words?.[info?.code ?? ''] ?? t.refusal[info?.code ?? ''] ?? (status === 404 ? t.gone : (words?.failed ?? t.refusal.failed!)));
-  return <InlineAlert title={title} />;
+  return (
+    <InlineAlert
+      title={title}
+      action={
+        dismissible && (
+          <Button variant="outline" onClick={onRetry}>
+            {t.lost.dismiss}
+          </Button>
+        )
+      }
+    />
+  );
 }
 
 // An action that makes a final PDF can also be stopped by Google Drive.

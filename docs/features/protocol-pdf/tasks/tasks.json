@@ -1,0 +1,498 @@
+{
+  "slug": "protocol-pdf",
+  "generated_by": "ao-break-tasks",
+  "retrospective": true,
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "PD1",
+      "title": "Record the rules of the number, the PDF and the vote",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-09",
+        "AC-10",
+        "AC-18"
+      ],
+      "adrs": [
+        "0024"
+      ],
+      "errors": [],
+      "dod": "ADR-0024 and the parent PRD hold the rules of the second round; checked by reading, no command proves it; mise run lint stays green",
+      "files_hint": [
+        "docs/features/board-protocol/PRD.md",
+        "docs/features/board-protocol/adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md",
+        "docs/features/board-protocol/tasks/T49-protocol-number-pdf-and-vote.md",
+        "docs/privacy.md"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "96e1685",
+        "89fe968",
+        "6e0779b"
+      ]
+    },
+    {
+      "id": "PD2",
+      "title": "Let a print copy have no number",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "adrs": [
+        "0024"
+      ],
+      "errors": [],
+      "dod": "go test ./internal/platform/postgres/... green: TestPrintCopyNumberMigrationKeepsPreviews runs Down and Up",
+      "files_hint": [
+        "services/core/migrations/00074_make_print_copy_number_optional.sql",
+        "services/core/internal/platform/postgres/preview_migration_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e0992a6",
+        "017ce49"
+      ]
+    },
+    {
+      "id": "PD3",
+      "title": "Hold the states, the voted content and the sums in words",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-02",
+        "AC-03",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-18",
+        "AC-19",
+        "AC-26"
+      ],
+      "adrs": [
+        "0009",
+        "0020",
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_incomplete",
+        "governance.settings_missing",
+        "governance.transition_not_allowed",
+        "governance.protocol_locked",
+        "governance.poll_not_open",
+        "governance.vote_on_behalf"
+      ],
+      "dod": "go test ./internal/governance/domain/... green with the tests named in the task file",
+      "files_hint": [
+        "services/core/internal/governance/domain/protocol.go",
+        "services/core/internal/governance/domain/poll.go",
+        "services/core/internal/governance/domain/printed.go",
+        "services/core/internal/governance/domain/print_text.go",
+        "services/core/internal/governance/domain/amount_words.go",
+        "services/core/internal/governance/domain/testdata/amounts_in_words.json"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "1d79621",
+        "8b70d43",
+        "e0992a6",
+        "8a68495",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD4",
+      "title": "Lay out a protocol as a PDF",
+      "layer": "infra",
+      "context": "governance",
+      "deps": [
+        "PD3"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-06"
+      ],
+      "adrs": [
+        "0013",
+        "0024"
+      ],
+      "errors": [],
+      "dod": "go test ./internal/governance/adapters/pdf/... green with the tests named in the task file",
+      "files_hint": [
+        "services/core/internal/governance/adapters/pdf/printer.go",
+        "services/core/internal/governance/adapters/pdf/layout.go",
+        "services/core/internal/governance/adapters/pdf/text.go",
+        "services/core/internal/governance/ports/printer.go",
+        "services/core/.golangci.yml"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "ba6c2b4",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD5",
+      "title": "Store rounds, votes, copies and numbers",
+      "layer": "infra",
+      "ao_layer": "sqlc",
+      "context": "governance",
+      "deps": [
+        "PD2"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-10",
+        "AC-13",
+        "AC-24",
+        "AC-25"
+      ],
+      "adrs": [
+        "0015",
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_revision_conflict",
+        "governance.protocol_number_taken"
+      ],
+      "dod": "every query filters by association_id; go test ./internal/governance/... green: TestPollIsIsolatedBetweenAssociations, TestNumbersAreEachAssociationsOwn",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/polls.go",
+        "services/core/internal/governance/adapters/postgres/queries/polls.sql",
+        "services/core/internal/governance/adapters/postgres/queries/protocols.sql",
+        "services/core/internal/governance/adapters/postgres/queries/settings.sql"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "299c329",
+        "8b70d43",
+        "e0992a6",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD6",
+      "title": "Open the vote with a preview, vote, return",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "PD3",
+        "PD4",
+        "PD5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-07",
+        "AC-08",
+        "AC-18",
+        "AC-20",
+        "AC-21",
+        "AC-22",
+        "AC-25"
+      ],
+      "adrs": [
+        "0009",
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_incomplete",
+        "governance.settings_missing",
+        "governance.draft_revision_conflict",
+        "governance.poll_not_open",
+        "governance.vote_on_behalf",
+        "governance.transition_not_allowed",
+        "governance.protocol_not_deletable",
+        "governance.storage_unavailable"
+      ],
+      "dod": "go test ./internal/governance/... green with the tests of poll_test.go named in the task file",
+      "files_hint": [
+        "services/core/internal/governance/app/poll.go",
+        "services/core/internal/governance/app/drafts.go",
+        "services/core/internal/governance/poll_test.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "8b70d43",
+        "e0992a6",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD7",
+      "title": "Finish the vote, change the number or the date, renumber",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "PD6"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-19",
+        "AC-21",
+        "AC-22"
+      ],
+      "adrs": [
+        "0017",
+        "0024"
+      ],
+      "errors": [
+        "governance.poll_not_open",
+        "governance.protocol_number_taken",
+        "governance.renumbering_changed",
+        "governance.register_start_locked",
+        "governance.draft_revision_conflict",
+        "governance.transition_not_allowed",
+        "governance.protocol_locked",
+        "governance.storage_unavailable"
+      ],
+      "dod": "go test ./internal/governance/... green with the tests of protocol_numbers_test.go named in the task file",
+      "files_hint": [
+        "services/core/internal/governance/app/final_pdf.go",
+        "services/core/internal/governance/app/numbers.go",
+        "services/core/internal/governance/app/settings.go",
+        "services/core/internal/governance/protocol_numbers_test.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "299c329",
+        "e0992a6",
+        "1fd8df8",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD8",
+      "title": "Answer the nine operations",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PD6",
+        "PD7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-04",
+        "AC-07",
+        "AC-09",
+        "AC-13",
+        "AC-17",
+        "AC-21",
+        "AC-23",
+        "AC-24"
+      ],
+      "adrs": [
+        "0012",
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_incomplete",
+        "governance.settings_missing",
+        "governance.draft_revision_conflict",
+        "governance.transition_not_allowed",
+        "governance.protocol_locked",
+        "governance.poll_not_open",
+        "governance.vote_on_behalf",
+        "governance.protocol_number_taken",
+        "governance.renumbering_changed",
+        "governance.drive_not_connected",
+        "governance.storage_unavailable",
+        "identity.board_only",
+        "identity.not_current_member"
+      ],
+      "dod": "mise run gen && git diff --exit-code clean; go test ./internal/identity/... ./internal/governance/... green: TestFinalPDFOperationsAreOutsideIO, TestFinalPDFAuthorization",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/adapters/http/polls.go",
+        "services/core/internal/governance/adapters/http/final_pdf.go",
+        "services/core/internal/identity/guard.go",
+        "services/core/internal/identity/module.go",
+        "services/core/cmd/api/main.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0579369",
+        "8b70d43",
+        "e0992a6",
+        "1e439e4"
+      ]
+    },
+    {
+      "id": "PD9",
+      "title": "Vote, number, date and renumbering on the pages",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PD8"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-05",
+        "AC-06",
+        "AC-09",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-14",
+        "AC-15",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-20",
+        "AC-21",
+        "AC-23",
+        "AC-25",
+        "AC-26"
+      ],
+      "adrs": [
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_incomplete",
+        "governance.draft_revision_conflict",
+        "governance.poll_not_open",
+        "governance.protocol_number_taken",
+        "governance.renumbering_changed",
+        "governance.register_start_locked",
+        "governance.protocol_not_deletable",
+        "governance.storage_unavailable"
+      ],
+      "dod": "pnpm --filter @spilno/web test green for protocol-page.test.tsx and protocols.test.tsx; stories pass the a11y check",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/poll.tsx",
+        "apps/web/src/features/governance/protocols/number-dialog.tsx",
+        "apps/web/src/features/governance/protocols/date-dialog.tsx",
+        "apps/web/src/features/governance/protocols/renumber.tsx",
+        "apps/web/src/features/governance/protocols/writes.tsx",
+        "apps/web/src/features/governance/protocols/protocol-page.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0b989fc",
+        "3e91c59",
+        "1d79621",
+        "e0992a6",
+        "643c1f6"
+      ]
+    },
+    {
+      "id": "PD10",
+      "title": "Walk the whole path in the browser",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "governance",
+      "deps": [
+        "PD9"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-09",
+        "AC-12",
+        "AC-14",
+        "AC-16",
+        "AC-18"
+      ],
+      "adrs": [
+        "0024"
+      ],
+      "errors": [],
+      "dod": "mise run e2e green: the two specs of protocol-draft.spec.ts named in the task file",
+      "files_hint": [
+        "apps/web/e2e/protocol-draft.spec.ts"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "ea13aec",
+        "2770b6b"
+      ]
+    },
+    {
+      "id": "PD11",
+      "title": "Close what the review of PR #109 left",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PD8"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-21",
+        "AC-22"
+      ],
+      "adrs": [
+        "0024"
+      ],
+      "errors": [
+        "governance.draft_revision_conflict",
+        "governance.register_start_locked"
+      ],
+      "dod": "PR #114 merged with mise run lint, mise run test and mise run e2e green; TestFinishTriesAgainWithoutTheClient passes",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/protocol-page.tsx",
+        "apps/web/src/features/governance/protocols/writes.tsx",
+        "apps/web/src/features/governance/settings/settings-form.tsx",
+        "apps/web/src/test/setup.ts",
+        "apps/web/vite.config.ts",
+        "services/core/internal/governance/domain/protocol.go",
+        "services/core/internal/governance/domain/readiness.go",
+        "services/core/internal/governance/protocol_numbers_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "in_progress",
+      "commits": [
+        "de8d676",
+        "d7409e8",
+        "4ed3ad8",
+        "df3a74b",
+        "9f1cedc"
+      ]
+    }
+  ]
+}

@@ -604,7 +604,7 @@ export const uk = {
     fieldErrors: {
       meeting_form: 'Вкажіть форму засідання (до 500 символів)',
       signers: 'Вкажіть, хто підписує протокол (до 500 символів)',
-      register_start_number: 'Вкажіть ціле число, не менше за 1',
+      register_start_number: 'Вкажіть ціле число від 1 до 999999',
     } as Record<string, string>,
     fieldNames: { meeting_form: 'форма засідання', signers: 'підписанти', register_start_number: 'перший номер' } as Record<string, string>,
     refusedFields: (names: string) => `Не вдалося зберегти налаштування, перевірте: ${names}`,

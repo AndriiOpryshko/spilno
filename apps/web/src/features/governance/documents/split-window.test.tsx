@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createBrowserHistory, createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getConfirmDocumentAmountUrl, getGetDocumentUrl, getReadDocumentUrl, getSaveDocumentCardUrl } from '@/api/gen/endpoints/governance/governance';
@@ -11,7 +11,6 @@ import { routeTree } from '@/routeTree.gen';
 // The window after a split (AC-82) through the real route tree, over a fake that keeps cards and checks revisions.
 const t = uk.documents;
 const w = t.window;
-configure({ asyncUtilTimeout: 5000 });
 const association = '00000000-0000-7000-8000-000000000001';
 const member = '00000000-0000-7000-8000-00000000b001';
 const protocol = '00000000-0000-7000-8000-000000000f01';

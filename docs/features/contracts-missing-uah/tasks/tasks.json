@@ -1,0 +1,166 @@
+{
+  "slug": "contracts-missing-uah",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "retrospective": true,
+  "sources": [
+    "PR #71",
+    "PR #75",
+    "issue #70"
+  ],
+  "updated_at": "2026-12-28",
+  "tasks": [
+    {
+      "id": "MU1",
+      "title": "Filter the contract query by a missing equivalent",
+      "layer": "infra",
+      "ao_layer": "sqlc",
+      "context": "finance",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03"
+      ],
+      "adrs": [
+        "contract-uah-equivalent/0002",
+        "association-onboarding/0003"
+      ],
+      "errors": [],
+      "dod": "Only foreign-currency contracts without an equivalent; the zero filter lists all: `TestContractsListMissingUAHEquivalent`. Pages repeat and skip nothing: `TestContractsListMissingUAHEquivalentPages`. The query keeps `association_id = sqlc.arg(association_id)`: `queries/finance.sql`. Command: `go test ./internal/finance/...`. Org filter: association_id.",
+      "files_hint": [
+        "services/core/internal/finance/adapters/postgres/queries/finance.sql",
+        "services/core/internal/finance/adapters/postgres/contracts.go",
+        "services/core/internal/finance/adapters/postgres/contracts_list_test.go",
+        "services/core/internal/finance/ports/ports.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "bca8f5a"
+      ]
+    },
+    {
+      "id": "MU2",
+      "title": "Pass the filter to the repository on every page",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "finance",
+      "deps": [
+        "MU1"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "`TestListPassesTheFilterToTheRepository`: first and next page. Command: `go test ./internal/finance/...`.",
+      "files_hint": [
+        "services/core/internal/finance/app/contracts.go",
+        "services/core/internal/finance/app/contracts_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "21e84df"
+      ]
+    },
+    {
+      "id": "MU3",
+      "title": "Take uah_equivalent=missing on listContracts and refuse any other value",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "finance",
+      "deps": [
+        "MU2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-05"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "`TestListContractsMissingUahEquivalent` and `TestListContractsMissingUahEquivalentPages` through the router. 422 names the parameter: `TestListContractsRejectsUnknownUahEquivalentFilter`; without the validator: `TestListContractsRefusesUnknownUahEquivalentWithoutTheValidator`. PR #71 on `fb25840`: `mise run lint`, `mise run test` and `mise run e2e` (39) passed. Command: `go test ./internal/finance/...`.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/finance/adapters/http/handler.go",
+        "services/core/internal/finance/adapters/http/handler_test.go",
+        "services/core/internal/finance/module_test.go",
+        "services/core/internal/finance/list_missing_uah_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "631777d",
+        "21e84df",
+        "fb25840"
+      ]
+    },
+    {
+      "id": "MU4",
+      "title": "Prove that the filtered list stays inside its association",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "finance",
+      "deps": [
+        "MU3"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "adrs": [
+        "association-onboarding/0002",
+        "association-onboarding/0003"
+      ],
+      "errors": [
+        "identity.not_current_member",
+        "identity.association_disabled"
+      ],
+      "dod": "`TestListContractsMissingUahEquivalentIsScopedToTheAssociation`: A sees only its own, B answers `identity.not_current_member`, the policy hides B's row on its own. Command: `go test ./internal/finance/...`.",
+      "files_hint": [
+        "services/core/internal/finance/list_missing_uah_isolation_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0f347b3",
+        "1359725"
+      ]
+    },
+    {
+      "id": "MU5",
+      "title": "Record the code review and the security review",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "finance",
+      "deps": [
+        "MU3",
+        "MU4"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "Security review: PASS, no findings. Review report: three findings of the code review, two fixed, one deferred. Command: `git diff --exit-code` clean after `665d46c`.",
+      "files_hint": [
+        "docs/features/contracts-missing-uah/review-report.md",
+        "docs/features/contracts-missing-uah/_review/security-2026-12-01.md"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "665d46c"
+      ]
+    }
+  ]
+}

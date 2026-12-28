@@ -1,0 +1,1816 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: protocols-page"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: governance
+    description: Board meetings and their decisions.
+security:
+  - SessionCookie: []
+paths:
+  /governance/associations/{association_id}/protocols:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listProtocols
+      tags:
+        - governance
+      summary: List protocol drafts and protocols, newest first, optionally by state
+      description: >
+        The search filters combine with AND; `counterparty` and `subject` match as "contains",
+        case-insensitive.
+
+        A підписаний protocol is found by one registry decision meeting all of them (the signed values, date
+
+        inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the
+        period;
+
+        `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met
+        together
+
+        by the latest card of the newest version of one document linked to that same item (confirmed or not).
+
+        `state` combines with them by AND.
+      parameters:
+        - name: state
+          in: query
+          schema:
+            $ref: "#/components/schemas/ProtocolState"
+          example: draft
+        - name: counterparty
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          example: ТОВ Тест Покрівля
+        - name: subject
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          example: гідроізоляція
+        - name: amount_from_kopiyky
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 10000000
+        - name: amount_to_kopiyky
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 20000000
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+          example: 2026-01-01
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+          example: 2026-12-31
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of protocols.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtocolSummaryPage"
+              example:
+                items:
+                  - id: 0192f6a0-0000-7000-8000-000000000e01
+                    meeting_id: 0192f6a0-0000-7000-8000-000000000f01
+                    meeting_date: 2026-11-05
+                    state: ready_for_signing
+                    revision: 7
+                    number: 14
+                    created_at: 2026-10-27T10:00:00Z
+                    case_titles:
+                      - Гідроізоляція покрівлі, будинок 1
+                    agenda_subjects:
+                      - Гідроізоляція покрівлі, будинок 1
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "422":
+          description: A broken parameter; range "from" above "to" or a bad period is `governance.search_invalid`, every
+            filter named.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                search_invalid:
+                  $ref: "#/components/examples/SearchInvalid"
+  /governance/associations/{association_id}/protocols/{protocol_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+    get:
+      operationId: getProtocol
+      tags:
+        - governance
+      summary: Open a draft with its meeting, roster in force, documents, slots, poll rounds and print copies (AC-03)
+      responses:
+        "200":
+          description: The protocol in its current state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+              examples:
+                protocol:
+                  $ref: "#/components/examples/Protocol"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /governance/associations/{association_id}/registry/decisions:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: searchRegistry
+      tags:
+        - governance
+      summary: Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
+      description: |
+        Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
+      parameters:
+        - name: counterparty
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          example: ТОВ Тест Покрівля
+        - name: subject
+          in: query
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          example: гідроізоляція
+        - name: amount_kopiyky
+          in: query
+          description: Exact amount.
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 18450000
+        - name: amount_from_kopiyky
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 10000000
+        - name: amount_to_kopiyky
+          in: query
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+          example: 20000000
+        - name: date_from
+          in: query
+          schema:
+            type: string
+            format: date
+          example: 2026-01-01
+        - name: date_to
+          in: query
+          schema:
+            type: string
+            format: date
+          example: 2026-12-31
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of matching decisions (empty page when nothing matches).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryDecisionPage"
+              example:
+                items:
+                  - protocol_id: 0192f6a0-0000-7000-8000-000000000e01
+                    agenda_item_id: 0192f6a0-0000-7000-8000-000000001001
+                    number: 14
+                    meeting_date: 2026-11-05
+                    subject: Про затвердження договору на гідроізоляцію покрівлі
+                    counterparty: ТОВ Тест Покрівля
+                    amount_kopiyky: 18450000
+                    currency: UAH
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/NotCurrentMember"
+        "422":
+          description: A broken filter — range "from" above "to", a bad period (`governance.search_invalid`, every
+            filter named).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                search_invalid:
+                  $ref: "#/components/examples/SearchInvalid"
+components:
+  parameters:
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor; omit for the first page.
+      schema:
+        type: string
+        minLength: 1
+    ProtocolId:
+      name: protocol_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    ProtocolState:
+      description: protocols.state (ADR-0009); UI labels чернетка · готовий до голосування · готовий до підпису ·
+        підписаний · знятий з розгляду.
+      type: string
+      enum:
+        - draft
+        - ready_for_vote
+        - ready_for_signing
+        - signed
+        - withdrawn
+    ProtocolSummaryPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProtocolSummary"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    ProtocolSummary:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - meeting_id
+        - meeting_date
+        - state
+        - revision
+        - number
+        - created_at
+        - case_titles
+        - agenda_subjects
+      properties:
+        id:
+          type: string
+          format: uuid
+        meeting_id:
+          type: string
+          format: uuid
+        meeting_date:
+          type: string
+          format: date
+        state:
+          $ref: "#/components/schemas/ProtocolState"
+        revision:
+          type: integer
+          format: int32
+        number:
+          description: Null until the vote is finished (ADR-0024), and for a знятий з розгляду protocol (AC-114).
+          type:
+            - integer
+            - "null"
+          format: int32
+        created_at:
+          type: string
+          format: date-time
+        case_titles:
+          description: Titles of the справи on the agenda, in agenda order. The page shows `agenda_subjects` instead.
+          type: array
+          items:
+            type: string
+        agenda_subjects:
+          description: Names of the items that have one, in agenda order.
+          type: array
+          items:
+            type: string
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+    Protocol:
+      description: The protocol aggregate in its current state (draft view).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - meeting
+        - state
+        - revision
+        - number
+        - copied_from_protocol_id
+        - created_by_member_id
+        - created_at
+        - roster_in_force
+        - agenda_items
+        - documents
+        - proposing_available
+        - before_pdf
+        - poll_rounds
+        - print_copies
+        - transitions
+      properties:
+        id:
+          type: string
+          format: uuid
+        proposing_available:
+          description: Whether a model is configured (AC-92).
+          type: boolean
+        before_pdf:
+          description: Everything missing for the PDF, in agenda order; no blocking line means ready. Empty outside
+            чернетка.
+          type: array
+          items:
+            $ref: "#/components/schemas/BeforePdfIssue"
+        meeting:
+          $ref: "#/components/schemas/ProtocolMeeting"
+        state:
+          $ref: "#/components/schemas/ProtocolState"
+        revision:
+          type: integer
+          format: int32
+          minimum: 1
+        number:
+          description: >
+            Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in
+            готовий до підпису,
+
+            released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
+          type:
+            - integer
+            - "null"
+          format: int32
+        copied_from_protocol_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        roster_in_force:
+          description: Board members whose term covers the meeting date (AC-03); in готовий до голосування and готовий
+            до підпису the board as voted, with the names it had then (AC-116).
+          type: array
+          items:
+            $ref: "#/components/schemas/BoardMember"
+        agenda_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaItem"
+        documents:
+          description: Document versions of the справи behind older agenda items; it only names the sources of their
+            слоти рішення. The documents of an item are `AgendaItem.documents`.
+          type: array
+          items:
+            $ref: "#/components/schemas/CaseDocument"
+        poll_rounds:
+          description: Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest
+            one in готовий до підпису and підписаний, whose votes the finish counted (AC-115).
+          type: array
+          items:
+            $ref: "#/components/schemas/PollRound"
+        print_copies:
+          description: Every rendered copy, newest first; only a copy with voided_at null may be signed.
+          type: array
+          items:
+            $ref: "#/components/schemas/PrintCopy"
+        transitions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProtocolTransition"
+    BeforePdfIssue:
+      description: >
+        One line of «Перед PDF» (AC-64, AC-65). The web words it by `kind`: `chair_missing`, `no_items`,
+
+        `subject_missing`, `text_missing`, `card_missing` (`no_card`), `amounts_unconfirmed` (`needs_review`),
+
+        `value_missing` (the text names a value the card does not have), `typed_amount` (a sum in гривні typed
+        by hand;
+
+        the only kind that does not block).
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - blocking
+        - agenda_item_id
+        - item_document_id
+      properties:
+        kind:
+          type: string
+          enum:
+            - chair_missing
+            - no_items
+            - subject_missing
+            - text_missing
+            - card_missing
+            - amounts_unconfirmed
+            - value_missing
+            - typed_amount
+        blocking:
+          type: boolean
+        agenda_item_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        item_document_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+    ProtocolMeeting:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - held_at
+        - meeting_date
+        - chair_board_member_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        held_at:
+          type: string
+          format: date-time
+        meeting_date:
+          description: Europe/Kyiv calendar date of held_at (SAD §8 Dates).
+          type: string
+          format: date
+        chair_board_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+    BoardMember:
+      description: board_members + its latest board_member_revisions row.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - full_name
+        - sign_in_email
+        - term_start
+        - term_end
+        - revised_by_member_id
+        - revised_at
+        - position
+        - decision_id
+        - decision_effect
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          maxLength: 200
+        sign_in_email:
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        term_start:
+          type: string
+          format: date
+        term_end:
+          type:
+            - string
+            - "null"
+          format: date
+        revised_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        revised_at:
+          type: string
+          format: date-time
+        position:
+          $ref: "#/components/schemas/BoardPosition"
+        decision_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        decision_effect:
+          description: |
+            What the entry's decision did to it: `seated` (the approval made this entry голова) or `ended`
+            (it ended this entry); null for an entry without a decision. The board cannot clear or move later
+            the term end of an `ended` entry (422 `governance.roster_entry_invalid` on `/term_end`).
+          oneOf:
+            - $ref: "#/components/schemas/DecisionEffect"
+            - type: "null"
+    BoardPosition:
+      description: |
+        application_filings.position and board_member_revisions.position — голова правління / член правління /
+        ревізор (`auditor`, reads what the board reads and changes nothing). A заявка accepts only `head`.
+      type: string
+      enum:
+        - head
+        - member
+        - auditor
+    DecisionEffect:
+      description: What a decision did to a roster entry. `seated` — the approval made the entry голова; `ended` —
+        it ended the entry.
+      type: string
+      enum:
+        - seated
+        - ended
+    AgendaItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - position
+        - case_id
+        - subject
+        - description
+        - report_fragments
+        - motion_fragments
+        - fragments
+        - proposal
+        - outdated_proposal
+        - wording_author_member_id
+        - wording_revised_at
+        - documents
+        - slots
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 32767
+        case_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        documents:
+          description: In the order they were linked.
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaItemDocument"
+        report_fragments:
+          description: «Розгляд»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          description: «Запропонував»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        proposal:
+          description: >
+            The latest succeeded proposal while it is offered (AC-93), so a later failed one leaves it
+            offered; null
+
+            otherwise and outside чернетка.
+          oneOf:
+            - $ref: "#/components/schemas/ItemProposal"
+            - type: "null"
+        outdated_proposal:
+          description: A proposal is not offered because one of its documents left the item (AC-93).
+          type: boolean
+        fragments:
+          type: array
+          items:
+            $ref: "#/components/schemas/TextFragment"
+        wording_author_member_id:
+          description: Author of the current wording version; null = помічник протоколу (AC-29).
+          type:
+            - string
+            - "null"
+          format: uuid
+        wording_revised_at:
+          type: string
+          format: date-time
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/DecisionSlot"
+    AgendaItemDocument:
+      description: A document an item rests on, always in its newest version (ADR-0020).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - document
+        - changed_amounts
+      properties:
+        id:
+          description: Id of the link; a text fragment names it.
+          type: string
+          format: uuid
+        document:
+          $ref: "#/components/schemas/LibraryDocument"
+        changed_amounts:
+          description: |
+            Sums of the text that differ on the current card from the card at the time the wording was saved
+            (AC-61).
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - amount
+              - previous_kopiyky
+            properties:
+              amount:
+                type: string
+                enum:
+                  - net
+                  - vat
+                  - total
+              previous_kopiyky:
+                type:
+                  - integer
+                  - "null"
+                format: int64
+    LibraryDocument:
+      description: One version of a document; in a listing always the latest one.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - file
+        - card
+        - used_in
+        - created_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/FileRef"
+        card:
+          $ref: "#/components/schemas/DocumentCard"
+        used_in:
+          description: Newest meeting first (AC-58).
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentUse"
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    FileRef:
+      description: files row. Drive file and revision ids are never exposed (ADR-0005).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - original_name
+        - media_type
+        - size_bytes
+        - sha256
+        - uploaded_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        original_name:
+          type: string
+          maxLength: 255
+        media_type:
+          type: string
+          enum:
+            - application/pdf
+            - image/jpeg
+            - image/png
+        size_bytes:
+          type: integer
+          format: int64
+          maximum: 20971520
+        sha256:
+          description: Hex of the 32-byte SHA-256 computed while streaming.
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        uploaded_by_member_id:
+          description: Null for a print copy rendered by the worker.
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    DocumentCard:
+      description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - description
+        - currency
+        - net
+        - vat
+        - total
+        - amounts_state
+        - reading_id
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        counterparty:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        counterparty_code:
+          type:
+            - string
+            - "null"
+          maxLength: 8
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        due_text:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        currency:
+          $ref: "#/components/schemas/Currency"
+        net:
+          $ref: "#/components/schemas/DocumentAmount"
+        vat:
+          $ref: "#/components/schemas/DocumentAmount"
+        total:
+          $ref: "#/components/schemas/DocumentAmount"
+        amounts_state:
+          $ref: "#/components/schemas/DocumentAmountsState"
+        reading_id:
+          description: The reading the person started from; null for a card typed by hand (AC-72).
+          type:
+            - string
+            - "null"
+          format: uuid
+    DocumentKind:
+      description: Labels кошторис · рахунок · договір · акт · інше.
+      type: string
+      enum:
+        - estimate
+        - invoice
+        - contract
+        - act
+        - other
+    Currency:
+      description: Existing repo schema (finance), reused as slot_values.currency / registry_entries.currency.
+      type: string
+      enum:
+        - UAH
+        - EUR
+        - USD
+    DocumentAmount:
+      description: One amount of the card; both confirmation fields are null until a person confirms it.
+      type: object
+      additionalProperties: false
+      required:
+        - amount_kopiyky
+        - confirmed_by_member_id
+        - confirmed_at
+      properties:
+        amount_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+        confirmed_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        confirmed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DocumentAmountsState:
+      description: >
+        `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that
+        no
+
+        person has saved since; `no_amounts`: a card saved by a person without amounts; `confirmed`: every
+        amount present
+
+        is confirmed and, with all three present, net + vat = total; `needs_review`: anything else (AC-50).
+      type: string
+      enum:
+        - no_card
+        - no_amounts
+        - needs_review
+        - confirmed
+    DocumentUse:
+      description: A protocol with an item that rests on the document in any version; withdrawn protocols are left out.
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_id
+        - meeting_date
+        - state
+      properties:
+        protocol_id:
+          type: string
+          format: uuid
+        meeting_date:
+          type: string
+          format: date
+        state:
+          $ref: "#/components/schemas/ProtocolState"
+    TextFragments:
+      type: array
+      maxItems: 500
+      items:
+        $ref: "#/components/schemas/TextFragment"
+    TextFragment:
+      description: ADR-0011, ADR-0020, ADR-0023 — a plain text fragment, a slot placeholder, a meeting fact, a value
+        of a document card, a sum computed from cards, or a share printed as a percent.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - text
+          properties:
+            text:
+              type: string
+              maxLength: 10000
+        - type: object
+          additionalProperties: false
+          required:
+            - document
+            - field
+          properties:
+            document:
+              description: An `AgendaItemDocument.id` of the same item.
+              type: string
+              format: uuid
+            field:
+              $ref: "#/components/schemas/DocumentTextField"
+            in_words:
+              description: Print the sum in words after the digits; only for `net`, `vat` and `total` (AC-105). Left out
+                means false.
+              type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - slot
+          properties:
+            slot:
+              type: string
+              format: uuid
+        - type: object
+          additionalProperties: false
+          required:
+            - meeting
+          properties:
+            meeting:
+              type: string
+              enum:
+                - date
+                - chair
+                - present
+        - type: object
+          additionalProperties: false
+          required:
+            - computed
+          properties:
+            computed:
+              description: Cards' sums added or subtracted, and optionally the share of the result; spilno computes it
+                (AC-85, AC-86).
+              type: object
+              additionalProperties: false
+              required:
+                - terms
+                - share
+              properties:
+                terms:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/ComputedTerm"
+                share:
+                  oneOf:
+                    - $ref: "#/components/schemas/AreaShare"
+                    - type: "null"
+            in_words:
+              description: Print the sum in words after the digits (AC-105). Left out means false.
+              type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - share
+          properties:
+            share:
+              $ref: "#/components/schemas/AreaShare"
+    DocumentTextField:
+      description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
+      type: string
+      enum:
+        - net
+        - vat
+        - total
+        - number
+        - date
+        - counterparty
+        - counterparty_code
+    ComputedTerm:
+      type: object
+      additionalProperties: false
+      required:
+        - document
+        - field
+        - sign
+      properties:
+        document:
+          description: An `AgendaItemDocument.id` of the same item.
+          type: string
+          format: uuid
+        field:
+          type: string
+          enum:
+            - net
+            - vat
+            - total
+        sign:
+          type: string
+          enum:
+            - plus
+            - minus
+    AreaShare:
+      description: Areas in hundredths of a square metre, copied from the template; part is at most whole (AC-86).
+      type: object
+      additionalProperties: false
+      required:
+        - part
+        - whole
+      properties:
+        part:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 99999999999
+        whole:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 99999999999
+    ItemProposal:
+      description: What the model proposed, already checked (AC-85, AC-87). The item holds it only after a person
+        takes it.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - template_id
+        - questions
+        - clarifications
+        - finished_at
+      properties:
+        clarifications:
+          description: What the model asks the person (AC-97); empty when nothing is missing.
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 300
+        id:
+          type: string
+          format: uuid
+        template_id:
+          description: The template used; null when none fitted or it was deleted.
+          type:
+            - string
+            - "null"
+          format: uuid
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/ProposedQuestion"
+        finished_at:
+          type: string
+          format: date-time
+    ProposedQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - subject
+        - item_document_ids
+        - report_fragments
+        - motion_fragments
+        - fragments
+        - remarks
+      properties:
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        item_document_ids:
+          description: The `AgendaItemDocument.id`s this question rests on.
+          type: array
+          items:
+            type: string
+            format: uuid
+        report_fragments:
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          $ref: "#/components/schemas/TextFragments"
+        fragments:
+          $ref: "#/components/schemas/TextFragments"
+        remarks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalRemark"
+    ProposalRemark:
+      description: A fact that stands as plain text, or a reference that was thrown out and left as «___» (AC-85, AC-87).
+      type: object
+      additionalProperties: false
+      required:
+        - part
+        - kind
+        - text
+      properties:
+        part:
+          type: string
+          enum:
+            - subject
+            - report
+            - motion
+            - decision
+        kind:
+          type: string
+          enum:
+            - in_description
+            - in_template
+            - nowhere
+            - bad_reference
+        text:
+          description: The words found; null for `bad_reference`.
+          type:
+            - string
+            - "null"
+          maxLength: 500
+    DecisionSlot:
+      description: A слот рішення; `confirmation` is the latest one and is absent while the slot was never confirmed.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - status
+        - values
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/SlotKind"
+        status:
+          $ref: "#/components/schemas/SlotStatus"
+        values:
+          description: Every value, newest first — the proposal, alternatives from other documents (AC-22) and a new
+            value beside a confirmed one (AC-28b, AC-09).
+          type: array
+          items:
+            $ref: "#/components/schemas/SlotValue"
+        confirmation:
+          $ref: "#/components/schemas/SlotConfirmation"
+    SlotKind:
+      description: decision_slots.kind (AC-28 list).
+      type: string
+      enum:
+        - amount
+        - counterparty
+        - funding_source
+        - document_ref
+        - date
+        - term
+        - person
+        - votes
+        - non_participation
+    SlotStatus:
+      description: decision_slots.status — the AC-21 print gate reads it.
+      type: string
+      enum:
+        - unconfirmed
+        - confirmed
+        - needs_review
+    SlotValue:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - origin
+        - amount_kopiyky
+        - currency
+        - text_value
+        - date_value
+        - date_end_value
+        - person_member_id
+        - source_document_id
+        - source_fragment
+        - assistant_turn_id
+        - author_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        origin:
+          $ref: "#/components/schemas/SlotOrigin"
+        amount_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+        currency:
+          oneOf:
+            - $ref: "#/components/schemas/Currency"
+            - type: "null"
+        text_value:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        date_value:
+          type:
+            - string
+            - "null"
+          format: date
+        date_end_value:
+          type:
+            - string
+            - "null"
+          format: date
+        person_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        source_document_id:
+          description: The case document version the value came from (AC-21, AC-09).
+          type:
+            - string
+            - "null"
+          format: uuid
+        source_fragment:
+          description: Quoted fragment shown next to the value (AC-21).
+          type:
+            - string
+            - "null"
+        assistant_turn_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        author_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    SlotOrigin:
+      type: string
+      enum:
+        - ai
+        - document
+        - human
+    SlotConfirmation:
+      type: object
+      additionalProperties: false
+      required:
+        - slot_value_id
+        - protocol_revision
+        - confirmed_by_member_id
+        - created_at
+      properties:
+        slot_value_id:
+          type: string
+          format: uuid
+        protocol_revision:
+          type: integer
+          format: int32
+        confirmed_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    CaseDocument:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - case_id
+        - file
+        - previous_version_id
+        - document_date
+        - created_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/FileRef"
+        previous_version_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    PollRound:
+      description: One round of the попереднє голосування; never a verdict on quorum, majority or adoption (AC-31, AC-41).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - round_number
+        - protocol_revision
+        - label
+        - opened_by_member_id
+        - created_at
+        - closed_at
+        - closed_by_member_id
+        - members_not_voted
+        - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_number:
+          type: integer
+          format: int32
+          minimum: 1
+        protocol_revision:
+          type: integer
+          format: int32
+        label:
+          type: string
+          const: Попереднє внутрішнє опитування правління — не є голосуванням засідання і не замінює його
+        opened_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        closed_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        members_not_voted:
+          description: Current board members who lack a vote on at least one item; null for a closed round.
+          type:
+            - integer
+            - "null"
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollRoundItem"
+    PollRoundItem:
+      type: object
+      additionalProperties: false
+      required:
+        - agenda_item_id
+        - tally
+        - votes
+      properties:
+        agenda_item_id:
+          type: string
+          format: uuid
+        tally:
+          $ref: "#/components/schemas/PollTally"
+        votes:
+          description: Latest vote of each member in this round.
+          type: array
+          items:
+            $ref: "#/components/schemas/PollVote"
+    PollTally:
+      type: object
+      additionalProperties: false
+      required:
+        - for
+        - against
+        - abstain
+      properties:
+        for:
+          type: integer
+          format: int32
+          minimum: 0
+        against:
+          type: integer
+          format: int32
+          minimum: 0
+        abstain:
+          type: integer
+          format: int32
+          minimum: 0
+    PollVote:
+      type: object
+      additionalProperties: false
+      required:
+        - board_member_id
+        - choice
+        - created_at
+      properties:
+        board_member_id:
+          type: string
+          format: uuid
+        choice:
+          $ref: "#/components/schemas/PollChoice"
+        created_at:
+          type: string
+          format: date-time
+    PollChoice:
+      type: string
+      enum:
+        - for
+        - against
+        - abstain
+    PrintCopy:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - protocol_revision
+        - number
+        - file
+        - requested_by_member_id
+        - created_at
+        - voided_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol_revision:
+          type: integer
+          format: int32
+        number:
+          description: Null for the preview the board votes on; a number is on a final PDF only.
+          type:
+            - integer
+            - "null"
+          format: int32
+        file:
+          $ref: "#/components/schemas/FileRef"
+        requested_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        voided_at:
+          description: Set when the copy was voided (finish, new number or date, return to чернетка); it must not be
+            signed.
+          type:
+            - string
+            - "null"
+          format: date-time
+    ProtocolTransition:
+      type: object
+      additionalProperties: false
+      required:
+        - from_state
+        - to_state
+        - revision
+        - actor_member_id
+        - created_at
+      properties:
+        from_state:
+          oneOf:
+            - $ref: "#/components/schemas/ProtocolState"
+            - type: "null"
+        to_state:
+          $ref: "#/components/schemas/ProtocolState"
+        revision:
+          type: integer
+          format: int32
+        actor_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    RegistryDecisionPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegistryDecision"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    RegistryDecision:
+      description: registry_entries row — one decision (agenda item) of a signed protocol.
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_id
+        - agenda_item_id
+        - number
+        - meeting_date
+        - subject
+        - counterparty
+        - amount_kopiyky
+        - currency
+      properties:
+        protocol_id:
+          type: string
+          format: uuid
+        agenda_item_id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          format: int32
+        meeting_date:
+          type: string
+          format: date
+        subject:
+          type: string
+          maxLength: 500
+        counterparty:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        amount_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+        currency:
+          oneOf:
+            - $ref: "#/components/schemas/Currency"
+            - type: "null"
+  responses:
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    NotFound:
+      description: No such resource in the association.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+    NotCurrentMember:
+      description: |
+        The signed-in person's board term does not cover today (`identity.not_current_member`); the same body
+        whether the requested id exists or not (AC-19, AC-16).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+  examples:
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+    SearchInvalid:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.search_invalid
+        errors:
+          - pointer: /query/amount_from_kopiyky
+            detail: above amount_to_kopiyky
+    Protocol:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000e01
+        meeting:
+          id: 0192f6a0-0000-7000-8000-000000000f01
+          held_at: 2026-11-05T16:00:00Z
+          meeting_date: 2026-11-05
+          chair_board_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        state: draft
+        revision: 8
+        number: 14
+        copied_from_protocol_id: null
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: 2026-10-27T10:00:00Z
+        roster_in_force:
+          - id: 0192f6a0-0000-7000-8000-000000000b02
+            full_name: Test User
+            sign_in_email: user-2@example.test
+            term_start: 2025-03-01
+            term_end: null
+            revised_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            revised_at: 2026-10-27T09:05:00Z
+            position: member
+            decision_id: null
+            decision_effect: null
+        agenda_items:
+          - id: 0192f6a0-0000-7000-8000-000000001001
+            position: 1
+            case_id: 0192f6a0-0000-7000-8000-000000000c01
+            subject: Про затвердження договору на гідроізоляцію покрівлі
+            description: null
+            documents: []
+            report_fragments: []
+            motion_fragments: []
+            proposal: null
+            outdated_proposal: false
+            fragments:
+              - text: "Затвердити договір з "
+              - slot: 0192f6a0-0000-7000-8000-000000001101
+            wording_author_member_id: null
+            wording_revised_at: 2026-10-27T10:00:20Z
+            slots:
+              - id: 0192f6a0-0000-7000-8000-000000001101
+                kind: counterparty
+                status: unconfirmed
+                values:
+                  - id: 0192f6a0-0000-7000-8000-000000001201
+                    origin: ai
+                    amount_kopiyky: null
+                    currency: null
+                    text_value: ТОВ Тест Покрівля
+                    date_value: null
+                    date_end_value: null
+                    person_member_id: null
+                    source_document_id: 0192f6a0-0000-7000-8000-000000000d01
+                    source_fragment: "Підрядник: ТОВ «Тест Покрівля»"
+                    assistant_turn_id: 0192f6a0-0000-7000-8000-000000000902
+                    author_member_id: null
+                    created_at: 2026-10-27T10:00:20Z
+        documents:
+          - id: 0192f6a0-0000-7000-8000-000000000d02
+            case_id: 0192f6a0-0000-7000-8000-000000000c01
+            file:
+              id: 0192f6a0-0000-7000-8000-000000000702
+              original_name: rakhunok-123.pdf
+              media_type: application/pdf
+              size_bytes: 482113
+              sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+              uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+              created_at: 2026-10-20T09:10:00Z
+            previous_version_id: null
+            document_date: 2026-10-18
+            created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            created_at: 2026-10-20T09:10:00Z
+        proposing_available: true
+        before_pdf: []
+        poll_rounds: []
+        print_copies: []
+        transitions:
+          - from_state: null
+            to_state: draft
+            revision: 1
+            actor_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            created_at: 2026-10-27T10:00:00Z
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

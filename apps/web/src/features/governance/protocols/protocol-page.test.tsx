@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadFileUrl, getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getGetProtocolRenumberingQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
@@ -13,7 +13,6 @@ import { documentTitle } from '../documents/shared';
 
 // «Сторінка протоколу» (T46, US-15) through the real route tree over a fake API.
 const t = uk.protocolPage;
-configure({ asyncUtilTimeout: 5000 });
 
 const association = '00000000-0000-7000-8000-000000000001';
 const protocolId = '00000000-0000-7000-8000-00000000a001';
@@ -1152,6 +1151,8 @@ describe('the vote (AC-30..AC-32, AC-41, AC-106)', () => {
     fireEvent.click(button);
     await screen.findByRole('complementary', { name: t.beforePdf.title });
     expect(screen.getByRole('alert')).toHaveTextContent(t.refusal['governance.poll_not_open']!);
+    fireEvent.click(screen.getByRole('button', { name: t.lost.dismiss }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('says behind (i) that the vote is on a проєкт without a number', async () => {
@@ -1538,7 +1539,11 @@ describe('a refusal whose control is gone from the page', () => {
   const signing = () => draft({ state: 'ready_for_signing', number: 34, print_copies: [finalCopy()] });
   const shownAlone = async (text: string) => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([text]));
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([text + t.lost.dismiss]));
+  };
+  const dismiss = async () => {
+    press(t.lost.dismiss);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   };
 
   it.each([
@@ -1554,6 +1559,7 @@ describe('a refusal whose control is gone from the page', () => {
     protocol = after;
     press(t.finish.confirm, d);
     await shownAlone(t.finish.refusal[code]!);
+    await dismiss();
   });
 
   it.each([
@@ -1589,6 +1595,7 @@ describe('a refusal whose control is gone from the page', () => {
     protocol = draft({ revision: 4, state: 'signed', number: 34 });
     press(t.toDraft.confirm, d);
     await shownAlone(t.refusal['governance.protocol_locked']!);
+    await dismiss();
   });
 
   it('sends a return to forming without a session to the sign-in', async () => {
@@ -1609,6 +1616,7 @@ describe('a refusal whose control is gone from the page', () => {
     press(t.beforePdf.prepare);
     await screen.findByRole('region', { name: t.poll.pdf });
     await shownAlone(t.beforePdf.refusal['governance.draft_revision_conflict']!);
+    await dismiss();
   });
 
   it('shows only the typed text of an item once the protocol is готовий до підпису', async () => {

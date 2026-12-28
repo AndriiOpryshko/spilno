@@ -89,9 +89,7 @@ func TestMeetingFacts_AC4_MissingFactsWinOverMissingNote(t *testing.T) {
 func printedWithTwoItems(t *testing.T) *Protocol {
 	t.Helper()
 	p := draftWith(t, NewAgendaItem("case-1", "Ремонт покрівлі"), NewAgendaItem("case-2", "Заміна ліфта"))
-	if _, err := p.MarkReadyForSigning(p.Revision(), actor, t0, 14); err != nil {
-		t.Fatalf("setup: %v", err)
-	}
+	toSigning(t, p)
 	return p
 }
 

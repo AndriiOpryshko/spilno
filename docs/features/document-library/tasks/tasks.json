@@ -1,0 +1,364 @@
+{
+  "slug": "document-library",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "retrospective": true,
+  "tasks": [
+    {
+      "id": "DL1",
+      "title": "Record the decision and the criteria of the document library",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-05",
+        "AC-10"
+      ],
+      "dod": "mise run test keeps the error registry equal to the parent delta; shipped in PR #95, commits 247b007, 4be4753.",
+      "files_hint": [
+        "docs/features/board-protocol/"
+      ],
+      "ao_layer": "docs",
+      "context": "governance",
+      "adrs": [
+        "0019"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "247b007",
+        "4be4753"
+      ]
+    },
+    {
+      "id": "DL2",
+      "title": "Make the справа of a document optional and add card revisions",
+      "layer": "migration",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-04",
+        "AC-07"
+      ],
+      "dod": "go test ./internal/platform/postgres/... holds TestLibraryMigrationKeepsCaseDocuments; shipped in PR #95, commits 89ec46f, 4a7e028.",
+      "files_hint": [
+        "services/core/migrations/00053_make_case_documents_case_optional.sql",
+        "services/core/migrations/00054_create_document_card_revisions.sql",
+        "services/core/migrations/00055_index_case_documents_association_created.sql",
+        "services/core/internal/platform/postgres/library_migration_test.go",
+        "services/core/internal/governance/library_migration_test.go"
+      ],
+      "ao_layer": "migration",
+      "context": "governance",
+      "adrs": [
+        "0019",
+        "0015"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "89ec46f",
+        "4a7e028"
+      ]
+    },
+    {
+      "id": "DL3",
+      "title": "Add the library operations to the live contract",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-07",
+        "AC-10",
+        "AC-14",
+        "AC-15"
+      ],
+      "dod": "mise run gen produced the generated code of the same commit; shipped in PR #95, commits ab19e87.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/identity/guard.go",
+        "services/core/internal/identity/middleware_outside_io_test.go"
+      ],
+      "ao_layer": "wiring",
+      "context": "governance",
+      "adrs": [],
+      "errors": [
+        "identity.session_required",
+        "identity.board_only",
+        "identity.association_disabled"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "ab19e87"
+      ]
+    },
+    {
+      "id": "DL4",
+      "title": "Model the card, its confirmations and the state of its sums",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-05",
+        "AC-08",
+        "AC-10",
+        "AC-11"
+      ],
+      "dod": "go test ./internal/governance/domain/... holds the unit tests; shipped in PR #95, commits e96b632.",
+      "files_hint": [
+        "services/core/internal/governance/domain/document_card.go",
+        "services/core/internal/governance/domain/document_card_test.go"
+      ],
+      "ao_layer": "domain",
+      "context": "governance",
+      "adrs": [
+        "0019"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e96b632"
+      ]
+    },
+    {
+      "id": "DL5",
+      "title": "Store versions and cards, list and search the library",
+      "layer": "infra",
+      "deps": [
+        "DL2",
+        "DL4"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-13",
+        "AC-15"
+      ],
+      "dod": "go test ./internal/governance/... holds the isolation test, every query filters by association_id; shipped in PR #95, commits e96b632, dbfe7cc.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/queries/documents.sql",
+        "services/core/internal/governance/adapters/postgres/queries/cases.sql",
+        "services/core/internal/governance/adapters/postgres/documents.go",
+        "services/core/internal/governance/adapters/postgres/cases.go"
+      ],
+      "ao_layer": "sqlc",
+      "context": "governance",
+      "adrs": [
+        "0015",
+        "0019"
+      ],
+      "errors": [
+        "governance.document_card_conflict"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e96b632",
+        "dbfe7cc"
+      ]
+    },
+    {
+      "id": "DL6",
+      "title": "Serve the library: upload, versions, card and confirmation",
+      "layer": "app",
+      "deps": [
+        "DL3",
+        "DL4",
+        "DL5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-10",
+        "AC-12",
+        "AC-13"
+      ],
+      "dod": "go test ./internal/governance/... holds the endpoint tests; shipped in PR #95, commits e96b632, 1fa71a0.",
+      "files_hint": [
+        "services/core/internal/governance/app/documents.go",
+        "services/core/internal/governance/app/cases.go",
+        "services/core/internal/governance/adapters/http/documents.go",
+        "services/core/internal/governance/ports/documents.go",
+        "services/core/internal/governance/module.go",
+        "services/core/internal/governance/documents_endpoints_test.go"
+      ],
+      "ao_layer": "app",
+      "context": "governance",
+      "adrs": [
+        "0005",
+        "0019"
+      ],
+      "errors": [
+        "governance.file_invalid",
+        "governance.document_superseded",
+        "governance.document_card_conflict",
+        "governance.storage_unavailable",
+        "governance.drive_not_connected",
+        "identity.not_current_member"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e96b632",
+        "1fa71a0"
+      ]
+    },
+    {
+      "id": "DL7",
+      "title": "Keep the uploaded file when the outcome of the commit is unknown",
+      "layer": "app",
+      "deps": [
+        "DL6"
+      ],
+      "acs": [
+        "AC-20"
+      ],
+      "dod": "go test ./internal/platform/db/... holds TestCommitError; shipped in PR #95, commits e9d62cb.",
+      "files_hint": [
+        "services/core/internal/platform/db/db.go",
+        "services/core/internal/platform/db/commit_test.go",
+        "services/core/internal/governance/app/cases.go",
+        "services/core/internal/governance/upload_commit_test.go"
+      ],
+      "ao_layer": "app",
+      "context": "governance",
+      "adrs": [],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e9d62cb"
+      ]
+    },
+    {
+      "id": "DL8",
+      "title": "Build the library and the card page",
+      "layer": "ui",
+      "deps": [
+        "DL6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-05",
+        "AC-07",
+        "AC-08",
+        "AC-11",
+        "AC-12",
+        "AC-15"
+      ],
+      "dod": "mise run e2e passed on PR #95 (42 tests, commit 62244bd); shipped in PR #95, commits e5778e2, 4a7e028, b58f043, 62244bd.",
+      "files_hint": [
+        "apps/web/src/features/governance/documents/",
+        "apps/web/src/routes/o.$associationId.documents.index.tsx",
+        "apps/web/src/routes/o.$associationId.documents.$documentId.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/us14-document-library.spec.ts"
+      ],
+      "ao_layer": "web",
+      "context": "web",
+      "adrs": [],
+      "errors": [
+        "governance.document_superseded",
+        "governance.document_card_conflict"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e5778e2",
+        "4a7e028",
+        "b58f043",
+        "62244bd"
+      ]
+    },
+    {
+      "id": "DL9",
+      "title": "Show the file beside its card",
+      "layer": "ui",
+      "deps": [
+        "DL8"
+      ],
+      "acs": [
+        "AC-16"
+      ],
+      "dod": "mise run e2e covers the frame and its place in the window; shipped in PR #95, commits e5778e2, 07f656f, 7702e73, 0073a63, 639adb8.",
+      "files_hint": [
+        "apps/web/src/features/governance/documents/document-preview.tsx",
+        "apps/web/src/features/governance/documents/document-screen.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "web",
+      "adrs": [
+        "0019",
+        "0005"
+      ],
+      "errors": [],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e5778e2",
+        "07f656f",
+        "7702e73",
+        "0073a63",
+        "639adb8"
+      ]
+    },
+    {
+      "id": "DL10",
+      "title": "Delete a document and confirm the sums with one press",
+      "layer": "app",
+      "deps": [
+        "DL7"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-09",
+        "AC-10",
+        "AC-17",
+        "AC-18",
+        "AC-19"
+      ],
+      "dod": "go test ./internal/governance/... holds documents_delete_test.go; shipped in PR #97, commits 4e61e97, 654abf2, f8bbe17.",
+      "files_hint": [
+        "services/core/internal/governance/app/documents.go",
+        "services/core/internal/governance/adapters/postgres/documents.go",
+        "services/core/internal/governance/adapters/postgres/queries/documents.sql",
+        "services/core/internal/governance/documents_delete_test.go",
+        "apps/web/src/features/governance/documents/amounts.tsx",
+        "apps/web/src/features/governance/documents/delete-document.tsx"
+      ],
+      "ao_layer": "app",
+      "context": "governance",
+      "adrs": [
+        "0019"
+      ],
+      "errors": [
+        "governance.document_in_use"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "4e61e97",
+        "654abf2",
+        "f8bbe17"
+      ]
+    }
+  ]
+}

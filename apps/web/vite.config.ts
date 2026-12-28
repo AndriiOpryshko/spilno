@@ -33,6 +33,8 @@ const config = defineConfig({
           environment: 'jsdom',
           setupFiles: ['./src/test/setup.ts'],
           include: ['src/**/*.test.{ts,tsx}'],
+          // More than the 5 s one query may wait (src/test/setup.ts), so that the query says what is missing.
+          testTimeout: 15_000,
         },
       },
       {

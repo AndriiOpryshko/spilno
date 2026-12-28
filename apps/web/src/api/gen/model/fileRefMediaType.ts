@@ -7,6 +7,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * The `.docx` type is that of a kept original only (AC-134).
+ */
 export type FileRefMediaType = typeof FileRefMediaType[keyof typeof FileRefMediaType];
 
 
@@ -14,4 +17,5 @@ export const FileRefMediaType = {
   'application/pdf': 'application/pdf',
   'image/jpeg': 'image/jpeg',
   'image/png': 'image/png',
+  'application/vndopenxmlformats-officedocumentwordprocessingmldocument': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 } as const;

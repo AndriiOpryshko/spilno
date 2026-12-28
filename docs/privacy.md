@@ -28,7 +28,8 @@ When you press «Запропонувати текст» on an item of a protoco
 
 When you make a sample or a layout from an example with text (`.docx`, PDF or pasted), spilno takes out the text itself and replaces the names, sums,
 dates, numbers and companies it finds by variables. It shows you the text, and sends exactly that text only when you press
-«Скласти зразки із цього тексту». It may miss an unusual name, so read the text before you press.
+«Скласти зразки із цього тексту». No file name and no other data of the association go with it. It may miss an unusual
+name, so read the text before you press. Taking out the text stores nothing and sends nothing to Google.
 
 A scan or a photo cannot be cleaned first: the whole file, with names, signatures and sums, goes to the Gemini API. The screen says so
 and sends it only after a separate press.
@@ -49,13 +50,15 @@ use them to improve its products.
 
 ## What it is used for
 
-Only to sign you in, to store, show and download the association's documents, to read one and to propose the texts of a protocol item when you ask. The data is
+Only to sign you in, to store, show and download the association's documents, to read one, and to make samples from an example or propose the texts of a protocol item when you ask. The data is
 not sold and not used for advertising. It is not used to train AI models, as long as the Gemini key is of a paid project
 (see above).
 
 ## Where it is kept
 
-- Documents, and the originals of samples you chose to keep: in the folder `spilno` on the connected Google Drive.
+- Documents: in the folder `spilno` on the connected Google Drive.
+- The original of an example you chose to keep, whole, with its names and sums: in `spilno/Зразки` on the same Drive. It
+  goes to the Drive's trash when you remove it, or delete the last sample or layout made from it.
 - The PDF of a protocol: in its own folder under `spilno/Протоколи` on the same Drive, also after it became void. It holds
   the names of the board and the association's code, address, phone, mail and bank account.
 - The text as printed on each PDF, and who voted how and when: in the database of the server spilno runs on.
@@ -76,7 +79,7 @@ email of the person who made a change, and the **old and new values** in full:
 - the association's name, ЄДРПОУ, address, phone, mail, IBAN and bank;
 - the fund with its account, and the managing company with its code and fee;
 - the connected Google Drive account's address (never a key or token);
-- protocol settings and decision templates;
+- protocol settings, decision templates and layouts, with the file name of an original kept beside one;
 - names, sign-in emails, positions and terms of the board roster;
 - file names and card values of documents, also of **deleted** ones (the files go to your Drive's trash, which Google empties after 30 days).
 
@@ -89,7 +92,7 @@ the history but **stay in the database**. Copies of the database the admin makes
 
 ## Who it is shared with
 
-Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document or propose a text.
+Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document, make samples or propose a text.
 
 ## How to stop it
 

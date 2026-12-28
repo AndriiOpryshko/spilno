@@ -29,6 +29,12 @@
 //	eleven_questions more questions than are allowed
 //	malformed, refused, limit, provider  the failure of that class
 //	slow             answers after 5 seconds, or gives up with the context
+//
+// Compose answers with the sent texts, questions that differ only in their variables once; for a scan with an
+// invented layout and two samples. Its markers are in any sent text or in the scan's bytes:
+//
+//	old_facts        an old sum, number, date, company and name are put back into the layout and every decision
+//	malformed, refused, limit, provider, slow  as above
 package readerfake
 
 import (

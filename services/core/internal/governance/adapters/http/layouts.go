@@ -39,7 +39,7 @@ func (h *Handler) CreateProtocolLayout(ctx context.Context, req gen.CreateProtoc
 }
 
 func (h *Handler) SaveProtocolLayout(ctx context.Context, req gen.SaveProtocolLayoutRequestObject) (gen.SaveProtocolLayoutResponseObject, error) {
-	l, err := h.layouts.Save(ctx, req.AssociationId, req.LayoutId, int(req.Params.Revision), layoutInput(*req.Body), req.Body.FactsConfirmed)
+	l, err := h.layouts.Save(ctx, req.AssociationId, req.LayoutId, int(req.Params.Revision), layoutInput(*req.Body), req.Body.FactsConfirmed, set(req.Body.RemoveExampleFile))
 	if errors.Is(err, domain.ErrLayoutNotFound) {
 		return gen.SaveProtocolLayout404ApplicationProblemPlusJSONResponse{
 			NotFoundApplicationProblemPlusJSONResponse: notFound("no layout with id " + req.LayoutId.String()),
@@ -162,10 +162,14 @@ func layoutInput(b gen.ProtocolLayoutInput) domain.ProtocolLayout {
 }
 
 func layoutToAPI(l ports.Layout) gen.ProtocolLayout {
-	return gen.ProtocolLayout{
+	out := gen.ProtocolLayout{
 		Id: l.ID, Revision: int32(l.Revision), //nolint:gosec // the stored int4
 		Name: l.Name, Body: l.Body, IsDefault: l.IsDefault,
 		UsedByDrafts:      int32(l.UsedByDrafts), //nolint:gosec // a count of drafts
 		ChangedByMemberId: l.ChangedByMemberID,
 	}
+	if l.Example != nil {
+		out.ExampleFile = ptr(fileRefToAPI(*l.Example))
+	}
+	return out
 }

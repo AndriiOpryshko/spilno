@@ -25,5 +25,5 @@ var ChangeFields = []string{
 	"due_text", "description", "net_kopiyky", "net_confirmed", "vat_kopiyky", "vat_confirmed",
 	"total_kopiyky", "total_confirmed",
 	"template_name", "template_context", "template_report", "template_motion", "template_decision", "share_part", "share_whole", "basis_document",
-	"layout_name", "layout_body", "layout_default",
+	"layout_name", "layout_body", "layout_default", "example_file",
 }

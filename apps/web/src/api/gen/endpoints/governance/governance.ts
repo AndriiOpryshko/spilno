@@ -55,6 +55,10 @@ import type {
   DocumentCardInput,
   DocumentSplitInput,
   DocumentSplitResult,
+  ExampleFileUpload,
+  ExampleReading,
+  ExampleUpload,
+  FileRef,
   GetProtocolDateChangeParams,
   ItemProposal,
   Job,
@@ -95,9 +99,12 @@ import type {
   ProtocolRevisionInput,
   ProtocolSummaryPage,
   RegistryDecisionPage,
+  SampleComposition,
+  SampleCompositionRequest,
   SamplePreviewRequest,
   SaveDecisionTemplateParams,
   SaveProtocolLayoutParams,
+  ScanCompositionRequest,
   SearchRegistryParams,
   SessionRequiredResponse,
   SetProtocolLayoutRequest,
@@ -2137,6 +2144,11 @@ export type downloadFileResponse200ImagePng = {
   status: 200
 }
 
+export type downloadFileResponse200ApplicationVndOpenxmlformatsOfficedocumentWordprocessingmlDocument = {
+  data: string
+  status: 200
+}
+
 export type downloadFileResponse401 = {
   data: SessionRequiredResponse
   status: 401
@@ -2157,7 +2169,7 @@ export type downloadFileResponse503 = {
   status: 503
 }
 
-export type downloadFileResponseSuccess = (downloadFileResponse200ApplicationPdf | downloadFileResponse200ImageJpeg | downloadFileResponse200ImagePng) & {
+export type downloadFileResponseSuccess = (downloadFileResponse200ApplicationPdf | downloadFileResponse200ImageJpeg | downloadFileResponse200ImagePng | downloadFileResponse200ApplicationVndOpenxmlformatsOfficedocumentWordprocessingmlDocument) & {
   headers: Headers;
 };
 export type downloadFileResponseError = (downloadFileResponse401 | downloadFileResponse403 | downloadFileResponse404 | downloadFileResponse503) & {
@@ -8324,6 +8336,570 @@ export const usePreviewSample = <TError = globalThis.Error & { info?: SessionReq
         TContext
       > => {
       return useMutation(getPreviewSampleMutationOptions(options), queryClient);
+    }
+    export type readExampleResponse200 = {
+  data: ExampleReading
+  status: 200
+}
+
+export type readExampleResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type readExampleResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type readExampleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type readExampleResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type readExampleResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type readExampleResponseSuccess = (readExampleResponse200) & {
+  headers: Headers;
+};
+export type readExampleResponseError = (readExampleResponse401 | readExampleResponse403 | readExampleResponse404 | readExampleResponse413 | readExampleResponse422) & {
+  headers: Headers;
+};
+
+export const getReadExampleUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/example-readings`
+}
+
+/**
+ * Done by spilno itself: nothing goes to Google, and neither the file nor its text is stored. Links, macros and
+ * embedded files are never opened. Exactly one of `file` and `text`: the text of a PDF is taken out in the browser.
+ * @summary Take the text of an earlier protocol apart and replace its facts by variables (AC-124, AC-126)
+ */
+export const readExample = async (associationId: string,
+    exampleUpload: ExampleUpload, options?: RequestInit): Promise<readExampleResponseSuccess> => {
+    const formData = new FormData();
+if(exampleUpload.file !== undefined) {
+ formData.append(`file`, exampleUpload.file instanceof Blob ? exampleUpload.file : new Blob([exampleUpload.file], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/msword, application/octet-stream' }));
+ }
+if(exampleUpload.text !== undefined) {
+ formData.append(`text`, exampleUpload.text);
+ }
+
+  const res = await fetch(getReadExampleUrl(associationId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: readExampleResponseError['data'], status?: number} = new globalThis.Error();
+    const data : readExampleResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: readExampleResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as readExampleResponseSuccess
+}
+
+
+
+
+
+export const getReadExampleMutationKey = () => ['readExample'] as const;
+
+export const getReadExampleMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readExample>>, TError,ReadExampleMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof readExample>>, TError,ReadExampleMutationVariables, TContext> => {
+
+const mutationKey = getReadExampleMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof readExample>>, ReadExampleMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  readExample(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReadExampleMutationResult = NonNullable<Awaited<ReturnType<typeof readExample>>>
+    export type ReadExampleMutationBody = ExampleUpload
+    export type ReadExampleMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number }
+    export type ReadExampleMutationVariables = {associationId: string;data: ExampleUpload}
+
+    /**
+ * @summary Take the text of an earlier protocol apart and replace its facts by variables (AC-124, AC-126)
+ */
+export const useReadExample = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof readExample>>, TError,ReadExampleMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof readExample>>,
+        TError,
+        ReadExampleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getReadExampleMutationOptions(options), queryClient);
+    }
+    export type composeSamplesResponse200 = {
+  data: SampleComposition
+  status: 200
+}
+
+export type composeSamplesResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type composeSamplesResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type composeSamplesResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type composeSamplesResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type composeSamplesResponse429 = {
+  data: Problem
+  status: 429
+}
+
+export type composeSamplesResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type composeSamplesResponseSuccess = (composeSamplesResponse200) & {
+  headers: Headers;
+};
+export type composeSamplesResponseError = (composeSamplesResponse401 | composeSamplesResponse403 | composeSamplesResponse404 | composeSamplesResponse422 | composeSamplesResponse429 | composeSamplesResponse503) & {
+  headers: Headers;
+};
+
+export const getComposeSamplesUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/sample-compositions`
+}
+
+/**
+ * Sends exactly the texts of the body to Google Gemini and answers within 60 seconds. The answer is not saved.
+ * Counts towards the shared limit of 24 hours.
+ * @summary Let the model finish samples from the text the person has seen (AC-125)
+ */
+export const composeSamples = async (associationId: string,
+    sampleCompositionRequest: SampleCompositionRequest, options?: RequestInit): Promise<composeSamplesResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getComposeSamplesUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sampleCompositionRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: composeSamplesResponseError['data'], status?: number} = new globalThis.Error();
+    const data : composeSamplesResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: composeSamplesResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as composeSamplesResponseSuccess
+}
+
+
+
+
+
+export const getComposeSamplesMutationKey = () => ['composeSamples'] as const;
+
+export const getComposeSamplesMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof composeSamples>>, TError,ComposeSamplesMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof composeSamples>>, TError,ComposeSamplesMutationVariables, TContext> => {
+
+const mutationKey = getComposeSamplesMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof composeSamples>>, ComposeSamplesMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  composeSamples(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ComposeSamplesMutationResult = NonNullable<Awaited<ReturnType<typeof composeSamples>>>
+    export type ComposeSamplesMutationBody = SampleCompositionRequest
+    export type ComposeSamplesMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse | Problem; status?: number }
+    export type ComposeSamplesMutationVariables = {associationId: string;data: SampleCompositionRequest}
+
+    /**
+ * @summary Let the model finish samples from the text the person has seen (AC-125)
+ */
+export const useComposeSamples = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ValidationFailedResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof composeSamples>>, TError,ComposeSamplesMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof composeSamples>>,
+        TError,
+        ComposeSamplesMutationVariables,
+        TContext
+      > => {
+      return useMutation(getComposeSamplesMutationOptions(options), queryClient);
+    }
+    export type composeSamplesFromScanResponse200 = {
+  data: SampleComposition
+  status: 200
+}
+
+export type composeSamplesFromScanResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type composeSamplesFromScanResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type composeSamplesFromScanResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type composeSamplesFromScanResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type composeSamplesFromScanResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type composeSamplesFromScanResponse429 = {
+  data: Problem
+  status: 429
+}
+
+export type composeSamplesFromScanResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type composeSamplesFromScanResponseSuccess = (composeSamplesFromScanResponse200) & {
+  headers: Headers;
+};
+export type composeSamplesFromScanResponseError = (composeSamplesFromScanResponse401 | composeSamplesFromScanResponse403 | composeSamplesFromScanResponse404 | composeSamplesFromScanResponse413 | composeSamplesFromScanResponse422 | composeSamplesFromScanResponse429 | composeSamplesFromScanResponse503) & {
+  headers: Headers;
+};
+
+export const getComposeSamplesFromScanUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/scan-compositions`
+}
+
+/**
+ * Sends the whole file to Google Gemini, with whatever names it holds, so the person agrees to it each time. Neither
+ * the file nor the answer is stored. Counts towards the shared limit of 24 hours.
+ * @summary Let the model make samples from a scan or a photo (AC-133)
+ */
+export const composeSamplesFromScan = async (associationId: string,
+    scanCompositionRequest: ScanCompositionRequest, options?: RequestInit): Promise<composeSamplesFromScanResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`file`, scanCompositionRequest.file instanceof Blob ? scanCompositionRequest.file : new Blob([scanCompositionRequest.file], { type: 'application/pdf, image/jpeg, image/png, application/octet-stream' }));
+formData.append(`whole_file_confirmed`, scanCompositionRequest.whole_file_confirmed.toString())
+
+  const res = await fetch(getComposeSamplesFromScanUrl(associationId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: composeSamplesFromScanResponseError['data'], status?: number} = new globalThis.Error();
+    const data : composeSamplesFromScanResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: composeSamplesFromScanResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as composeSamplesFromScanResponseSuccess
+}
+
+
+
+
+
+export const getComposeSamplesFromScanMutationKey = () => ['composeSamplesFromScan'] as const;
+
+export const getComposeSamplesFromScanMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof composeSamplesFromScan>>, TError,ComposeSamplesFromScanMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof composeSamplesFromScan>>, TError,ComposeSamplesFromScanMutationVariables, TContext> => {
+
+const mutationKey = getComposeSamplesFromScanMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof composeSamplesFromScan>>, ComposeSamplesFromScanMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  composeSamplesFromScan(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ComposeSamplesFromScanMutationResult = NonNullable<Awaited<ReturnType<typeof composeSamplesFromScan>>>
+    export type ComposeSamplesFromScanMutationBody = ScanCompositionRequest
+    export type ComposeSamplesFromScanMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number }
+    export type ComposeSamplesFromScanMutationVariables = {associationId: string;data: ScanCompositionRequest}
+
+    /**
+ * @summary Let the model make samples from a scan or a photo (AC-133)
+ */
+export const useComposeSamplesFromScan = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | PayloadTooLargeResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof composeSamplesFromScan>>, TError,ComposeSamplesFromScanMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof composeSamplesFromScan>>,
+        TError,
+        ComposeSamplesFromScanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getComposeSamplesFromScanMutationOptions(options), queryClient);
+    }
+    export type keepExampleFileResponse201 = {
+  data: FileRef
+  status: 201
+}
+
+export type keepExampleFileResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type keepExampleFileResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type keepExampleFileResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type keepExampleFileResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type keepExampleFileResponse413 = {
+  data: PayloadTooLargeResponse
+  status: 413
+}
+
+export type keepExampleFileResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type keepExampleFileResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type keepExampleFileResponseSuccess = (keepExampleFileResponse201) & {
+  headers: Headers;
+};
+export type keepExampleFileResponseError = (keepExampleFileResponse401 | keepExampleFileResponse403 | keepExampleFileResponse404 | keepExampleFileResponse409 | keepExampleFileResponse413 | keepExampleFileResponse422 | keepExampleFileResponse503) & {
+  headers: Headers;
+};
+
+export const getKeepExampleFileUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/example-files`
+}
+
+/**
+ * Called after they are saved. The file goes to the Drive folder, is opened with `downloadFile` and is never sent elsewhere.
+ * @summary Keep the original beside the samples and the layout made from it (AC-134)
+ */
+export const keepExampleFile = async (associationId: string,
+    exampleFileUpload: ExampleFileUpload, options?: RequestInit): Promise<keepExampleFileResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`file`, exampleFileUpload.file instanceof Blob ? exampleFileUpload.file : new Blob([exampleFileUpload.file], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf, image/jpeg, image/png, application/octet-stream' }));
+if(exampleFileUpload.template_ids !== undefined) {
+ exampleFileUpload.template_ids.forEach(value => formData.append(`template_ids`, value));
+ }
+if(exampleFileUpload.layout_id !== undefined) {
+ formData.append(`layout_id`, exampleFileUpload.layout_id);
+ }
+
+  const res = await fetch(getKeepExampleFileUrl(associationId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: keepExampleFileResponseError['data'], status?: number} = new globalThis.Error();
+    const data : keepExampleFileResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: keepExampleFileResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as keepExampleFileResponseSuccess
+}
+
+
+
+
+
+export const getKeepExampleFileMutationKey = () => ['keepExampleFile'] as const;
+
+export const getKeepExampleFileMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepExampleFile>>, TError,KeepExampleFileMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof keepExampleFile>>, TError,KeepExampleFileMutationVariables, TContext> => {
+
+const mutationKey = getKeepExampleFileMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof keepExampleFile>>, KeepExampleFileMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  keepExampleFile(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type KeepExampleFileMutationResult = NonNullable<Awaited<ReturnType<typeof keepExampleFile>>>
+    export type KeepExampleFileMutationBody = ExampleFileUpload
+    export type KeepExampleFileMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number }
+    export type KeepExampleFileMutationVariables = {associationId: string;data: ExampleFileUpload}
+
+    /**
+ * @summary Keep the original beside the samples and the layout made from it (AC-134)
+ */
+export const useKeepExampleFile = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | PayloadTooLargeResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof keepExampleFile>>, TError,KeepExampleFileMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof keepExampleFile>>,
+        TError,
+        KeepExampleFileMutationVariables,
+        TContext
+      > => {
+      return useMutation(getKeepExampleFileMutationOptions(options), queryClient);
     }
     export type setProtocolLayoutResponse200 = {
   data: Protocol

@@ -17,16 +17,33 @@ type LayoutService struct {
 	repo    ports.LayoutRepository
 	roster  ports.RosterWriter
 	history *HistoryService
-	now     func() time.Time
+	// originals are the files the layouts were made from.
+	originals *Originals
+	now       func() time.Time
 }
 
-func NewLayoutService(drafts *DraftService, repo ports.LayoutRepository, roster ports.RosterWriter, history *HistoryService) *LayoutService {
-	return &LayoutService{drafts: drafts, repo: repo, roster: roster, history: history, now: time.Now}
+func NewLayoutService(drafts *DraftService, repo ports.LayoutRepository, roster ports.RosterWriter, history *HistoryService,
+	originals *Originals,
+) *LayoutService {
+	return &LayoutService{drafts: drafts, repo: repo, roster: roster, history: history, originals: originals, now: time.Now}
 }
 
 // List returns every layout, oldest first.
 func (s *LayoutService) List(ctx context.Context, association uuid.UUID) ([]ports.Layout, error) {
-	return s.repo.List(ctx, association)
+	all, err := s.repo.List(ctx, association)
+	if err != nil {
+		return nil, err
+	}
+	originals, err := s.originals.repo.Originals(ctx, association, domain.SectionLayout)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if f, ok := originals[all[i].ID]; ok {
+			all[i].Example = &f
+		}
+	}
+	return all, nil
 }
 
 // Create adds a layout. Broken fields and rules are a *domain.CodedFieldsError, one over the limit
@@ -69,68 +86,116 @@ func (s *LayoutService) Create(ctx context.Context, association uuid.UUID, in do
 
 // Save changes the layout the person saw at revision; a save that changes nothing writes nothing. An unknown id is
 // domain.ErrLayoutNotFound, a stale revision *domain.DomainError{Code: layout_conflict}. Typed facts are asked
-// about only when the body changes.
-func (s *LayoutService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.ProtocolLayout, factsConfirmed bool,
-) (ports.Layout, error) {
+// about only when the body changes. removeOriginal stops keeping the original. It runs its own transaction: the
+// storage is called after the commit.
+func (s *LayoutService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.ProtocolLayout,
+	factsConfirmed, removeOriginal bool,
+) (out ports.Layout, err error) {
+	err = s.originals.after(ctx, association, func(ctx context.Context) (released []string, err error) {
+		out, released, err = s.save(ctx, association, id, revision, in, factsConfirmed, removeOriginal)
+		return released, err
+	})
+	return out, err
+}
+
+func (s *LayoutService) save(ctx context.Context, association, id uuid.UUID, revision int, in domain.ProtocolLayout,
+	factsConfirmed, removeOriginal bool,
+) (ports.Layout, []string, error) {
+	none := ports.Layout{}
 	l, err := s.checked(ctx, association, in)
 	if err != nil {
-		return ports.Layout{}, err
+		return none, nil, err
 	}
 	if err := s.repo.Lock(ctx, association); err != nil {
-		return ports.Layout{}, err
+		return none, nil, err
 	}
 	old, err := s.current(ctx, association, id, revision)
 	if err != nil {
-		return ports.Layout{}, err
+		return none, nil, err
+	}
+	var had *ports.StoredDocumentFile
+	if removeOriginal {
+		if _, _, err := s.originals.repo.Hold(ctx, association, domain.SectionLayout, id); err != nil {
+			return none, nil, err
+		}
+		originals, err := s.originals.repo.Originals(ctx, association, domain.SectionLayout)
+		if err != nil {
+			return none, nil, err
+		}
+		if f, ok := originals[id]; ok {
+			had = &f
+		}
 	}
 	l.ID, l.Revision = id, revision
 	if !factsConfirmed && l.Body != old.Body {
 		if err := confirmFacts(l.Body); err != nil {
-			return ports.Layout{}, err
+			return none, nil, err
 		}
 	}
-	if l.Name == old.Name && l.Body == old.Body && l.IsDefault == old.IsDefault {
-		return s.listed(ctx, association, id)
+	if l.Name == old.Name && l.Body == old.Body && l.IsDefault == old.IsDefault && had == nil {
+		out, err := s.listed(ctx, association, id)
+		return out, nil, err
 	}
 	if l.IsDefault && !old.IsDefault {
 		if err := s.displaceDefault(ctx, association, l); err != nil {
-			return ports.Layout{}, err
+			return none, nil, err
 		}
 	}
 	ok, err := s.repo.Update(ctx, association, l)
 	if err != nil {
-		return ports.Layout{}, err
+		return none, nil, err
 	}
 	if !ok {
-		return ports.Layout{}, &domain.DomainError{Code: domain.CodeLayoutConflict}
+		return none, nil, &domain.DomainError{Code: domain.CodeLayoutConflict}
 	}
-	if err := s.record(ctx, association, domain.ActionChanged, l.Name, layoutValues(old), layoutValues(l)); err != nil {
-		return ports.Layout{}, err
+	before := layoutValues(old)
+	var released []string
+	if had != nil {
+		name, gone, err := s.originals.drop(ctx, association, domain.SectionLayout, id)
+		if err != nil {
+			return none, nil, err
+		}
+		before["example_file"], released = name, gone
 	}
-	return s.listed(ctx, association, id)
+	if err := s.record(ctx, association, domain.ActionChanged, l.Name, before, layoutValues(l)); err != nil {
+		return none, nil, err
+	}
+	out, err := s.listed(ctx, association, id)
+	return out, released, err
 }
 
 // Delete removes the layout the person saw at revision; the чернетки that picked it follow the default again. The
-// refusals are those of Save.
+// refusals are those of Save, and so is the transaction.
 func (s *LayoutService) Delete(ctx context.Context, association, id uuid.UUID, revision int) error {
-	if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
-		return err
-	}
-	if err := s.repo.Lock(ctx, association); err != nil {
-		return err
-	}
-	old, err := s.current(ctx, association, id, revision)
-	if err != nil {
-		return err
-	}
-	ok, err := s.repo.Delete(ctx, association, id, revision)
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return &domain.DomainError{Code: domain.CodeLayoutConflict}
-	}
-	return s.record(ctx, association, domain.ActionDeleted, old.Name, layoutValues(old), nil)
+	return s.originals.after(ctx, association, func(ctx context.Context) ([]string, error) {
+		if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
+			return nil, err
+		}
+		if err := s.repo.Lock(ctx, association); err != nil {
+			return nil, err
+		}
+		old, err := s.current(ctx, association, id, revision)
+		if err != nil {
+			return nil, err
+		}
+		if _, _, err := s.originals.repo.Hold(ctx, association, domain.SectionLayout, id); err != nil {
+			return nil, err
+		}
+		name, released, err := s.originals.drop(ctx, association, domain.SectionLayout, id)
+		if err != nil {
+			return nil, err
+		}
+		ok, err := s.repo.Delete(ctx, association, id, revision)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, &domain.DomainError{Code: domain.CodeLayoutConflict}
+		}
+		before := layoutValues(old)
+		before["example_file"] = name
+		return released, s.record(ctx, association, domain.ActionDeleted, old.Name, before, nil)
+	})
 }
 
 // SetProtocolLayout picks the layout of a чернетка, nil for the default (AC-129). A layout the association does not
@@ -205,7 +270,7 @@ func (s *LayoutService) displaceDefault(ctx context.Context, association uuid.UU
 }
 
 func (s *LayoutService) listed(ctx context.Context, association, id uuid.UUID) (ports.Layout, error) {
-	all, err := s.repo.List(ctx, association)
+	all, err := s.List(ctx, association)
 	if err != nil {
 		return ports.Layout{}, err
 	}

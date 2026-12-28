@@ -12,6 +12,8 @@ import (
 type Layout struct {
 	domain.ProtocolLayout
 	UsedByDrafts int
+	// Example is the original it was made from; the repository leaves it nil (see ExampleFiles).
+	Example *StoredDocumentFile
 }
 
 // LayoutRepository stores layouts on the transaction in ctx (db.InAssociation); every query filters by the

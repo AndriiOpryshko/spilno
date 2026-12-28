@@ -409,6 +409,8 @@ paths:
               schema: { type: string, contentMediaType: image/jpeg }
             image/png:
               schema: { type: string, contentMediaType: image/png }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1617,7 +1619,7 @@ paths:
           multipart/form-data:
             schema: { $ref: "#/components/schemas/ExampleUpload" }
             encoding:
-              file: { contentType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+              file: { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/msword, application/octet-stream" }
             example: { file: <binary protokol.docx> }
       responses:
         "200":
@@ -1628,9 +1630,13 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422":
           description: |
-            `governance.example_invalid`: not a `.docx` by content, over 10 MB, unpacks to too much, or holds no text; or not exactly one of `file` and `text`.
+            `governance.example_invalid`; `errors[0].pointer` is `/file` or `/text` and its `detail` one fixed word:
+            `old_doc` (a `.doc` or a protected file: save as `.docx` or PDF), `too_large` (over 10 MB), `not_docx`,
+            `unpacks_too_much`, `broken`, `no_text`, `text_too_long` (over 100 000 characters), `too_many_facts`,
+            `one_of_file_or_text`. A `422` without `code` is the schema's (a `text` over its length).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1696,7 +1702,7 @@ paths:
           multipart/form-data:
             schema: { $ref: "#/components/schemas/ScanCompositionRequest" }
             encoding:
-              file: { contentType: "application/pdf, image/jpeg, image/png" }
+              file: { contentType: "application/pdf, image/jpeg, image/png, application/octet-stream" }
             example: { file: <binary protokol.pdf>, whole_file_confirmed: true }
       responses:
         "200":
@@ -1707,6 +1713,7 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422":
           description: File over 20 MB, empty, or not PDF / JPEG / PNG by content (`governance.file_invalid`), or not confirmed.
           content:
@@ -1744,6 +1751,8 @@ paths:
         content:
           multipart/form-data:
             schema: { $ref: "#/components/schemas/ExampleFileUpload" }
+            encoding:
+              file: { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf, image/jpeg, image/png, application/octet-stream" }
             example: { file: <binary protokol.pdf>, template_ids: [0192f6a0-0000-7000-8000-000000001901] }
       responses:
         "201":
@@ -1759,8 +1768,12 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422":
-          description: File over 20 MB, empty or of another kind (`governance.file_invalid`), or a sample or layout that is not of this association.
+          description: |
+            `governance.file_invalid`: a file over 20 MB (a `.docx` over 10 MB), empty or not `.docx` / PDF / JPEG / PNG
+            by content, on `/file`; a sample or layout that is not of this association, on `/template_ids` or
+            `/layout_id`; neither named, on `/template_ids`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2712,7 +2725,7 @@ components:
     LayoutInvalid:
       value: { type: about:blank, title: Validation failed, status: 422, code: governance.layout_invalid, detail: "У тексті бракує обов’язкових частин.", errors: [{ pointer: /body, detail: "missing {підписи}" }] }
     ExampleInvalid:
-      value: { type: about:blank, title: Validation failed, status: 422, code: governance.example_invalid, detail: "Файл не вдалося прочитати. Потрібен .docx до 10 МБ.", errors: [{ pointer: /file, detail: "is not a docx" }] }
+      value: { type: about:blank, title: Validation failed, status: 422, code: governance.example_invalid, detail: "Файл не вдалося прочитати. Потрібен .docx до 10 МБ.", errors: [{ pointer: /file, detail: not_docx }] }
     TemplateStale:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.template_conflict, detail: "Шаблон щойно змінили. Оновіть сторінку." }
     TemplateLimitReached:
@@ -2987,7 +3000,10 @@ components:
       properties:
         id: { type: string, format: uuid }
         original_name: { type: string, maxLength: 255 }
-        media_type: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        media_type:
+          description: The `.docx` type is that of a kept original only (AC-134).
+          type: string
+          enum: [application/pdf, image/jpeg, image/png, application/vnd.openxmlformats-officedocument.wordprocessingml.document]
         size_bytes: { type: integer, format: int64, maximum: 20971520 }
         sha256:
           description: Hex of the 32-byte SHA-256 computed while streaming.
@@ -3885,7 +3901,12 @@ components:
       additionalProperties: false
       required: [layout, questions, new_facts]
       properties:
-        layout: { type: [string, "null"], maxLength: 10000 }
+        layout:
+          description: |
+            As the model wrote it, for editing: it may break a rule of a layout (an unknown variable); `previewSample`
+            with it as `layout_body` and saving it answer `governance.layout_invalid` with every reason.
+          type: [string, "null"]
+          maxLength: 10000
         questions:
           description: One for each different structure (AC-134).
           type: array
@@ -3894,7 +3915,7 @@ components:
         new_facts:
           description: Numbers, dates, companies and names that were not in the sent texts; for a scan every one left (AC-125, AC-133).
           type: array
-          maxItems: 100
+          maxItems: 1000
           items: { type: string, maxLength: 500 }
     TextFragments:
       description: Neighbouring lines that start and end with «|» are a table; its bars are typed text, its cells hold any fragments (AC-135, ADR-0025).

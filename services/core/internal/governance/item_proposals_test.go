@@ -30,6 +30,26 @@ type spyWriter struct {
 	*readerfake.Writer
 	mu       sync.Mutex
 	requests []ports.WriteRequest
+	composed []ports.ComposeRequest
+	// onCompose runs before the fake answers a composition; it may block.
+	onCompose func()
+}
+
+func (w *spyWriter) Compose(ctx context.Context, request ports.ComposeRequest) (ports.Composed, error) {
+	w.mu.Lock()
+	w.composed = append(w.composed, request)
+	hook := w.onCompose
+	w.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return w.Writer.Compose(ctx, request)
+}
+
+func (w *spyWriter) compositions() []ports.ComposeRequest {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.composed)
 }
 
 func (w *spyWriter) Write(ctx context.Context, request ports.WriteRequest) (ports.Written, error) {

@@ -15,6 +15,7 @@ export interface FileRef {
   id: string;
   /** @maxLength 255 */
   original_name: string;
+  /** The `.docx` type is that of a kept original only (AC-134). */
   media_type: FileRefMediaType;
   /** @maximum 20971520 */
   size_bytes: number;

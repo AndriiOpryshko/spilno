@@ -1529,6 +1529,8 @@ paths:
               schema: { type: string, contentMediaType: image/jpeg }
             image/png:
               schema: { type: string, contentMediaType: image/png }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, contentMediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403":
           description: |
@@ -2928,6 +2930,182 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/LayoutInvalid" }
+  /governance/associations/{association_id}/example-readings:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: readExample
+      tags: [governance]
+      summary: Take the text of an earlier protocol apart and replace its facts by variables (AC-124, AC-126)
+      description: |
+        Done by spilno itself: nothing goes to Google, and neither the file nor its text is stored. Links, macros and
+        embedded files are never opened. Exactly one of `file` and `text`: the text of a PDF is taken out in the browser.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ExampleUpload" }
+            encoding:
+              file: { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/msword, application/octet-stream" }
+            example: { file: <binary protokol.docx> }
+      responses:
+        "200":
+          description: The parts of the example with variables in place of facts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExampleReading" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: |
+            `governance.example_invalid`; `errors[0].pointer` is `/file` or `/text` and its `detail` one fixed word:
+            `old_doc` (a `.doc` or a protected file: save as `.docx` or PDF), `too_large` (over 10 MB), `not_docx`,
+            `unpacks_too_much`, `broken`, `no_text`, `text_too_long` (over 100 000 characters), `too_many_facts`,
+            `one_of_file_or_text`. A `422` without `code` is the schema's (a `text` over its length).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                example_invalid: { $ref: "#/components/examples/ExampleInvalid" }
+  /governance/associations/{association_id}/sample-compositions:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: composeSamples
+      tags: [governance]
+      summary: Let the model finish samples from the text the person has seen (AC-125)
+      description: |
+        Sends exactly the texts of the body to Google Gemini and answers within 60 seconds. The answer is not saved.
+        Counts towards the shared limit of 24 hours.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SampleCompositionRequest" }
+            examples: { body: { $ref: "#/components/examples/SampleCompositionRequest" } }
+      responses:
+        "200":
+          description: The texts for the editable fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SampleComposition" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "429":
+          description: |
+            Readings, proposals and compositions of the last 24 hours reached the limit (`governance.reading_limit_reached`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" }
+        "503":
+          description: |
+            `governance.reading_unavailable`, `governance.reading_timeout` or `governance.reading_refused`, as for `readDocument`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+  /governance/associations/{association_id}/scan-compositions:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: composeSamplesFromScan
+      tags: [governance]
+      summary: Let the model make samples from a scan or a photo (AC-133)
+      description: |
+        Sends the whole file to Google Gemini, with whatever names it holds, so the person agrees to it each time. Neither
+        the file nor the answer is stored. Counts towards the shared limit of 24 hours.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ScanCompositionRequest" }
+            encoding:
+              file: { contentType: "application/pdf, image/jpeg, image/png, application/octet-stream" }
+            example: { file: <binary protokol.pdf>, whole_file_confirmed: true }
+      responses:
+        "200":
+          description: The texts for the editable fields; `new_facts` names every fact left in them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SampleComposition" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: File over 20 MB, empty, or not PDF / JPEG / PNG by content (`governance.file_invalid`), or not confirmed.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
+        "429":
+          description: |
+            Readings, proposals and compositions of the last 24 hours reached the limit (`governance.reading_limit_reached`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" }
+        "503":
+          description: |
+            `governance.reading_unavailable`, `governance.reading_timeout` or `governance.reading_refused`, as for `readDocument`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+  /governance/associations/{association_id}/example-files:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: keepExampleFile
+      tags: [governance]
+      summary: Keep the original beside the samples and the layout made from it (AC-134)
+      description: Called after they are saved. The file goes to the Drive folder, is opened with `downloadFile` and is never sent elsewhere.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ExampleFileUpload" }
+            encoding:
+              file: { contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document, application/pdf, image/jpeg, image/png, application/octet-stream" }
+            example: { file: <binary protokol.pdf>, template_ids: [0192f6a0-0000-7000-8000-000000001901] }
+      responses:
+        "201":
+          description: The stored file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileRef" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The association has not connected its storage (`governance.drive_not_connected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "413": { $ref: "#/components/responses/PayloadTooLarge" }
+        "422":
+          description: |
+            `governance.file_invalid`: a file over 20 MB (a `.docx` over 10 MB), empty or not `.docx` / PDF / JPEG / PNG
+            by content, on `/file`; a sample or layout that is not of this association, on `/template_ids` or
+            `/layout_id`; neither named, on `/template_ids`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/associations/{association_id}/protocols/{protocol_id}/layout:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -3951,6 +4129,10 @@ components:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_conflict, detail: "Вигляд щойно змінили. Оновіть сторінку." }
     LayoutLimitReached:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_limit_reached, detail: "Вже є 10 виглядів. Видаліть непотрібний, щоб додати новий." }
+    SampleCompositionRequest:
+      value: { layout: null, questions: [{ name: Про ремонт замка, report: "Надійшов рахунок {номер_рахунка} за ремонт замка.", motion: null, decision: "Оплатити {сума_рахунка} за ремонт замка." }] }
+    ExampleInvalid:
+      value: { type: about:blank, title: Validation failed, status: 422, code: governance.example_invalid, detail: "Файл не вдалося прочитати. Потрібен .docx до 10 МБ.", errors: [{ pointer: /file, detail: not_docx }] }
     SampleFactsUnconfirmed:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.sample_facts_unconfirmed, detail: "У тексті є числа, дати, назви чи імена. Перевірте, чи мають вони бути в кожному протоколі.", errors: [{ pointer: /body, detail: "1 234,00" }] }
     LayoutInvalid:
@@ -4184,7 +4366,7 @@ components:
     ChangeHistoryField:
       type: string
       description: The fields an entry may name, in the order they are listed in `changes`.
-      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, template_report, template_motion, template_decision, share_part, share_whole, basis_document, layout_name, layout_body, layout_default]
+      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, template_report, template_motion, template_decision, share_part, share_whole, basis_document, layout_name, layout_body, layout_default, example_file]
     ChangeHistoryValue:
       type: object
       description: |
@@ -4264,7 +4446,10 @@ components:
       properties:
         id: { type: string, format: uuid }
         original_name: { type: string, maxLength: 255 }
-        media_type: { type: string, enum: [application/pdf, image/jpeg, image/png] }
+        media_type:
+          description: The `.docx` type is that of a kept original only (AC-134).
+          type: string
+          enum: [application/pdf, image/jpeg, image/png, application/vnd.openxmlformats-officedocument.wordprocessingml.document]
         size_bytes: { type: integer, format: int64, maximum: 20971520 }
         sha256:
           description: Hex of the 32-byte SHA-256 computed while streaming.
@@ -5162,6 +5347,96 @@ components:
         report: { $ref: "#/components/schemas/SampleText" }
         motion: { $ref: "#/components/schemas/SampleText" }
         decision: { $ref: "#/components/schemas/SampleText" }
+    ExampleUpload:
+      description: Exactly one of the two (AC-124).
+      type: object
+      additionalProperties: false
+      properties:
+        file: { description: A `.docx` up to 10 MB., type: string, contentMediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+        text: { type: string, minLength: 1, maxLength: 100000 }
+    ScanCompositionRequest:
+      type: object
+      additionalProperties: false
+      required: [file, whole_file_confirmed]
+      properties:
+        file: { description: PDF, JPEG or PNG up to 20 MB., type: string, contentMediaType: application/octet-stream }
+        whole_file_confirmed: { description: The person was told that the whole file goes to Google (AC-133)., type: boolean, const: true }
+    ExampleFileUpload:
+      type: object
+      additionalProperties: false
+      required: [file]
+      properties:
+        file: { description: The original - `.docx`, PDF, JPEG or PNG., type: string, contentMediaType: application/octet-stream }
+        template_ids:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+        layout_id: { type: string, format: uuid }
+    ExampleFact:
+      description: What stood in the example and the variable now in its place; the person may put it back (AC-124).
+      type: object
+      additionalProperties: false
+      required: [variable, text]
+      properties:
+        variable: { type: string, maxLength: 42, example: "{сума_рахунка}" }
+        text: { type: string, maxLength: 500 }
+    ExampleReading:
+      type: object
+      additionalProperties: false
+      required: [recognised, whole_text, layout, questions, facts]
+      properties:
+        recognised: { description: False when the parts were not found; then only `whole_text` is filled (AC-126)., type: boolean }
+        whole_text: { type: string, maxLength: 100000 }
+        layout: { type: [string, "null"], maxLength: 10000 }
+        questions:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/ExampleQuestion" }
+        facts:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/ExampleFact" }
+    ExampleQuestion:
+      type: object
+      additionalProperties: false
+      required: [name, report, motion, decision]
+      properties:
+        name: { type: string, maxLength: 500 }
+        report: { $ref: "#/components/schemas/SampleText" }
+        motion: { $ref: "#/components/schemas/SampleText" }
+        decision: { $ref: "#/components/schemas/SampleText" }
+    SampleCompositionRequest:
+      description: The texts exactly as the person saw them.
+      type: object
+      additionalProperties: false
+      required: [layout, questions]
+      properties:
+        layout: { type: [string, "null"], minLength: 1, maxLength: 10000 }
+        questions:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/ExampleQuestion" }
+    SampleComposition:
+      type: object
+      additionalProperties: false
+      required: [layout, questions, new_facts]
+      properties:
+        layout:
+          description: |
+            As the model wrote it, for editing: it may break a rule of a layout (an unknown variable); `previewSample`
+            with it as `layout_body` and saving it answer `governance.layout_invalid` with every reason.
+          type: [string, "null"]
+          maxLength: 10000
+        questions:
+          description: One for each different structure (AC-134).
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/ExampleQuestion" }
+        new_facts:
+          description: Numbers, dates, companies and names that were not in the sent texts; for a scan every one left (AC-125, AC-133).
+          type: array
+          maxItems: 1000
+          items: { type: string, maxLength: 500 }
     SampleText:
       description: A text with named variables in braces, null when there is none (ADR-0025).
       type: [string, "null"]

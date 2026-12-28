@@ -47,7 +47,7 @@ func (h *Handler) CreateDecisionTemplate(ctx context.Context, req gen.CreateDeci
 }
 
 func (h *Handler) SaveDecisionTemplate(ctx context.Context, req gen.SaveDecisionTemplateRequestObject) (gen.SaveDecisionTemplateResponseObject, error) {
-	t, err := h.templates.Save(ctx, req.AssociationId, req.TemplateId, int(req.Params.Revision), templateInput(*req.Body), req.Body.FactsConfirmed)
+	t, err := h.templates.Save(ctx, req.AssociationId, req.TemplateId, int(req.Params.Revision), templateInput(*req.Body), req.Body.FactsConfirmed, set(req.Body.RemoveExampleFile))
 	if p := sampleUnconfirmed(err); p != nil {
 		return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(*p), nil
 	}
@@ -95,8 +95,7 @@ func templateConflict() gen.TemplateConflictApplicationProblemPlusJSONResponse {
 	}
 }
 
-// sampleUnconfirmed is the 409 that asks to confirm the typed facts; nil for any other error or none. The original
-// (remove_example_file, example_file) is kept from the next step on.
+// sampleUnconfirmed is the 409 that asks to confirm the typed facts; nil for any other error or none.
 func sampleUnconfirmed(err error) *gen.Problem {
 	fields, ok := errors.AsType[*domain.CodedFieldsError](err)
 	if !ok || fields.Code != domain.CodeSampleFactsUnconfirmed {
@@ -132,6 +131,9 @@ func templateToAPI(t app.Template) gen.DecisionTemplate {
 	if t.Basis != nil {
 		out.BasisDocument = ptr(libraryDocumentToAPI(*t.Basis))
 	}
+	if t.Example != nil {
+		out.ExampleFile = ptr(fileRefToAPI(*t.Example))
+	}
 	return out
 }
 
@@ -141,3 +143,6 @@ func textOrNil(s string) *string {
 	}
 	return &s
 }
+
+// set reports a flag the request gave as true.
+func set(flag *bool) bool { return flag != nil && *flag }

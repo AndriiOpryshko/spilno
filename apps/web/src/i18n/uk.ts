@@ -1362,6 +1362,7 @@ export const historyFieldLabels: Record<ChangeHistoryField, string> = {
   layout_name: 'Назва вигляду',
   layout_body: 'Текст вигляду',
   layout_default: 'За замовчуванням',
+  example_file: 'Оригінал',
 };
 
 const kyivDay = new Intl.DateTimeFormat('en-GB', {

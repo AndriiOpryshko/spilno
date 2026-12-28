@@ -20,13 +20,15 @@ import (
 // The layouts of an association (board-protocol T51: US-20, AC-127 to AC-130, AC-132, ADR-0025).
 
 type layoutDoc struct {
-	ID           string  `json:"id"`
-	Revision     int     `json:"revision"`
-	Name         string  `json:"name"`
-	Body         string  `json:"body"`
-	IsDefault    bool    `json:"is_default"`
-	UsedByDrafts int     `json:"used_by_drafts"`
-	ExampleFile  *string `json:"example_file"`
+	ID           string `json:"id"`
+	Revision     int    `json:"revision"`
+	Name         string `json:"name"`
+	Body         string `json:"body"`
+	IsDefault    bool   `json:"is_default"`
+	UsedByDrafts int    `json:"used_by_drafts"`
+	ExampleFile  *struct {
+		ID string `json:"id"`
+	} `json:"example_file"`
 }
 
 // layoutBody is a valid layout that says which one it is: «Вигляд <mark>» stands on every page.

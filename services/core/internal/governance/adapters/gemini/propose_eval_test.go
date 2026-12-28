@@ -685,6 +685,10 @@ type stubWriter struct {
 	err     error
 }
 
+func (*stubWriter) Compose(context.Context, ports.ComposeRequest) (ports.Composed, error) {
+	return ports.Composed{}, errors.New("not composed here")
+}
+
 func (s *stubWriter) Write(context.Context, ports.WriteRequest) (ports.Written, error) {
 	if s.err != nil {
 		return ports.Written{}, s.err

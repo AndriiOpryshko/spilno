@@ -69,4 +69,5 @@ export const ChangeHistoryField = {
   layout_name: 'layout_name',
   layout_body: 'layout_body',
   layout_default: 'layout_default',
+  example_file: 'example_file',
 } as const;

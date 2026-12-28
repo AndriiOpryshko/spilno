@@ -226,11 +226,24 @@ SELECT pg_advisory_xact_lock(hashtextextended('document_readings:' || sqlc.arg(a
 
 -- name: CountReadingsOfTheDay :one
 -- A statement of its own after the lock: its snapshot sees what the previous holder committed.
--- Proposals of item texts share the limit (AC-92).
+-- Proposals of item texts (AC-92) and compositions of samples (AC-125) share the limit.
 SELECT ((SELECT count(*) FROM document_readings r
          WHERE r.association_id = sqlc.arg(association_id) AND r.created_at > now() - interval '24 hours')
       + (SELECT count(*) FROM decision_proposals p
-         WHERE p.association_id = sqlc.arg(association_id) AND p.created_at > now() - interval '24 hours'))::bigint;
+         WHERE p.association_id = sqlc.arg(association_id) AND p.created_at > now() - interval '24 hours')
+      + (SELECT count(*) FROM sample_compositions c
+         WHERE c.association_id = sqlc.arg(association_id) AND c.created_at > now() - interval '24 hours'))::bigint;
+
+-- name: InsertSampleComposition :exec
+INSERT INTO sample_compositions (id, association_id, state, model, created_by_member_id)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), 'started', sqlc.arg(model), sqlc.arg(created_by_member_id));
+
+-- name: FinishSampleComposition :execrows
+UPDATE sample_compositions SET
+    state = sqlc.arg(state), error_class = sqlc.narg(error_class),
+    input_tokens = sqlc.arg(input_tokens), output_tokens = sqlc.arg(output_tokens),
+    duration_ms = sqlc.arg(duration_ms), finished_at = now()
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id) AND state = 'started';
 
 -- name: InsertReading :exec
 INSERT INTO document_readings (id, association_id, document_id, state, model, created_by_member_id)

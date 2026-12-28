@@ -466,3 +466,32 @@ func libraryDocumentOf(r sqlcgen.ListLibraryDocumentsRow) ports.LibraryDocument 
 		Card: card, CreatedByMemberID: uuid.UUID(r.CreatedByMemberID.Bytes), CreatedAt: r.CreatedAt.Time,
 	}
 }
+
+func (Documents) StartComposition(ctx context.Context, association uuid.UUID, c ports.NewComposition) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.InsertSampleComposition(ctx, sqlcgen.InsertSampleCompositionParams{
+		ID: uuidOf(c.ID), AssociationID: uuidOf(association), Model: c.Model, CreatedByMemberID: uuidOf(c.ByMemberID),
+	})
+}
+
+func (Documents) FinishComposition(ctx context.Context, association, id uuid.UUID, o ports.CompositionOutcome) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	state := "succeeded"
+	var errorClass pgtype.Text
+	if o.ErrorClass != "" {
+		state, errorClass = "failed", pgtype.Text{String: string(o.ErrorClass), Valid: true}
+	}
+	_, err = q.FinishSampleComposition(ctx, sqlcgen.FinishSampleCompositionParams{
+		AssociationID: uuidOf(association), ID: uuidOf(id), State: state, ErrorClass: errorClass,
+		InputTokens:  pgtype.Int4{Int32: o.InputTokens, Valid: true},
+		OutputTokens: pgtype.Int4{Int32: o.OutputTokens, Valid: true},
+		DurationMs:   pgtype.Int4{Int32: int32(o.Duration.Milliseconds()), Valid: true}, // under a minute
+	})
+	return err
+}

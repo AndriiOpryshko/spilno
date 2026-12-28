@@ -225,6 +225,14 @@ var outsideIOOperations = map[string]bool{
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                                   true, // setProtocolNumber
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                                     true, // setProtocolDate
 	"POST /governance/associations/{association_id}/protocols/renumbering":                                           true, // renumberProtocols
+	"PUT /governance/associations/{association_id}/decision-templates/{template_id}":                                 true, // saveDecisionTemplate
+	"DELETE /governance/associations/{association_id}/decision-templates/{template_id}":                              true, // deleteDecisionTemplate
+	"PUT /governance/associations/{association_id}/protocol-layouts/{layout_id}":                                     true, // saveProtocolLayout
+	"DELETE /governance/associations/{association_id}/protocol-layouts/{layout_id}":                                  true, // deleteProtocolLayout
+	"POST /governance/associations/{association_id}/example-readings":                                                true, // readExample
+	"POST /governance/associations/{association_id}/sample-compositions":                                             true, // composeSamples
+	"POST /governance/associations/{association_id}/scan-compositions":                                               true, // composeSamplesFromScan
+	"POST /governance/associations/{association_id}/example-files":                                                   true, // keepExampleFile
 }
 
 func routePattern(r *http.Request) string {

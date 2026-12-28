@@ -60,21 +60,8 @@ func (w *Writer) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 			scenario = string(m[1])
 		}
 	}
-	switch scenario {
-	case "refused":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadRefused}
-	case "limit":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadLimit}
-	case "provider":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadProvider}
-	case "malformed":
-		return ports.Written{}, &ports.ReadError{Class: ports.ReadMalformed, InputTokens: 2000, OutputTokens: 10}
-	case "slow":
-		select {
-		case <-time.After(5 * time.Second):
-		case <-ctx.Done():
-			return ports.Written{}, &ports.ReadError{Class: ports.ReadTimeout}
-		}
+	if err := failure(ctx, scenario); err != nil {
+		return ports.Written{}, err
 	}
 
 	answer := propose(request)
@@ -94,6 +81,27 @@ func (w *Writer) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 		return hook(ctx, written)
 	}
 	return written, nil
+}
+
+// failure is the failure a marker asks for, nil for none.
+func failure(ctx context.Context, scenario string) error {
+	switch scenario {
+	case "refused":
+		return &ports.ReadError{Class: ports.ReadRefused}
+	case "limit":
+		return &ports.ReadError{Class: ports.ReadLimit}
+	case "provider":
+		return &ports.ReadError{Class: ports.ReadProvider}
+	case "malformed":
+		return &ports.ReadError{Class: ports.ReadMalformed, InputTokens: 2000, OutputTokens: 10}
+	case "slow":
+		select {
+		case <-time.After(5 * time.Second):
+		case <-ctx.Done():
+			return &ports.ReadError{Class: ports.ReadTimeout}
+		}
+	}
+	return nil
 }
 
 func words(s string) domain.Piece { return domain.Piece{Kind: domain.PieceText, Text: s} }

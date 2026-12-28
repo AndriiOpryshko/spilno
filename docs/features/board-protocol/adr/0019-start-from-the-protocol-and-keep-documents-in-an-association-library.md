@@ -19,6 +19,9 @@ ticket: ""
 > ПДВ 20%» and one «Підтвердити» (AC-49); storage and per-amount confirmation below are unchanged. A library document
 > can also be deleted (AC-68).
 
+> **Amended 2026-12-28** ([repo ADR 0010](../../../adr/0010-keep-the-history-of-changes-in-governance.md)): a deletion still removes the versions and card
+> revisions; what the history of changes shows of them is first copied into it and kept 3 years.
+
 ## Context
 
 Today a person creates a справа, uploads files into it and only then starts a protocol. The product owner tried it on

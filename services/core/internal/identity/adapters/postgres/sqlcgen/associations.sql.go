@@ -62,6 +62,30 @@ func (q *Queries) GetAssociationStateForUpdate(ctx context.Context, id pgtype.UU
 	return state, err
 }
 
+const listAssociationIDs = `-- name: ListAssociationIDs :many
+SELECT id FROM associations ORDER BY id
+`
+
+func (q *Queries) ListAssociationIDs(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAssociationIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAssociations = `-- name: ListAssociations :many
 SELECT id, name, edrpou, state, confirmed_by_decision_id, created_at
 FROM associations
@@ -111,6 +135,24 @@ func (q *Queries) ListAssociations(ctx context.Context, arg ListAssociationsPara
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAssociation = `-- name: LockAssociation :one
+SELECT name, edrpou, address FROM associations WHERE id = $1 FOR NO KEY UPDATE
+`
+
+type LockAssociationRow struct {
+	Name    string
+	Edrpou  pgtype.Text
+	Address pgtype.Text
+}
+
+// Held to the end of the transaction: saves that record old and new values queue on it.
+func (q *Queries) LockAssociation(ctx context.Context, id pgtype.UUID) (LockAssociationRow, error) {
+	row := q.db.QueryRow(ctx, lockAssociation, id)
+	var i LockAssociationRow
+	err := row.Scan(&i.Name, &i.Edrpou, &i.Address)
+	return i, err
 }
 
 const lockOpening = `-- name: LockOpening :exec

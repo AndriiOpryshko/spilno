@@ -165,6 +165,7 @@ erDiagram
 | `google_connections` | identity | association | existing (RLS added) | - |
 | `association_requisites` | identity | association | new (T137, RLS) | - |
 | `association_funds` | finance | fund | new (T137, RLS); see [contract-uah-equivalent](../contract-uah-equivalent/data-model.md) | - |
+| `change_records` | governance | association | new (T140, RLS) | - |
 | `board_member_revisions` | governance | board member | existing (+ `position`, `decision_id`; RLS) | - |
 | `contracts` | finance | contract | existing (+ `association_id`; RLS) | - |
 | every other `governance` table with `association_id` (26) | governance | per board-protocol | existing (RLS added) | - |
@@ -184,7 +185,7 @@ Matches SAD §5. `sessions` is untouched (no association; the association is in 
 
 **Mutability:** mutable (`state`, `address`, `confirmed_by_decision_id` change); history of `state` in `association_state_changes`. The legacy `name text CHECK` and `id` without default stay as they are (debt, audit).
 
-**Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)), no schema change: without `SPILNO_HOSTED=true` `name`, `edrpou` and `address` are inserted by the admin's opening (or `api open-association`) and updated in place by a член правління or the admin; no history is kept.
+**Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)), no schema change: without `SPILNO_HOSTED=true` `name`, `edrpou` and `address` are inserted by the admin's opening (or `api open-association`) and updated in place by a член правління or the admin. Since 2026-12-28 the replaced values are kept in `change_records` ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)).
 **Unique keys:** `uq_associations_edrpou` — serves `identity.association_already_connected`.
 
 ### `association_requisites` (identity) — new (T137, live `00064`)
@@ -198,7 +199,26 @@ Matches SAD §5. `sessions` is untouched (no association; the association is in 
 | `bank_name` | `VARCHAR(200)` | NULL | AC-34 | |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
 
-Mutable: a save upserts all four values, no history ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). No index beyond the primary key.
+Mutable: a save upserts all four values ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)); the replaced ones are kept in `change_records`. No index beyond the primary key.
+
+### `change_records` (governance) — new (T140, live `00073`)
+
+The history of changes that are not kept as versions of their own rows ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)). No foreign key.
+
+| Column | Type | Constraints | Origin | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | PK | - | UUID v7 from Go; a copied card or upload keeps its own id |
+| `association_id` | `UUID` | NOT NULL | AC-58 | RLS policy `association_isolation`, `FORCE`; the restrictive policy `only_expired_deleted` lets a `DELETE` reach only rows older than 3 years |
+| `section` | `VARCHAR(16)` | NOT NULL | AC-50 | the contract's `section` enum |
+| `action` | `VARCHAR(16)` | NOT NULL | AC-50 | `created` / `changed` / `deleted` |
+| `subject` | `VARCHAR(255)` | NULL | AC-55 | file or template name |
+| `before`, `after` | `JSONB` | NULL | AC-50 | changed fields only, keys are `ChangeHistoryField`; a deletion holds the last values |
+| `changed_by_name` | `VARCHAR(200)` | NULL | AC-53 | the roster name that day; NULL for the admin off the board |
+| `changed_by_email` | `VARCHAR(320)` | NULL | AC-53 | |
+| `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | AC-56 | a copied row keeps its original time |
+
+Index `(association_id, created_at DESC, id DESC)`. `UPDATE` revoked from `spilno_app`; rows older than 3 years are
+deleted.
 
 ### `association_state_changes` (identity) — new, insert-only
 

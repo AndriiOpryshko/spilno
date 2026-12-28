@@ -18,7 +18,7 @@ func TestFundSaveHoldsDocumentsInIDOrder(t *testing.T) {
 	s := NewFundService(nil, func(_ context.Context, _, id uuid.UUID) (bool, error) {
 		held = append(held, id)
 		return false, nil
-	})
+	}, nil)
 	_, err := s.Save(t.Context(), domain.Fund{HasManagingCompany: true, CompanyManagesFund: true,
 		ManagingCompanyName: "Test company", ContractDocumentID: &high, AgreementDocumentID: &low})
 	if want := []uuid.UUID{low, high}; !slices.Equal(held, want) {
@@ -37,7 +37,7 @@ func TestFundSaveDoesNotLookUpARuledOutDocument(t *testing.T) {
 	s := NewFundService(nil, func(context.Context, uuid.UUID, uuid.UUID) (bool, error) {
 		t.Error("the library was asked")
 		return false, nil
-	})
+	}, nil)
 	_, err := s.Save(t.Context(), domain.Fund{ContractDocumentID: &id, AgreementDocumentID: &id})
 	var v *domain.ValidationError
 	if !errors.As(err, &v) || len(v.Fields) != 2 {

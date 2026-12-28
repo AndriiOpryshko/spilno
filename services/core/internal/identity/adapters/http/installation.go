@@ -58,7 +58,7 @@ func (h *Handler) OpenAssociation(ctx context.Context, req gen.OpenAssociationRe
 	return gen.OpenAssociation201JSONResponse{Id: id, Name: name, Edrpou: edrpou, Address: address}, nil
 }
 
-// UpdateAssociation runs on the guard's transaction, which has decided who may. No history: the last save wins.
+// UpdateAssociation runs on the guard's transaction, which has decided who may. The last save wins; update records it.
 func (h *Handler) UpdateAssociation(ctx context.Context, req gen.UpdateAssociationRequestObject) (gen.UpdateAssociationResponseObject, error) {
 	if h.updateAssociation == nil {
 		return nil, httpapi.ErrNotImplemented

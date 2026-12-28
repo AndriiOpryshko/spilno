@@ -116,6 +116,11 @@ Traceability and deviations:
 **I want** to keep its phone, mail and bank account, and the fund with its account, contribution, managing company, contract and service fee
 **So that** what the association's decisions cite is in one place
 
+### US-12: See who changed what
+**As a** член правління, ревізор or адміністратор of an installation that serves one association
+**I want** to see who changed the association's settings and documents, when, and what was there before
+**So that** a changed account number or a deleted document can be traced to a person
+
 ## 5. Acceptance criteria
 
 ### AC-01 (US-01) — happy path
@@ -354,7 +359,7 @@ Traceability and deviations:
 ### AC-32 (US-10) — happy path (edit)
 **Given** the association of an installation that serves one
 **When** a член правління or the адміністратор saves another назва, ЄДРПОУ or address in «Налаштування» → «ОСББ» → «Дані ОСББ»
-**Then** the card, the list of the person's associations and the screens show the new values; no history is kept and the last save wins
+**Then** the card, the list of the person's associations and the screens show the new values; the last save wins, and the history of changes keeps what it replaced (AC-50)
 
 ### AC-32b (US-10) — authorization (edit)
 **Given** a ревізор, a member of a вимкнене ОСББ, a person off the roster who is not the адміністратор, or a hosted installation
@@ -374,7 +379,7 @@ Traceability and deviations:
 ### AC-34 (US-11) — happy path (requisites, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
 **Given** the association of an installation that serves one
 **When** a член правління or the адміністратор saves the phone, mail, IBAN and bank in «Налаштування» → «ОСББ» → «Контакти і рахунок ОСББ»
-**Then** the system keeps them with spaces around them cut off, the phone as `+380XXXXXXXXX`, the IBAN in capitals without spaces; every value is optional, a save replaces all four (one left blank is cleared), no history is kept and the last save wins
+**Then** the system keeps them with spaces around them cut off, the phone as `+380XXXXXXXXX`, the IBAN in capitals without spaces; every value is optional, a save replaces all four (one left blank is cleared), the last save wins, and the history of changes keeps what it replaced (AC-50)
 
 ### AC-35 (US-11) — error
 **Given** the form of AC-34
@@ -424,7 +429,7 @@ Traceability and deviations:
 ### AC-44 (US-11) — happy path (tabs of the settings)
 **Given** the association of an installation that serves one
 **When** a person opens «Налаштування»
-**Then** it is split into the tabs «ОСББ» (дані; контакти і рахунок), «Компанія і фонд», «Протоколи» and «Сховище»; the open tab is in the address (`?tab=company|protocols|storage`, none for the first), and values typed in one tab are still there after a switch to another and back. A Google consent started in the settings returns to «Сховище»; one started on the card returns to the card
+**Then** it is split into the tabs «ОСББ» (дані; контакти і рахунок), «Компанія і фонд», «Протоколи», «Сховище» and, last, «Історія» (AC-50); the open tab is in the address (`?tab=company|protocols|storage|history`, none for the first), and values typed in one tab are still there after a switch to another and back. A Google consent started in the settings returns to «Сховище»; one started on the card returns to the card
 
 ### AC-45 (US-11) — domain invariant (working with a company is stated)
 **Given** the fund form of «Компанія і фонд»
@@ -444,12 +449,62 @@ Traceability and deviations:
 ### AC-48 (US-11) — happy path (required fields are marked)
 **Given** the first-run form of AC-31 or a form of «Налаштування»
 **When** a person fills it in
-**Then** every field the server refuses when empty has a visible «*» and is read to assistive technology as required, and such a form shows «* обов'язкове поле»; the marks follow the state at once: the company's name while its flag is on, the addendum's date once a fee is entered and the fee once a date is entered. A form without required fields has neither. The decision template form of «Налаштування» is not marked yet
+**Then** every field the server refuses when empty has a visible «*» and is read to assistive technology as required, and such a form shows «* обов'язкове поле»; the marks follow the state at once: the company's name while its flag is on, the addendum's date once a fee is entered and the fee once a date is entered. A form without required fields has neither. **Amended 2026-12-28:** the decision template form is marked too (name, context and, while the share is on, both areas), and so are the page numbers of the split of a file ([board-protocol AC-98](../board-protocol/PRD.md)). The document card, its sums, an agenda item and the text of a decision have no mark: the server refuses no empty field there
 
 ### AC-49 (US-01..US-06) — happy path (required fields are marked, the other forms)
 **Given** the form of a заявка or a запит (filing and refiling), the оператор's check, decision and disabling forms, or the form of a roster entry
 **When** a person fills it in
 **Then** the fields the server refuses when empty are marked as in AC-48: in the decision, the document it relies on only while the names differ, and the reason of a rejection; the reason of a disabling; in the roster form, the name and the term start (an ended entry only the name). Optional fields (the term end, the email, the position) and the «the signature is valid» checkbox are not marked. A partly typed term end is refused at its field and nothing is sent; it is checked before the other fields, so it is reported first and alone (AC-02 names all the others at once)
+
+### AC-50 (US-12) — happy path ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md))
+**Given** an installation that serves one association
+**When** its data, requisites, fund, protocol settings, board roster or a decision template is created, changed or deleted, and a person opens «Налаштування» → «Історія»
+**Then** the entry says who (name and mail), when, what it is about and, for every changed field, the old and the new value in full, the IBAN included; newest first, 20 entries, «Показати ще» adds the next ones
+
+### AC-51 (US-12) — happy path (documents)
+**Given** the document library
+**When** a document or a new version of it is uploaded, or its card is saved or a sum confirmed
+**Then** the history shows it with the file name, the author and the time, a card change with the old and the new value of each changed field
+
+### AC-52 (US-12) — domain invariant (only real changes)
+**Given** a save, a deletion or a connection
+**When** it changes nothing, or the system refuses it
+**Then** no entry appears; a change appears exactly once. A template whose basis document got a newer version has not changed. Connecting the storage is an entry even with the same account (AC-54)
+
+### AC-53 (US-12) — traceability (the author)
+**Given** a change
+**When** its author later leaves the board or is renamed on the roster
+**Then** the entry keeps the name and mail as of that moment. The адміністратор off the board is shown by mail, and only as «Адміністратор» on a change of the roster or of the protocol settings, whose versions name no author
+
+### AC-54 (US-12) — domain invariant (storage)
+**Given** the storage connection of AC-27
+**When** an account is connected, again or for the first time
+**Then** the entry says which account, who and when; no token, key, folder or other value of the Google connection is in the history
+
+### AC-55 (US-12) — domain invariant (deleted and split documents)
+**Given** a document with cards
+**When** it is deleted, on its own or with its справа, or split into several
+**Then** the history says who and when, the file name and the values of the last card, and every earlier change of the card stays readable until it is 3 years old; a split also names the new files
+
+### AC-56 (US-12) — domain invariant (3 years)
+**Given** an entry older than 3 years
+**When** anyone opens the history
+**Then** it is not listed. A record kept only for the history is also deleted from the database, when the next record is written or the API starts; the versions of the roster, the protocol settings and the document cards, and the uploads, stay in the database as the program's own data
+
+### AC-57 (US-12) — authorization
+**Given** the history of AC-50
+**When** a person asks for it
+**Then** a current член правління, the ревізор and the адміністратор read it and nobody can change or delete an entry; without a session, off the roster or in a вимкнене ОСББ it is refused like any other read; with `SPILNO_HOSTED=true` there is no tab and it answers `404 identity.self_hosted_only`
+
+### AC-58 (US-12) — domain invariant (isolation)
+**Given** two associations in one database and a person on both rosters
+**When** the history of one is read
+**Then** nothing of the other is in it
+
+### AC-59 (US-12) — domain invariant (before the update)
+**Given** an installation updated to the version with the history
+**When** the board opens it
+**Then** the association's data, requisites, fund, storage, templates and earlier deletions have no entry from before the update; the roster, the protocol settings, the uploads and the cards show what their stored versions already know, and no past author is made up
 
 ## 5.1 Error catalogue
 
@@ -472,7 +527,7 @@ Traceability and deviations:
 | `identity.term_ended` | invariant | Строк повноважень голови вже завершився — подайте витяг після переобрання | AC-30 |
 | `identity.storage_account_personal` | invariant | Це особистий акаунт члена правління — підключіть акаунт ОСББ | AC-28b |
 | `identity.storage_has_files` | conflict | У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені | AC-27b |
-| `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008), AC-41 |
+| `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008), AC-41, AC-57 |
 | `governance.drive_not_connected` | invariant | Спершу підключіть сховище документів ОСББ | AC-28 |
 | `governance.document_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
 | `governance.case_in_use` | conflict | (existing, board-protocol; the web app has no text for it and no screen that deletes a справа) | AC-39 |
@@ -499,6 +554,7 @@ Objects of another association, and another person's заявка, answer as not
 
 - **Data classification:** Confidential — the feature decides who reads an association's protocols and keeps signed proofs of office.
 - **Personal data touched:** the applicant's full name, sign-in address, position and term; the signer's name and the certificate data inside the КЕП (it contains the РНОКПП — shown to nobody, kept only inside the signed file); the керівник's name from the extract; the storage account address. Medium sensitivity; the РНОКПП is high.
+  > **Amended 2026-12-28** (AC-50..AC-59): the history of changes keeps old and new values for 3 years, also of deleted documents ([privacy](../../privacy.md)).
 - **Authorization impact:** a new role оператор with access to the application queue only, which may sit on the account of a член правління (that person keeps a member's access to their own association and nothing wider, AC-16b); a signed-in person sees an association's records only while on its roster, and may be on several rosters; a member of a вимкнене ОСББ is limited to reading the registry; a transfer ends the previous голова's access at the moment of approval.
 - **Abuse cases:**
   - Impostor with the public name of the голова and a matching account name: no approval without the оператор's recorded check of a signed extract (AC-03); a stranger's КЕП on a real extract raises розбіжність імен, and approving over it requires a document (AC-11, AC-12); filing first does not lock the real голова out (AC-04c).
@@ -534,7 +590,7 @@ Objects of another association, and another person's заявка, answer as not
 - [ ] Should SAD §6 Flow 10 draw the refusal of AC-27b (409 `identity.storage_has_files`)? Default now: it is a guard step inside the write transaction of the connection and the coverage row says so; no branch is drawn, on the standing decision for guard steps (api-sync-report run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
 - [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko. **Amended 2026-12-27** (T137): that form is unchanged; contacts, accounts, the fund and the managing company have their own two sections (AC-34, AC-36), since the tabs in «ОСББ» and «Компанія і фонд» (AC-44).
 - [x] Who edits the association's data there? Closed 2026-12-27 by the product owner: every current член правління and the адміністратор (AC-32, AC-32b). — owner: Andrii Opryshko
-- [x] Is a history of the association's data kept, and what of two people saving at once? Closed 2026-12-27 by the product owner: no history, the last save wins (AC-32). — owner: Andrii Opryshko
+- [x] Is a history of the association's data kept, and what of two people saving at once? Closed 2026-12-27 by the product owner: no history, the last save wins (AC-32). — owner: Andrii Opryshko. **Amended 2026-12-28:** a history of changes is kept for 3 years, the last save still wins (AC-50..AC-59, [repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md))
 - [x] Who keeps the association's contacts, accounts, fund and managing company, and where? Closed 2026-12-27 by the product owner: the board and the адміністратор, in «Налаштування»; the contract is kept both as a file in the library and as a record in finance (AC-34..AC-43, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). — owner: Andrii Opryshko
 - [x] Is every setting on one page, and does every association have a managing company that manages its fund? Closed 2026-12-27 by the product owner: the settings are split into tabs; working with a company and the company managing the fund are two saved flags, both off until set (AC-44..AC-47, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)). — owner: Andrii Opryshko
 
@@ -546,6 +602,7 @@ Objects of another association, and another person's заявка, answer as not
 - **Existing records:** the one association set up by hand becomes підключене ОСББ with no заявка, no ЄДРПОУ, marked «підключено вручну, без витягу»; its address is entered by the board in the settings, its ЄДРПОУ and голова come from its голова's запит на передачу (AC-19c) — not while that голова is the оператор (AC-16c). Existing roster entries get the position член правління; nobody is marked голова until AC-19c. Its accounts keep their association as a roster-derived membership; sessions, protocols and the storage connection stay untouched.
   > **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): on an installation that serves one association the адміністратор opens it in the browser (AC-31), and the board or the адміністратор enters and corrects the name, ЄДРПОУ and address in the settings (AC-32).
   > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the requisites and the fund start empty, contracts keep no period and read as one-off; the migrations need no manual step (AC-42).
+  > **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the history of changes starts empty, except what stored versions already know (AC-59); no manual step.
 - **Board-protocol plan:** tasks T08 and T12 are replaced by this feature; board-protocol PRD §3 and AC-19 are amended (§1 ¶4).
 - **Reversibility:** rolling the release back keeps every заявка, extract and decision; new associations then go back to manual setup. Signed extracts and decisions are never deleted. Restoring «one association per account» is possible only while no account has none or several.
 - **Rollout order:**
@@ -571,6 +628,8 @@ Objects of another association, and another person's заявка, answer as not
 > **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): without `SPILNO_HOSTED=true` the admin also opens the association, once (AC-31), and, like a current член правління, corrects its name, code and address (AC-32); off the board the admin saves the protocol settings too ([board-protocol AC-83](../board-protocol/PRD.md)).
 
 > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): there the board and the admin also keep the requisites and the fund (AC-34..AC-38), the ревізор sees them; off the board the admin links library documents to the fund but uploads none (AC-40).
+
+> **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the board, the ревізор and the admin read the history of changes there (AC-57).
 
 Scope is one association at a time: a person on several rosters has these rights in each association separately; a член правління's rights come from a term in force on the date of the action; a person whose term ended keeps no rights there. The оператор role and a roster membership may sit on one sign-in account: that person has the оператор's rights in the queue and a член правління's rights in their own association, and neither role widens the other.
 

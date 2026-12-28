@@ -533,7 +533,7 @@ Untouched: the existing `CHECK`s, `updated_at` + trigger and `DEFAULT gen_random
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `document_card_revisions`
-Append-only (ADR-0019): every save and every confirmation inserts a full row; the highest `revision` is the card. No row: the card is empty (AC-46). Rows go only with their whole document (AC-68) or справа (AC-43).
+Append-only (ADR-0019): every save and every confirmation inserts a full row; the highest `revision` is the card. No row: the card is empty (AC-46). Rows go only with their whole document (AC-68) or справа (AC-43); the history of changes copies them first ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)).
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
@@ -682,7 +682,7 @@ Rows are added and removed, never updated (ADR-0020). What the text shows is not
 
 Deleted with the item or the draft. The FK stops deleting a справа whose document an item uses (AC-43) and, as the backstop behind row locks on the versions, a linked library document (AC-68).
 
-**Deleting a document** (AC-68) removes its `case_documents` versions, their `document_card_revisions` and `files` rows in one transaction, then moves the files to the Drive trash. No migration.
+**Deleting a document** (AC-68) removes its `case_documents` versions, their `document_card_revisions` and `files` rows in one transaction, then moves the files to the Drive trash. No migration. Before the rows go, the transaction copies the uploads and card changes into `change_records` ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)).
 
 #### `decision_slots` (слоти рішення)
 | Column | Type | Constraints | Notes |

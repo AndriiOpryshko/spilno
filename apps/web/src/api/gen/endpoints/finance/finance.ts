@@ -802,14 +802,14 @@ export const getUpdateAssociationFundUrl = (associationId: string,) => {
 }
 
 /**
- * Board members and the admin. Replaces every value: one left out or blank is cleared. No history, the last save
- * wins. Two flags say what may be filled; a value they rule out is refused, and saving with a flag off and those
- * values empty drops them. Without `has_managing_company`: `managing_company_name`, `managing_company_edrpou`,
- * `contract_document_id` and the values below are empty and `company_manages_fund` is false; with it the name is
- * required. Without `company_manages_fund`: `agreement_document_id`, `agreement_signed_on` and
- * `service_fee_kopiyky` are empty. The fee and date come together: they are kept as a monthly UAH contract
- * (`contract_id`), which an edit updates and clearing both deletes. A document id must be in the association's
- * library; a linked document cannot be deleted or split.
+ * Board members and the admin. Replaces every value: one left out or blank is cleared. The last save wins, and the
+ * history of changes keeps what it replaced. Two flags say what may be filled; a value they rule out is refused,
+ * and saving with a flag off and those values empty drops them. Without `has_managing_company`:
+ * `managing_company_name`, `managing_company_edrpou`, `contract_document_id` and the values below are empty and
+ * `company_manages_fund` is false; with it the name is required. Without `company_manages_fund`:
+ * `agreement_document_id`, `agreement_signed_on` and `service_fee_kopiyky` are empty. The fee and date come
+ * together: they are kept as a monthly UAH contract (`contract_id`), which an edit updates and clearing both
+ * deletes. A document id must be in the association's library; a linked document cannot be deleted or split.
  * @summary Save the association's fund, managing company and agreement
  */
 export const updateAssociationFund = async (associationId: string,

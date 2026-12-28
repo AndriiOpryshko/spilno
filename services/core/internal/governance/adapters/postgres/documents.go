@@ -93,11 +93,7 @@ func linkedElsewhere(ctx context.Context, linked ports.LinkedDocuments, associat
 	if linked == nil || len(ids) == 0 {
 		return false, nil
 	}
-	documents := make([]uuid.UUID, len(ids))
-	for i, id := range ids {
-		documents[i] = id.Bytes
-	}
-	return linked(ctx, association, documents)
+	return linked(ctx, association, idsOf(ids))
 }
 
 func (Documents) LockLinkingProtocols(ctx context.Context, association, document uuid.UUID) ([]uuid.UUID, error) {
@@ -239,7 +235,7 @@ func (Documents) Uses(ctx context.Context, association uuid.UUID, documents []uu
 
 // Delete locks every version before it looks for references: a link, value or new version being written holds the
 // row it refers to, so it has either committed by then or waits and finds the row gone.
-func (d Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+func (d Documents) Delete(ctx context.Context, association, id uuid.UUID, forget ports.Forget) ([]string, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
@@ -283,6 +279,9 @@ func (d Documents) Delete(ctx context.Context, association, id uuid.UUID) ([]str
 		return nil, err
 	} else if linked {
 		return nil, inUse
+	}
+	if err := forget(ctx, idsOf(ids)); err != nil {
+		return nil, err
 	}
 	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err
@@ -429,6 +428,14 @@ func uuidsOf(ids []uuid.UUID) []pgtype.UUID {
 	out := make([]pgtype.UUID, len(ids))
 	for i, id := range ids {
 		out[i] = uuidOf(id)
+	}
+	return out
+}
+
+func idsOf(ids []pgtype.UUID) []uuid.UUID {
+	out := make([]uuid.UUID, len(ids))
+	for i, id := range ids {
+		out[i] = id.Bytes
 	}
 	return out
 }

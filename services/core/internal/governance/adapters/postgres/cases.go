@@ -152,7 +152,7 @@ func (Cases) Protocols(ctx context.Context, association, caseID uuid.UUID) ([]uu
 	return out, nil
 }
 
-func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string, error) {
+func (c Cases) Delete(ctx context.Context, association, id uuid.UUID, forget ports.Forget) ([]string, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
@@ -170,6 +170,9 @@ func (c Cases) Delete(ctx context.Context, association, id uuid.UUID) ([]string,
 		return nil, err
 	} else if linked {
 		return nil, inUse
+	}
+	if err := forget(ctx, idsOf(ids)); err != nil {
+		return nil, err
 	}
 	if err := q.DeleteCardsOfDocuments(ctx, sqlcgen.DeleteCardsOfDocumentsParams{AssociationID: a, Ids: ids}); err != nil {
 		return nil, err

@@ -56,6 +56,9 @@ type FundRepository interface {
 // in ctx ends.
 type HoldDocument func(ctx context.Context, association, id uuid.UUID) (bool, error)
 
+// RecordChange writes what changed between before and after to the history of changes, on the transaction in ctx.
+type RecordChange func(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error
+
 type associationKey struct{}
 
 // WithAssociation scopes the repository calls made with the returned context

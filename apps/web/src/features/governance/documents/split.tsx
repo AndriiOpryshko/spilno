@@ -8,10 +8,10 @@ import type { DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
-import { boardOnlyText } from '@/features/identity/shell/use-rights';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { formatUah, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -57,6 +57,7 @@ export function SplitOffer({
 }) {
   const id = useId();
   const queryClient = useQueryClient();
+  const { selfHosted } = useRights(associationId);
   const navigate = useNavigate();
   const router = useRouter();
   const [open, setOpen] = useState(true);
@@ -133,6 +134,12 @@ export function SplitOffer({
       </div>
       {open && (
         <form noValidate onSubmit={submit} className="space-y-3">
+          {/* The muted note is under 4.5:1 on this panel. */}
+          {splittable && (
+            <div className="[&>p]:text-foreground">
+              <RequiredNote />
+            </div>
+          )}
           <ol className="space-y-3">
             {reading.parts.map((part, i) => {
               const range = ranges[i]!;
@@ -141,7 +148,7 @@ export function SplitOffer({
               const described = [wrong && `${id}-${i}-wrong`, splittable && moved && `${id}-${i}-moved`, splittable && missing.length > 0 && `${id}-problem`].filter(Boolean).join(' ');
               const page = (key: keyof Range, label: string) => (
                 <div className="grid gap-1.5">
-                  <Label htmlFor={`${id}-${i}-${key}`}>
+                  <Label htmlFor={`${id}-${i}-${key}`} required>
                     <span className="sr-only">{s.document(i + 1)}, </span>
                     {label}
                   </Label>
@@ -152,6 +159,7 @@ export function SplitOffer({
                     min={1}
                     max={pages!}
                     className="w-24 bg-card"
+                    aria-required
                     disabled={busy}
                     aria-invalid={wrong || undefined}
                     aria-describedby={described || undefined}
@@ -198,6 +206,7 @@ export function SplitOffer({
                 <p className="text-[13px]">
                   {s.consequence}
                   {(detail.card.revision > 0 || typed) && ` ${s.cardGoes}`}
+                  {selfHosted && ` ${t.historyKeeps}`}
                 </p>
                 <InfoHint>{s.hint}</InfoHint>
               </div>

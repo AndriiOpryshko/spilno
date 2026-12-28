@@ -53,11 +53,18 @@ Both parts apply only without `SPILNO_HOSTED=true`; with it the four operations 
 - Good: a linked document cannot disappear under the fund.
 - Bad: nothing records who changed an account number, or what it was before; the last save wins
   ([ADR 0008](0008-the-admin-configures-the-installation-in-the-browser.md)).
+
+  > **Amended 2026-12-28** by [ADR 0010](0010-keep-the-history-of-changes-in-governance.md): the history of
+  > changes keeps who, what and the replaced value.
+
 - Bad: finance and governance now call each other. No package imports the other, but the pair must be wired in both
   directions: without the second call a linked document can be deleted.
 - Bad: the IBAN rule is written twice, in `identity/domain` and `finance/domain`, because contexts share no domain
   code. A change to it must be made in both.
 - Bad: clearing the fee and date deletes the finance record; what was agreed before is not kept.
+
+  > **Amended 2026-12-28** by [ADR 0010](0010-keep-the-history-of-changes-in-governance.md): the history of changes keeps it.
+
 - Neutral: a link is to one version of a document; uploading a newer version does not move it.
 - Neutral: a monthly contract in EUR or USD carries the hryvnia equivalent of one month. The fund's contract is in
   UAH.

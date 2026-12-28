@@ -172,6 +172,9 @@ Traceability and deliberate decisions:
 **Then** the settings are saved as for a член правління, the revision names no author, and a protocol or a document they try to create or change is still refused (`identity.board_only`)
 
 ### AC-98 (US-14, US-15) — happy path (required fields are marked)
+
+> **Amended 2026-12-28:** the page numbers of a split and the decision template form are marked too; the card, its sums, an agenda item and a decision text have no mark, as the server refuses no empty field there ([association-onboarding AC-48](../association-onboarding/PRD.md)).
+
 **Given** the «Новий протокол» dialog, the meeting dialog or the upload of a document
 **When** a член правління fills it in
 **Then** the date of the meeting, not the головуючий, and the file have a visible «*», are read to assistive technology as required, and the form shows «* обов'язкове поле»; while nothing can be uploaded, the upload has neither the mark nor the note
@@ -203,6 +206,8 @@ Traceability and deliberate decisions:
 ### AC-43 (US-02) — domain invariant
 
 > **Off the screen since 2026-12-27** (US-15): a справа can no longer be deleted in the interface. The rule stays in the API, and a справа with a document that any protocol item uses is not deleted either.
+>
+> **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the history of changes keeps the names and card changes of the deleted documents for 3 years ([association-onboarding AC-55](../association-onboarding/PRD.md)).
 **Given** a справа a член правління created by mistake or no longer needs
 **When** they delete it and confirm
 **Then** the справа and its documents disappear from spilno and its files go to the trash of the association's Google Drive; a справа that a protocol of any state was started from is not deleted, and the system says why
@@ -537,6 +542,9 @@ Traceability and deliberate decisions:
 **Then** the system refuses as in AC-19, or answers that there is no such record, without saying that it exists elsewhere
 
 ### AC-68 (US-14) — domain invariant
+
+> **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the versions and cards are removed, and the history of changes keeps the file name and the card changes for 3 years ([association-onboarding AC-55](../association-onboarding/PRD.md)); the same for the original of a split file.
+
 **Given** a document of the library
 **When** a член правління deletes it, on its page or in the «Документи» list, and confirms
 **Then** the document is gone with all its versions and cards, all or nothing, and then its files go to the trash of the association's Google Drive, where they can be restored for 30 days; a failure to move a file there does not bring the document back. It is refused, and the screen names the protocols whose items hold the document (for a source of an earlier value or of an assistant turn, a справа behind a protocol outside чернетка, or a withdrawn protocol it says in general that the document is used), while any version is linked to an item of any protocol, is the source of an earlier decision value or assistant turn, or belongs to a справа that an item of a protocol outside чернетка was started from; a link made at the same moment never ends on a deleted document; a document of another association is answered as if it did not exist, and a person who is not a current член правління is refused as in AC-19

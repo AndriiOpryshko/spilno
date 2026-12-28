@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -42,6 +41,8 @@ type installation struct {
 	pool *pgxpool.Pool
 	srv  *httptest.Server
 	id   string
+	idm  *identity.Module
+	gov  *governance.Module
 }
 
 // newInstallation serves a fresh database; when not hosted, its association is opened without a голова.
@@ -86,14 +87,10 @@ func emptyInstallation(t *testing.T, hosted bool) *installation {
 	idm.EnableSignIn(cfg)
 	idm.EnableMemberships(membershipsConfig(gov))
 	r := httpapi.NewRouter()
-	r.Group(func(r chi.Router) {
-		r.Use(idm.Guard(rosterOf{gov}))
-		for _, m := range []module{financeOf(pool, finance.Config{}, gov), gov, idm} {
-			if err := m.Routes(r); err != nil {
-				t.Fatal(err)
-			}
-		}
-	})
+	if err := serveContexts(r, pool, idm, gov, finance.Config{}); err != nil {
+		t.Fatal(err)
+	}
+	e.idm, e.gov = idm, gov
 	e.srv = httptest.NewServer(r)
 	t.Cleanup(e.srv.Close)
 	return e

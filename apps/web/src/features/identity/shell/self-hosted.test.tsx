@@ -99,6 +99,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   if (path === `${gov}/documents`) return json(200, { items: [libraryDocument], next_cursor: null });
   if (path === `${gov}/documents/${documentId}`) return json(200, { ...libraryDocument, reading_available: true, reading: null, card_reading: null, superseded: false, versions: [{ id: documentId, previous_version_id: null, created_at: '2027-01-08T10:00:00Z' }] });
   if (path === `${gov}/decision-templates`) return json(200, { items: [] });
+  if (path === `${gov}/history`) return json(200, { items: [], next_cursor: null });
   if (path === `${gov}/settings`) return json(200, { id: 's1', meeting_form: 'Засідання правління в очній формі', signers: 'Голова правління', register_start_number: 1, next_number: 1, created_by_member_id: person, created_at: '2027-01-01T00:00:00Z' });
   if (path === `${gov}/registry/protocols/${protocolId}`) {
     const facts = { present_member_ids: [], item_votes: [], has_handwritten_corrections: false, corrections_note: null, signed_scan: libraryDocument.file };
@@ -488,7 +489,7 @@ describe('the settings of a self-hosted installation', () => {
   const choose = (name: keyof typeof uk.settingsTabs) => fireEvent.mouseDown(tab(name), { button: 0 });
   const headings = () => screen.queryAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 
-  it('has one h1 and four tabs, the first one open and with no second bar', async () => {
+  it('has one h1 and five tabs, the first one open and with no second bar', async () => {
     const router = open(at('/settings'));
     await dataForm();
     expect(screen.queryByRole('navigation', { name: uk.shell.settingsTabs })).toBeNull();
@@ -504,6 +505,7 @@ describe('the settings of a self-hosted installation', () => {
     ['company', () => screen.findByRole('form', { name: uk.fund.title }), []],
     ['protocols', () => screen.findByRole('form', { name: uk.settings.title }), [uk.decisionTemplates.title]],
     ['storage', () => screen.findByText(uk.storage.lineNotConnected), []],
+    ['history', () => screen.findByText(uk.history.empty), [uk.history.title]],
   ] as const)('opens the tab of the address: %s', async (name, content, titles) => {
     open(at(`/settings?tab=${name}`));
     await content();
@@ -511,6 +513,20 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.getByRole('tabpanel', { name: uk.settingsTabs[name] })).toBeVisible();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
     expect(headings()).toEqual(titles);
+  });
+
+  it('reads the history only when its tab is open, and again on every return', async () => {
+    const reads = () => calls.filter((c) => c === `GET ${gov}/history`).length;
+    open(at('/settings'));
+    await dataForm();
+    expect(reads()).toBe(0);
+    choose('history');
+    await screen.findByText(uk.history.empty);
+    expect(reads()).toBe(1);
+    choose('company');
+    await screen.findByRole('form', { name: uk.fund.title });
+    choose('history');
+    await waitFor(() => expect(reads()).toBe(2));
   });
 
   it('takes an unknown tab for the first one', async () => {
@@ -627,8 +643,10 @@ describe('the settings of a self-hosted installation', () => {
 
   it('is only the protocol settings on a hosted installation', async () => {
     hosted = true;
-    open(at('/settings'));
+    // The tab of the history does not exist there, so its address reads nothing.
+    open(at('/settings?tab=history'));
     await screen.findByLabelText(uk.settings.meetingForm);
+    expect(calls.filter((c) => c.endsWith('/history'))).toEqual([]);
     expect(screen.getByRole('heading', { level: 1, name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByText(uk.settings.intro)).toBeInTheDocument();

@@ -196,8 +196,8 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 			}
 			earlier, rounds, refined = earlierOf(p, labels), domain.AddRound(p.Rounds, round), p.TemplateID
 			if picked == nil {
-				// A share with no template left is of a deleted one: another building's areas must not replace it.
-				picked, noTemplate = p.TemplateID, p.TemplateID == nil && holdsShare(p)
+				// None stays none: it may be of a deleted one, and another building's areas must not replace it.
+				picked, noTemplate = p.TemplateID, p.TemplateID == nil
 			}
 		}
 		var templates []domain.LabelledTemplate
@@ -382,15 +382,6 @@ func earlierOf(p ports.ItemProposal, labels map[string]string) *ports.EarlierPro
 		out.Questions = append(out.Questions, raw)
 	}
 	return out
-}
-
-// holdsShare reports whether a text of the proposal takes a share of areas.
-func holdsShare(p ports.ItemProposal) bool {
-	return slices.ContainsFunc(p.Questions, func(q domain.ProposedQuestion) bool {
-		return slices.ContainsFunc(q.Texts.All(), func(f domain.Fragment) bool {
-			return f.Share != nil || f.Computed != nil && f.Computed.Share != nil
-		})
-	})
 }
 
 // restsOnLinks reports whether the item still has every document the proposal rests on (AC-93).

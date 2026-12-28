@@ -4367,8 +4367,8 @@ components:
         template_id:
           description: >-
             Null on a first request lets the model choose among all templates (AC-91). Null on a refinement keeps the
-            template of the refined proposal; when that template was deleted and the texts hold its share, none is sent
-            and the share is «___» with a remark.
+            template of the refined proposal; when that proposal used none or its template was deleted, none is sent,
+            and a share is «___» with a remark.
           type: [string, "null"]
           format: uuid
     ProposalRefinement:

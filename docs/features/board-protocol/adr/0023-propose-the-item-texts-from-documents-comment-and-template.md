@@ -63,8 +63,8 @@ Shape:
 - **Template** (`decision_templates`): a name, a text of context (who pays, from which money, usual wording), and optionally the two areas
   with the document they come from. At most 20 of 2,000 characters per association. The form offers three beginnings to fill in.
   With «Підібрати автоматично» all of them go into the request and the answer names the one used. A refinement with no
-  template picked sends only the one of the refined proposal, and none when that one was deleted and the texts hold its share, so that another
-  building's areas never replace it unnoticed. spilno writes the number and date of the
+  template picked sends only the one of the refined proposal, and none when that proposal used none or its template was deleted, so that
+  another building's areas never replace it unnoticed, however many refinements follow. spilno writes the number and date of the
   basis document into the text as text.
 - **Request.** The files of the item's documents in their newest versions, inline, at most 10 files and 40 MB; the values of their
   cards; the item's name, comment and present texts; the templates. Documents are called `D1`, `D2`, never by id. Not sent: names of the board,

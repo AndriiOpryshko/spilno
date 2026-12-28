@@ -679,7 +679,7 @@ Traceability and deliberate decisions:
 ### AC-97 (US-17) — happy path
 **Given** a proposal for which the documents, the comment and the template did not say something, or which the person wants different
 **When** it is shown
-**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). It keeps the template of the earlier proposal unless the person picks another; a share of a deleted template becomes «___» and is reported. When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
+**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). It keeps the template of the earlier proposal, or none when that one used none, unless the person picks another; a share of a deleted template becomes «___» and is reported. When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
 
 ### Deferred to Stage 2
 

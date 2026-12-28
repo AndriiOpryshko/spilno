@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -24,13 +26,11 @@ const (
 const (
 	fileMissing = "missing"
 	fileChanged = "changed"
+	fileRefused = "refused" // the storage does not let it be downloaded
 )
 
 // copyRounds bounds how often CopyFiles copies again what did not check out before it backs off.
 const copyRounds = 3
-
-// ErrFilesNotMoved refuses a switch while a file has neither a copy nor an accepted problem.
-var ErrFilesNotMoved = drivemove.ErrFilesNotMoved
 
 // MoveError is why a move cannot go on now; trying again later may help. Log Code and FileID only.
 type MoveError struct {
@@ -59,44 +59,57 @@ func NewFileMoveService(repo ports.FileMoveRepository) *FileMoveService {
 	return &FileMoveService{repo: repo}
 }
 
-// MoveProgress is how far a move got.
-type MoveProgress = drivemove.Progress
-
 // Total is the number and size of the association's files, without those left behind.
 func (s *FileMoveService) Total(ctx context.Context, association uuid.UUID) (int, int64, error) {
 	return s.repo.Total(ctx, association)
 }
 
-func (s *FileMoveService) Progress(ctx context.Context, association uuid.UUID) (p MoveProgress, err error) {
+func (s *FileMoveService) Progress(ctx context.Context, association uuid.UUID) (p drivemove.Progress, err error) {
 	if p.CopiedFiles, p.CopiedBytes, err = s.repo.Copied(ctx, association); err != nil {
 		return p, err
 	}
-	p.Unreadable, err = s.repo.Problems(ctx, association)
+	all, err := s.repo.Problems(ctx, association)
+	p.Unreadable = slices.DeleteFunc(all, func(f drivemove.File) bool { return f.Account != "" })
 	return p, err
 }
 
 // Clear forgets the state of every file, or only of those with a problem so that they are tried again.
-func (s *FileMoveService) Clear(ctx context.Context, association uuid.UUID, problemsOnly bool) error {
-	return s.repo.Clear(ctx, association, problemsOnly)
+func (s *FileMoveService) Clear(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error {
+	return s.repo.Clear(ctx, association, current, problemsOnly)
 }
 
-// Left are the files earlier moves left behind.
-func (s *FileMoveService) Left(ctx context.Context, association uuid.UUID) ([]ports.UnreadableFile, error) {
-	return s.repo.Left(ctx, association)
+// Left are the files left behind.
+func (s *FileMoveService) Left(ctx context.Context, association uuid.UUID) ([]drivemove.File, error) {
+	all, err := s.repo.Problems(ctx, association)
+	return slices.DeleteFunc(all, func(f drivemove.File) bool { return f.Account == "" }), err
 }
 
-// Switch points the files at their copies, moving from one account to another. The files of accepted that have a
-// problem keep their old ids and are recorded as left in from; files left in to are its own again. Any other file
-// without a copy is ErrFilesNotMoved and nothing changes. The caller holds the lock that keeps uploads out.
-func (s *FileMoveService) Switch(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error {
-	left, err := s.repo.NotMoved(ctx, association, accepted)
+// Leave accepts that files with a problem stay behind in account.
+func (s *FileMoveService) Leave(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error {
+	return s.repo.Leave(ctx, association, files, account)
+}
+
+// Switch points the files at their copies, moving from one account to another, and returns how many stay left in
+// from; files left in to are its own again. A file with neither a copy nor that mark is drivemove.ErrFilesNotMoved
+// and nothing changes. The caller holds the lock that keeps uploads out.
+func (s *FileMoveService) Switch(ctx context.Context, association uuid.UUID, from, to string) (left int, err error) {
+	n, err := s.repo.NotMoved(ctx, association)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	if left > 0 {
-		return ErrFilesNotMoved
+	if n > 0 {
+		return 0, drivemove.ErrFilesNotMoved
 	}
-	return s.repo.Switch(ctx, association, accepted, from, to)
+	all, err := s.repo.Problems(ctx, association)
+	if err != nil {
+		return 0, err
+	}
+	for _, f := range all {
+		if strings.EqualFold(f.Account, from) {
+			left++
+		}
+	}
+	return left, s.repo.Switch(ctx, association, to)
 }
 
 // CopyFiles copies from source to target every file that has no copy yet, then checks every copy. It opens its own
@@ -127,6 +140,14 @@ func (s *FileMoveService) CopyFiles(ctx context.Context, association uuid.UUID, 
 func (s *FileMoveService) copyFiles(ctx context.Context, association uuid.UUID, source, target ports.Files,
 	still func(context.Context) error,
 ) error {
+	// A root that is deleted or in the trash is renewed by connecting the account again.
+	err := target.CheckRoot(ctx)
+	if errors.Is(err, ports.ErrFileNotFound) {
+		return &MoveError{Code: MoveTargetAccessLost, cause: err}
+	}
+	if err != nil {
+		return moveError(err, MoveTargetAccessLost)
+	}
 	for range copyRounds {
 		var pending []ports.FileToMove
 		err := db.InScope(ctx, func(ctx context.Context) (err error) {
@@ -178,6 +199,9 @@ func (s *FileMoveService) copyFile(ctx context.Context, association uuid.UUID, s
 		if errors.Is(err, ports.ErrFileNotFound) {
 			return problem(fileMissing)
 		}
+		if errors.Is(err, ports.ErrFileRefused) {
+			return problem(fileRefused)
+		}
 		return moveError(err, MoveSourceAccessLost)
 	}
 	fromTarget := func(err error) error { return moveError(err, MoveTargetAccessLost) }
@@ -189,6 +213,10 @@ func (s *FileMoveService) copyFile(ctx context.Context, association uuid.UUID, s
 	old, err := source.Stat(ctx, f.DriveFileID)
 	if err != nil {
 		return fromSource(err)
+	}
+	// No checksum is no evidence; the copy is checked against the record anyway.
+	if old.SHA256 != "" && (old.SHA256 != f.SHA256 || old.Size != f.Size) {
+		return problem(fileChanged)
 	}
 	id := f.ReservedID
 	if id == "" {
@@ -227,10 +255,7 @@ func (s *FileMoveService) copyFile(ctx context.Context, association uuid.UUID, s
 		}
 		stored = st.StoredFile
 	case errors.Is(err, ports.ErrChecksumMismatch):
-		// The upload removed what it stored.
-		if err := forget(); err != nil {
-			return err
-		}
+		// The reserved id stays: the removal of what was stored may have failed, and the retry finds it then.
 		return &MoveError{Code: MoveStorageUnavailable, cause: err}
 	case err != nil:
 		return fromTarget(err)

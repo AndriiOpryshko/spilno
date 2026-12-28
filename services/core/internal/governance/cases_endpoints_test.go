@@ -95,6 +95,8 @@ type caseTrash struct {
 	Files []string
 }
 
+func (d *caseDrive) CheckRoot(context.Context) error { return nil }
+
 func (d *caseDrive) TrashFolder(ctx context.Context, path []ports.Folder, files []string) error {
 	if d.hang {
 		<-ctx.Done()

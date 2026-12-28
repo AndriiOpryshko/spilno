@@ -28,6 +28,9 @@ var (
 // ErrFileExists means UploadAs was given an id a stored file already has.
 var ErrFileExists = errors.New("governance: a file with this id already exists")
 
+// ErrFileRefused means the storage will never let this file be downloaded. It comes from Unavailable.
+var ErrFileRefused = errors.New("governance: the storage refuses to download the file")
+
 // Unavailable is storage_unavailable that also answers errors.Is(err, cause).
 func Unavailable(cause error) error {
 	return fmt.Errorf("%w: %w", cause, &domain.DomainError{Code: domain.CodeStorageUnavailable})
@@ -89,6 +92,8 @@ type Files interface {
 	SetReadOnly(ctx context.Context, id string) error
 	// Untrash restores a trashed file; a no-op on a file that is not trashed.
 	Untrash(ctx context.Context, id string) error
+	// CheckRoot answers ErrFileNotFound when the storage's root folder is gone or in the trash.
+	CheckRoot(ctx context.Context) error
 	// Remove deletes the file; idempotent, a file that is not there is not an error.
 	Remove(ctx context.Context, id string) error
 	// TrashFolder moves the folder at the end of path to the storage's trash with everything in it, and

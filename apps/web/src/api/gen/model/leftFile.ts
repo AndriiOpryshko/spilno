@@ -16,7 +16,7 @@ export interface LeftFile {
      */
   document_id: string | null;
   name: string;
-  /** `missing` — not in the old account; `changed` — its bytes are not those recorded. */
+  /** `missing` — not in the old account; `changed` — its bytes are not those recorded; `refused` — Drive does not let it be downloaded. */
   reason: LeftFileReason;
   /**
      * The account the file stayed in.

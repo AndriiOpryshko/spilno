@@ -13,26 +13,16 @@ FROM file_moves m JOIN files f ON f.id = m.file_id AND f.association_id = m.asso
 WHERE m.association_id = sqlc.arg(association_id) AND m.drive_revision_id IS NOT NULL AND m.problem IS NULL;
 
 -- name: ListFileMoveProblems :many
-SELECT f.id AS file_id, d.id AS document_id, f.original_name, m.problem::text AS problem
-FROM file_moves m
-JOIN files f ON f.id = m.file_id AND f.association_id = m.association_id
-LEFT JOIN LATERAL (
-    SELECT c.id FROM case_documents c
-    WHERE c.association_id = f.association_id AND c.file_id = f.id ORDER BY c.id LIMIT 1
-) d ON true
-WHERE m.association_id = sqlc.arg(association_id) AND m.problem IS NOT NULL AND m.left_in_account_email IS NULL
-ORDER BY f.created_at, f.id;
-
--- name: ListLeftFiles :many
+-- Every file with a problem; account is the one it is left in, '' while the move still asks about it.
 SELECT f.id AS file_id, d.id AS document_id, f.original_name, m.problem::text AS problem,
-    m.left_in_account_email::text AS account
+    COALESCE(m.left_in_account_email, '')::text AS account
 FROM file_moves m
 JOIN files f ON f.id = m.file_id AND f.association_id = m.association_id
 LEFT JOIN LATERAL (
     SELECT c.id FROM case_documents c
     WHERE c.association_id = f.association_id AND c.file_id = f.id ORDER BY c.id LIMIT 1
 ) d ON true
-WHERE m.association_id = sqlc.arg(association_id) AND m.left_in_account_email IS NOT NULL
+WHERE m.association_id = sqlc.arg(association_id) AND m.problem IS NOT NULL
 ORDER BY f.created_at, f.id;
 
 -- name: ListFilesToMove :many
@@ -59,20 +49,22 @@ ON CONFLICT (file_id) DO UPDATE SET drive_file_id = EXCLUDED.drive_file_id,
 DELETE FROM file_moves WHERE association_id = sqlc.arg(association_id) AND file_id = sqlc.arg(file_id);
 
 -- name: DeleteFileMoves :exec
-DELETE FROM file_moves WHERE association_id = sqlc.arg(association_id) AND left_in_account_email IS NULL;
+-- The files left in the current account are accepted by a completion that did not switch; they go too.
+DELETE FROM file_moves WHERE association_id = sqlc.arg(association_id)
+  AND (left_in_account_email IS NULL OR lower(left_in_account_email) = lower(sqlc.arg(current_account)::text));
 
 -- name: DeleteFileMoveProblems :exec
 DELETE FROM file_moves
-WHERE association_id = sqlc.arg(association_id) AND problem IS NOT NULL AND left_in_account_email IS NULL;
+WHERE association_id = sqlc.arg(association_id) AND problem IS NOT NULL
+  AND (left_in_account_email IS NULL OR lower(left_in_account_email) = lower(sqlc.arg(current_account)::text));
 
 -- name: CountFilesNotMoved :one
--- Files with neither a copy nor a problem among the accepted ones.
+-- Files with neither a copy nor an accepted problem.
 SELECT count(*)::int FROM files f
 LEFT JOIN file_moves m ON m.file_id = f.id AND m.association_id = f.association_id
 WHERE f.association_id = sqlc.arg(association_id)
   AND m.left_in_account_email IS NULL
-  AND (m.drive_revision_id IS NULL OR m.problem IS NOT NULL)
-  AND (m.problem IS NULL OR NOT f.id = ANY(sqlc.arg(accepted)::uuid[]));
+  AND (m.drive_revision_id IS NULL OR m.problem IS NOT NULL);
 
 -- name: SwitchFilesToCopies :exec
 UPDATE files f SET drive_file_id = m.drive_file_id, drive_revision_id = m.drive_revision_id
@@ -87,7 +79,7 @@ WHERE association_id = sqlc.arg(association_id) AND drive_revision_id IS NOT NUL
 -- name: LeaveFiles :exec
 UPDATE file_moves SET left_in_account_email = sqlc.arg(account)::text
 WHERE association_id = sqlc.arg(association_id) AND problem IS NOT NULL AND left_in_account_email IS NULL
-  AND file_id = ANY(sqlc.arg(accepted)::uuid[]);
+  AND file_id = ANY(sqlc.arg(files)::uuid[]);
 
 -- name: DeleteFilesLeftIn :exec
 DELETE FROM file_moves

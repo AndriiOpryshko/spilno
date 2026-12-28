@@ -33,8 +33,9 @@ type StorageMembers interface {
 	StoredFiles(ctx context.Context, association uuid.UUID) (files int, bytes int64, err error)
 	MoveProgress(ctx context.Context, association uuid.UUID) (drivemove.Progress, error)
 	LeftFiles(ctx context.Context, association uuid.UUID) ([]drivemove.File, error)
-	ClearMove(ctx context.Context, association uuid.UUID, problemsOnly bool) error
-	SwitchFiles(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error
+	LeaveFiles(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error
+	ClearMove(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error
+	SwitchFiles(ctx context.Context, association uuid.UUID, from, to string) (left int, err error)
 }
 
 type storageState struct {
@@ -124,42 +125,45 @@ func (s *StorageConnections) take(state string, account, association uuid.UUID) 
 }
 
 // Complete finishes the consent. It replaces the connection at once, or, for another account while the association
-// has files, keeps the new one as a proposed move (repo ADR 0011). It returns the connection in use,
-// ErrBadStorageState, ports.ErrStorageCodeRefused or a *domain.CodedError.
-func (s *StorageConnections) Complete(ctx context.Context, account, association uuid.UUID, code, state string) (ports.GoogleConnection, error) {
+// has files, keeps the new one as a proposed move (repo ADR 0011). It returns ErrBadStorageState, ports.ErrStorageCodeRefused or a *domain.CodedError.
+func (s *StorageConnections) Complete(ctx context.Context, account, association uuid.UUID, code, state string) error {
 	if !s.take(state, account, association) {
-		return ports.GoogleConnection{}, ErrBadStorageState
+		return ErrBadStorageState
 	}
 	grant, err := s.consent.Complete(ctx, code)
 	if err != nil {
-		return ports.GoogleConnection{}, err
+		return err
+	}
+	if err := s.refusePersonal(ctx, association, grant.AccountEmail); err != nil {
+		return err
+	}
+	err = s.inTx(ctx, func(ctx context.Context) error {
+		return s.store(ctx, NewGoogleConnection{
+			AssociationID: association, AccountEmail: grant.AccountEmail, RefreshToken: grant.RefreshToken,
+			Scopes: grant.Scopes, DriveRootFolderID: grant.DriveRootFolderID, AuthorizedBy: account,
+		})
+	})
+	// A renewed access lets a stuck move go on. Also after an error: a commit with an unknown outcome may have landed.
+	s.Wake()
+	return err
+}
+
+// refusePersonal is identity.storage_account_personal for a member's sign-in address.
+func (s *StorageConnections) refusePersonal(ctx context.Context, association uuid.UUID, email string) error {
+	email = strings.TrimSpace(email)
+	if s.personal != "" && strings.EqualFold(email, s.personal) {
+		return nil
 	}
 	addrs, err := s.members.MemberSignInAddresses(ctx, association)
 	if err != nil {
-		return ports.GoogleConnection{}, err
-	}
-	granted := strings.TrimSpace(grant.AccountEmail)
-	allowed := s.personal != "" && strings.EqualFold(granted, s.personal)
-	for _, a := range addrs {
-		if !allowed && strings.EqualFold(strings.TrimSpace(a), granted) {
-			return ports.GoogleConnection{}, &domain.CodedError{Code: domain.CodeStorageAccountPersonal}
-		}
-	}
-	var conn ports.GoogleConnection
-	err = s.inTx(ctx, func(ctx context.Context) error {
-		if err := s.store(ctx, NewGoogleConnection{
-			AssociationID: association, AccountEmail: grant.AccountEmail, RefreshToken: grant.RefreshToken,
-			Scopes: grant.Scopes, DriveRootFolderID: grant.DriveRootFolderID, AuthorizedBy: account,
-		}); err != nil {
-			return err
-		}
-		conn, err = s.repo.Get(ctx, association)
 		return err
-	})
-	if err == nil {
-		s.Wake() // a renewed access lets a stuck move go on
 	}
-	return conn, err
+	for _, a := range addrs {
+		if strings.EqualFold(strings.TrimSpace(a), email) {
+			return &domain.CodedError{Code: domain.CodeStorageAccountPersonal}
+		}
+	}
+	return nil
 }
 
 // store puts a consent where it belongs, on the transaction in ctx.

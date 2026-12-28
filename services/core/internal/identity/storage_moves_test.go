@@ -86,7 +86,7 @@ func (s *target) hold() (entered <-chan struct{}, release func()) {
 	defer s.mu.Unlock()
 	gate, in := make(chan struct{}), make(chan struct{})
 	s.gate, s.entered = gate, in
-	return in, func() { close(gate) }
+	return in, sync.OnceFunc(func() { close(gate) })
 }
 
 type movesEnv struct {
@@ -173,7 +173,10 @@ func (e *movesEnv) accounts(ctx context.Context, association uuid.UUID) (from, t
 }
 
 // run starts the runner, as cmd/api does, and stops it with the test.
-func (e *movesEnv) run(t *testing.T) {
+func (e *movesEnv) run(t *testing.T) { e.runWith(t, func() {}) }
+
+// runWith also calls copied after each pass of the copier.
+func (e *movesEnv) runWith(t *testing.T, copied func()) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -188,6 +191,7 @@ func (e *movesEnv) run(t *testing.T) {
 			if stop, ok := errors.AsType[*governance.MoveError](err); ok {
 				return stop.Code, nil
 			}
+			copied()
 			return "", err
 		})
 	}()
@@ -364,9 +368,11 @@ func TestStorageMoveLeftFilesStayListed(t *testing.T) { // AC-66, AC-70
 	if err := e.old.Remove(context.Background(), drive); err != nil {
 		t.Fatal(err)
 	}
+	status, body := e.move(t, "member", "POST", "/completion", completion("second@example.test"))
+	e.wantProblem(t, "complete without a move", status, body, 404, "identity.storage_move_not_found")
 	e.consent(t, "member", "second@example.test")
 	e.run(t)
-	status, body := e.move(t, "member", "POST", "/completion", `{"file_ids":[]}`)
+	status, body = e.move(t, "member", "POST", "/completion", completion("second@example.test"))
 	e.wantProblem(t, "complete a proposal", status, body, 409, "identity.storage_move_changed")
 	e.startMove(t, "second@example.test")
 	got := e.until(t, "waiting for a person", func(c connectionBody) bool { return c.Move != nil && c.Move.State == "attention" })
@@ -374,30 +380,53 @@ func TestStorageMoveLeftFilesStayListed(t *testing.T) { // AC-66, AC-70
 		got.Move.Unreadable[0].Reason != "missing" {
 		t.Fatalf("attention: %+v", got.Move)
 	}
-	// «Перевірити ще раз» reads it again, and finds it missing again.
-	e.startMove(t, "second@example.test")
+	// «Перевірити ще раз» reads it again, and finds it missing again; who started the move stays.
+	const startedBy = `SELECT started_by_account_id::text FROM storage_moves`
+	starter := e.inA(t, startedBy)
+	if status, body := e.move(t, "other", "POST", "", `{"google_account_email":"second@example.test"}`); status != 200 {
+		t.Fatalf("check again: %d %s", status, body)
+	}
+	if got := e.inA(t, startedBy); got != starter {
+		t.Errorf("started by %s after a check again, want %s", got, starter)
+	}
 	e.until(t, "waiting again", func(c connectionBody) bool { return c.Move != nil && c.Move.State == "attention" })
 
 	for what, ids := range map[string]string{
 		"none": `[]`, "another": `["` + uuid.NewString() + `"]`,
 		"one more": `["` + e.file.String() + `","` + uuid.NewString() + `"]`, "twice": `["` + e.file.String() + `","` + e.file.String() + `"]`,
 	} {
-		status, body := e.move(t, "member", "POST", "/completion", `{"file_ids":`+ids+`}`)
+		status, body := e.move(t, "member", "POST", "/completion", `{"google_account_email":"second@example.test","file_ids":`+ids+`}`)
 		e.wantProblem(t, "complete with "+what, status, body, 409, "identity.storage_move_changed")
 	}
-	status, body = e.move(t, "other", "POST", "/completion", `{"file_ids":["`+e.file.String()+`"]}`)
+	status, body = e.move(t, "member", "POST", "/completion", completion("wrong@example.test", e.file.String()))
+	e.wantProblem(t, "complete with another address", status, body, 409, "identity.storage_move_changed")
+	// A copy checked long ago is gone by now.
+	lost := e.inA(t, `SELECT drive_file_id FROM file_moves WHERE problem IS NULL ORDER BY file_id LIMIT 1`)
+	if err := e.to.Remove(context.Background(), lost); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := e.to.hold()
+	defer release()
+	status, body = e.move(t, "other", "POST", "/completion", completion("SECOND@example.test", e.file.String()))
 	if status != 200 {
 		t.Fatalf("completeStorageMove: %d %s", status, body)
 	}
-	done := decodeConnection(t, body)
+	<-entered // it is copied again before the switch
+	running := e.connection(t)
+	if running.Email != "osbb@example.test" || running.Move == nil || running.Move.State != "running" || len(running.Left) != 0 ||
+		running.Move.FilesTotal != 2 {
+		t.Fatalf("after the completion: %+v %+v", running, running.Move)
+	}
+	release()
+	done := e.until(t, "switched", switched("second@example.test"))
+	if e.to.Len() != 2 {
+		t.Errorf("files in the new account = %d, want the lost copy made again", e.to.Len())
+	}
 	wantLeft := func(c connectionBody) {
 		t.Helper()
 		if len(c.Left) != 1 || c.Left[0].FileID != e.file.String() || c.Left[0].Account != "osbb@example.test" || c.Left[0].Reason != "missing" {
 			t.Errorf("left files = %+v", c.Left)
 		}
-	}
-	if done.Email != "second@example.test" || done.Move != nil {
-		t.Fatalf("done: %+v", done)
 	}
 	wantLeft(done)
 	history := e.history(t)
@@ -422,6 +451,181 @@ func TestStorageMoveLeftFilesStayListed(t *testing.T) { // AC-66, AC-70
 	back := e.until(t, "back", switched("osbb@example.test"))
 	if len(back.Left) != 0 {
 		t.Errorf("left files after returning = %+v", back.Left)
+	}
+}
+
+func completion(account string, files ...string) string {
+	ids := ""
+	if len(files) > 0 {
+		ids = `"` + strings.Join(files, `","`) + `"`
+	}
+	return `{"google_account_email":"` + account + `","file_ids":[` + ids + `]}`
+}
+
+// lose removes the file from the old account and waits for the move to ask about it.
+func (e *movesEnv) lose(t *testing.T) {
+	t.Helper()
+	if err := e.old.Remove(context.Background(), e.inA(t, `SELECT drive_file_id FROM files WHERE id = '`+e.file.String()+`'`)); err != nil {
+		t.Fatal(err)
+	}
+	e.consent(t, "member", "second@example.test")
+	e.startMove(t, "second@example.test")
+	e.until(t, "waiting for a person", func(c connectionBody) bool { return c.Move != nil && c.Move.State == "attention" })
+}
+
+func TestStorageMoveCancelAfterACompletionLeavesNothingLeft(t *testing.T) {
+	e := newMovesEnv(t)
+	e.run(t)
+	e.lose(t)
+	copied := e.inA(t, `SELECT file_id::text || ' ' || drive_file_id FROM file_moves WHERE problem IS NULL ORDER BY file_id LIMIT 1`)
+	other, id, _ := strings.Cut(copied, " ")
+	if err := e.to.Remove(context.Background(), id); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := e.to.hold()
+	defer release()
+	if status, body := e.move(t, "member", "POST", "/completion", completion("second@example.test", e.file.String())); status != 200 {
+		t.Fatalf("completeStorageMove: %d %s", status, body)
+	}
+	<-entered
+	status, body := e.move(t, "member", "DELETE", "", "")
+	if status != 200 || len(decodeConnection(t, body).Left) != 0 {
+		t.Fatalf("cancel: %d %s", status, body)
+	}
+	if n := e.inA(t, `SELECT count(*)::text FROM file_moves`); n != "0" {
+		t.Errorf("file_moves = %s, want 0", n)
+	}
+	if status, _ := e.download(t, "member", e.a, uuid.MustParse(other)); status != 200 {
+		t.Errorf("download after the cancel: %d", status)
+	}
+}
+
+func TestStorageMoveDoesNotSwitchADisabledAssociation(t *testing.T) {
+	e := newMovesEnv(t)
+	state := e.inA(t, `SELECT state FROM associations WHERE id = '`+e.a+`'`)
+	e.consent(t, "member", "second@example.test")
+	copied := make(chan struct{})
+	var once sync.Once
+	// Disabled after everything is copied, before the switch.
+	e.runWith(t, func() {
+		once.Do(func() {
+			e.inA(t, `UPDATE associations SET state = 'disabled' WHERE id = '`+e.a+`' RETURNING state`)
+			close(copied)
+		})
+	})
+	e.startMove(t, "second@example.test")
+	<-copied
+	time.Sleep(300 * time.Millisecond)
+	if got := e.inA(t, `SELECT google_account_email FROM google_connections`); got != "osbb@example.test" {
+		t.Fatalf("a disabled association was switched to %s", got)
+	}
+	e.inA(t, `UPDATE associations SET state = '`+state+`' WHERE id = '`+e.a+`' RETURNING state`)
+	e.until(t, "switched", switched("second@example.test"))
+}
+
+func TestStorageMoveHealsByItself(t *testing.T) {
+	e := newMovesEnv(t)
+	e.consent(t, "member", "second@example.test")
+	e.to.SetUnavailable(true)
+	e.run(t)
+	e.startMove(t, "second@example.test")
+	e.until(t, "stuck", func(c connectionBody) bool { return c.Move != nil && c.Move.Problem != nil })
+	e.to.SetUnavailable(false) // no consent, no wake
+	e.until(t, "switched", switched("second@example.test"))
+}
+
+func TestStorageMovePanicIsLoggedWithoutItsValue(t *testing.T) {
+	e := newMovesEnv(t)
+	logs := &lockedBuffer{}
+	captureSlog(t, logs)
+	e.consent(t, "member", "second@example.test")
+	e.startMove(t, "second@example.test")
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	panicked := make(chan struct{})
+	var once sync.Once
+	go func() {
+		defer close(done)
+		e.idm.RunStorageMoves(ctx, func(context.Context, uuid.UUID, func(context.Context) error) (string, error) {
+			once.Do(func() { close(panicked) })
+			panic("secret-value")
+		})
+	}()
+	<-panicked
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	<-done
+	if got := logs.String(); !strings.Contains(got, "stack=") || strings.Contains(got, "secret-value") {
+		t.Errorf("log: %s", got)
+	}
+}
+
+func TestStorageMoveRefusesAPersonalAccount(t *testing.T) {
+	e := newMovesEnv(t)
+	e.setDriveEmail("member@example.test")
+	status, body := e.complete(t, "member", e.a, "code", e.start(t, "member", e.a))
+	e.wantProblem(t, "a consent of a member's account", status, body, 409, "identity.storage_account_personal")
+	if got := e.connection(t); got.Move != nil {
+		t.Errorf("proposed: %+v", got.Move)
+	}
+	// The address joins the roster after it was proposed.
+	e.consent(t, "member", "second@example.test")
+	err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.a), "", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		governancetest.Member(t, tx, uuid.MustParse(e.a), "second@example.test", "member")
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, body = e.move(t, "member", "POST", "", `{"google_account_email":"second@example.test"}`)
+	e.wantProblem(t, "a start", status, body, 409, "identity.storage_account_personal")
+}
+
+func TestStorageMoveCancelledProposalWritesNoHistory(t *testing.T) {
+	e := newMovesEnv(t)
+	history := e.history(t)
+	e.consent(t, "member", "second@example.test")
+	if status, body := e.move(t, "member", "DELETE", "", ""); status != 200 {
+		t.Fatalf("cancel: %d %s", status, body)
+	}
+	if got := e.history(t); got != history {
+		t.Errorf("history:\n%s", got)
+	}
+}
+
+func TestStorageMovesOfAnotherAssociationAreInvisible(t *testing.T) {
+	e := newMovesEnv(t)
+	e.consent(t, "member", "second@example.test")
+	inB := func(sql string, args ...any) (rows int64, err error) {
+		err = db.InAssociation(context.Background(), e.pool, uuid.MustParse(e.b), "", func(ctx context.Context) error {
+			tx, err := db.From(ctx)
+			if err != nil {
+				return err
+			}
+			tag, err := tx.Exec(ctx, sql, args...)
+			rows = tag.RowsAffected()
+			return err
+		})
+		return rows, err
+	}
+	for _, sql := range []string{`SELECT * FROM storage_moves`, `UPDATE storage_moves SET state = 'running'`, `DELETE FROM storage_moves`} {
+		if n, err := inB(sql); err != nil || n != 0 {
+			t.Errorf("B: %s = %d rows %v, want none", sql, n, err)
+		}
+	}
+	_, err := inB(`INSERT INTO storage_moves SELECT (jsonb_populate_record(NULL::storage_moves,
+		jsonb_build_object('id', gen_random_uuid(), 'association_id', $1::uuid, 'google_account_email', 'x@example.test',
+		'refresh_token_ciphertext', '\x00', 'refresh_token_nonce', '\x00', 'encryption_key_id', 'k', 'scopes', '{}'::text[],
+		'authorized_by_account_id', gen_random_uuid(), 'state', 'proposed', 'created_at', now()))).*`, e.a)
+	if db.SQLState(err) != "42501" {
+		t.Errorf("B writes a move of A: %v, want the policy to refuse it", err)
+	}
+	if n := e.inA(t, `SELECT state FROM storage_moves`); n != "proposed" {
+		t.Errorf("A's move = %s", n)
 	}
 }
 
@@ -486,8 +690,9 @@ func TestStorageMoveSaysWhyItWaitsAndGoesOnAfterAReconnect(t *testing.T) { // AC
 			status, body := e.complete(t, "member", e.a, "code", e.start(t, "member", e.a))
 			e.wantProblem(t, "a third account", status, body, 409, "identity.storage_move_running")
 
-			c.fail(e, false)
+			// The fault goes after the reconnect: the runner may otherwise switch first, and the consent propose a move back.
 			after := e.consent(t, "member", c.reconnect)
+			c.fail(e, false)
 			if after.Move != nil && after.Move.Email != "second@example.test" {
 				t.Errorf("after the reconnect: %+v", after.Move)
 			}
@@ -501,7 +706,7 @@ func TestStorageMoveRightsAndIsolation(t *testing.T) { // AC-69
 	e.consent(t, "member", "second@example.test")
 	calls := []struct{ method, suffix, body string }{
 		{"POST", "", `{"google_account_email":"second@example.test"}`},
-		{"POST", "/completion", `{"file_ids":[]}`},
+		{"POST", "/completion", completion("second@example.test")},
 		{"DELETE", "", ""},
 	}
 	wantAll := func(what, as string, status int, code string) {

@@ -4020,7 +4020,8 @@ export const getStartStorageMoveUrl = (associationId: string,) => {
 
 /**
  * `google_account_email` must be the move's account. From `proposed` the files are copied one at a time in the
- * background; from `attention` the unreadable ones are tried again; on `running` it changes nothing. While
+ * background; from `attention` the unreadable ones are tried again, those a
+ * completion left behind among them; on `running` it changes nothing. While
  * the move is `running` or `attention`, uploads, new versions, splits and deletions of stored files answer
  * `409 governance.storage_moving`. The same people as `completeStorageConnection`.
  * @summary Start moving the files to the proposed account, or check the unreadable ones again
@@ -4278,8 +4279,10 @@ export const getCompleteStorageMoveUrl = (associationId: string,) => {
 }
 
 /**
- * `file_ids` are the unreadable files the person saw. The new account becomes the connected one; those files
- * stay listed in `left_files`.
+ * `google_account_email` must be the move's account and `file_ids` the unreadable files the person saw. The
+ * answer is the move as `running`: the copies are checked again, what is missing is copied, and the switch
+ * follows after the check. The accepted files then stay listed in `left_files`; new unreadable ones put the
+ * move back to `attention` with only those.
  * @summary Finish a move although some files could not be read
  */
 export const completeStorageMove = async (associationId: string,

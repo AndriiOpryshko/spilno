@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -200,6 +201,22 @@ func (f *Files) Stat(ctx context.Context, id string) (ports.FileStatus, error) {
 	return st, nil
 }
 
+// CheckRoot looks at the association's folder.
+func (f *Files) CheckRoot(ctx context.Context) error {
+	resp, err := f.send(ctx, http.MethodGet, f.fileURL(f.cfg.FolderID)+"?fields=trashed", "", nil)
+	if err != nil {
+		return err
+	}
+	var folder fileResource
+	if err := readJSON(ctx, resp, &folder); err != nil {
+		return err
+	}
+	if folder.Trashed {
+		return ports.ErrFileNotFound
+	}
+	return nil
+}
+
 // SetReadOnly forbids changing the file's content.
 func (f *Files) SetReadOnly(ctx context.Context, id string) error {
 	return f.patch(ctx, id, map[string]any{
@@ -277,13 +294,19 @@ func (f *Files) send(ctx context.Context, method, rawURL, contentType string, bo
 // is not there, Drive cannot be used right now, or Drive said something the
 // adapter does not expect.
 func statusError(resp *http.Response) error {
+	var reasons []string
+	if resp.StatusCode == http.StatusForbidden {
+		reasons = errorReasons(resp.Body)
+	}
 	switch status := resp.StatusCode; {
 	case status == http.StatusNotFound:
 		return ports.ErrFileNotFound
 	case status == http.StatusUnauthorized:
 		return ports.Unavailable(ports.ErrAccessLost)
-	case status == http.StatusForbidden && quotaExceeded(resp.Body):
+	case slices.Contains(reasons, "storageQuotaExceeded"):
 		return ports.Unavailable(ports.ErrStorageFull)
+	case slices.Contains(reasons, "cannotDownloadAbusiveFile"), slices.Contains(reasons, "cannotDownloadFile"):
+		return ports.Unavailable(ports.ErrFileRefused)
 	case status == http.StatusConflict:
 		return ports.ErrFileExists
 	case status == http.StatusForbidden,
@@ -296,8 +319,8 @@ func statusError(resp *http.Response) error {
 	}
 }
 
-// quotaExceeded reports Drive's reason for a 403 of an account with no space left.
-func quotaExceeded(body io.Reader) bool {
+// errorReasons are Drive's reasons for a refusal.
+func errorReasons(body io.Reader) (out []string) {
 	var answer struct {
 		Error struct {
 			Errors []struct {
@@ -306,14 +329,12 @@ func quotaExceeded(body io.Reader) bool {
 		} `json:"error"`
 	}
 	if json.NewDecoder(io.LimitReader(body, maxAnswer)).Decode(&answer) != nil {
-		return false
+		return nil
 	}
 	for _, e := range answer.Error.Errors {
-		if e.Reason == "storageQuotaExceeded" {
-			return true
-		}
+		out = append(out, e.Reason)
 	}
-	return false
+	return out
 }
 
 // readFile decodes the file resource of a 2xx answer and closes it.

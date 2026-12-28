@@ -48,6 +48,8 @@ type Harness struct {
 	// Trash moves a stored file to the storage's trash, as a person working
 	// in the storage's own UI would.
 	Trash func(t *testing.T, id string)
+	// TrashRoot moves the storage's root folder to the trash.
+	TrashRoot func(t *testing.T)
 }
 
 const mediaPDF = "application/pdf"
@@ -118,6 +120,17 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 		if got.MediaType != mediaPDF {
 			t.Errorf("MediaType = %q, want %q", got.MediaType, mediaPDF)
+		}
+	})
+
+	t.Run("check root refuses a root in the trash", func(t *testing.T) {
+		h := newHarness(t)
+		if err := h.Files.CheckRoot(context.Background()); err != nil {
+			t.Fatalf("CheckRoot = %v, want nil", err)
+		}
+		h.TrashRoot(t)
+		if err := h.Files.CheckRoot(context.Background()); !errors.Is(err, ports.ErrFileNotFound) {
+			t.Fatalf("CheckRoot of a trashed root = %v, want ErrFileNotFound", err)
 		}
 	})
 

@@ -33,6 +33,7 @@ type Fake struct {
 	wrongSHA256 bool
 	full        bool
 	accessLost  bool
+	rootGone    bool
 }
 
 var _ ports.Files = (*Fake)(nil)
@@ -70,6 +71,26 @@ func (f *Fake) SetAccessLost(on bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.accessLost = on
+}
+
+// TrashRoot moves the storage's root folder to the trash or back, as a person in the storage's own UI would.
+func (f *Fake) TrashRoot(on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.rootGone = on
+}
+
+// CheckRoot implements ports.Files.
+func (f *Fake) CheckRoot(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if err := f.fault(); err != nil {
+		return err
+	}
+	if f.rootGone {
+		return fmt.Errorf("filesfake: the root folder: %w", ports.ErrFileNotFound)
+	}
+	return nil
 }
 
 // Replace puts other bytes under the id, as a person in the storage's own UI would.

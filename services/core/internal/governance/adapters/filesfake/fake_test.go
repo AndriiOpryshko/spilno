@@ -33,7 +33,8 @@ func TestFake_PassesTheFilesContract(t *testing.T) {
 	filestest.Run(t, func(t *testing.T) filestest.Harness {
 		f := filesfake.New()
 		return filestest.Harness{
-			Files: f,
+			Files:     f,
+			TrashRoot: func(*testing.T) { f.TrashRoot(true) },
 			Trash: func(t *testing.T, id string) {
 				t.Helper()
 				if err := f.Trash(id); err != nil {

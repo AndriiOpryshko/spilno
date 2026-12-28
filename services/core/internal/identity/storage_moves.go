@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"net/http"
+	"runtime/debug"
 	"time"
 
 	"github.com/google/uuid"
@@ -85,8 +86,8 @@ type moveRetry struct {
 
 // RunStorageMoves moves the files of every running move until ctx ends: one association and one file at a time, a
 // healthy move to its end, a stuck one again after 1 s, 2 s … 64 s plus up to a second, at once when woken.
-// Disabled associations wait.
-// shortcut: one API process; a second would copy a file twice into the same reserved id, harmless.
+// Disabled associations wait. Files copied since the last attempt start the delays over.
+// shortcut: one API process is assumed; two at once could leave a spare copy in the new account.
 func (m *Module) RunStorageMoves(ctx context.Context, copyFiles CopyFiles) {
 	if m.storage == nil {
 		return
@@ -105,24 +106,29 @@ func (m *Module) RunStorageMoves(ctx context.Context, copyFiles CopyFiles) {
 				next = earlier(next, r.at)
 				continue
 			}
-			if !m.moveOnce(ctx, id, copyFiles) {
+			again, progressed := m.moveOnce(ctx, id, copyFiles)
+			if !again {
 				delete(retries, id)
 				continue
+			}
+			if progressed {
+				r.delay = 0
 			}
 			r.delay = min(max(2*r.delay, moveRetryFirst), moveRetryMax)
 			r.at = time.Now().Add(r.delay + rand.N(time.Second)) //nolint:gosec // jitter
 			retries[id] = r
 			next = earlier(next, r.at)
 		}
-		var retry <-chan time.Time
+		// Never longer than the longest retry: a change whose wake was lost is still seen.
+		wait := moveRetryMax
 		if !next.IsZero() {
-			retry = time.After(time.Until(next))
+			wait = min(wait, time.Until(next))
 		}
 		select {
 		case <-ctx.Done():
 		case <-m.storage.Woken():
 			clear(retries)
-		case <-retry:
+		case <-time.After(wait):
 		}
 	}
 }
@@ -134,27 +140,29 @@ func earlier(a, b time.Time) time.Time {
 	return a
 }
 
-// moveOnce takes the association's running move as far as it goes now; again says to come back after a while.
-func (m *Module) moveOnce(ctx context.Context, association uuid.UUID, copyFiles CopyFiles) (again bool) {
+// moveOnce takes the association's running move as far as it goes now; again says to come back after a while,
+// progressed that files got through.
+func (m *Module) moveOnce(ctx context.Context, association uuid.UUID, copyFiles CopyFiles) (again, progressed bool) {
 	// A panic here would end the API with the move half done, and end it again after every start.
 	defer func() {
 		if recover() != nil {
-			slog.ErrorContext(ctx, "storage move panicked", "association_id", association)
+			// The stack and never the panic value, which may carry what it was working on.
+			slog.ErrorContext(ctx, "storage move panicked", "association_id", association, "stack", string(debug.Stack()))
 			again = true
 		}
 	}()
-	err := m.move(ctx, association, copyFiles, &again)
+	err := m.move(ctx, association, copyFiles, &again, &progressed)
 	switch {
 	case err == nil, ctx.Err() != nil:
-		return again
+		return again, progressed
 	case errors.Is(err, app.ErrMoveStopped), errors.Is(err, drivemove.ErrFilesNotMoved):
-		return true // whatever changed is read again
+		return true, progressed // whatever changed is read again
 	}
 	slog.ErrorContext(ctx, "storage move failed", "association_id", association, "sqlstate", db.SQLState(err))
-	return true
+	return true, progressed
 }
 
-func (m *Module) move(ctx context.Context, association uuid.UUID, copyFiles CopyFiles, again *bool) error {
+func (m *Module) move(ctx context.Context, association uuid.UUID, copyFiles CopyFiles, again, progressed *bool) error {
 	var (
 		move     ports.StorageMove
 		disabled bool
@@ -211,6 +219,14 @@ func (m *Module) move(ctx context.Context, association uuid.UUID, copyFiles Copy
 		return m.storage.ClearProblem(ctx, move)
 	}
 	problem, err := copyFiles(scoped, association, still)
+	if err != nil || problem != "" {
+		// Read before the problem is saved; a failure to read only keeps the longer delay.
+		_ = db.InAssociation(ctx, m.pool, association, "", func(ctx context.Context) error {
+			p, err := m.storage.Progress(ctx, association)
+			*progressed = err == nil && p.CopiedFiles > copied
+			return err
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -219,7 +235,21 @@ func (m *Module) move(ctx context.Context, association uuid.UUID, copyFiles Copy
 		slog.WarnContext(ctx, "storage move waits", "association_id", association, "code", problem)
 		return m.storage.SetProblem(scoped, association, id, problem)
 	}
-	if err := m.storage.FinishMove(scoped, association, id); err != nil {
+	// A disabled association is not switched: disabling takes the same lock, so the check holds until the commit.
+	err = db.InScope(scoped, func(ctx context.Context) error {
+		if err := m.lockAssociation(ctx, association); err != nil {
+			return err
+		}
+		disabled, _, err := postgres.DisabledState(ctx, association)
+		if err != nil {
+			return err
+		}
+		if disabled {
+			return app.ErrMoveStopped
+		}
+		return m.storage.FinishMove(ctx, association, id)
+	})
+	if err != nil {
 		return err
 	}
 	slog.InfoContext(ctx, "storage move copied", "association_id", association)

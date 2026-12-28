@@ -8,7 +8,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// File is a file a move could not copy; Reason is «missing» or «changed».
+// File is a file a move could not copy; Reason is «missing», «changed» or «refused».
 type File struct {
 	FileID     uuid.UUID
 	DocumentID *uuid.UUID // of the library document; nil when the file has none

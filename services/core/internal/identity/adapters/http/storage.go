@@ -103,7 +103,7 @@ func (h *Handler) CompleteStorageConnection(ctx context.Context, req gen.Complet
 	if err != nil {
 		return nil, err
 	}
-	_, err = h.storage.Complete(ctx, p.AccountID, req.AssociationId, req.Body.Code, req.Body.State)
+	err = h.storage.Complete(ctx, p.AccountID, req.AssociationId, req.Body.Code, req.Body.State)
 	var ce *domain.CodedError
 	switch {
 	case errors.Is(err, app.ErrBadStorageState):
@@ -129,7 +129,7 @@ var storageRefusals = map[string]struct {
 }{
 	domain.CodeStorageAccountPersonal: {http.StatusConflict, "This Google account is a member's sign-in account; connect an association-owned account."},
 	domain.CodeStorageMoveRunning:     {http.StatusConflict, "Триває перенесення файлів — підключити можна лише старий або новий акаунт"},
-	domain.CodeStorageMoveChanged:     {http.StatusConflict, "Стан перенесення змінився. Оновіть сторінку"},
+	domain.CodeStorageMoveChanged:     {http.StatusConflict, "Стан перенесення змінився. Перевірте й натисніть ще раз."},
 	domain.CodeStorageMoveNotFound:    {http.StatusNotFound, "Зміну акаунта не розпочато"},
 }
 
@@ -192,10 +192,17 @@ func (h *Handler) CancelStorageMove(ctx context.Context, req gen.CancelStorageMo
 }
 
 func (h *Handler) CompleteStorageMove(ctx context.Context, req gen.CompleteStorageMoveRequestObject) (gen.CompleteStorageMoveResponseObject, error) {
-	if h.storage == nil {
+	if h.storage == nil || h.signIn == nil {
 		return nil, httpapi.ErrNotImplemented
 	}
-	err := h.storage.CompleteMove(ctx, req.AssociationId, req.Body.FileIds)
+	p, err := h.signIn.Principal(ctx, tokenOf(ctx))
+	if errors.Is(err, app.ErrNoSession) {
+		return gen.CompleteStorageMove401ApplicationProblemPlusJSONResponse{SessionRequiredApplicationProblemPlusJSONResponse: sessionRequired()}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	err = h.storage.CompleteMove(ctx, p.AccountID, req.AssociationId, req.Body.GoogleAccountEmail, req.Body.FileIds)
 	switch code := refusalCode(err); {
 	case code == domain.CodeStorageMoveNotFound:
 		return gen.CompleteStorageMove404ApplicationProblemPlusJSONResponse(moveProblem(code)), nil

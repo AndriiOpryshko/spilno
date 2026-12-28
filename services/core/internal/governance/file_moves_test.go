@@ -21,6 +21,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/drivemove"
 )
 
 // movingStore is a fake storage with something to run once after an upload, and uploads that succeed but whose
@@ -29,8 +30,18 @@ type movingStore struct {
 	*filesfake.Fake
 	mu          sync.Mutex
 	afterUpload func()
-	uploads     int // of UploadAs
-	loseAnswer  int // the UploadAs of this number, from 1, stores and then fails
+	uploads     int    // of UploadAs
+	loseAnswer  int    // the UploadAs of this number, from 1, stores and then fails
+	refuse      string // the file Drive will never give out
+	mismatch    bool   // the next UploadAs finds other bytes stored and removes them
+	removed     string // the id of that removal, which stays taken
+}
+
+func (s *movingStore) Open(ctx context.Context, id string) (io.ReadCloser, error) {
+	if id == s.refuse {
+		return nil, ports.Unavailable(ports.ErrFileRefused)
+	}
+	return s.Fake.Open(ctx, id)
 }
 
 func (s *movingStore) after() {
@@ -50,6 +61,18 @@ func (s *movingStore) Upload(ctx context.Context, path []ports.Folder, name, med
 }
 
 func (s *movingStore) UploadAs(ctx context.Context, id string, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
+	s.mu.Lock()
+	mismatch, taken := s.mismatch, s.removed == id
+	if mismatch {
+		s.mismatch, s.removed = false, id
+	}
+	s.mu.Unlock()
+	if mismatch {
+		return ports.StoredFile{}, ports.ErrChecksumMismatch
+	}
+	if taken {
+		return ports.StoredFile{}, ports.ErrFileExists
+	}
 	got, err := s.Fake.UploadAs(ctx, id, path, name, mediaType, body)
 	s.mu.Lock()
 	s.uploads++
@@ -132,7 +155,7 @@ func (e *moveEnv) mustCopy(t *testing.T) {
 	}
 }
 
-func (e *moveEnv) progress(t *testing.T) (p governance.MoveProgress) {
+func (e *moveEnv) progress(t *testing.T) (p drivemove.Progress) {
 	t.Helper()
 	if err := e.tx(t, func(ctx context.Context) (err error) {
 		p, err = e.gov.MoveProgress(ctx, e.aid)
@@ -146,7 +169,11 @@ func (e *moveEnv) progress(t *testing.T) (p governance.MoveProgress) {
 func (e *moveEnv) switchFiles(t *testing.T, accepted ...uuid.UUID) error {
 	t.Helper()
 	return e.tx(t, func(ctx context.Context) error {
-		return e.gov.SwitchFiles(ctx, e.aid, accepted, "old@example.test", "new@example.test")
+		if err := e.gov.LeaveFiles(ctx, e.aid, accepted, "old@example.test"); err != nil {
+			return err
+		}
+		_, err := e.gov.SwitchFiles(ctx, e.aid, "old@example.test", "new@example.test")
+		return err
 	})
 }
 
@@ -297,6 +324,51 @@ func TestMoveGoesOnAfterAFailureWithoutASecondCopy(t *testing.T) {
 	}
 }
 
+func TestMoveNamesAFileTheStorageRefusesAndCopiesTheOthers(t *testing.T) {
+	e := newMoveEnv(t)
+	rows := e.twoFiles(t)
+	e.set(true, "old@example.test")
+	e.old.refuse = rows[0].drive
+	e.mustCopy(t)
+	p := e.progress(t)
+	if p.CopiedFiles != 1 || len(p.Unreadable) != 1 || p.Unreadable[0].FileID != rows[0].id || p.Unreadable[0].Reason != "refused" {
+		t.Errorf("progress = %+v, want the first file refused and the second copied", p)
+	}
+}
+
+func TestMoveStopsWhenTheNewRootIsInTheTrash(t *testing.T) {
+	e := newMoveEnv(t)
+	e.twoFiles(t)
+	e.set(true, "old@example.test")
+	e.new.TrashRoot(true)
+	var move *governance.MoveError
+	if err := e.copyFiles(t); !errors.As(err, &move) || move.Code != governance.MoveTargetAccessLost || e.new.uploads != 0 {
+		t.Fatalf("CopyFiles = %v with %d uploads, want target_access_lost and none", err, e.new.uploads)
+	}
+	e.new.TrashRoot(false)
+	e.mustCopy(t)
+}
+
+// The removal of a copy with other bytes may have failed, so its id is tried again; a removed one stays taken.
+func TestMoveKeepsTheReservedIDAfterAChecksumMismatch(t *testing.T) {
+	e := newMoveEnv(t)
+	rows := e.twoFiles(t)
+	e.set(true, "old@example.test")
+	e.new.mismatch = true
+	var move *governance.MoveError
+	if err := e.copyFiles(t); !errors.As(err, &move) || move.Code != governance.MoveStorageUnavailable {
+		t.Fatalf("CopyFiles = %v, want storage_unavailable", err)
+	}
+	reserved := e.copyID(t, rows[0].id)
+	if reserved != e.new.removed {
+		t.Fatalf("reserved = %q, want %q", reserved, e.new.removed)
+	}
+	e.mustCopy(t)
+	if e.copyID(t, rows[0].id) == reserved || e.progress(t).CopiedFiles != 2 || e.new.Len() != 2 {
+		t.Errorf("after the retry: %d files, want two copies, the first under a new id", e.new.Len())
+	}
+}
+
 func TestMoveNamesWhyItStopped(t *testing.T) {
 	e := newMoveEnv(t)
 	e.twoFiles(t)
@@ -348,13 +420,16 @@ func TestMoveLeavesUnreadableFilesForAPersonToAccept(t *testing.T) {
 	if len(p.Unreadable) != 2 || p.CopiedFiles != 0 || e.new.Len() != 0 {
 		t.Fatalf("progress = %+v with %d files in the new storage, want two unreadable and no copy kept", p, e.new.Len())
 	}
+	if e.new.uploads != 0 {
+		t.Errorf("uploads = %d, want a changed source never uploaded", e.new.uploads)
+	}
 	for i, want := range []string{"missing", "changed"} {
 		u := p.Unreadable[i]
 		if u.FileID != rows[i].id || u.Reason != want || u.Name != rows[i].name || u.DocumentID == nil {
 			t.Errorf("unreadable %d = %+v, want %s %s", i, u, rows[i].name, want)
 		}
 	}
-	if err := e.switchFiles(t, rows[0].id); !errors.Is(err, governance.ErrFilesNotMoved) {
+	if err := e.switchFiles(t, rows[0].id); !errors.Is(err, drivemove.ErrFilesNotMoved) {
 		t.Fatalf("switch without one of them = %v, want ErrFilesNotMoved", err)
 	}
 
@@ -362,7 +437,7 @@ func TestMoveLeavesUnreadableFilesForAPersonToAccept(t *testing.T) {
 	if err := e.old.Replace(rows[1].drive, casePNG); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.tx(t, func(ctx context.Context) error { return e.gov.ClearMove(ctx, e.aid, true) }); err != nil {
+	if err := e.tx(t, func(ctx context.Context) error { return e.gov.ClearMove(ctx, e.aid, "old@example.test", true) }); err != nil {
 		t.Fatal(err)
 	}
 	e.mustCopy(t)
@@ -401,7 +476,7 @@ func TestMoveLeavesUnreadableFilesForAPersonToAccept(t *testing.T) {
 	// A recheck, a cancel and a move to a third account keep it and do not try it.
 	third := &movingStore{Fake: filesfake.New()}
 	for _, problemsOnly := range []bool{true, false} {
-		if err := e.tx(t, func(ctx context.Context) error { return e.gov.ClearMove(ctx, e.aid, problemsOnly) }); err != nil {
+		if err := e.tx(t, func(ctx context.Context) error { return e.gov.ClearMove(ctx, e.aid, "new@example.test", problemsOnly) }); err != nil {
 			t.Fatal(err)
 		}
 		wantLeft()
@@ -409,7 +484,8 @@ func TestMoveLeavesUnreadableFilesForAPersonToAccept(t *testing.T) {
 	e.old, e.new = e.new, third
 	e.mustCopy(t)
 	if err := e.tx(t, func(ctx context.Context) error {
-		return e.gov.SwitchFiles(ctx, e.aid, nil, "new@example.test", "third@example.test")
+		_, err := e.gov.SwitchFiles(ctx, e.aid, "new@example.test", "third@example.test")
+		return err
 	}); err != nil {
 		t.Fatalf("switch of a second move: %v", err)
 	}
@@ -418,7 +494,8 @@ func TestMoveLeavesUnreadableFilesForAPersonToAccept(t *testing.T) {
 	e.old, e.new = third, &movingStore{Fake: filesfake.New()}
 	e.mustCopy(t)
 	if err := e.tx(t, func(ctx context.Context) error {
-		return e.gov.SwitchFiles(ctx, e.aid, nil, "third@example.test", "OLD@example.test")
+		_, err := e.gov.SwitchFiles(ctx, e.aid, "third@example.test", "OLD@example.test")
+		return err
 	}); err != nil {
 		t.Fatalf("switch back: %v", err)
 	}
@@ -488,7 +565,7 @@ func TestMoveRowsAreInvisibleToAnotherAssociation(t *testing.T) {
 		if err != nil || p.CopiedFiles != 0 {
 			t.Errorf("B reads A's progress: %+v %v", p, err)
 		}
-		if err := e.gov.ClearMove(ctx, e.aid, false); err != nil {
+		if err := e.gov.ClearMove(ctx, e.aid, "old@example.test", false); err != nil {
 			return err
 		}
 		tx, err := db.From(ctx)

@@ -8,7 +8,7 @@
  */
 
 /**
- * `missing` — not in the old account; `changed` — its bytes are not those recorded.
+ * `missing` — not in the old account; `changed` — its bytes are not those recorded; `refused` — Drive does not let it be downloaded.
  */
 export type UnreadableFileReason = typeof UnreadableFileReason[keyof typeof UnreadableFileReason];
 
@@ -16,4 +16,5 @@ export type UnreadableFileReason = typeof UnreadableFileReason[keyof typeof Unre
 export const UnreadableFileReason = {
   missing: 'missing',
   changed: 'changed',
+  refused: 'refused',
 } as const;

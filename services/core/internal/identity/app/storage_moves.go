@@ -6,6 +6,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -31,6 +32,12 @@ type StorageStatus struct {
 // Status reads the connection, the move and the files left behind.
 func (s *StorageConnections) Status(ctx context.Context, association uuid.UUID) (out StorageStatus, err error) {
 	err = s.inTx(ctx, func(ctx context.Context) error {
+		// The move is read before the connection, so an answer never shows the old account with no move after a
+		// switch: each statement sees what is committed by then. A move gone meanwhile is corrected by the next poll.
+		m, moveErr := s.moves.Get(ctx, association)
+		if moveErr != nil && !errors.Is(moveErr, ports.ErrStorageMoveNotFound) {
+			return moveErr
+		}
 		c, err := s.repo.Get(ctx, association)
 		if errors.Is(err, ports.ErrGoogleConnectionNotFound) {
 			return nil
@@ -45,14 +52,12 @@ func (s *StorageConnections) Status(ctx context.Context, association uuid.UUID) 
 		if out.Left, err = s.members.LeftFiles(ctx, association); err != nil {
 			return err
 		}
-		m, err := s.moves.Get(ctx, association)
-		if errors.Is(err, ports.ErrStorageMoveNotFound) {
+		if moveErr != nil {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
 		out.Move = &m
+		// Left in the connected account: accepted by a completion that has not switched yet, so not left.
+		out.Left = slices.DeleteFunc(out.Left, func(f drivemove.File) bool { return sameAccount(f.Account, c.AccountEmail) })
 		if out.FilesTotal, out.BytesTotal, err = s.members.StoredFiles(ctx, association); err != nil {
 			return err
 		}
@@ -74,8 +79,9 @@ func (s *StorageConnections) lockedMove(ctx context.Context, association uuid.UU
 	return m, err
 }
 
-// StartMove starts copying to the proposed account, or tries the unreadable files again; on a running move it does
-// nothing. email is the account the person confirmed.
+// StartMove starts copying to the proposed account, or tries the unreadable files again, those accepted by a
+// completion that has not switched yet among them; on a running move it does nothing. email is the account the
+// person confirmed.
 func (s *StorageConnections) StartMove(ctx context.Context, account, association uuid.UUID, email string) error {
 	err := s.inTx(ctx, func(ctx context.Context) error {
 		m, err := s.lockedMove(ctx, association)
@@ -89,10 +95,18 @@ func (s *StorageConnections) StartMove(ctx context.Context, account, association
 			return nil
 		}
 		first := m.State == ports.MoveProposed
-		if err := s.members.ClearMove(ctx, association, !first); err != nil {
+		startedBy := m.StartedBy // a check again keeps who started the move
+		if first {
+			// The roster may have changed since the consent.
+			if err := s.refusePersonal(ctx, association, m.Connection.AccountEmail); err != nil {
+				return err
+			}
+			startedBy = account
+		}
+		if err := s.clearMove(ctx, association, !first); err != nil {
 			return err
 		}
-		if err := s.moves.SetState(ctx, association, ports.MoveRunning, "", account); err != nil {
+		if err := s.moves.SetState(ctx, association, ports.MoveRunning, "", startedBy); err != nil {
 			return err
 		}
 		if !first {
@@ -101,10 +115,17 @@ func (s *StorageConnections) StartMove(ctx context.Context, account, association
 		return s.record(ctx, association, "storage", "changed", nil,
 			map[string]any{"storage_move_to": m.Connection.AccountEmail})
 	})
-	if err == nil {
-		s.Wake()
-	}
+	s.Wake() // also after an error: a commit with an unknown outcome may have landed
 	return err
+}
+
+// clearMove forgets the copies and problems of the move, or only the problems, and the files a completion accepted.
+func (s *StorageConnections) clearMove(ctx context.Context, association uuid.UUID, problemsOnly bool) error {
+	current, err := s.repo.Get(ctx, association)
+	if err != nil {
+		return err
+	}
+	return s.members.ClearMove(ctx, association, current.AccountEmail, problemsOnly)
 }
 
 // CancelMove forgets the new account with its token and the record of the copies; nothing is deleted on any Drive.
@@ -117,7 +138,7 @@ func (s *StorageConnections) CancelMove(ctx context.Context, association uuid.UU
 		if err := s.moves.Delete(ctx, association); err != nil {
 			return err
 		}
-		if err := s.members.ClearMove(ctx, association, false); err != nil {
+		if err := s.clearMove(ctx, association, false); err != nil {
 			return err
 		}
 		if m.State == ports.MoveProposed {
@@ -128,15 +149,20 @@ func (s *StorageConnections) CancelMove(ctx context.Context, association uuid.UU
 	})
 }
 
-// CompleteMove finishes a move that waits on unreadable files; files are exactly those the person saw.
-func (s *StorageConnections) CompleteMove(ctx context.Context, association uuid.UUID, files []uuid.UUID) error {
-	return s.inTx(ctx, func(ctx context.Context) error {
+// CompleteMove accepts the unreadable files of a move that waits on them, files being exactly those the person saw,
+// and sends the move back to the runner: the copies were checked long ago, so the switch follows another check.
+//
+// A file is accepted by marking it left in the account connected now. Such rows exist only between a completion and
+// its switch, because a switch frees the rows left in the account it moves to; so whatever else ends or restarts the
+// move deletes them (clearMove).
+func (s *StorageConnections) CompleteMove(ctx context.Context, account, association uuid.UUID, email string, files []uuid.UUID) error {
+	err := s.inTx(ctx, func(ctx context.Context) error {
 		m, err := s.lockedMove(ctx, association)
 		if err != nil {
 			return err
 		}
 		changed := &domain.CodedError{Code: domain.CodeStorageMoveChanged}
-		if m.State != ports.MoveAttention {
+		if m.State != ports.MoveAttention || !sameAccount(m.Connection.AccountEmail, email) {
 			return changed
 		}
 		p, err := s.members.MoveProgress(ctx, association)
@@ -155,23 +181,29 @@ func (s *StorageConnections) CompleteMove(ctx context.Context, association uuid.
 				return changed
 			}
 		}
-		err = s.switchTo(ctx, m, files)
-		if errors.Is(err, drivemove.ErrFilesNotMoved) {
-			return changed
+		current, err := s.repo.Get(ctx, association)
+		if err != nil {
+			return err
 		}
-		return err
+		if err := s.members.LeaveFiles(ctx, association, files, current.AccountEmail); err != nil {
+			return err
+		}
+		// The history of the switch is written under whoever accepted the loss.
+		return s.moves.SetState(ctx, association, ports.MoveRunning, "", account)
 	})
+	s.Wake() // also after an error: a commit with an unknown outcome may have landed
+	return err
 }
 
-// switchTo makes the move's account the connected one, on the transaction in ctx that holds the lock. accepted are
-// the files that stay behind.
-func (s *StorageConnections) switchTo(ctx context.Context, m ports.StorageMove, accepted []uuid.UUID) error {
+// switchTo makes the move's account the connected one, on the transaction in ctx that holds the lock.
+func (s *StorageConnections) switchTo(ctx context.Context, m ports.StorageMove) error {
 	association := m.Connection.AssociationID
 	current, err := s.repo.Get(ctx, association)
 	if err != nil {
 		return err
 	}
-	if err := s.members.SwitchFiles(ctx, association, accepted, current.AccountEmail, m.Connection.AccountEmail); err != nil {
+	left, err := s.members.SwitchFiles(ctx, association, current.AccountEmail, m.Connection.AccountEmail)
+	if err != nil {
 		return err
 	}
 	next := m.Connection
@@ -187,8 +219,8 @@ func (s *StorageConnections) switchTo(ctx context.Context, m ports.StorageMove, 
 		return err
 	}
 	after := map[string]any{"storage_account": next.AccountEmail}
-	if n := len(accepted); n > 0 {
-		after["files_left_behind"] = int64(n)
+	if left > 0 {
+		after["files_left_behind"] = int64(left)
 	}
 	return s.record(ctx, association, "storage", "changed", map[string]any{"storage_account": current.AccountEmail}, after)
 }
@@ -200,7 +232,7 @@ func (s *StorageConnections) FinishMove(ctx context.Context, association, move u
 		if err := s.lock(ctx, association); err != nil {
 			return err
 		}
-		m, err := s.running(ctx, association, move)
+		m, err := s.Running(ctx, association, move)
 		if err != nil {
 			return err
 		}
@@ -211,12 +243,12 @@ func (s *StorageConnections) FinishMove(ctx context.Context, association, move u
 		if len(p.Unreadable) > 0 {
 			return s.moves.SetState(ctx, association, ports.MoveAttention, "", m.StartedBy)
 		}
-		return s.switchTo(ctx, m, nil)
+		return s.switchTo(ctx, m)
 	})
 }
 
-// running is the move with this id while it is running, else ErrMoveStopped.
-func (s *StorageConnections) running(ctx context.Context, association, move uuid.UUID) (ports.StorageMove, error) {
+// Running is the move with this id while it is running, else ErrMoveStopped.
+func (s *StorageConnections) Running(ctx context.Context, association, move uuid.UUID) (ports.StorageMove, error) {
 	m, err := s.moves.Get(ctx, association)
 	if errors.Is(err, ports.ErrStorageMoveNotFound) {
 		return m, ErrMoveStopped
@@ -227,10 +259,10 @@ func (s *StorageConnections) running(ctx context.Context, association, move uuid
 	return m, err
 }
 
-// SetProblem saves why the running move does not advance, "" that it does again; nothing when that is saved already.
+// SetProblem saves why the running move does not advance; nothing when that is saved already. ClearProblem forgets it.
 func (s *StorageConnections) SetProblem(ctx context.Context, association, move uuid.UUID, problem string) error {
 	return s.inTx(ctx, func(ctx context.Context) error {
-		m, err := s.running(ctx, association, move)
+		m, err := s.Running(ctx, association, move)
 		if err != nil || m.Problem == problem {
 			return err
 		}
@@ -238,7 +270,7 @@ func (s *StorageConnections) SetProblem(ctx context.Context, association, move u
 			return err
 		}
 		// Read again under the lock: a cancel may have won.
-		if m, err = s.running(ctx, association, move); err != nil {
+		if m, err = s.Running(ctx, association, move); err != nil {
 			return err
 		}
 		return s.moves.SetState(ctx, association, m.State, problem, m.StartedBy)
@@ -259,11 +291,6 @@ func (s *StorageConnections) Woken() <-chan struct{} { return s.wake }
 // Move reads the move, on the transaction in ctx; ports.ErrStorageMoveNotFound without one.
 func (s *StorageConnections) Move(ctx context.Context, association uuid.UUID) (ports.StorageMove, error) {
 	return s.moves.Get(ctx, association)
-}
-
-// Running is the move with this id while it is running, else ErrMoveStopped.
-func (s *StorageConnections) Running(ctx context.Context, association, move uuid.UUID) (ports.StorageMove, error) {
-	return s.running(ctx, association, move)
 }
 
 // Progress is how far the move got, on the transaction in ctx.

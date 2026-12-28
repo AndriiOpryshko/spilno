@@ -12,7 +12,7 @@ import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
 import { uk } from '@/i18n/uk';
 
-import { movingOf, StorageMoveSection } from './storage-move';
+import { movingOf, refused, StorageMoveSection } from './storage-move';
 
 export const storageFlowKey = 'storage-flow-association-id';
 // Set when the consent was started on the settings page; without it the way back is the card.
@@ -37,7 +37,8 @@ function BackToStart({ associationId, label }: { associationId: string; label?: 
 export function StorageLine({ associationId, fromSettings }: { associationId: string; fromSettings?: boolean }) {
   const connection = useGetStorageConnection(associationId);
   const { canManage, selfHosted } = useRights(associationId);
-  if (connection.isError) {
+  // A passing failure of a poll keeps the section and its open window on the last answer.
+  if (connection.isError && (!connection.data || refused(connection.error))) {
     const { status, info } = connection.error as { status?: number; info?: { code?: string } };
     // The layout owns the suspended notice of a вимкнене ОСББ.
     if (status === 403 && info?.code === 'identity.association_disabled') return null;

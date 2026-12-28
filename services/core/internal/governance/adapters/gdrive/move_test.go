@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -55,6 +56,24 @@ func TestDriveNamesTheCauseOfAnUnavailableStorage(t *testing.T) {
 func tokenRefused(code string) func(*driveFake, *Config) {
 	return func(_ *driveFake, cfg *Config) {
 		cfg.HTTP = &http.Client{Transport: &oauth2.Transport{Source: refusedToken{code}}}
+	}
+}
+
+// A file Drive will never give out is named apart; a caller of downloads still sees storage_unavailable.
+func TestDriveNamesAFileItRefusesToGive(t *testing.T) {
+	for reason, refused := range map[string]bool{
+		"cannotDownloadAbusiveFile": true, "cannotDownloadFile": true, "userRateLimitExceeded": false,
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"errors":[{"reason":"` + reason + `"}]}}`))
+		}))
+		t.Cleanup(srv.Close)
+		_, err := New(Config{HTTP: srv.Client(), APIURL: srv.URL, FolderID: "folder-1"}).Open(context.Background(), "id-1")
+		var de *domain.DomainError
+		if !errors.As(err, &de) || de.Code != domain.CodeStorageUnavailable || errors.Is(err, ports.ErrFileRefused) != refused {
+			t.Errorf("%s: %v, want storage_unavailable, refused %t", reason, err, refused)
+		}
 	}
 }
 

@@ -16,6 +16,6 @@ export interface UnreadableFile {
      */
   document_id: string | null;
   name: string;
-  /** `missing` — not in the old account; `changed` — its bytes are not those recorded. */
+  /** `missing` — not in the old account; `changed` — its bytes are not those recorded; `refused` — Drive does not let it be downloaded. */
   reason: UnreadableFileReason;
 }

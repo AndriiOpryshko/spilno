@@ -217,15 +217,6 @@ func (m *Module) WithStorageHold(hold StorageHold) *Module {
 	return m
 }
 
-// MoveProgress is how far a move got; UnreadableFile is one file it could not copy.
-type (
-	MoveProgress   = drivemove.Progress
-	UnreadableFile = drivemove.File
-)
-
-// ErrFilesNotMoved is SwitchFiles' refusal: a file is neither copied nor accepted as unreadable.
-var ErrFilesNotMoved = drivemove.ErrFilesNotMoved
-
 // MoveError is what CopyFiles returns when it cannot go on now; Code is one of the Move constants.
 type MoveError = app.MoveError
 
@@ -254,16 +245,21 @@ func (m *Module) LeftFiles(ctx context.Context, association uuid.UUID) ([]drivem
 	return m.moves.Left(ctx, association)
 }
 
-// ClearMove forgets every copy and problem, or with problemsOnly only the problems so that those files are tried
-// again. The files left behind stay.
-func (m *Module) ClearMove(ctx context.Context, association uuid.UUID, problemsOnly bool) error {
-	return m.moves.Clear(ctx, association, problemsOnly)
+// LeaveFiles accepts that files with a problem stay behind in account.
+func (m *Module) LeaveFiles(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error {
+	return m.moves.Leave(ctx, association, files, account)
 }
 
-// SwitchFiles points the files at their copies; the transaction holds the lock that keeps uploads out. accepted are
-// the unreadable files that stay behind in from; drivemove.ErrFilesNotMoved when another file has no copy.
-func (m *Module) SwitchFiles(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error {
-	return m.moves.Switch(ctx, association, accepted, from, to)
+// ClearMove forgets every copy and problem, or with problemsOnly only the problems so that those files are tried
+// again. The files left behind stay, except those left in current, the connected account.
+func (m *Module) ClearMove(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error {
+	return m.moves.Clear(ctx, association, current, problemsOnly)
+}
+
+// SwitchFiles points the files at their copies and returns how many stay left in from; the transaction holds the lock
+// that keeps uploads out. drivemove.ErrFilesNotMoved when a file is neither copied nor left behind.
+func (m *Module) SwitchFiles(ctx context.Context, association uuid.UUID, from, to string) (left int, err error) {
+	return m.moves.Switch(ctx, association, from, to)
 }
 
 // CopyFiles copies the association's files from source to target; it opens its own transactions, so ctx carries

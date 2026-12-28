@@ -109,6 +109,24 @@ describe('a proposed move (AC-60, AC-61)', () => {
     expect(await screen.findByText('third@example.test')).toBeInTheDocument();
   });
 
+  it('says a proposed account is by now a member\'s own (AC-61)', async () => {
+    stubApi(() => proposed, { write: () => problem(409, 'identity.storage_account_personal') });
+    tab();
+    await press(t.start);
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.storage.personalAccount);
+  });
+
+  it.each([
+    [1, 'файл'],
+    [2, 'файли'],
+    [5, 'файлів'],
+    [11, 'файлів'],
+    [12, 'файлів'],
+    [22, 'файли'],
+  ])('counts %i %s', (files, word) => {
+    expect(t.sizeOf(files, '1 МБ')).toBe(`${files} ${word}, 1 МБ`);
+  });
+
   it('words a refusal of a ревізор-to-be and a failure', async () => {
     stubApi(() => proposed, { write: () => problem(403, 'identity.board_only') });
     tab();
@@ -194,15 +212,44 @@ describe('a move that waits for a decision (AC-66)', () => {
     expect(writes).toEqual([['POST', '/move', { google_account_email: newAccount }]]);
   });
 
-  it('finishes without exactly the shown files, after a confirmation', async () => {
-    const done = connectionOf({ google_account_email: newAccount, moved_from_account_email: oldAccount });
-    const { writes } = stubApi(() => attention, { write: () => json(200, done) });
-    tab();
+  // With the banner, which is the one that polls, as on the settings page.
+  it('finishes without exactly the shown files, after a confirmation, and follows the move to the switch', async () => {
+    let now = attention;
+    const { writes } = stubApi(() => now, { write: () => json(200, (now = connectionOf({ move: moveOf() }))) });
+    show(
+      <>
+        <StorageMoveBanner associationId={associationId} />
+        <StorageLine associationId={associationId} fromSettings />
+      </>,
+    );
     await press(t.finish);
     expect(writes).toEqual([]);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     await confirm(t.finish);
+    expect(await screen.findByRole('heading', { name: t.runningTitle })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes).toEqual([['POST', '/move/completion', { google_account_email: newAccount, file_ids: ids }]]);
+    now = connectionOf({ google_account_email: newAccount, moved_from_account_email: oldAccount });
+    await act(() => vi.advanceTimersByTimeAsync(3000));
     expect(await screen.findByText(t.moved(oldAccount))).toBeInTheDocument();
-    expect(writes).toEqual([['POST', '/move/completion', { file_ids: ids }]]);
+  });
+
+  it('closes the finish window when the move is by now to another account', async () => {
+    let now = attention;
+    stubApi(() => now);
+    const client = tab();
+    await press(t.finish);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    now = connectionOf({ move: moveOf({ state: 'attention', unreadable_files: unreadable, google_account_email: 'third@example.test' }) });
+    await act(() => client.invalidateQueries());
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByText('third@example.test')).toBeInTheDocument();
+  });
+
+  it('names a file Google does not let download', async () => {
+    stubApi(() => connectionOf({ move: moveOf({ state: 'attention', unreadable_files: [{ ...unreadable[1]!, reason: 'refused' }] }) }));
+    tab();
+    expect(await screen.findByRole('list', { name: t.unreadableLabel })).toHaveTextContent('Google не віддає файл');
   });
 
   it('says the state changed and reads again when the list is no longer that one', async () => {
@@ -333,6 +380,28 @@ describe('the banner (AC-62, AC-63)', () => {
     now = problem(403, 'identity.association_disabled');
     await later();
     expect(screen.queryByRole('status')).toBeNull();
+  });
+});
+
+describe('a poll that fails under the storage section (AC-63)', () => {
+  it('keeps the section and its open window through a passing failure, not through a refusal', async () => {
+    let now: StorageConnection | Response = connectionOf({ move: moveOf() });
+    stubApi(() => (now instanceof Response ? now.clone() : now));
+    const client = tab();
+    await press(t.cancel);
+    // The answer reaches the screen a tick after the read is over.
+    const readAgain = () =>
+      act(async () => {
+        await client.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    now = problem(500, 'x');
+    await readAgain();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(button(uk.association.retry)).toBeNull();
+    now = problem(403, 'identity.association_disabled');
+    await readAgain();
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });
 

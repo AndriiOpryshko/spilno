@@ -8,5 +8,10 @@
  */
 
 export interface CompleteStorageMoveRequest {
+  /**
+     * @minLength 1
+     * @maxLength 320
+     */
+  google_account_email: string;
   file_ids: string[];
 }

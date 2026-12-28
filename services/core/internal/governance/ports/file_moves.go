@@ -8,9 +8,6 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/drivemove"
 )
 
-// UnreadableFile is a file a move could not copy.
-type UnreadableFile = drivemove.File
-
 // FileToMove is a file with no copy and no problem yet.
 type FileToMove struct {
 	ID          uuid.UUID
@@ -36,23 +33,24 @@ type FileMove struct {
 }
 
 // FileMoveRepository keeps the copies of a move on the transaction in ctx. A file left behind in an earlier account
-// stays recorded and takes no part in any method but Left and Switch.
+// stays recorded and takes no part in any method but Problems, Clear and Switch.
 type FileMoveRepository interface {
 	// Total is the number and size of the association's files, Copied of those copied.
 	Total(ctx context.Context, association uuid.UUID) (files int, bytes int64, err error)
 	Copied(ctx context.Context, association uuid.UUID) (files int, bytes int64, err error)
-	Problems(ctx context.Context, association uuid.UUID) ([]UnreadableFile, error)
+	// Problems are the files with a problem; Account is set on those left behind.
+	Problems(ctx context.Context, association uuid.UUID) ([]drivemove.File, error)
 	Pending(ctx context.Context, association uuid.UUID) ([]FileToMove, error)
 	Copies(ctx context.Context, association uuid.UUID) ([]FileCopy, error)
 	Save(ctx context.Context, association uuid.UUID, m FileMove) error
 	Delete(ctx context.Context, association, file uuid.UUID) error
-	// Clear forgets every file's state, or only that of the files with a problem.
-	Clear(ctx context.Context, association uuid.UUID, problemsOnly bool) error
-	// NotMoved counts the files with neither a copy nor a problem among accepted.
-	NotMoved(ctx context.Context, association uuid.UUID, accepted []uuid.UUID) (int, error)
-	// Left are the files left behind in an earlier account.
-	Left(ctx context.Context, association uuid.UUID) ([]UnreadableFile, error)
-	// Switch marks the accepted files with a problem as left in from, forgets the files left in to, points every
-	// copied file at its copy and forgets those rows.
-	Switch(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error
+	// Clear forgets every file's state, or only that of the files with a problem, the files left in current
+	// among them; those left in other accounts stay.
+	Clear(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error
+	// NotMoved counts the files with neither a copy nor a problem they are left behind with.
+	NotMoved(ctx context.Context, association uuid.UUID) (int, error)
+	// Leave marks those of files that have a problem as left in account.
+	Leave(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error
+	// Switch forgets the files left in to, points every copied file at its copy and forgets those rows.
+	Switch(ctx context.Context, association uuid.UUID, to string) error
 }

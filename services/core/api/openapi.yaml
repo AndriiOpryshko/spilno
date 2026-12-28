@@ -1169,14 +1169,15 @@ paths:
       summary: Start moving the files to the proposed account, or check the unreadable ones again
       description: |
         `google_account_email` must be the move's account. From `proposed` the files are copied one at a time in the
-        background; from `attention` the unreadable ones are tried again; on `running` it changes nothing. While
+        background; from `attention` the unreadable ones are tried again, those a
+        completion left behind among them; on `running` it changes nothing. While
         the move is `running` or `attention`, uploads, new versions, splits and deletions of stored files answer
         `409 governance.storage_moving`. The same people as `completeStorageConnection`.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
         "404": [identity.storage_move_not_found]
-        "409": [identity.storage_move_changed]
+        "409": [identity.storage_move_changed, identity.storage_account_personal]
         "422": [about:blank]
       requestBody:
         required: true
@@ -1199,11 +1200,15 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { storage_move_not_found: { $ref: "#/components/examples/StorageMoveNotFound" } }
         "409":
-          description: The address is not the one of the move (`identity.storage_move_changed`).
+          description: |
+            The address is not the one of the move (`identity.storage_move_changed`), or a proposed account is by now
+            a member's sign-in address (`identity.storage_account_personal`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples: { storage_move_changed: { $ref: "#/components/examples/StorageMoveChanged" } }
+              examples:
+                storage_move_changed: { $ref: "#/components/examples/StorageMoveChanged" }
+                storage_account_personal: { $ref: "#/components/examples/StorageAccountPersonal" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
     delete:
       operationId: cancelStorageMove
@@ -1239,8 +1244,10 @@ paths:
       tags: [identity]
       summary: Finish a move although some files could not be read
       description: |
-        `file_ids` are the unreadable files the person saw. The new account becomes the connected one; those files
-        stay listed in `left_files`.
+        `google_account_email` must be the move's account and `file_ids` the unreadable files the person saw. The
+        answer is the move as `running`: the copies are checked again, what is missing is copied, and the switch
+        follows after the check. The accepted files then stay listed in `left_files`; new unreadable ones put the
+        move back to `attention` with only those.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -1252,10 +1259,10 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CompleteStorageMoveRequest" }
-            example: { file_ids: [0192f6a0-0000-7000-8000-000000000702] }
+            example: { google_account_email: osbb-2@example.test, file_ids: [0192f6a0-0000-7000-8000-000000000702] }
       responses:
         "200":
-          description: The connection of the new account.
+          description: The connection with the move, `running` again.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/StorageConnection" }
@@ -1269,8 +1276,8 @@ paths:
               examples: { storage_move_not_found: { $ref: "#/components/examples/StorageMoveNotFound" } }
         "409":
           description: |
-            The move is not waiting for a decision, or the unreadable files are no longer those
-            (`identity.storage_move_changed`).
+            The move is not waiting for a decision, the address is not its account, or the unreadable files are no
+            longer those (`identity.storage_move_changed`).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -3589,7 +3596,7 @@ components:
     StorageMoveRunning:
       value: { type: about:blank, title: Conflict, status: 409, code: identity.storage_move_running, detail: "Триває перенесення файлів — підключити можна лише старий або новий акаунт" }
     StorageMoveChanged:
-      value: { type: about:blank, title: Conflict, status: 409, code: identity.storage_move_changed, detail: "Стан перенесення змінився. Оновіть сторінку" }
+      value: { type: about:blank, title: Conflict, status: 409, code: identity.storage_move_changed, detail: "Стан перенесення змінився. Перевірте й натисніть ще раз." }
     StorageMoveNotFound:
       value: { type: about:blank, title: Not Found, status: 404, code: identity.storage_move_not_found, detail: Зміну акаунта не розпочато }
     StorageMoving:
@@ -6173,8 +6180,8 @@ components:
         name: { type: string }
         reason:
           type: string
-          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded."
-          enum: [missing, changed]
+          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded; `refused` — Drive does not let it be downloaded."
+          enum: [missing, changed, refused]
     LeftFile:
       type: object
       additionalProperties: false
@@ -6185,8 +6192,8 @@ components:
         name: { type: string }
         reason:
           type: string
-          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded."
-          enum: [missing, changed]
+          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded; `refused` — Drive does not let it be downloaded."
+          enum: [missing, changed, refused]
         google_account_email: { type: string, format: email, maxLength: 320, description: The account the file stayed in. }
     StartStorageMoveRequest:
       type: object
@@ -6197,8 +6204,9 @@ components:
     CompleteStorageMoveRequest:
       type: object
       additionalProperties: false
-      required: [file_ids]
+      required: [google_account_email, file_ids]
       properties:
+        google_account_email: { type: string, minLength: 1, maxLength: 320 }
         file_ids:
           type: array
           items: { type: string, format: uuid }

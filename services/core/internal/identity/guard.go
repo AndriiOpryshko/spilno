@@ -221,7 +221,7 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
 	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
-	// The three open their own transactions, so that the runner is woken after the commit.
+	// The three open their own transactions; start and completion wake the runner after the commit.
 	"POST /identity/associations/{association_id}/storage-connection/move":                                     true, // startStorageMove
 	"DELETE /identity/associations/{association_id}/storage-connection/move":                                   true, // cancelStorageMove
 	"POST /identity/associations/{association_id}/storage-connection/move/completion":                          true, // completeStorageMove

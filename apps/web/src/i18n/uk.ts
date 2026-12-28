@@ -5,7 +5,10 @@ import type { ChangeHistoryEntryAction, ChangeHistoryEntrySection, ChangeHistory
 
 // governance.storage_moving: the same words wherever a file cannot be added or removed.
 const storageMoving = 'Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення.';
-const times = (n: number, one: string, many: string) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : many}`;
+const times = (n: number, one: string, few: string, many: string) =>
+  `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : many}`;
+// The finish window and the section tell a stale move in the same words.
+const storageMoveChanged = 'Стан перенесення змінився. Перевірте й натисніть ще раз.';
 
 export const uk = {
   hint: 'Підказка',
@@ -355,7 +358,7 @@ export const uk = {
       from: 'Зараз файли на',
       to: 'Новий акаунт',
       size: 'Переносити',
-      sizeOf: (files: number, megabytes: string) => `${times(files, 'файл', 'файлів')}, ${megabytes}`,
+      sizeOf: (files: number, megabytes: string) => `${times(files, 'файл', 'файли', 'файлів')}, ${megabytes}`,
       plan: (from: string) =>
         `spilno скопіює файли по одному. Поки триває перенесення, файли можна лише переглядати. Файли в акаунті ${from} залишаться: spilno там нічого не видаляє, теку spilno потім можна видалити вручну.`,
       start: 'Почати перенесення',
@@ -378,7 +381,7 @@ export const uk = {
       cancelText: (from: string, to: string) => `Файли залишаться в акаунті ${from}, і їх знову можна буде додавати й видаляти. Уже створені копії залишаться в акаунті ${to}.`,
       unreadable: 'Решту файлів скопійовано, а ці прочитати не вдалося:',
       unreadableLabel: 'Файли, які не вдалося прочитати',
-      reason: { missing: 'немає в старому акаунті', changed: 'змінено' },
+      reason: { missing: 'немає в старому акаунті', changed: 'змінено', refused: 'Google не віддає файл' },
       openDocument: 'Відкрити документ',
       openDocumentLabel: (name: string) => `Відкрити документ «${name}»`,
       recheck: 'Перевірити ще раз',
@@ -386,10 +389,10 @@ export const uk = {
       finishing: 'Завершуємо…',
       finishTitle: 'Завершити без цих файлів?',
       finishText: (files: number, from: string, to: string) =>
-        `Сховищем стане ${to}. Без копії там залишиться ${times(files, 'файл', 'файлів')}: відкрити їх у spilno не вийде. Те, що є в акаунті ${from}, spilno не видаляє.`,
-      changed: 'Стан перенесення змінився. Перевірте й натисніть ще раз.',
+        `Сховищем стане ${to}. Без копії там залишиться ${times(files, 'файл', 'файли', 'файлів')}: відкрити їх у spilno не вийде. Те, що є в акаунті ${from}, spilno не видаляє.`,
+      changed: storageMoveChanged,
       failed: 'Не вдалося. Спробуйте ще раз.',
-      refusal: { 'identity.storage_move_changed': 'Стан перенесення змінився. Перевірте й натисніть ще раз.' } as Record<string, string>,
+      refusal: { 'identity.storage_move_changed': storageMoveChanged } as Record<string, string>,
       running: 'Триває перенесення файлів — підключити можна лише старий або новий акаунт',
       moved: (from: string) => `Файли перенесено з ${from}. spilno там нічого не видаляє: теку spilno можна видалити вручну.`,
       movedKeep: (from: string) => `Файли перенесено з ${from}, крім названих нижче. Не видаляйте теку spilno в цьому акаунті: у ній залишилися файли.`,

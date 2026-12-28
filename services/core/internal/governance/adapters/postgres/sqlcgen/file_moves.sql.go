@@ -35,17 +35,11 @@ LEFT JOIN file_moves m ON m.file_id = f.id AND m.association_id = f.association_
 WHERE f.association_id = $1
   AND m.left_in_account_email IS NULL
   AND (m.drive_revision_id IS NULL OR m.problem IS NOT NULL)
-  AND (m.problem IS NULL OR NOT f.id = ANY($2::uuid[]))
 `
 
-type CountFilesNotMovedParams struct {
-	AssociationID pgtype.UUID
-	Accepted      []pgtype.UUID
-}
-
-// Files with neither a copy nor a problem among the accepted ones.
-func (q *Queries) CountFilesNotMoved(ctx context.Context, arg CountFilesNotMovedParams) (int32, error) {
-	row := q.db.QueryRow(ctx, countFilesNotMoved, arg.AssociationID, arg.Accepted)
+// Files with neither a copy nor an accepted problem.
+func (q *Queries) CountFilesNotMoved(ctx context.Context, associationID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countFilesNotMoved, associationID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -77,20 +71,33 @@ func (q *Queries) DeleteFileMove(ctx context.Context, arg DeleteFileMoveParams) 
 
 const deleteFileMoveProblems = `-- name: DeleteFileMoveProblems :exec
 DELETE FROM file_moves
-WHERE association_id = $1 AND problem IS NOT NULL AND left_in_account_email IS NULL
+WHERE association_id = $1 AND problem IS NOT NULL
+  AND (left_in_account_email IS NULL OR lower(left_in_account_email) = lower($2::text))
 `
 
-func (q *Queries) DeleteFileMoveProblems(ctx context.Context, associationID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteFileMoveProblems, associationID)
+type DeleteFileMoveProblemsParams struct {
+	AssociationID  pgtype.UUID
+	CurrentAccount string
+}
+
+func (q *Queries) DeleteFileMoveProblems(ctx context.Context, arg DeleteFileMoveProblemsParams) error {
+	_, err := q.db.Exec(ctx, deleteFileMoveProblems, arg.AssociationID, arg.CurrentAccount)
 	return err
 }
 
 const deleteFileMoves = `-- name: DeleteFileMoves :exec
-DELETE FROM file_moves WHERE association_id = $1 AND left_in_account_email IS NULL
+DELETE FROM file_moves WHERE association_id = $1
+  AND (left_in_account_email IS NULL OR lower(left_in_account_email) = lower($2::text))
 `
 
-func (q *Queries) DeleteFileMoves(ctx context.Context, associationID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, deleteFileMoves, associationID)
+type DeleteFileMovesParams struct {
+	AssociationID  pgtype.UUID
+	CurrentAccount string
+}
+
+// The files left in the current account are accepted by a completion that did not switch; they go too.
+func (q *Queries) DeleteFileMoves(ctx context.Context, arg DeleteFileMovesParams) error {
+	_, err := q.db.Exec(ctx, deleteFileMoves, arg.AssociationID, arg.CurrentAccount)
 	return err
 }
 
@@ -118,23 +125,24 @@ WHERE association_id = $2 AND problem IS NOT NULL AND left_in_account_email IS N
 type LeaveFilesParams struct {
 	Account       string
 	AssociationID pgtype.UUID
-	Accepted      []pgtype.UUID
+	Files         []pgtype.UUID
 }
 
 func (q *Queries) LeaveFiles(ctx context.Context, arg LeaveFilesParams) error {
-	_, err := q.db.Exec(ctx, leaveFiles, arg.Account, arg.AssociationID, arg.Accepted)
+	_, err := q.db.Exec(ctx, leaveFiles, arg.Account, arg.AssociationID, arg.Files)
 	return err
 }
 
 const listFileMoveProblems = `-- name: ListFileMoveProblems :many
-SELECT f.id AS file_id, d.id AS document_id, f.original_name, m.problem::text AS problem
+SELECT f.id AS file_id, d.id AS document_id, f.original_name, m.problem::text AS problem,
+    COALESCE(m.left_in_account_email, '')::text AS account
 FROM file_moves m
 JOIN files f ON f.id = m.file_id AND f.association_id = m.association_id
 LEFT JOIN LATERAL (
     SELECT c.id FROM case_documents c
     WHERE c.association_id = f.association_id AND c.file_id = f.id ORDER BY c.id LIMIT 1
 ) d ON true
-WHERE m.association_id = $1 AND m.problem IS NOT NULL AND m.left_in_account_email IS NULL
+WHERE m.association_id = $1 AND m.problem IS NOT NULL
 ORDER BY f.created_at, f.id
 `
 
@@ -143,8 +151,10 @@ type ListFileMoveProblemsRow struct {
 	DocumentID   pgtype.UUID
 	OriginalName string
 	Problem      string
+	Account      string
 }
 
+// Every file with a problem; account is the one it is left in, ” while the move still asks about it.
 func (q *Queries) ListFileMoveProblems(ctx context.Context, associationID pgtype.UUID) ([]ListFileMoveProblemsRow, error) {
 	rows, err := q.db.Query(ctx, listFileMoveProblems, associationID)
 	if err != nil {
@@ -159,6 +169,7 @@ func (q *Queries) ListFileMoveProblems(ctx context.Context, associationID pgtype
 			&i.DocumentID,
 			&i.OriginalName,
 			&i.Problem,
+			&i.Account,
 		); err != nil {
 			return nil, err
 		}
@@ -204,53 +215,6 @@ func (q *Queries) ListFilesToMove(ctx context.Context, associationID pgtype.UUID
 			&i.SizeBytes,
 			&i.MediaType,
 			&i.ReservedID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listLeftFiles = `-- name: ListLeftFiles :many
-SELECT f.id AS file_id, d.id AS document_id, f.original_name, m.problem::text AS problem,
-    m.left_in_account_email::text AS account
-FROM file_moves m
-JOIN files f ON f.id = m.file_id AND f.association_id = m.association_id
-LEFT JOIN LATERAL (
-    SELECT c.id FROM case_documents c
-    WHERE c.association_id = f.association_id AND c.file_id = f.id ORDER BY c.id LIMIT 1
-) d ON true
-WHERE m.association_id = $1 AND m.left_in_account_email IS NOT NULL
-ORDER BY f.created_at, f.id
-`
-
-type ListLeftFilesRow struct {
-	FileID       pgtype.UUID
-	DocumentID   pgtype.UUID
-	OriginalName string
-	Problem      string
-	Account      string
-}
-
-func (q *Queries) ListLeftFiles(ctx context.Context, associationID pgtype.UUID) ([]ListLeftFilesRow, error) {
-	rows, err := q.db.Query(ctx, listLeftFiles, associationID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListLeftFilesRow
-	for rows.Next() {
-		var i ListLeftFilesRow
-		if err := rows.Scan(
-			&i.FileID,
-			&i.DocumentID,
-			&i.OriginalName,
-			&i.Problem,
-			&i.Account,
 		); err != nil {
 			return nil, err
 		}

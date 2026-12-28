@@ -19,7 +19,7 @@ const t = uk.storage.move;
 type ProblemError = { status?: number; info?: { code?: string; detail?: string } };
 
 // A refusal (a вимкнене ОСББ, no Google on the server) is not a move to show; a passing failure keeps the last answer.
-const refused = (error: unknown) => {
+export const refused = (error: unknown) => {
   const status = (error as ProblemError | null)?.status;
   return status !== undefined && (status < 500 || status === 501);
 };
@@ -162,7 +162,15 @@ export function StorageMoveSection({
       {!changed && error && (error.status === 401 || isNoAccessProblem(error)) && <RequestFallback error={error} onRetry={reset} />}
       {/* A refusal of a confirmed action is told inside its window. */}
       {!changed && inline && (
-        <InlineAlert title={code === 'identity.association_disabled' ? uk.association.disabled(error?.info?.detail ?? '') : (boardOnlyText(inline) ?? t.failed)} />
+        <InlineAlert
+          title={
+            code === 'identity.association_disabled'
+              ? uk.association.disabled(error?.info?.detail ?? '')
+              : code === 'identity.storage_account_personal'
+                ? uk.storage.personalAccount
+                : (boardOnlyText(inline) ?? t.failed)
+          }
+        />
       )}
 
       {move && (
@@ -237,9 +245,9 @@ export function StorageMoveSection({
                   <Button disabled={busy} onClick={() => startMove(move)}>
                     {start.isPending ? t.starting : t.recheck}
                   </Button>
-                  {/* Keyed by the list: a window opened over another list closes, so only seen files are left behind. */}
+                  {/* Keyed by the account and the list: a window opened over others closes, so only what was seen is confirmed. */}
                   <ConfirmDelete
-                    key={move.unreadable_files.map((f) => f.file_id).join()}
+                    key={[move.google_account_email, ...move.unreadable_files.map((f) => f.file_id)].join()}
                     action={t.finish}
                     title={t.finishTitle}
                     text={t.finishText(move.unreadable_files.length, current, move.google_account_email)}
@@ -247,7 +255,9 @@ export function StorageMoveSection({
                     pending={complete.isPending}
                     error={complete.error}
                     refusals={{ ...t.refusal, failed: t.failed }}
-                    onConfirm={() => complete.mutate({ associationId, data: { file_ids: move.unreadable_files.map((f) => f.file_id) } })}
+                    onConfirm={() =>
+                      complete.mutate({ associationId, data: { google_account_email: move.google_account_email, file_ids: move.unreadable_files.map((f) => f.file_id) } })
+                    }
                     onClose={reset}
                   />
                   {confirmCancel(move)}

@@ -91,6 +91,7 @@ type driveFake struct {
 	wrongSHA256 bool
 	status      int
 	full        bool // an upload answers Drive's 403 of a full account
+	rootTrashed bool
 }
 
 // newDriveFake starts an empty fake Drive that is closed with the test.
@@ -143,6 +144,13 @@ func (d *driveFake) trash(id string) bool {
 		f.Trashed = true
 	}
 	return ok
+}
+
+// trashRoot moves the association's folder, which the fake holds outside files, to the trash.
+func (d *driveFake) trashRoot() {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.rootTrashed = true
 }
 
 // len is the number of files Drive holds, trashed ones included.
@@ -390,6 +398,9 @@ func (d *driveFake) answerFile(r *http.Request, body []byte) driveAnswer {
 		return driveAnswer{status: http.StatusOK, contentType: "application/json; charset=UTF-8", body: b}
 	}
 	f, ok := d.files[id]
+	if !ok && id == driveFolder && r.Method == http.MethodGet {
+		return (&driveFile{ID: id, Trashed: d.rootTrashed}).answer(r.URL.Query().Get("fields"))
+	}
 	if !ok {
 		return driveError(http.StatusNotFound, "file not found: "+id)
 	}

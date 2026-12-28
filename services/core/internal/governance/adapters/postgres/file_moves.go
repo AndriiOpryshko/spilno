@@ -9,6 +9,7 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/drivemove"
 )
 
 // FileMoves keeps the copies of a move on the transaction in ctx.
@@ -36,7 +37,7 @@ func (FileMoves) Copied(ctx context.Context, association uuid.UUID) (int, int64,
 	return int(r.Files), r.Bytes, err
 }
 
-func (FileMoves) Problems(ctx context.Context, association uuid.UUID) ([]ports.UnreadableFile, error) {
+func (FileMoves) Problems(ctx context.Context, association uuid.UUID) ([]drivemove.File, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return nil, err
@@ -45,9 +46,9 @@ func (FileMoves) Problems(ctx context.Context, association uuid.UUID) ([]ports.U
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ports.UnreadableFile, len(rows))
+	out := make([]drivemove.File, len(rows))
 	for i, r := range rows {
-		out[i] = ports.UnreadableFile{FileID: r.FileID.Bytes, Name: r.OriginalName, Reason: r.Problem}
+		out[i] = drivemove.File{FileID: r.FileID.Bytes, Name: r.OriginalName, Reason: r.Problem, Account: r.Account}
 		if r.DocumentID.Valid {
 			id := uuid.UUID(r.DocumentID.Bytes)
 			out[i].DocumentID = &id
@@ -111,55 +112,40 @@ func (FileMoves) Delete(ctx context.Context, association, file uuid.UUID) error 
 	return q.DeleteFileMove(ctx, sqlcgen.DeleteFileMoveParams{AssociationID: uuidOf(association), FileID: uuidOf(file)})
 }
 
-func (FileMoves) Clear(ctx context.Context, association uuid.UUID, problemsOnly bool) error {
+func (FileMoves) Clear(ctx context.Context, association uuid.UUID, current string, problemsOnly bool) error {
 	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
 	if problemsOnly {
-		return q.DeleteFileMoveProblems(ctx, uuidOf(association))
+		return q.DeleteFileMoveProblems(ctx, sqlcgen.DeleteFileMoveProblemsParams{AssociationID: uuidOf(association), CurrentAccount: current})
 	}
-	return q.DeleteFileMoves(ctx, uuidOf(association))
+	return q.DeleteFileMoves(ctx, sqlcgen.DeleteFileMovesParams{AssociationID: uuidOf(association), CurrentAccount: current})
 }
 
-func (FileMoves) NotMoved(ctx context.Context, association uuid.UUID, accepted []uuid.UUID) (int, error) {
+func (FileMoves) NotMoved(ctx context.Context, association uuid.UUID) (int, error) {
 	q, err := queries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	n, err := q.CountFilesNotMoved(ctx, sqlcgen.CountFilesNotMovedParams{AssociationID: uuidOf(association), Accepted: uuidsOf(accepted)})
+	n, err := q.CountFilesNotMoved(ctx, uuidOf(association))
 	return int(n), err
 }
 
-func (FileMoves) Left(ctx context.Context, association uuid.UUID) ([]ports.UnreadableFile, error) {
+func (FileMoves) Leave(ctx context.Context, association uuid.UUID, files []uuid.UUID, account string) error {
 	q, err := queries(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	rows, err := q.ListLeftFiles(ctx, uuidOf(association))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]ports.UnreadableFile, len(rows))
-	for i, r := range rows {
-		out[i] = ports.UnreadableFile{FileID: r.FileID.Bytes, Name: r.OriginalName, Reason: r.Problem, Account: r.Account}
-		if r.DocumentID.Valid {
-			id := uuid.UUID(r.DocumentID.Bytes)
-			out[i].DocumentID = &id
-		}
-	}
-	return out, nil
+	return q.LeaveFiles(ctx, sqlcgen.LeaveFilesParams{AssociationID: uuidOf(association), Account: account, Files: uuidsOf(files)})
 }
 
-func (FileMoves) Switch(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error {
+func (FileMoves) Switch(ctx context.Context, association uuid.UUID, to string) error {
 	q, err := queries(ctx)
 	if err != nil {
 		return err
 	}
 	a := uuidOf(association)
-	if err := q.LeaveFiles(ctx, sqlcgen.LeaveFilesParams{AssociationID: a, Account: from, Accepted: uuidsOf(accepted)}); err != nil {
-		return err
-	}
 	if err := q.DeleteFilesLeftIn(ctx, sqlcgen.DeleteFilesLeftInParams{AssociationID: a, Account: to}); err != nil {
 		return err
 	}

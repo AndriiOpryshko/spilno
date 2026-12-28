@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted
 owner: "Andrii Opryshko"
 reviewers: []
 updated_at: "2026-12-28"
@@ -10,7 +10,7 @@ ticket: ""
 
 # 0026 — Correct the signed copy by a new snapshot, and keep the paper's number apart from the current one
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-28
 - **Deciders:** Andrii Opryshko (product owner), with Claude
 - **Amends:** [ADR-0007](./0007-lock-protocols-as-fingerprinted-immutable-snapshots.md) (one snapshot per protocol; the job), [ADR-0018](./0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md) (a typo is frozen; where the facts are kept), [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) (renumbering skips signed protocols)

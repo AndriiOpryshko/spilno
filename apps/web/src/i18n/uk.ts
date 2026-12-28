@@ -880,6 +880,8 @@ export const uk = {
       documentsIn: 'Документи пункту в пропозиції',
       used: 'є в тексті',
       unused: 'у тексті немає',
+      inText: (sums: string) => `у тексті: ${sums}`,
+      replacedText: 'Ваш текст до заміни',
       staysHere: 'не входить у жодне питання, лишиться в цьому пункті',
       replace: 'Замінити мій текст',
       take: 'Взяти текст',

@@ -555,6 +555,107 @@ describe('«Повернути мій текст» outlives the proposal it was 
   });
 });
 
+describe('«Повернути мій текст» after other edits', () => {
+  const start = async () => {
+    patch({ proposal: proposal() });
+    open();
+    await loaded();
+    await region();
+    type(page.text, 'Мій текст');
+    press(t.replace);
+  };
+  const undo = () => press(t.undo);
+
+  it('survives an edit of «Ваш опис», a refinement and a second replace; the description stays', async () => {
+    await start();
+    type(page.description, 'Опис після заміни');
+    press(t.show);
+    next = second();
+    type(t.change, 'Інакше');
+    press(t.refine);
+    await screen.findByText('Другий варіант.');
+    press(t.replace);
+    undo();
+    expect(field(page.text)).toHaveValue('Мій текст');
+    expect(field(page.report)).toHaveValue('');
+    expect(field(page.description)).toHaveValue('Опис після заміни');
+    // The name was set by the replace.
+    expect(field(page.subject)).toHaveValue('');
+    expect(await save()).toMatchObject({ description: 'Опис після заміни', subject: null, proposal_id: null });
+  });
+
+  it('keeps a name typed since the replace', async () => {
+    await start();
+    type(page.subject, 'Моя назва');
+    undo();
+    expect(field(page.subject)).toHaveValue('Моя назва');
+    expect(field(page.text)).toHaveValue('Мій текст');
+  });
+
+  it('keeps a description typed since when nothing was unsaved before', async () => {
+    patch({ fragments: [{ text: 'Було' }], proposal: proposal() });
+    open();
+    await loaded();
+    await region();
+    press(t.replace);
+    type(page.description, 'Опис');
+    undo();
+    expect(field(page.text)).toHaveValue('Було');
+    expect(field(page.description)).toHaveValue('Опис');
+    patch({ fragments: [{ text: 'Змінили' }], wording_revised_at: '2027-01-09T13:00:00Z' });
+    await refetch();
+    // Somebody else's text is not written over without asking.
+    expect(await screen.findByText(page.theirs)).toBeInTheDocument();
+  });
+
+  it.each([page.report, page.motion, page.text])('goes with an edit of «%s»', async (label) => {
+    await start();
+    type(label, 'Інше');
+    expect(screen.queryByRole('button', { name: t.undo })).toBeNull();
+  });
+
+  it('shows the replaced text too when the item is deleted elsewhere', async () => {
+    await start();
+    protocol = { ...protocol, agenda_items: [] };
+    await refetch();
+    expect(await screen.findByText(page.lost.deleted)).toBeInTheDocument();
+    const own = screen.getByRole('group', { name: t.replacedText });
+    expect(own).toHaveTextContent('Мій текст');
+    expect(screen.getByRole('group', { name: page.lost.label })).toHaveTextContent('Насос вийшов з ладу.');
+    press(page.lost.dismiss);
+    expect(screen.queryByRole('group', { name: t.replacedText })).toBeNull();
+  });
+
+  it('shows the replaced text too when the protocol leaves the чернетка', async () => {
+    await start();
+    protocol = { ...protocol, state: 'ready_for_signing' };
+    await refetch();
+    expect(await screen.findByRole('group', { name: t.replacedText })).toHaveTextContent('Мій текст');
+  });
+});
+
+describe('what is typed beside a taken text stays in sight', () => {
+  it.each([
+    ['an answer', 'Хто платить?'],
+    ['a wish', t.change],
+  ])('%s keeps the block open, without «Згорнути»', async (_, label) => {
+    patch({ proposal: proposal({ clarifications: ['Хто платить?'] }) });
+    open();
+    await loaded();
+    await region();
+    type(label, 'Моє');
+    press(t.take);
+    expect(field(label)).toHaveValue('Моє');
+    expect(screen.queryByRole('button', { name: t.hide })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.show })).toBeNull();
+    // Cleared: the block does not close under the cursor, and may be closed again.
+    type(label, '');
+    expect(field(label)).toHaveValue('');
+    press(t.hide);
+    expect(screen.queryByLabelText(label)).toBeNull();
+  });
+});
+
 describe('typed answers without a field stay on screen', () => {
   const asks = 'Хто платить?';
   const typedBlock = () => screen.queryByRole('group', { name: t.typed });
@@ -626,7 +727,7 @@ describe('typed answers without a field stay on screen', () => {
 });
 
 describe('a refused «Оновити пропозицію»', () => {
-  it('is worded, once, though the block was collapsed meanwhile', async () => {
+  it('is worded once, with the text taken meanwhile and with the block closed afterwards', async () => {
     patch({ proposal: proposal() });
     const release = held();
     open();
@@ -638,8 +739,8 @@ describe('a refused «Оновити пропозицію»', () => {
     press(t.take);
     release(problem(503, 'governance.reading_unavailable'));
     expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.reading_unavailable']!);
-    expect(screen.queryByLabelText(t.change)).toBeNull();
-    press(t.show);
+    type(t.change, '');
+    press(t.hide);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 });
@@ -717,6 +818,20 @@ describe('several questions (AC-89)', () => {
     const rows = within(within(await region()).getByRole('list', { name: t.documentsIn })).getAllByRole('listitem');
     const tail = rows.map((x) => x.textContent!.split(' · ').slice(2));
     expect(tail).toEqual([[t.used], [t.used], [t.unused, t.staysHere]]);
+  });
+
+  it.each([
+    ['a reference', [{ document: linkId, field: 'net' as const }], 'у тексті: Без ПДВ 1,00 грн'],
+    ['a term of a computed sum', [{ computed: { terms: [{ document: linkId, field: 'vat' as const, sign: 'plus' as const }], share: null } }], 'у тексті: ПДВ 0,00 грн'],
+    ['both', [{ document: linkId, field: 'total' as const }, { document: linkId, field: 'net' as const }], 'у тексті: Без ПДВ 1,00 грн, Сума до сплати 51 300,00 грн'],
+    ['the total', [{ document: linkId, field: 'total' as const }], t.used],
+    ['the number only', [{ document: linkId, field: 'number' as const }], t.used],
+  ])('names the sum in the text when it is not the total: %s', async (_, fragments, words) => {
+    patch({ documents: [linked(linkId, '14')], proposal: proposal({ questions: [question({ fragments })] }) });
+    open();
+    await loaded();
+    const row = within(within(await region()).getByRole('list', { name: t.documentsIn })).getByRole('listitem');
+    expect(row.textContent!.replace(/\s/g, ' ').split(' · ')[2]).toBe(words);
   });
 
   it('counts five and more in their plural', () => {

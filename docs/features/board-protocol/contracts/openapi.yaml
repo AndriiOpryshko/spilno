@@ -1813,7 +1813,7 @@ paths:
       summary: The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
       description: |
         Made anew on each request and stored nowhere: no number, no Drive, no vote, no new revision. Unconfirmed and
-        missing values, «___», empty texts, facts typed in the layout and typed facts a proposal reported as possibly
+        missing values, «___», an empty name or «Вирішили», facts typed in the layout and typed facts a proposal reported as possibly
         old are marked by colour only. The ревізор may ask for it too.
       parameters:
         - name: proposals

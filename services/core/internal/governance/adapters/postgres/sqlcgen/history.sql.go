@@ -190,7 +190,8 @@ FROM changes h
 LEFT JOIN LATERAL (
     SELECT r.full_name, r.sign_in_email FROM board_member_revisions r
     WHERE r.association_id = $1 AND r.board_member_id = h.author_id AND r.created_at <= h.created_at
-    ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+    -- The author's edit of their own entry is shown as they were before it; the new row only when it is their first.
+    ORDER BY (r.id = h.id), r.created_at DESC, r.id DESC LIMIT 1
 ) a ON true
 WHERE h.created_at >= now() - interval '3 years'
   AND ($2::timestamptz IS NULL

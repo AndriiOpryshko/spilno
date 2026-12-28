@@ -30,5 +30,9 @@ CREATE POLICY association_isolation ON change_records
 -- Append-only; DELETE stays for the retention of 3 years.
 REVOKE UPDATE ON change_records FROM spilno_app;
 
+-- Retention only: no code path, and no mistake in one, deletes an entry younger than that.
+CREATE POLICY only_expired_deleted ON change_records AS RESTRICTIVE FOR DELETE
+    USING (created_at < now() - interval '3 years');
+
 -- +goose Down
 DROP TABLE IF EXISTS change_records;

@@ -79,11 +79,14 @@ func (s *HistoryService) List(ctx context.Context, association uuid.UUID, limit 
 
 func changesOf(r ports.ChangeRecord) []ChangeValue {
 	out := []ChangeValue{}
+	// A version uploaded under the name of the one before keeps the pair: it tells it from a first upload.
+	upload := r.Section == domain.SectionDocument && r.Action == domain.ActionCreated
 	for _, field := range domain.ChangeFields {
 		old, hadOld := r.Before[field]
 		now, hasNow := r.After[field]
 		// An absent key and an empty string are both «not given».
-		if old == "" && now == "" || !r.Recorded && old == now {
+		equalShown := r.Recorded || upload && field == "file_name"
+		if old == "" && now == "" || old == now && !equalShown {
 			continue
 		}
 		v := ChangeValue{Field: field}
@@ -207,7 +210,11 @@ func (s *HistoryService) Record(ctx context.Context, association uuid.UUID, sect
 	if err := s.byActor(ctx, association, &r); err != nil {
 		return err
 	}
-	return s.insert(ctx, association, r)
+	r.ID = newID()
+	if err := s.repo.Insert(ctx, association, r); err != nil {
+		return err
+	}
+	return s.repo.Purge(ctx, association)
 }
 
 func (s *HistoryService) byActor(ctx context.Context, association uuid.UUID, r *ports.ChangeRecord) error {
@@ -219,14 +226,6 @@ func (s *HistoryService) byActor(ctx context.Context, association uuid.UUID, r *
 		r.ByEmail = &email
 	}
 	return err
-}
-
-func (s *HistoryService) insert(ctx context.Context, association uuid.UUID, r ports.ChangeRecord) error {
-	r.ID = newID()
-	if err := s.repo.Insert(ctx, association, r); err != nil {
-		return err
-	}
-	return s.repo.Purge(ctx, association)
 }
 
 // Purge deletes the association's records older than 3 years.
@@ -249,7 +248,7 @@ func (s *HistoryService) Forget(association uuid.UUID, splitInto ...string) port
 			// Only the changed fields: a recorded row is shown whole.
 			maps.DeleteFunc(r.Before, func(k, v string) bool {
 				now, ok := r.After[k]
-				if ok && now == v {
+				if ok && now == v && k != "file_name" { // only an upload names its file, see changesOf
 					delete(r.After, k)
 					return true
 				}
@@ -263,22 +262,24 @@ func (s *HistoryService) Forget(association uuid.UUID, splitInto ...string) port
 		if err != nil {
 			return err
 		}
+		var actor ports.ChangeRecord
+		if err := s.byActor(ctx, association, &actor); err != nil {
+			return err
+		}
 		for _, line := range lines {
 			before := map[string]string{"file_name": line.FileName}
 			maps.Copy(before, line.Card)
 			r := ports.ChangeRecord{
-				Section: domain.SectionDocument, Action: domain.ActionDeleted, Subject: &line.FileName, Before: before,
+				ID: newID(), Section: domain.SectionDocument, Action: domain.ActionDeleted, Subject: &line.FileName,
+				ByName: actor.ByName, ByEmail: actor.ByEmail, Before: before,
 			}
 			if len(splitInto) > 0 {
 				r.After = map[string]string{"split_into": strings.Join(splitInto, "; ")}
 			}
-			if err := s.byActor(ctx, association, &r); err != nil {
-				return err
-			}
-			if err := s.insert(ctx, association, r); err != nil {
+			if err := s.repo.Insert(ctx, association, r); err != nil {
 				return err
 			}
 		}
-		return nil
+		return s.repo.Purge(ctx, association)
 	}
 }

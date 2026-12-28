@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,7 +84,19 @@ func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, r
 	if !ok {
 		return Template{}, s.lost(ctx, association, id)
 	}
-	if err := s.record(ctx, association, domain.ActionChanged, t.Name, templateValues(old), templateValues(t)); err != nil {
+	before := templateValues(old)
+	// The API answers a basis in its newest version and the form sends that id back: for the history, a later version
+	// of the same document is no change.
+	if old.BasisDocumentID != nil && t.BasisDocumentID != nil && *old.BasisDocumentID != *t.BasisDocumentID {
+		versions, err := s.documents.Versions(ctx, association, *t.BasisDocumentID)
+		if err != nil {
+			return Template{}, err
+		}
+		if slices.ContainsFunc(versions, func(v ports.DocumentVersion) bool { return v.ID == *old.BasisDocumentID }) {
+			before["basis_document"] = t.BasisDocumentID
+		}
+	}
+	if err := s.record(ctx, association, domain.ActionChanged, t.Name, before, templateValues(t)); err != nil {
 		return Template{}, err
 	}
 	t.Revision++

@@ -469,7 +469,7 @@ Traceability and deviations:
 ### AC-52 (US-12) — domain invariant (only real changes)
 **Given** a save, a deletion or a connection
 **When** it changes nothing, or the system refuses it
-**Then** no entry appears; a change appears exactly once. Connecting the storage is an entry even with the same account (AC-54)
+**Then** no entry appears; a change appears exactly once. A template whose basis document got a newer version has not changed. Connecting the storage is an entry even with the same account (AC-54)
 
 ### AC-53 (US-12) — traceability (the author)
 **Given** a change

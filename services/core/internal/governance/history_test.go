@@ -623,24 +623,37 @@ func TestHistoryKeepsTheAuthorsNameOfThatDay(t *testing.T) {
 	aid := uuid.MustParse(e.a)
 	mustStatus(t, e.call(t, "head", "PUT", "/governance/associations/"+e.a+"/settings", validSettings(5)), 200) // a revision
 	e.mustTemplate(t, "Шаблон", "")                                                                             // a change_records row
-	mustStatus(t, e.call(t, "head", "PUT", "/governance/associations/"+e.a+"/board-members/"+e.headA.String(),
-		map[string]any{"full_name": "Renamed Head", "sign_in_email": caseHeadEmail, "term_start": "2020-01-01"}), 200)
+	doc := e.libAdd(t, "named.pdf", "")                                                                         // copied by its deletion
+	own := "/governance/associations/" + e.a + "/board-members/" + e.headA.String()
+	entry := map[string]any{"full_name": "Renamed Head", "sign_in_email": caseHeadEmail, "term_start": "2020-01-01"}
+	mustStatus(t, e.call(t, "head", "PUT", own, entry), 200)
 	if err := change(t, e.pool, e.a, caseHeadEmail, func(ctx context.Context) error {
 		return e.gov.RecordChange(ctx, aid, "association", "changed", nil, map[string]any{"address": "1"})
 	}); err != nil {
 		t.Fatal(err)
 	}
-	names := map[string]string{}
-	for _, h := range e.history(t) {
+	wantDeleted(t, e.libDelete(t, doc.ID))
+	by := map[string]string{}
+	for _, h := range slices.Backward(e.history(t)) { // the newest of a kind wins
 		if h.Name != nil {
-			names[h.Section] = *h.Name
+			by[h.Section+" "+h.Action] = *h.Name
 		}
 	}
-	for section, want := range map[string]string{"settings": "Test User", "template": "Test User", "association": "Renamed Head"} {
-		if names[section] != want {
-			t.Errorf("%s entry by %q, want %q", section, names[section], want)
+	for kind, want := range map[string]string{
+		"settings created": "Test User", "template created": "Test User", "board changed": "Test User",
+		"document created": "Test User", "document deleted": "Renamed Head", "association changed": "Renamed Head",
+	} {
+		if by[kind] != want {
+			t.Errorf("%s by %q, want %q", kind, by[kind], want)
 		}
 	}
+
+	// A new sign-in address too: the edit that gives it is shown with the one before.
+	e.seed(t, aid, func(ctx context.Context, tx db.DBTX) { governancetest.Member(t, tx, aid, caseAuditorEmail, "auditor") })
+	entry["sign_in_email"] = "moved@example.test"
+	mustStatus(t, e.call(t, "head", "PUT", own, entry), 200)
+	items, _ := e.page(t, "auditor", "?limit=1")
+	wantLines(t, items, "board changed Renamed Head by Renamed Head <"+caseHeadEmail+"> {sign_in_email "+caseHeadEmail+">moved@example.test}")
 }
 
 // AC-55: a deletion stores no card change older than 3 years, and the newer one with its own time.
@@ -710,5 +723,79 @@ func TestHistoryPurgeKeepsTheDataItself(t *testing.T) {
 	})
 	if got := e.history(t); len(got) != listed+1 {
 		t.Errorf("history = %v, want only the storage entry added", lines(got))
+	}
+}
+
+// The basis of a template is a document: the API answers its newest version and the form sends that id back.
+func TestHistoryOfATemplateWhoseBasisGotAVersion(t *testing.T) {
+	e := newHistoryEnv(t)
+	v1 := e.libAdd(t, "areas.pdf", "")
+	x := e.mustTemplate(t, "Перший", v1.ID)
+	v2 := e.libAdd(t, "areas-2.pdf", v1.ID)
+	save := func(revision int, name, basis string) int {
+		t.Helper()
+		got := mustStatus(t, e.call(t, "head", "PUT", templatePath(e.a, x.ID, revision), templateInput(name, basis)), 200)
+		return decodeCase[templateDoc](t, got).Revision
+	}
+	entries := func() []historyEntry {
+		return slices.DeleteFunc(e.history(t), func(h historyEntry) bool { return h.Section != "template" })
+	}
+	revision := save(x.Revision, "Перший", v2.ID)
+	if got := entries(); len(got) != 1 {
+		t.Errorf("a newer version of the same basis left %v", lines(got))
+	}
+	v3 := e.libAdd(t, "areas-3.pdf", v2.ID)
+	revision = save(revision, "Другий", v3.ID)
+	wantLines(t, entries()[:1], "template changed Другий"+byHead+"{template_name Перший>Другий}")
+	// Another document under the same file name is a change.
+	save(revision, "Другий", e.libAdd(t, "areas-3.pdf", "").ID)
+	wantLines(t, entries()[:1], "template changed Другий"+byHead+"{basis_document areas-3.pdf>areas-3.pdf}")
+}
+
+// A new version under the same file name keeps the pair, which tells it from a first upload.
+func TestHistoryOfAVersionWithTheSameFileName(t *testing.T) {
+	e := newHistoryEnv(t)
+	v1 := e.libAdd(t, "act.pdf", "")
+	libOK(t, e.libSave(t, v1.ID, 0, fullCard()), 200)
+	v2 := e.libAdd(t, "act.pdf", v1.ID)
+	uploaded := func() []string {
+		return lines(slices.DeleteFunc(e.history(t), func(h historyEntry) bool { return h.Section != "document" || h.Action != "created" }))
+	}
+	want := []string{
+		"document created act.pdf" + byHead + "{file_name act.pdf>act.pdf}",
+		"document created act.pdf" + byHead + "{file_name ->act.pdf}",
+	}
+	check := func(when string) {
+		t.Helper()
+		if got := uploaded(); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", when, got, want)
+		}
+		for _, h := range e.history(t) {
+			if h.Action == "changed" && strings.Contains(h.String(), "file_name") {
+				t.Errorf("%s: a card entry names the file: %s", when, h)
+			}
+		}
+	}
+	check("before the deletion")
+	wantDeleted(t, e.libDelete(t, v2.ID))
+	check("after it")
+}
+
+// The app role deletes a change record only once it is older than 3 years.
+func TestHistoryRecordsAreDeletedOnlyWhenExpired(t *testing.T) {
+	e := newHistoryEnv(t)
+	e.insertAt(t, time.Now().Add(-time.Hour))
+	e.insertAt(t, time.Now().AddDate(-3, 0, -1))
+	e.seed(t, uuid.MustParse(e.a), func(ctx context.Context, tx db.DBTX) {
+		tag, err := tx.Exec(ctx, `DELETE FROM change_records`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n := tag.RowsAffected(); n != 1 {
+			t.Errorf("deleted %d records, want only the expired one", n)
+		}
+	})
+	if n := e.rows(t, "change_records"); n != 1 {
+		t.Errorf("records = %d, want the fresh one", n)
 	}
 }

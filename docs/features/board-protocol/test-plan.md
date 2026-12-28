@@ -143,7 +143,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 - **Sent:** only the ten invented cases of the file, their 11 pages drawn as PNG by the test. `GEMINI_MODEL` picks the model; one case: `-run 'TestProposeByHand/05'`.
 - **Again for 02, 05 and 08**, three times each, after a change to what they failed on: `SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=3 -timeout 20m -v -run 'TestProposeByHand/(02|05|08)$' ./internal/governance/adapters/gemini`. Each of the three writes its own results file with its own total of 3 cases.
 - **Requests:** 10, at most 20 when each is retried once.
-- **Estimate:** measured on 2026-12-27, about 22,700 tokens in and 27,400 out on `gemini-3.8-flash` (the default): $0.12 until 2026-12-31, about $0.24 from 2027-01-01; $0.025 on `gemini-3.5-flash-lite` (prices of ADR-0021). With every answer at the output limit: $0.83 on flash-lite, $2.51 on 3.8-flash (2027).
+- **Estimate:** measured on 2026-12-28, about 26,000 tokens in and 2,700 out on `gemini-3.8-flash` (the default): $0.03 until 2026-12-31, about $0.06 from 2027-01-01 (prices of ADR-0021). `gemini-3.5-flash-lite` cost $0.025 on 2026-12-27, in the older format. With every answer at the output limit: $0.83 on flash-lite, $2.51 on 3.8-flash (2027).
 - **Results:** `propose-<model>-<time>.md` in that folder, the texts with the card values for a person to read. The console has pass or fail per check, tokens and times only; a failed check fails the test after all cases have run.
 
 ### US-15 — the protocol page

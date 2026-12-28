@@ -186,16 +186,16 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		text := func(part string, pieces []Piece) []Fragment {
 			var fragments []Fragment
 			bad := false
+			pieces = slices.Clone(pieces)
+			for i, p := range pieces {
+				if p.Kind == PieceText {
+					pieces[i].Text = cyrillic(visible(clean(p.Text)))
+				}
+			}
 			if part == PartReport {
-				pieces = withoutOpening(pieces, func(p Piece) bool {
-					_, ok := fragmentOf(p, used, src.document)
-					return !ok
-				})
+				pieces = WithoutOpening(pieces)
 			}
 			for _, p := range pieces {
-				if p.Kind == PieceText {
-					p.Text = cyrillic(clean(p.Text))
-				}
 				f, ok := fragmentOf(p, used, add)
 				if !ok {
 					f = Fragment{Text: Unknown}
@@ -217,7 +217,11 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		}
 		var name *string
 		if i > 0 || !src.HasName {
-			line := cyrillic(strings.Join(strings.Fields(clean(q.Name)), " "))
+			line := cyrillic(strings.Join(strings.Fields(visible(clean(q.Name))), " "))
+			if braced.MatchString(line) {
+				line = unreferenced(line)
+				pq.Remarks = append(pq.Remarks, Remark{Part: PartSubject, Kind: RemarkBadReference})
+			}
 			name = &line
 		}
 		name, _, texts, err := CheckWording(name, nil, texts, pq.Documents, nil)
@@ -256,11 +260,16 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 	}
 
 	for _, c := range raw.Clarifications {
-		if c = cyrillic(strings.TrimSpace(clean(c))); c != "" && len(out.Clarifications) < maxClarifications {
+		if c = unreferenced(cyrillic(strings.TrimSpace(visible(clean(c))))); c != "" && len(out.Clarifications) < maxClarifications {
 			out.Clarifications = append(out.Clarifications, cutAtWord(c, maxClarification))
 		}
 	}
 	return out, nil
+}
+
+// unreferenced is a name or a clarification, which hold no references, with «___» for a braced one.
+func unreferenced(s string) string {
+	return underscores.ReplaceAllString(braced.ReplaceAllString(s, Unknown), Unknown)
 }
 
 // document is the document of the item with the label.
@@ -274,7 +283,6 @@ func (src ProposalSource) document(label string) (LabelledDocument, bool) {
 
 // fragmentOf is the fragment a piece stands for; false when the item or the template cannot fill it.
 func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (LabelledDocument, bool)) (Fragment, bool) {
-	sum := func(field TextField) bool { return field == FieldNet || field == FieldVAT || field == FieldTotal }
 	var share *Share
 	if used != nil {
 		share = used.share()
@@ -304,7 +312,7 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		for _, t := range p.Terms {
 			d, ok := document(t.Document)
 			field := TextField(t.Field)
-			if !ok || !sum(field) || t.Sign != "plus" && t.Sign != "minus" || CardValueMissing(d.Card, field) {
+			if !ok || !field.isSum() || t.Sign != "plus" && t.Sign != "minus" || CardValueMissing(d.Card, field) {
 				return Fragment{}, false
 			}
 			c.Terms = append(c.Terms, ComputedTerm{Document: d.Link, Field: field, Sign: t.Sign})

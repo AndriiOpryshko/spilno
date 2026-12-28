@@ -3,8 +3,10 @@ package gemini
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/genai"
 
@@ -34,6 +36,9 @@ type wireQuestion struct {
 	Decision  string   `json:"decision"`
 }
 
+// errTooLong carries nothing of the answer.
+var errTooLong = errors.New("a text of the answer is too long")
+
 func decodeAnswer(data []byte) (domain.RawAnswer, error) {
 	var wire wireAnswer
 	if err := json.Unmarshal(data, &wire); err != nil {
@@ -41,6 +46,11 @@ func decodeAnswer(data []byte) (domain.RawAnswer, error) {
 	}
 	out := domain.RawAnswer{Template: wire.Template, Clarifications: wire.Clarifications}
 	for _, q := range wire.Questions {
+		for _, text := range []string{q.Report, q.Motion, q.Decision} {
+			if utf8.RuneCountInString(text) > maxTextRunes {
+				return domain.RawAnswer{}, errTooLong
+			}
+		}
 		out.Questions = append(out.Questions, domain.RawQuestion{
 			Documents: q.Documents, Name: q.Name,
 			Report: parseText(q.Report), Motion: parseText(q.Motion), Decision: parseText(q.Decision),

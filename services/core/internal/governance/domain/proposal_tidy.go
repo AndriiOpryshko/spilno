@@ -13,7 +13,11 @@ import (
 var (
 	// The forms of «гривня», at the start of the text that follows a sum.
 	currency = regexp.MustCompile(`^(?i)[\s\p{Z}]*(?:грн|гривн(?:ями|ях|ям|ею|я|і|ю|е)|гривень|uah|₴)`)
-	heading  = regexp.MustCompile(`^(?i)[\s\p{Z}]*(?:вирішили|запропонував|запропоновано|пропозиція|розгляд|рішення)[\s\p{Z}]*:[\s\p{Z}]*`)
+	// The sign or the word of a percent, at the start of the text that follows an inserted percent.
+	percent = regexp.MustCompile(`^(?i)[\s\p{Z}]*(?:%|(?:відсоток|відсотка|відсотку|відсотком|відсотків|відсотки|відсотками|відсотках|відсоткам|проценти|процентів|процента|проценту|процентом|процентами|процентах|процентам|процент))`)
+	// What a braced reference or a lone brace is where none is read.
+	braced  = regexp.MustCompile(`\{[^{}]*\}|[{}]`)
+	heading = regexp.MustCompile(`^(?i)[\s\p{Z}]*(?:вирішили|запропонував|запропоновано|пропозиція|розгляд|рішення)[\s\p{Z}]*:[\s\p{Z}]*`)
 	// What may stand between the pieces of an opening: a typed «___», the colon, the stop.
 	openingNoise = regexp.MustCompile(`^(?:[\s\p{Z}.:—–-]|_)+`)
 	openingWord  = regexp.MustCompile(`^(?i)доповідач(?:ка)?`)
@@ -31,6 +35,20 @@ var latinTwins = func() map[rune]rune {
 	}
 	return out
 }()
+
+// composed puts й and ї written as two characters back into one, before the marks are dropped.
+var composed = strings.NewReplacer("и\u0306", "й", "И\u0306", "Й", "і\u0308", "ї", "І\u0308", "Ї")
+
+// visible drops what no screen shows or what turns the text around, so that it hides no typed fact: format
+// characters, combining marks such as a stress, and private use, which the search marks sums with.
+func visible(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cf, unicode.Mn, unicode.Co) {
+			return -1
+		}
+		return r
+	}, composed.Replace(s))
+}
 
 // cyrillic mends the Latin look-alikes in a word that otherwise holds Cyrillic letters.
 func cyrillic(s string) string {
@@ -74,6 +92,33 @@ func withoutCurrency(s string) string {
 	}
 	return after
 }
+
+// withoutPercent drops what is typed after a percent: it is printed with its sign. «відсоткової» stays.
+func withoutPercent(s string) string {
+	found := percent.FindString(s)
+	rest := s[len(found):]
+	if found == "" || !strings.HasSuffix(found, "%") && startsWithLetter(rest) {
+		return s
+	}
+	return rest
+}
+
+// withoutDoubledStops makes «..» a stop; «3..5» is a range and stays.
+func withoutDoubledStops(s string) string {
+	var out strings.Builder
+	done := 0
+	for _, m := range stops.FindAllStringIndex(s, -1) {
+		before, _ := utf8.DecodeLastRuneInString(s[:m[0]])
+		after, _ := utf8.DecodeRuneInString(s[m[1]:])
+		if m[1]-m[0] == 2 && (!unicode.IsDigit(before) || !unicode.IsDigit(after)) {
+			out.WriteString(s[done : m[0]+1])
+			done = m[1]
+		}
+	}
+	out.WriteString(s[done:])
+	return out.String()
+}
+
 func withoutHeading(s string) string {
 	found := heading.FindString(s)
 	if found == "" {
@@ -86,15 +131,15 @@ func withoutHeading(s string) string {
 	return rest
 }
 
-// withoutOpening cuts what a model wrote of «Доповідач: <chair>» at the start of a report: the word, chair pieces,
-// typed «___», and pieces that cannot be filled and stand before the chair. Without the word or the chair nothing is cut.
-func withoutOpening(pieces []Piece, unfillable func(Piece) bool) []Piece {
-	chair, marked := false, false
+// WithoutOpening is a report without «Доповідач: <chair>» at its start, which spilno writes itself: it cuts the
+// word, chair pieces and typed «___». Without the word or the chair nothing is cut.
+func WithoutOpening(pieces []Piece) []Piece {
+	marked := false
 	for i, p := range pieces {
-		switch {
-		case p.Kind == PieceChair:
-			chair, marked = true, true
-		case p.Kind == PieceText:
+		switch p.Kind {
+		case PieceChair:
+			marked = true
+		case PieceText:
 			rest := cyrillic(p.Text)
 			for {
 				rest = rest[len(openingNoise.FindString(rest)):]
@@ -111,7 +156,6 @@ func withoutOpening(pieces []Piece, unfillable func(Piece) bool) []Piece {
 				p.Text = rest
 				return append([]Piece{p}, pieces[i+1:]...)
 			}
-		case !chair && unfillable(p):
 		default:
 			if !marked {
 				return pieces
@@ -122,13 +166,7 @@ func withoutOpening(pieces []Piece, unfillable func(Piece) bool) []Piece {
 	if !marked {
 		return pieces
 	}
-	return nil
-}
-
-// WithoutOpening is a report as the model is to write it: spilno adds the opening itself.
-func WithoutOpening(pieces []Piece) []Piece {
-	out := withoutOpening(pieces, func(p Piece) bool { return p.Kind == PieceText && p.Text == Unknown })
-	return append([]Piece{}, out...)
+	return []Piece{}
 }
 
 // opened puts «Доповідач: » and the chair before a report.
@@ -153,15 +191,24 @@ func opened(rest []Fragment) []Fragment {
 // tidy mends the joints of one text of a model.
 func tidy(fragments []Fragment) []Fragment {
 	var merged []Fragment
+	var run strings.Builder // texts next to each other, joined once
+	flush := func() {
+		if run.Len() > 0 {
+			merged = append(merged, Fragment{Text: run.String()})
+			run.Reset()
+		}
+	}
 	for _, f := range fragments {
-		switch n := len(merged); {
+		switch {
 		case f == Fragment{}:
-		case f.Text != "" && n > 0 && merged[n-1].Text != "":
-			merged[n-1].Text += f.Text
+		case f.Text != "":
+			run.WriteString(f.Text)
 		default:
+			flush()
 			merged = append(merged, f)
 		}
 	}
+	flush()
 	if len(merged) > 0 && merged[0].Text != "" {
 		merged[0].Text = withoutHeading(merged[0].Text)
 	}
@@ -173,13 +220,11 @@ func tidy(fragments []Fragment) []Fragment {
 		if i > 0 && merged[i-1].isSum() {
 			s = withoutCurrency(s)
 		}
+		if i > 0 && merged[i-1].Share != nil {
+			s = withoutPercent(s)
+		}
 		s = spaces.ReplaceAllString(s, " ")
-		s = stops.ReplaceAllStringFunc(s, func(dots string) string {
-			if len(dots) == 2 {
-				return "."
-			}
-			return dots
-		})
+		s = withoutDoubledStops(s)
 		merged[i].Text = underscores.ReplaceAllString(s, Unknown)
 	}
 	merged = slices.DeleteFunc(merged, func(f Fragment) bool { return f == Fragment{} })

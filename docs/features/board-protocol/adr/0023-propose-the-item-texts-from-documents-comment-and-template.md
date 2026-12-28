@@ -83,8 +83,11 @@ Shape:
   `counterparty_code`, `net`, `vat`, `total`); card sums added or subtracted, `{D2.total - D1.total}`; the share, `{share(D1.total + D2.total)}`;
   `{share_percent}`, `{basis_number}` and `{basis_date}` (of the template's basis document), `{meeting_date}` and `{chair}`. The schema holds
   strings only, all required, no enum. The parser is strict: spaces inside braces pass, another letter case does not. Anything else in
-  braces, an empty or nested pair and a brace without its pair are a bad reference: «___» and a remark, and what stood there reaches
-  no stored text, error or log (the hand run prints it). Only the model's answer is parsed. The texts we send (the item's present ones
+  braces, an empty pair and a brace without its pair are a bad reference: «___» and a remark, and what stood there reaches
+  no stored text, error or log (the hand run prints it). Nothing nests: a reference runs from «{» to the next brace, and a «{» with no
+  «}» there takes with it only the Latin letters, digits, dots, underscores and parentheses right after it. A text over 20,000
+  characters makes the answer malformed. The name and the clarifications hold no references: a braced run or a brace there is «___»,
+  in the name with a remark. Only the model's answer is parsed. The texts we send (the item's present ones
   and `earlier_proposal`) are written in the same notation, a typed brace as a parenthesis; card values, the comment, templates and
   answers stay data in the JSON as they are.
 
@@ -95,17 +98,24 @@ Shape:
   keeps the long answers.
 - **Opening and joints** (only in a model's answer, never in a saved text), before the facts are searched. spilno writes
   «Доповідач: » and the chair at the start of the report and cuts what the model wrote of it; `earlier_proposal` carries the report
-  without it. A currency typed after an inserted sum is dropped, since the value is printed with it («тис. грн» stays and is reported).
-  Words and «___» get a space from a value, punctuation joins it, doubled spaces, «..» and long runs of underscores shrink, a heading word with a
+  without it. A bad reference in that opening is not part of the cut: it stays as «___» and is reported, and what follows it stays as
+  written. A currency typed after an inserted sum is dropped, since the value is printed with it («тис. грн» stays and is reported),
+  and so is «%», «відсоток» or «процент» after an inserted percent.
+  Words and «___» get a space from a value, punctuation joins it, doubled spaces, «..» (not between digits) and long runs of underscores shrink, a heading word with a
   colon is cut, and Latin look-alikes inside a Cyrillic word become Cyrillic.
 - **Display.** After a value whose printed words end with a full stop (the initials of the chair or of a company), one full stop typed
   next is not printed; an ellipsis stays. The value can change, so this is a rule of showing, for the screen and the PDF, not of the
   fragments.
+- **Invisible characters** of a model's texts, name and clarifications (format characters, combining marks such as a stress, private
+  use) are dropped, with «й» and «ї» put together first; a no-break space stays. The comment, answers and template are searched in the
+  same form and stored as they are.
 - **Facts in plain text.** `domain` looks for digits and number symbols (½, ²), months, number words, multipliers and fractions (тис, млн, половина,
-  удвічі), names in «» and after a legal form (ТОВ, ТзОВ, ПП, ФОП, ОСББ, Товариство), and «без ПДВ», also in words, beside a document with ПДВ.
+  удвічі, двічі, подвоєно, вчетверо, півмільйона, п'ятиденний), number words also without their apostrophe, names in «» and after a
+  legal form (ТОВ, ТзОВ, ПП, ФОП, ОСББ, ПАТ, ДП, КНП, Товариство), and «без ПДВ», also in words, beside a document with ПДВ.
   Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A number directly beside an inserted sum
   is always «nowhere», whoever wrote the same elsewhere, because there it changes the sum. A name of a
-  person without a legal form is not recognised.
+  person without a legal form is not recognised, nor are an ordinal («другого»), letters typed as digits («ЗОО»), a Roman numeral in
+  letters or a Latin «TOB».
 - **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
   (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake.
   A proposal asks for `thinkingLevel` LOW: a person waits, `gemini-3.8-flash` thinks on «medium» by default and Google names «low»

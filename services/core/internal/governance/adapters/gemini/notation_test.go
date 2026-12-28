@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
@@ -47,10 +48,12 @@ func TestParseText(t *testing.T) {
 		"{D1.total +}{share()}":  {broken("{D1.total +}"), broken("{share()}")},
 		"{share(D1.number)}":     {broken("{share(D1.number)}")},
 		"{D1.total D2.total}":    {broken("{D1.total D2.total}")},
-		"a {{D1.total}} b":       {words("a "), broken("{{D1.total}}"), words(" b")},
-		"a } b":                  {words("a "), broken("}"), words(" b")},
-		"a { b":                  {words("a "), broken("{"), words(" b")},
-		"{ {D1.total}":           {broken("{"), words(" "), ref("D1", "total")},
+		// A reference runs to the next brace: nothing nests, and an unclosed one takes only what looks like a reference.
+		"a {{D1.total}} b":         {words("a "), broken("{"), ref("D1", "total"), broken("}"), words(" b")},
+		"{D1.number від {D1.date}": {broken("{D1.number"), words(" від "), ref("D1", "date")},
+		"a } b":                    {words("a "), broken("}"), words(" b")},
+		"a { b":                    {words("a "), broken("{"), words(" b")},
+		"{ {D1.total}":             {broken("{"), words(" "), ref("D1", "total")},
 	} {
 		if got := parseText(in); !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: %+v, want %+v", in, got, want)
@@ -155,6 +158,48 @@ func TestLostReferencesInTheNotation(t *testing.T) {
 		}
 		if !reflect.DeepEqual(bad, []string{domain.PartDecision}) || !strings.Contains(shown, "№ ___") || strings.ContainsAny(shown, "{}") || strings.Contains(shown, "___[") {
 			t.Errorf("%q: %q, remarks of %v", lost, shown, bad)
+		}
+	}
+}
+
+// A text longer than any real one is refused, and the longest accepted answer is checked quickly: no deadline
+// covers the check.
+func TestLongAnswers(t *testing.T) {
+	answer := func(text string) []byte {
+		q := map[string]any{"documents": []string{}, "name": "Назва", "report": text, "motion": text, "decision": text}
+		questions := make([]any, 10)
+		for i := range questions {
+			questions[i] = q
+		}
+		raw, err := json.Marshal(map[string]any{"template": nil, "clarifications": []string{}, "questions": questions})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	if _, err := decodeAnswer(answer(strings.Repeat("ї", maxTextRunes+1))); err == nil {
+		t.Error("a text over the limit is accepted")
+	}
+	for name, text := range map[string]string{
+		"braces":         strings.Repeat("{", maxTextRunes),
+		"closed braces":  strings.Repeat("{}", maxTextRunes/2),
+		"open quotes":    strings.Repeat("«", 9900),
+		"quotes in open": strings.Repeat("««»", 3300),
+		"digits":         strings.Repeat("1, ", 3300),
+	} {
+		began := time.Now()
+		raw, err := decodeAnswer(answer(text))
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if _, err := domain.CheckAnswer(raw, domain.ProposalSource{}); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		// Each was to take well under a second; the bound is for a loaded machine.
+		spent := time.Since(began)
+		t.Logf("%s: %s", name, spent)
+		if spent > 5*time.Second {
+			t.Errorf("%s: %s", name, spent)
 		}
 	}
 }

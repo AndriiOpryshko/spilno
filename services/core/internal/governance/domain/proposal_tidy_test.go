@@ -95,13 +95,20 @@ func TestCheckAnswerTidies(t *testing.T) {
 		"the usual one":               {PartReport, []Piece{text("Доповідач: "), chair, text(". Надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
 		"a lower case rest":           {PartReport, []Piece{chair, text(" поінформував.")}, "Доповідач: [chair] поінформував.", nil},
 		"a comma":                     {PartReport, []Piece{text("Доповідач: "), chair, text(", який подав.")}, "Доповідач: [chair], який подав.", nil},
-		"unfillable before the chair": {PartReport, []Piece{cardValue("D1", ""), chair, text("Доповідач: повідомив.")}, "Доповідач: [chair] повідомив.", nil},
-		"unfillable for the chair":    {PartReport, []Piece{text("Доповідач: "), cardValue("D1", ""), text(". Надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
-		"typed unknown for the chair": {PartReport, []Piece{text("Доповідач: ___. Надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
-		"unfillable after the chair":  {PartReport, []Piece{chair, text(" "), cardValue("D1", "iban")}, "Доповідач: [chair] ___", []string{"bad_reference"}},
-		"unfillable without a chair":  {PartReport, []Piece{cardValue("D1", "iban"), text(" подав.")}, "Доповідач: [chair] ___ подав.", []string{"bad_reference"}},
-		"a heading after the opening": {PartReport, []Piece{text("Доповідач: "), chair, text(". Розгляд: надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
-		"a value begins the sentence": {PartReport, []Piece{docNo, text(" надійшов.")}, "Доповідач: [chair]. [number] надійшов.", nil},
+		"unfillable before the chair": {PartReport, []Piece{cardValue("D1", ""), chair, text(" повідомив.")}, "Доповідач: [chair] ___ [chair] повідомив.", []string{"bad_reference"}},
+		"unfillable for the chair":    {PartReport, []Piece{text("Доповідач: "), cardValue("D1", ""), text(". Надійшов.")}, "Доповідач: [chair] ___. Надійшов.", []string{"bad_reference"}},
+		"a lost sum after the word":   {PartReport, []Piece{text("Доповідач: "), cardValue("D9", "total"), text(" — вартість робіт.")}, "Доповідач: [chair] ___ — вартість робіт.", []string{"bad_reference"}},
+		// The percent is printed with its sign.
+		"a sign after the percent":     {PartDecision, []Piece{{Kind: "share_percent"}, text("% витрат")}, "[percent] витрат", nil},
+		"a word after the percent":     {PartDecision, []Piece{{Kind: "share_percent"}, text(" відсотка.")}, "[percent].", nil},
+		"another word for the percent": {PartDecision, []Piece{{Kind: "share_percent"}, text(" процентів і "), {Kind: "share_percent"}, text(" відсотків")}, "[percent] і [percent]", nil},
+		"not a percent":                {PartDecision, []Piece{{Kind: "share_percent"}, text(" відсоткової ставки")}, "[percent] відсоткової ставки", nil},
+		"two stops between digits":     {PartDecision, []Piece{text("Поверхи 3..5..")}, "Поверхи 3..5.", []string{"in_template 3", "nowhere 5"}},
+		"typed unknown for the chair":  {PartReport, []Piece{text("Доповідач: ___. Надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
+		"unfillable after the chair":   {PartReport, []Piece{chair, text(" "), cardValue("D1", "iban")}, "Доповідач: [chair] ___", []string{"bad_reference"}},
+		"unfillable without a chair":   {PartReport, []Piece{cardValue("D1", "iban"), text(" подав.")}, "Доповідач: [chair] ___ подав.", []string{"bad_reference"}},
+		"a heading after the opening":  {PartReport, []Piece{text("Доповідач: "), chair, text(". Розгляд: надійшов.")}, "Доповідач: [chair]. Надійшов.", nil},
+		"a value begins the sentence":  {PartReport, []Piece{docNo, text(" надійшов.")}, "Доповідач: [chair]. [number] надійшов.", nil},
 		// Kinds that need no field.
 		"the date of the meeting": {PartDecision, []Piece{{Kind: "meeting_date"}}, "[date]", nil},
 		"the basis":               {PartDecision, []Piece{{Kind: "basis_number"}, text(" від "), {Kind: "basis_date"}}, "3 від 05.01.2027", []string{"in_template 3", "in_template 05.01.2027"}},
@@ -173,5 +180,54 @@ func TestCheckAnswerLostReferences(t *testing.T) {
 				t.Errorf("%s %s: %q, reported %v", name, part, shown, reported)
 			}
 		}
+	}
+}
+
+// What no screen shows must not hide a typed fact, and must not reach the text of a model.
+func TestCheckAnswerInvisibleCharacters(t *testing.T) {
+	const zw = "\u200b"
+	typed := "п'я" + zw + "ть ти\u00adсяч, п'я\u0301ть, двічі\u0301, удві" + zw + "чі, Т" + zw + "ОВ Приклад, \u202e\ue000№\u00a077"
+	src := proposalSource()
+	src.Comment = "сорок ві" + zw + "кон"
+	got, err := CheckAnswer(RawAnswer{
+		Questions: []RawQuestion{{
+			Documents: []string{"D1"}, Name: "Мии\u0306 і\u0308х И\u0306" + zw + " І\u0308",
+			Decision: []Piece{pieceText(typed + ", сорок")},
+		}},
+		Clarifications: []string{"Хто\u202e пла" + zw + "тить?"},
+	}, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := got.Questions[0]
+	if text := printed(q.Texts.Decision); text != "п'ять тисяч, п'ять, двічі, удвічі, ТОВ Приклад, №\u00a077, сорок" {
+		t.Errorf("decision = %q", text)
+	}
+	if *q.Name != "Мий їх Й Ї" || got.Clarifications[0] != "Хто платить?" {
+		t.Errorf("name %q, clarification %q", *q.Name, got.Clarifications[0])
+	}
+	var found []string
+	for _, r := range q.Remarks {
+		found = append(found, string(r.Kind)+" "+*r.Text)
+	}
+	want := []string{"nowhere п'ять тисяч", "nowhere п'ять", "nowhere двічі", "nowhere удвічі", "nowhere ТОВ Приклад", "nowhere № 77", "in_description сорок"}
+	if !slices.Equal(found, want) {
+		t.Errorf("remarks = %q, want %q", found, want)
+	}
+}
+
+// The name and the clarifications hold no references: a braced one is «___».
+func TestCheckAnswerBracesOutsideTexts(t *testing.T) {
+	got, err := CheckAnswer(RawAnswer{
+		Questions:      []RawQuestion{{Name: "Оплата {D1.total} і {{chair}} {", Documents: []string{"D1"}, Decision: []Piece{pieceText("Так.")}}},
+		Clarifications: []string{"Чи платити {D1.total}? }"},
+	}, proposalSource())
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := got.Questions[0]
+	if *q.Name != "Оплата ___ і ___ ___" || got.Clarifications[0] != "Чи платити ___? ___" ||
+		len(q.Remarks) != 1 || q.Remarks[0] != (Remark{Part: PartSubject, Kind: RemarkBadReference}) {
+		t.Errorf("name %q, clarification %q, remarks %+v", *q.Name, got.Clarifications[0], q.Remarks)
 	}
 }

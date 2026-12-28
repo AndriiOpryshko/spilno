@@ -15,9 +15,13 @@ var (
 	valueReference = regexp.MustCompile(`^(D\d+)\s*\.\s*(number|date|counterparty|counterparty_code|net|vat|total)$`)
 	sharedSum      = regexp.MustCompile(`^share\s*\(([^()]*)\)$`)
 	sumTerm        = regexp.MustCompile(`^\s*([+-]?)\s*(D\d+)\s*\.\s*(net|vat|total)\s*`)
+	referenceLike  = regexp.MustCompile(`^[A-Za-z0-9_.()]*`)
 	// A brace a person typed must not come back as a reference.
 	noBraces = strings.NewReplacer("{", "(", "}", ")")
 )
+
+// maxTextRunes is far over a real text: a longer one is refused before it is read.
+const maxTextRunes = 20000
 
 // parseText is strict: whatever stands in braces and is no reference, and a brace without its pair, is a
 // domain.PieceBroken.
@@ -42,26 +46,22 @@ func parseText(s string) []domain.Piece {
 	}
 }
 
-// braced is the length of what s, which starts with a brace, opens: up to the pair of that brace, else the brace alone.
+// braced is the length of what s, which starts with a brace, is: up to the closing brace when no other brace stands
+// before it, else the brace with what looks like a reference right after it, so that no part of one stays as text.
+// Nothing nests, so that a long text is read once.
 func braced(s string) int {
-	depth := 0
-	for i, r := range s {
-		switch r {
-		case '{':
-			depth++
-		case '}':
-			depth--
-			if depth <= 0 {
-				return i + 1
-			}
-		}
+	if s[0] == '}' {
+		return 1
 	}
-	return 1
+	if i := strings.IndexAny(s[1:], "{}"); i >= 0 && s[i+1] == '}' {
+		return i + 2
+	}
+	return 1 + len(referenceLike.FindString(s[1:]))
 }
 
 func reference(s string) domain.Piece {
 	broken := domain.Piece{Kind: domain.PieceBroken, Text: s}
-	if len(s) < 2 {
+	if len(s) < 2 || s[len(s)-1] != '}' {
 		return broken
 	}
 	inner := strings.TrimSpace(s[1 : len(s)-1])

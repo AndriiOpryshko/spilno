@@ -33,9 +33,9 @@ func reviewDraftIn(t *testing.T, s ProtocolState) (*Protocol, *Slot) {
 	case stVote:
 		must(p.MarkReadyForVote(p.Revision(), actor, t0))
 	case stSigning:
-		must(p.MarkReadyForSigning(p.Revision(), actor, t0, 14))
+		toSigning(t, p)
 	case stSigned:
-		must(p.MarkReadyForSigning(p.Revision(), actor, t0, 14))
+		toSigning(t, p)
 		must(p.Sign(p.Revision(), actor, t0))
 	case stWithdr:
 		must(p.Withdraw(p.Revision(), actor, t0, "не підписано"))
@@ -200,16 +200,15 @@ func TestProtocol_TB_NoAgendaItemIsRefused(t *testing.T) {
 }
 
 // B4: success is a content change - revision +1, a ready protocol returns to
-// draft with its effects and a recorded transition, a draft stays a draft; the number is kept.
+// draft with its effects and a recorded transition, a draft stays a draft.
 func TestProtocol_TB_SlotEditIsAContentChange(t *testing.T) {
 	cases := []struct {
-		state      ProtocolState
-		wantEff    Effects
-		wantNumber int
+		state   ProtocolState
+		wantEff Effects
 	}{
-		{stDraft, Effects{}, 0},
-		{stVote, Effects{ClosePollRound: true, VoidPrintCopy: true}, 0},
-		{stSigning, Effects{VoidPrintCopy: true}, 14},
+		{stDraft, Effects{}},
+		{stVote, Effects{ClosePollRound: true, VoidPrintCopy: true}},
+		{stSigning, Effects{VoidPrintCopy: true}},
 	}
 	for name, edit := range slotEdits {
 		for _, tc := range cases {
@@ -224,9 +223,8 @@ func TestProtocol_TB_SlotEditIsAContentChange(t *testing.T) {
 				if eff != tc.wantEff {
 					t.Fatalf("effects = %+v, want %+v", eff, tc.wantEff)
 				}
-				if p.State() != stDraft || p.Revision() != rev+1 || p.Number() != tc.wantNumber {
-					t.Fatalf("state %q rev %d number %d, want draft rev %d number %d",
-						p.State(), p.Revision(), p.Number(), rev+1, tc.wantNumber)
+				if p.State() != stDraft || p.Revision() != rev+1 {
+					t.Fatalf("state %q rev %d, want draft rev %d", p.State(), p.Revision(), rev+1)
 				}
 				tr := p.Transitions()
 				if tc.state == stDraft {

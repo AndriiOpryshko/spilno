@@ -84,7 +84,7 @@ Only what the change of rules left as it was stays ticked.
 - [x] A vote on behalf, outside the open round, by the ревізор or by the admin off the board is refused
 - [x] Finish, a new number, a new date and renumbering behave as AC-115–AC-118; a return releases the number from both states
 - [x] A second association sees no protocol, number, PDF or vote; no text, name, requisite or file name in logs, errors, traces or metrics
-- [ ] The migration runs over a copy of a database with drafts
+- [x] The migration runs over a copy of a database with drafts
 - [x] Stories pass the a11y check; e2e: new protocol → preview → vote → finish → number changed → return → second preview → empty vote
-- [ ] `mise run lint`, `mise run test`, `mise run e2e` green
-- [ ] Before release, with the owner's permission: one PDF on the real Drive
+- [x] `mise run lint`, `mise run test`, `mise run e2e` green (test and e2e in CI at 017ce49)
+- [x] Before release, with the owner's permission: one PDF on the real Drive (2026-12-28)

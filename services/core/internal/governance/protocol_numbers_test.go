@@ -291,8 +291,9 @@ func TestFinishPollRound(t *testing.T) {
 	wantProblem(t, "signed date", e.setDate(t, "head", done, pageDay(3, 3)), 409, "governance.protocol_locked")
 }
 
-// leaveDuringUpload sends the request and goes away while its first upload is under way.
-func (e *caseEnv) leaveDuringUpload(t *testing.T, method, path string, body any) {
+// leaveDuringUpload sends the request and goes away while its first upload is under way; meanwhile, when given, runs
+// before that upload ends.
+func (e *caseEnv) leaveDuringUpload(t *testing.T, method, path string, body any, meanwhile ...func()) {
 	t.Helper()
 	uploading, release := make(chan struct{}), make(chan struct{})
 	e.onUploadOnce(func() { close(uploading); <-release })
@@ -318,6 +319,9 @@ func (e *caseEnv) leaveDuringUpload(t *testing.T, method, path string, body any)
 		t.Fatalf("request: %v", err)
 	}
 	time.Sleep(100 * time.Millisecond) // the server notices the closed connection
+	for _, f := range meanwhile {
+		f()
+	}
 	close(release)
 }
 
@@ -352,6 +356,21 @@ func TestPDFOutlivesTheClient(t *testing.T) {
 	e.leaveDuringUpload(t, "POST", e.protocolPath(p.ID)+"/poll-rounds/1/finish", map[string]any{"protocol_revision": p.Revision})
 	e.wantNumber(t, e.until(t, p.ID, "ready_for_signing"), 31)
 	kept("final", 2)
+}
+
+// A closed page does not stop the second try either: the first number is changed between the layout of the final PDF and
+// its record, so the finish lays out again with the new one and keeps only that file.
+func TestFinishTriesAgainWithoutTheClient(t *testing.T) {
+	e := newPollEnv(t)
+	p := e.inVote(t, "")
+	stored, files := e.files.stored(), e.rows(t, "files")
+	e.leaveDuringUpload(t, "POST", e.protocolPath(p.ID)+"/poll-rounds/1/finish", map[string]any{"protocol_revision": p.Revision}, func() {
+		wantProblem(t, "new first number", e.call(t, "head", "PUT", settingsPath(e.a), validSettings(50)), http.StatusOK, "")
+	})
+	e.wantNumber(t, e.until(t, p.ID, "ready_for_signing"), 50)
+	if s, r := e.files.stored()-stored, e.rows(t, "files")-files; s != 1 || r != 1 || e.next(t) != 51 {
+		t.Errorf("%d files stored, %d recorded, next %d, want 1, 1 and 51", s, r, e.next(t))
+	}
 }
 
 // wantTally fails unless the first item of the first round, with votes casts, counts them as given.

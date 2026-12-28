@@ -92,6 +92,7 @@ type TransitionRecord struct {
 type AgendaItemRecord struct {
 	ID                uuid.UUID
 	CaseID            *uuid.UUID
+	TemplateID        *uuid.UUID // the sample it was added from (AC-134)
 	Position          int
 	CreatedByMemberID *uuid.UUID                // nil when the помічник протоколу added it
 	Versions          []AgendaItemVersionRecord // oldest first; the last one is current (AC-29)

@@ -21,6 +21,9 @@ type TemplateRepository interface {
 	Insert(ctx context.Context, association uuid.UUID, t domain.DecisionTemplate) error
 	// Update stores t as the next revision; false when the stored one is no longer t.Revision.
 	Update(ctx context.Context, association uuid.UUID, t domain.DecisionTemplate) (bool, error)
+	// Hold keeps the template from being deleted until the transaction ends and returns its name; false when the
+	// association has none with the id.
+	Hold(ctx context.Context, association, id uuid.UUID) (string, bool, error)
 	// Delete removes the template; false when the stored revision is no longer revision.
 	Delete(ctx context.Context, association, id uuid.UUID, revision int) (bool, error)
 }

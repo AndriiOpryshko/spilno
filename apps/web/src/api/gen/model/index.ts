@@ -7,6 +7,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './addAgendaItemRequest';
 export * from './agendaItem';
 export * from './agendaItemDocument';
 export * from './agendaItemDocumentChangedAmountsItem';

@@ -25,7 +25,10 @@ func (h *Handler) ListDecisionTemplates(ctx context.Context, req gen.ListDecisio
 }
 
 func (h *Handler) CreateDecisionTemplate(ctx context.Context, req gen.CreateDecisionTemplateRequestObject) (gen.CreateDecisionTemplateResponseObject, error) {
-	t, err := h.templates.Create(ctx, req.AssociationId, templateInput(*req.Body))
+	t, err := h.templates.Create(ctx, req.AssociationId, templateInput(*req.Body), req.Body.FactsConfirmed)
+	if p := sampleUnconfirmed(err); p != nil {
+		return gen.CreateDecisionTemplate409ApplicationProblemPlusJSONResponse(*p), nil
+	}
 	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
 		return gen.CreateDecisionTemplate422ApplicationProblemPlusJSONResponse{
 			ValidationFailedApplicationProblemPlusJSONResponse: validationFailed(fields.Fields...),
@@ -44,7 +47,10 @@ func (h *Handler) CreateDecisionTemplate(ctx context.Context, req gen.CreateDeci
 }
 
 func (h *Handler) SaveDecisionTemplate(ctx context.Context, req gen.SaveDecisionTemplateRequestObject) (gen.SaveDecisionTemplateResponseObject, error) {
-	t, err := h.templates.Save(ctx, req.AssociationId, req.TemplateId, int(req.Params.Revision), templateInput(*req.Body))
+	t, err := h.templates.Save(ctx, req.AssociationId, req.TemplateId, int(req.Params.Revision), templateInput(*req.Body), req.Body.FactsConfirmed)
+	if p := sampleUnconfirmed(err); p != nil {
+		return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(*p), nil
+	}
 	if errors.Is(err, domain.ErrTemplateNotFound) {
 		return gen.SaveDecisionTemplate404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: templateNotFound(req.TemplateId)}, nil
 	}
@@ -54,9 +60,7 @@ func (h *Handler) SaveDecisionTemplate(ctx context.Context, req gen.SaveDecision
 		}, nil
 	}
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeTemplateConflict {
-		return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse{
-			TemplateConflictApplicationProblemPlusJSONResponse: templateConflict(),
-		}, nil
+		return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(templateConflict()), nil
 	}
 	if err != nil {
 		return nil, err
@@ -91,8 +95,27 @@ func templateConflict() gen.TemplateConflictApplicationProblemPlusJSONResponse {
 	}
 }
 
+// sampleUnconfirmed is the 409 that asks to confirm the typed facts; nil for any other error or none. The original
+// (remove_example_file, example_file) is kept from the next step on.
+func sampleUnconfirmed(err error) *gen.Problem {
+	fields, ok := errors.AsType[*domain.CodedFieldsError](err)
+	if !ok || fields.Code != domain.CodeSampleFactsUnconfirmed {
+		return nil
+	}
+	return layoutRefused(err)
+}
+
 func templateInput(b gen.DecisionTemplateInput) domain.DecisionTemplate {
-	t := domain.DecisionTemplate{Name: b.Name, Context: b.Context, SharePart: b.SharePart, ShareWhole: b.ShareWhole}
+	text := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	t := domain.DecisionTemplate{
+		Name: b.Name, Context: b.Context, Report: text(b.Report), Motion: text(b.Motion), Decision: text(b.Decision),
+		SharePart: b.SharePart, ShareWhole: b.ShareWhole,
+	}
 	if b.BasisDocumentId != nil {
 		t.BasisDocumentID = ptr([16]byte(*b.BasisDocumentId))
 	}
@@ -103,10 +126,18 @@ func templateToAPI(t app.Template) gen.DecisionTemplate {
 	out := gen.DecisionTemplate{
 		Id: t.ID, Revision: int32(t.Revision), //nolint:gosec // the stored int4
 		Name: t.Name, Context: t.Context, SharePart: t.SharePart, ShareWhole: t.ShareWhole,
+		Report: textOrNil(t.Report), Motion: textOrNil(t.Motion), Decision: textOrNil(t.Decision),
 		ChangedByMemberId: t.ChangedByMemberID,
 	}
 	if t.Basis != nil {
 		out.BasisDocument = ptr(libraryDocumentToAPI(*t.Basis))
 	}
 	return out
+}
+
+func textOrNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }

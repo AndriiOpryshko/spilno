@@ -165,5 +165,35 @@
    }
   ],
   "clarifications": []
- }
+ },
+{
+  "template": "T1",
+  "questions": [
+    {
+      "documents": [
+        "D1"
+      ],
+      "name": "Оплата ремонту покрівлі",
+      "report": "Надійшов рахунок № {D1.number} від {D1.date}, постачальник: {D1.counterparty}.",
+      "motion": "Оплатити з внесків на утримання будинку {D1.total}.",
+      "decision": "Оплатити рахунок № {D1.number} на суму {D1.total} з внесків співвласників. Торік за таку роботу сплатили ___."
+    }
+  ],
+  "clarifications": []
+},
+{
+  "template": "T1",
+  "questions": [
+    {
+      "documents": [
+        "D1"
+      ],
+      "name": "Оплата ремонту покрівлі",
+      "report": "Надійшов рахунок № {D1.number} від {D1.date}, постачальник: {D1.counterparty}.",
+      "motion": "Оплатити з внесків на утримання будинку {D1.total}.",
+      "decision": "Оплатити з внесків співвласників за рахунком:\n| Рахунок | Сума |\n| № {D1.number} | {D1.total} |"
+    }
+  ],
+  "clarifications": []
+}
 ]

@@ -74,7 +74,9 @@ The printer has one path: it reads the standard layout as any other, and that gi
 A чернетка names its layout or follows the default. The start of the vote copies the text of the layout into `poll_rounds.frozen`; every later PDF of that vote uses the copy. A frozen content without one, made before this, is printed with the standard layout as it was then. Deleting a layout moves its чернетки to the default. Changes of samples and layouts are recorded in the history of [repo ADR 0010](../../../adr/0010-keep-the-history-of-changes-in-governance.md).
 
 **Facts typed in a sample or a layout.** On saving, spilno searches the text as in ADR-0023 (numbers, dates, companies) and for names of people (three words with a patronymic, a surname with initials).
-What it finds is listed, and only a second press saves it. In the preview they stay marked. An address or a decision's date may be meant to stay, so they are not forbidden.
+What it finds is listed, and only a second press saves it. In the preview they stay marked.
+Of a sample of an item the name and the note are searched too, since the name becomes the item's; a change asks again only when the name, the note or a text changed. A variable in the name is «___» in the item's name, and typed facts of the name are marked in the preview while the sample exists.
+A name of a person held by any sample sent is reported in a proposal in its other case forms too, by the beginning of each word; a name that changes inside («Швець», «Шевця») slips. An address or a decision's date may be meant to stay, so they are not forbidden.
 
 **Tables in a text** (an item, a sample, a layout). Neighbouring lines that start and end with `|` and have at least two cells are a table, the first line its heading:
 `| Рахунок | Сума |`. The bars are typed text and the cells hold ordinary fragments, so sums in them are values of cards or computed ones, and «Перед PDF», the search for facts, the ban on removing a used document and the storage work unchanged.

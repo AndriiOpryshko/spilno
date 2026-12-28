@@ -62,13 +62,22 @@ func (s *PollService) previewItems(ctx context.Context, association uuid.UUID, v
 	var out []printItem
 	for i, it := range v.Protocol.Items {
 		in := v.pdfInput.Items[i]
+		// The name of an item added from a sample is the sample's, with what a person left typed in it.
+		var named []string
+		if it.TemplateID != nil {
+			sample, _, err := s.drafts.templates.Get(ctx, association, *it.TemplateID)
+			if err != nil {
+				return nil, err
+			}
+			named = domain.TypedIn(sample.Name)
+		}
 		offered, ok := v.Proposals[it.ID]
 		if !ok {
-			out = append(out, printItem{PDFItem: in, facts: oldFacts(it, taken)})
+			out = append(out, printItem{PDFItem: in, facts: append(oldFacts(it, taken), named...)})
 			continue
 		}
 		for n, q := range offered.Questions {
-			next := printItem{PDFItem: in, facts: highlighted(q), proposed: true}
+			next := printItem{PDFItem: in, facts: append(highlighted(q), named...), proposed: true}
 			next.Texts = q.Texts
 			// The first question is the item itself and keeps a name it has.
 			if n > 0 || in.Subject == nil || strings.TrimSpace(*in.Subject) == "" {

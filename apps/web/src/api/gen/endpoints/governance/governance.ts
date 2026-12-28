@@ -26,6 +26,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AddAgendaItemRequest,
   AgendaItemDocumentsInput,
   AgendaItemFromCaseInput,
   AgendaItemWordingInput,
@@ -5367,11 +5368,13 @@ export const getAddAgendaItemUrl = (associationId: string,
 }
 
 /**
- * @summary Add an empty item at the end of a чернетка (AC-57)
+ * One empty item, or one per sample with the sample's name as its subject and empty texts; all or none. An id
+ * that is no sample of this association is a 422 at `/template_ids`.
+ * @summary Add items at the end of a чернетка (AC-57, AC-134)
  */
 export const addAgendaItem = async (associationId: string,
     protocolId: string,
-    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<addAgendaItemResponseSuccess> => {
+    addAgendaItemRequest: AddAgendaItemRequest, options?: RequestInit): Promise<addAgendaItemResponseSuccess> => {
 
     const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
     if (!h) return {};
@@ -5392,7 +5395,7 @@ const res = await fetch(getAddAgendaItemUrl(associationId,protocolId),
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(protocolRevisionInput)
+    body: JSON.stringify(addAgendaItemRequest)
   }
 )
 
@@ -5444,12 +5447,12 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type AddAgendaItemMutationResult = NonNullable<Awaited<ReturnType<typeof addAgendaItem>>>
-    export type AddAgendaItemMutationBody = ProtocolRevisionInput
+    export type AddAgendaItemMutationBody = AddAgendaItemRequest
     export type AddAgendaItemMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
-    export type AddAgendaItemMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
+    export type AddAgendaItemMutationVariables = {associationId: string;protocolId: string;data: AddAgendaItemRequest}
 
     /**
- * @summary Add an empty item at the end of a чернетка (AC-57)
+ * @summary Add items at the end of a чернетка (AC-57, AC-134)
  */
 export const useAddAgendaItem = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof addAgendaItem>>, TError,AddAgendaItemMutationVariables, TContext>, fetch?: RequestInit}
@@ -6605,7 +6608,7 @@ export type saveDecisionTemplateResponse404 = {
 }
 
 export type saveDecisionTemplateResponse409 = {
-  data: TemplateConflictResponse
+  data: Problem
   status: 409
 }
 
@@ -6639,7 +6642,8 @@ export const getSaveDecisionTemplateUrl = (associationId: string,
 }
 
 /**
- * Texts already saved keep the areas they were made with (AC-86).
+ * Texts already saved keep the areas they were made with (AC-86). Typed facts are asked about only when the
+ * name, the note or a text changes.
  * @summary Change a template (AC-90)
  */
 export const saveDecisionTemplate = async (associationId: string,
@@ -6690,7 +6694,7 @@ const res = await fetch(getSaveDecisionTemplateUrl(associationId,templateId,para
 
 export const getSaveDecisionTemplateMutationKey = () => ['saveDecisionTemplate'] as const;
 
-export const getSaveDecisionTemplateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number },
+export const getSaveDecisionTemplateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext> => {
 
@@ -6719,13 +6723,13 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type SaveDecisionTemplateMutationResult = NonNullable<Awaited<ReturnType<typeof saveDecisionTemplate>>>
     export type SaveDecisionTemplateMutationBody = DecisionTemplateInput
-    export type SaveDecisionTemplateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number }
+    export type SaveDecisionTemplateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
     export type SaveDecisionTemplateMutationVariables = {associationId: string;templateId: string;data: DecisionTemplateInput;params: SaveDecisionTemplateParams}
 
     /**
  * @summary Change a template (AC-90)
  */
-export const useSaveDecisionTemplate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | TemplateConflictResponse | ValidationFailedResponse; status?: number },
+export const useSaveDecisionTemplate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveDecisionTemplate>>, TError,SaveDecisionTemplateMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof saveDecisionTemplate>>,

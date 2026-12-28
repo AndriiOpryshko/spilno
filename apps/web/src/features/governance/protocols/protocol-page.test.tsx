@@ -66,6 +66,7 @@ const linked = (over: Partial<AgendaItemDocument> = {}): AgendaItemDocument => (
 const item = (over: Partial<AgendaItem> = {}): AgendaItem => ({
   id: itemId,
   position: 1,
+  template_id: null,
   case_id: null,
   subject: null,
   description: null,

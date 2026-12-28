@@ -6,6 +6,7 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { SampleText } from './sampleText';
 
 export interface DecisionTemplateInput {
   /**
@@ -14,10 +15,17 @@ export interface DecisionTemplateInput {
      */
   name: string;
   /**
-     * @minLength 1
+     * The note; may be empty when `decision` is not (AC-90).
      * @maxLength 2000
      */
   context: string;
+  report: SampleText | null;
+  motion: SampleText | null;
+  decision: SampleText | null;
+  /** Stop keeping the original (AC-134). */
+  remove_example_file?: boolean;
+  /** The person has seen the facts typed in the texts (AC-123). */
+  facts_confirmed: boolean;
   /**
      * Area of the building in hundredths of a square metre; null together with `share_whole` (AC-86).
      * @minimum 1

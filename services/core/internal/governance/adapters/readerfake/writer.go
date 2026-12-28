@@ -3,6 +3,7 @@ package readerfake
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -131,7 +132,11 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 		groups = groups[:min(len(groups), 10)]
 	}
 	for _, documents := range groups {
-		answer.Questions = append(answer.Questions, question(documents, typed(request.Comment), template))
+		q := question(documents, typed(request.Comment), template)
+		if template != nil {
+			bySample(&q, documents, template.Template, strings.Contains(request.Comment, "spilno-fake:old_facts"))
+		}
+		answer.Questions = append(answer.Questions, q)
 	}
 	tabled(answer.Questions, request)
 	inWords(answer.Questions, request)
@@ -293,4 +298,94 @@ func refine(earlier []domain.RawQuestion, rounds []domain.PersonRound) []domain.
 		}
 	}
 	return out
+}
+
+// bySample writes the texts a sample has in its own words: a known variable becomes a reference, any other «___».
+// What a person typed there that may be an old fact becomes «___» too; keepFacts puts it back, as a model that copies
+// an old sum would.
+func bySample(q *domain.RawQuestion, documents []domain.LabelledDocument, sample domain.DecisionTemplate, keepFacts bool) {
+	for _, t := range []struct {
+		to   *[]domain.Piece
+		text string
+	}{{&q.Report, sample.Report}, {&q.Motion, sample.Motion}, {&q.Decision, sample.Decision}} {
+		if t.text == "" {
+			continue
+		}
+		var old []string
+		if !keepFacts {
+			old = domain.TypedIn(t.text)
+		}
+		*t.to = nil
+		for _, span := range domain.SampleSpans(t.text) {
+			if span.Var != "" {
+				*t.to = append(*t.to, variable(span.Var, documents))
+				continue
+			}
+			for _, fact := range old {
+				span.Text = strings.ReplaceAll(span.Text, fact, domain.Unknown)
+			}
+			*t.to = append(*t.to, words(span.Text))
+		}
+	}
+}
+
+var (
+	cardFields = map[string]domain.TextField{
+		"сума": domain.FieldTotal, "сума_без_пдв": domain.FieldNet, "пдв": domain.FieldVAT,
+		"номер": domain.FieldNumber, "дата": domain.FieldDate,
+	}
+	cardKinds = map[string]string{"рахунка": "invoice", "договору": "contract", "акта": "act", "кошторису": "estimate", "документа": ""}
+	// variableNumber ends the second and later values of one kind: {сума_рахунка_2}.
+	variableNumber = regexp.MustCompile(`_(\d)$`)
+)
+
+// variable is what stands in place of a variable of a sample.
+func variable(name string, documents []domain.LabelledDocument) domain.Piece {
+	skip := 0
+	if m := variableNumber.FindStringSubmatch(name); m != nil {
+		skip, name = max(int(m[1][0]-'1'), 0), strings.TrimSuffix(name, m[0])
+	}
+	var totals []domain.PieceTerm
+	for _, d := range documents {
+		if !domain.CardValueMissing(d.Card, domain.FieldTotal) {
+			totals = append(totals, domain.PieceTerm{Document: d.Label, Field: "total", Sign: "plus"})
+		}
+	}
+	switch name {
+	case "частка_суми":
+		return domain.Piece{Kind: domain.PieceSum, Terms: totals, Share: true}
+	case "відсоток_частки":
+		return domain.Piece{Kind: domain.PieceSharePercent}
+	case "номер_підстави":
+		return domain.Piece{Kind: domain.PieceBasisNumber}
+	case "дата_підстави":
+		return domain.Piece{Kind: domain.PieceBasisDate}
+	case "доповідач":
+		return domain.Piece{Kind: domain.PieceChair}
+	case "дата_засідання":
+		return domain.Piece{Kind: domain.PieceMeetingDate}
+	}
+	field, kind := domain.TextField(""), ""
+	switch name {
+	case "постачальник":
+		field = domain.FieldCounterparty
+	case "код_постачальника":
+		field = domain.FieldCounterpartyCode
+	default:
+		if i := strings.LastIndexByte(name, '_'); i >= 0 {
+			if k, ok := cardKinds[name[i+1:]]; ok {
+				field, kind = cardFields[name[:i]], k
+			}
+		}
+	}
+	for _, d := range documents {
+		if field == "" || kind != "" && (d.Card.Kind == nil || *d.Card.Kind != kind) || domain.CardValueMissing(d.Card, field) {
+			continue
+		}
+		if skip == 0 {
+			return value(d.Label, string(field))
+		}
+		skip--
+	}
+	return words(domain.Unknown)
 }

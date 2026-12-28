@@ -252,6 +252,26 @@ func TestHistoryTemplates(t *testing.T) {
 	)
 }
 
+// The texts of a sample are recorded with old and new in full; a save that changes nothing writes nothing.
+func TestHistorySampleTexts(t *testing.T) {
+	e := newHistoryEnv(t)
+	in := sampleInput("Зразок", "Розгляд.", "", "Так.")
+	x := decodeCase[templateDoc](t, mustStatus(t, e.createTemplate(t, "head", e.a, in), 201))
+	before := len(e.history(t))
+	saved := decodeCase[templateDoc](t, mustStatus(t, e.call(t, "head", "PUT", templatePath(e.a, x.ID, x.Revision), in), 200))
+	if got := e.history(t); len(got) != before {
+		t.Fatalf("a save without a change wrote %v", lines(got))
+	}
+	in["report"], in["motion"], in["decision"] = nil, "Оплатити.", "Ні."
+	saved = decodeCase[templateDoc](t, mustStatus(t, e.call(t, "head", "PUT", templatePath(e.a, x.ID, saved.Revision), in), 200))
+	mustStatus(t, e.deleteTemplate(t, "head", saved), 204)
+	wantLines(t, e.history(t)[:3],
+		"template deleted Зразок"+byHead+"{template_name Зразок>-; template_motion Оплатити.>-; template_decision Ні.>-}",
+		"template changed Зразок"+byHead+"{template_report Розгляд.>-; template_motion ->Оплатити.; template_decision Так.>Ні.}",
+		"template created Зразок"+byHead+"{template_name ->Зразок; template_report ->Розгляд.; template_decision ->Так.}",
+	)
+}
+
 // twoVersionsWithCards is a document with two versions and several card revisions, one of them saved unchanged.
 func (e historyEnv) twoVersionsWithCards(t *testing.T) (v1, v2 libDoc) {
 	t.Helper()

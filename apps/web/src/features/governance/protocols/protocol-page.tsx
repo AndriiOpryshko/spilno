@@ -292,7 +292,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
                 <Button
                   variant="outline"
                   disabled={add.isPending}
-                  onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } })}
+                  onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision, template_ids: [] } })}
                 >
                   {t.addItem}
                 </Button>

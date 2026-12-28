@@ -503,11 +503,10 @@ func TestNothingChangesWhileVoting(t *testing.T) {
 	p = wantVoted(t, e.startPoll(t, p), http.StatusCreated)
 	before := e.readProtocol(t, p.ID)
 	item, link := e.itemPath(p.pageProtocol, 0), p.Items[0].Documents[0].ID
-	rev := map[string]any{"protocol_revision": p.Revision}
 	query := fmt.Sprintf("?protocol_revision=%d", p.Revision)
 	for name, got := range map[string]caseResp{
 		"wording":  e.word(t, p.pageProtocol, 0, "Інша тема", text("Інший текст.")),
-		"add item": e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", rev),
+		"add item": e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}}),
 		"delete":   e.call(t, "head", "DELETE", item+query, nil),
 		"link":     e.link(t, p.pageProtocol, 0, doc.ID),
 		"unlink":   e.call(t, "head", "DELETE", item+"/documents/"+link+query, nil),

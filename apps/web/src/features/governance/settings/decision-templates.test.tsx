@@ -23,7 +23,7 @@ const basis = {
   card: { kind: 'estimate', number: '14', counterparty: null, net: amount, vat: amount, total: amount },
   used_in: [],
 };
-const plain = { id: 't1', revision: 3, name: 'Фонд', context: 'З фонду.', share_part: null, share_whole: null, basis_document: null, changed_by_member_id: 'm' };
+const plain = { id: 't1', revision: 3, name: 'Фонд', context: 'З фонду.', report: null, motion: null, decision: null, example_file: null, share_part: null, share_whole: null, basis_document: null, changed_by_member_id: 'm' };
 const shared = { ...plain, id: 't2', name: 'Двір', context: 'Спільний двір.', share_part: 400000, share_whole: 5000000, basis_document: basis };
 
 const json = (status: number, body: unknown) =>
@@ -214,7 +214,7 @@ describe('a new template', () => {
     await press(t.save);
     expect(await screen.findByText(t.saved)).toBeInTheDocument();
     expect(sent).toEqual([
-      { method: 'POST', url, body: { name: share.label, context: share.context, share_part: 400050, share_whole: 5000000, basis_document_id: 'd1' } },
+      { method: 'POST', url, body: { name: share.label, context: share.context, report: null, motion: null, decision: null, facts_confirmed: false, share_part: 400050, share_whole: 5000000, basis_document_id: 'd1' } },
     ]);
   });
 
@@ -225,7 +225,7 @@ describe('a new template', () => {
     await press(t.save);
     await screen.findByText(t.saved);
     expect(sent).toEqual([
-      { method: 'PUT', url: `${url}/t2?revision=3`, body: { name: 'Двір', context: 'Спільний двір.', share_part: null, share_whole: null, basis_document_id: null } },
+      { method: 'PUT', url: `${url}/t2?revision=3`, body: { name: 'Двір', context: 'Спільний двір.', report: null, motion: null, decision: null, facts_confirmed: false, share_part: null, share_whole: null, basis_document_id: null } },
     ]);
   });
 

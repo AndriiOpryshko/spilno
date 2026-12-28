@@ -100,6 +100,7 @@ describe('ChangeHistory', () => {
       position: ['member', 'auditor'],
       kind: [null, 'invoice'],
       share_part: [null, '400000'],
+      layout_default: [null, 'true'],
     };
     const fields = Object.values(ChangeHistoryField);
     pages = [[entry({ changes: fields.map((field) => change(field, ...(values[field] ?? ['1', '2']))) })]];
@@ -114,6 +115,7 @@ describe('ChangeHistory', () => {
     expect(valuesOf('term_start')).toEqual(was('05.01.2026', '01.02.2026'));
     expect(valuesOf('has_managing_company')).toEqual(was(t.no, t.yes));
     expect(valuesOf('net_confirmed')).toEqual(was(t.yes, t.no));
+    expect(valuesOf('layout_default')).toEqual(was(t.no, t.yes));
     expect(valuesOf('position')).toEqual(was(uk.association.roster.position.member, uk.association.roster.position.auditor));
     expect(valuesOf('kind')).toEqual(was(none, uk.documents.kind.invoice));
     expect(valuesOf('share_part')).toEqual(was(none, '4 000,00'));

@@ -109,7 +109,7 @@ func TestOpenProtocolsKeepTheirDocuments(t *testing.T) {
 	}
 	check()
 
-	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(), postgres.NewDocuments(),
+	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), postgres.NewCases(), postgres.NewDocuments(), postgres.NewTemplates(),
 		app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster()), postgres.NewRoster(), postgres.NewRoster())
 	err = db.InAssociation(ctx, pool, assoc, "head@example.test", func(ctx context.Context) error {
 		v, err := drafts.Get(ctx, assoc, draftProtocol)

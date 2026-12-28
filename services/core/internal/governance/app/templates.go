@@ -41,11 +41,17 @@ func (s *TemplateService) List(ctx context.Context, association uuid.UUID) ([]Te
 }
 
 // Create adds a template. Broken fields are a *domain.CodedFieldsError, one over the limit
-// *domain.DomainError{Code: template_limit_reached}.
-func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate) (Template, error) {
+// *domain.DomainError{Code: template_limit_reached}, typed facts nobody confirmed a *domain.CodedFieldsError
+// governance.sample_facts_unconfirmed.
+func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in domain.DecisionTemplate, factsConfirmed bool) (Template, error) {
 	t, err := s.checked(ctx, association, in)
 	if err != nil {
 		return Template{}, err
+	}
+	if !factsConfirmed {
+		if err := confirmSampleFacts(t); err != nil {
+			return Template{}, err
+		}
 	}
 	n, err := s.repo.LockAndCount(ctx, association)
 	if err != nil {
@@ -65,17 +71,27 @@ func (s *TemplateService) Create(ctx context.Context, association uuid.UUID, in 
 }
 
 // Save changes the template the person saw at revision. An unknown id is domain.ErrTemplateNotFound, a stale
-// revision *domain.DomainError{Code: template_conflict}.
-func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate) (Template, error) {
+// revision *domain.DomainError{Code: template_conflict}. Typed facts are asked about only when the name, the note or
+// a text changes.
+func (s *TemplateService) Save(ctx context.Context, association, id uuid.UUID, revision int, in domain.DecisionTemplate,
+	factsConfirmed bool,
+) (Template, error) {
 	t, err := s.checked(ctx, association, in)
 	if err != nil {
 		return Template{}, err
 	}
 	t.ID, t.Revision = id, revision
 	// Read before the revision-guarded write: a successful one changed exactly this.
-	old, _, err := s.repo.Get(ctx, association, id)
+	old, found, err := s.repo.Get(ctx, association, id)
 	if err != nil {
 		return Template{}, err
+	}
+	// A deleted or changed template is refused below, whatever the new texts hold.
+	if !factsConfirmed && found && old.Revision == revision &&
+		[5]string{t.Name, t.Context, t.Report, t.Motion, t.Decision} != [5]string{old.Name, old.Context, old.Report, old.Motion, old.Decision} {
+		if err := confirmSampleFacts(t); err != nil {
+			return Template{}, err
+		}
 	}
 	ok, err := s.repo.Update(ctx, association, t)
 	if err != nil {
@@ -128,9 +144,27 @@ func (s *TemplateService) record(ctx context.Context, association uuid.UUID, act
 
 func templateValues(t domain.DecisionTemplate) map[string]any {
 	return map[string]any{
-		"template_name": t.Name, "template_context": t.Context, "share_part": t.SharePart,
+		"template_name": t.Name, "template_context": given(t.Context), "template_report": given(t.Report),
+		"template_motion": given(t.Motion), "template_decision": given(t.Decision), "share_part": t.SharePart,
 		"share_whole": t.ShareWhole, "basis_document": t.BasisDocumentID,
 	}
+}
+
+// given is nil for an empty text, so that the history says «not given».
+func given(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+// confirmSampleFacts refuses a sample with facts or names typed as text until the person has seen them (AC-123).
+func confirmSampleFacts(t domain.DecisionTemplate) error {
+	fields := t.TypedFacts()
+	if len(fields) == 0 {
+		return nil
+	}
+	return &domain.CodedFieldsError{Code: domain.CodeSampleFactsUnconfirmed, Fields: fields}
 }
 
 // lost says why a guarded write changed nothing: deleted meanwhile, or changed.

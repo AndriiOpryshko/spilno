@@ -2285,13 +2285,16 @@ paths:
     post:
       operationId: addAgendaItem
       tags: [governance]
-      summary: Add an empty item at the end of a чернетка (AC-57)
+      summary: Add items at the end of a чернетка (AC-57, AC-134)
+      description: |
+        One empty item, or one per sample with the sample's name as its subject and empty texts; all or none. An id
+        that is no sample of this association is a 422 at `/template_ids`.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ProtocolRevisionInput" }
-            example: { protocol_revision: 3 }
+            schema: { $ref: "#/components/schemas/AddAgendaItemRequest" }
+            example: { protocol_revision: 3, template_ids: [] }
       responses:
         "201":
           description: The protocol with the new item.
@@ -2550,11 +2553,16 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: There are 20 already (`governance.template_limit_reached`).
+          description: |
+            `governance.template_limit_reached`: there are 20 already;
+            `governance.sample_facts_unconfirmed`: the name, the note or a text holds numbers, dates, companies or names
+            typed as text; `errors[]` names each with its field. Send again with `facts_confirmed: true` (AC-123).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-              examples: { template_limit_reached: { $ref: "#/components/examples/TemplateLimitReached" } }
+              examples:
+                template_limit_reached: { $ref: "#/components/examples/TemplateLimitReached" }
+                sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/decision-templates/{template_id}:
     parameters:
@@ -2564,7 +2572,9 @@ paths:
       operationId: saveDecisionTemplate
       tags: [governance]
       summary: Change a template (AC-90)
-      description: Texts already saved keep the areas they were made with (AC-86).
+      description: |
+        Texts already saved keep the areas they were made with (AC-86). Typed facts are asked about only when the
+        name, the note or a text changes.
       parameters:
         - $ref: "#/components/parameters/TemplateRevision"
       requestBody:
@@ -2582,7 +2592,16 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/TemplateConflict" }
+        "409":
+          description: |
+            `governance.template_conflict`: somebody else changed the template;
+            `governance.sample_facts_unconfirmed`: as for `createDecisionTemplate` (AC-123).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                template_conflict: { $ref: "#/components/examples/TemplateStale" }
+                sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
     delete:
       operationId: deleteDecisionTemplate
@@ -3890,7 +3909,7 @@ components:
     ProposalInputInvalid:
       value: { type: about:blank, title: Unprocessable Entity, status: 422, detail: "the item has neither a document nor a description", code: governance.proposal_input_invalid }
     DecisionTemplateInput:
-      value: { name: Спільні витрати, context: "Платить управляюча компанія з фонду будинку. Частка від спільних витрат.", share_part: 400000, share_whole: 5000000, basis_document_id: 0192f6a0-0000-7000-8000-000000001701 }
+      value: { name: Спільні витрати, context: "Платить управляюча компанія з фонду будинку. Частка від спільних витрат.", report: "Надійшов рахунок {номер_рахунка} за спільні роботи.", motion: "Оплатити частку {частка_суми}.", decision: "Оплатити частку будинку {частка_суми} за рахунком {номер_рахунка}.", facts_confirmed: false, share_part: 400000, share_whole: 5000000, basis_document_id: 0192f6a0-0000-7000-8000-000000001701 }
     ItemProposal:
       value:
         id: 0192f6a0-0000-7000-8000-000000001801
@@ -4165,7 +4184,7 @@ components:
     ChangeHistoryField:
       type: string
       description: The fields an entry may name, in the order they are listed in `changes`.
-      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, share_part, share_whole, basis_document, layout_name, layout_body, layout_default]
+      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, template_report, template_motion, template_decision, share_part, share_whole, basis_document, layout_name, layout_body, layout_default]
     ChangeHistoryValue:
       type: object
       description: |
@@ -5040,10 +5059,15 @@ components:
     DecisionTemplateInput:
       type: object
       additionalProperties: false
-      required: [name, context, share_part, share_whole, basis_document_id]
+      required: [name, context, report, motion, decision, facts_confirmed, share_part, share_whole, basis_document_id]
       properties:
         name: { type: string, minLength: 1, maxLength: 100 }
-        context: { type: string, minLength: 1, maxLength: 2000 }
+        context: { description: The note; may be empty when `decision` is not (AC-90)., type: string, maxLength: 2000 }
+        report: { $ref: "#/components/schemas/SampleText" }
+        motion: { $ref: "#/components/schemas/SampleText" }
+        decision: { $ref: "#/components/schemas/SampleText" }
+        remove_example_file: { description: Stop keeping the original (AC-134)., type: boolean, default: false }
+        facts_confirmed: { description: The person has seen the facts typed in the texts (AC-123)., type: boolean }
         share_part:
           description: Area of the building in hundredths of a square metre; null together with `share_whole` (AC-86).
           type: [integer, "null"]
@@ -5058,12 +5082,20 @@ components:
     DecisionTemplate:
       type: object
       additionalProperties: false
-      required: [id, revision, name, context, share_part, share_whole, basis_document, changed_by_member_id]
+      required: [id, revision, name, context, report, motion, decision, share_part, share_whole, basis_document, example_file, changed_by_member_id]
       properties:
         id: { type: string, format: uuid }
         revision: { type: integer, format: int32, minimum: 1 }
         name: { type: string, maxLength: 100 }
         context: { type: string, maxLength: 2000 }
+        report: { $ref: "#/components/schemas/SampleText" }
+        motion: { $ref: "#/components/schemas/SampleText" }
+        decision: { $ref: "#/components/schemas/SampleText" }
+        example_file:
+          description: The original it was made from; null when none is kept (AC-134).
+          oneOf:
+            - $ref: "#/components/schemas/FileRef"
+            - type: "null"
         share_part: { type: [integer, "null"], format: int64 }
         share_whole: { type: [integer, "null"], format: int64 }
         basis_document:
@@ -5135,6 +5167,17 @@ components:
       type: [string, "null"]
       minLength: 1
       maxLength: 5000
+    AddAgendaItemRequest:
+      type: object
+      additionalProperties: false
+      required: [protocol_revision, template_ids]
+      properties:
+        protocol_revision: { type: integer, format: int32, minimum: 1 }
+        template_ids:
+          description: One item for each sample, in this order; empty adds one empty item.
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
     DecisionTemplateList:
       type: object
       additionalProperties: false
@@ -5408,10 +5451,11 @@ components:
     AgendaItem:
       type: object
       additionalProperties: false
-      required: [id, position, case_id, subject, description, report_fragments, motion_fragments, fragments, proposal, outdated_proposal, wording_author_member_id, wording_revised_at, documents, slots]
+      required: [id, position, template_id, case_id, subject, description, report_fragments, motion_fragments, fragments, proposal, outdated_proposal, wording_author_member_id, wording_revised_at, documents, slots]
       properties:
         id: { type: string, format: uuid }
         position: { type: integer, format: int32, minimum: 1, maximum: 32767 }
+        template_id: { description: The sample it was added from (AC-134)., type: [string, "null"], format: uuid }
         case_id: { type: [string, "null"], format: uuid }
         subject: { type: [string, "null"], maxLength: 500 }
         description: { type: [string, "null"], maxLength: 2000 }

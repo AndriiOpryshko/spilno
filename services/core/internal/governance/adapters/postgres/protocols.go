@@ -104,7 +104,7 @@ func appendRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, 
 	for _, it := range p.Items {
 		if err := q.InsertAgendaItem(ctx, sqlcgen.InsertAgendaItemParams{
 			ID: uuidOf(it.ID), AssociationID: a, ProtocolID: uuidOf(p.ID), CaseID: optUUIDOf(it.CaseID),
-			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID),
+			Position: int16(it.Position), CreatedByMemberID: optUUIDOf(it.CreatedByMemberID), TemplateID: optUUIDOf(it.TemplateID),
 		}); err != nil {
 			return referenced(err, domain.ErrCaseNotFound) // the only row here that may go meanwhile
 		}
@@ -516,7 +516,7 @@ func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r 
 	for i, it := range items {
 		p.Items[i] = ports.AgendaItemRecord{
 			ID: uuid.UUID(it.ID.Bytes), CaseID: optUUIDPtr(it.CaseID), Position: int(it.Position),
-			CreatedByMemberID: optUUIDPtr(it.CreatedByMemberID),
+			CreatedByMemberID: optUUIDPtr(it.CreatedByMemberID), TemplateID: optUUIDPtr(it.TemplateID),
 		}
 		itemAt[p.Items[i].ID] = &p.Items[i]
 	}

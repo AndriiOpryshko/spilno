@@ -27,7 +27,7 @@ const meta = {
   ],
   beforeEach: () => {
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
-    const template = { revision: 1, share_part: null, share_whole: null, basis_document: null, changed_by_member_id: '00000000-0000-7000-8000-00000000b001' };
+    const template = { revision: 1, report: null, motion: null, decision: null, example_file: null, share_part: null, share_whole: null, basis_document: null, changed_by_member_id: '00000000-0000-7000-8000-00000000b001' };
     const items = [
       { ...template, id: 't1', name: t.beginnings[0]!.label, context: 'Платимо з ремонтного фонду.' },
       { ...template, id: 't2', name: 'Спільний двір', context: 'Наш будинок платить частку за площею.', share_part: 400000, share_whole: 5000000 },

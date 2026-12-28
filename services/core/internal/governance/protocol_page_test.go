@@ -148,7 +148,7 @@ func (e *caseEnv) readProtocol(t *testing.T, id string) pageProtocol {
 func (e *caseEnv) addPageItem(t *testing.T, p pageProtocol) pageProtocol {
 	t.Helper()
 	return wantPage(t, e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items",
-		map[string]any{"protocol_revision": p.Revision}), http.StatusCreated)
+		map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}}), http.StatusCreated)
 }
 
 func (e *caseEnv) link(t *testing.T, p pageProtocol, item int, docs ...string) caseResp {
@@ -590,7 +590,7 @@ func TestProtocolPageIsIsolatedBetweenAssociations(t *testing.T) {
 		return map[string]func() caseResp{
 			"open":    send("GET", base, nil),
 			"meeting": send("PUT", base+"/meeting", map[string]any{"protocol_revision": 1, "meeting_date": pageDay(1, 1), "chair_board_member_id": nil}),
-			"add":     send("POST", base+"/agenda-items", map[string]any{"protocol_revision": 1}),
+			"add":     send("POST", base+"/agenda-items", map[string]any{"protocol_revision": 1, "template_ids": []any{}}),
 			"delete":  send("DELETE", at+"?protocol_revision=1", nil),
 			"link":    send("POST", at+"/documents", map[string]any{"protocol_revision": 1, "document_ids": []string{document}}),
 			"unlink":  send("DELETE", at+"/documents/"+link+"?protocol_revision=1", nil),
@@ -655,7 +655,7 @@ func TestConcurrentProtocolChanges(t *testing.T) {
 	p := e.newProtocol(t)
 	changes := []func(p pageProtocol, i int) caseResp{
 		func(p pageProtocol, i int) caseResp {
-			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision})
+			return e.call(t, "head", "POST", e.protocolPath(p.ID)+"/agenda-items", map[string]any{"protocol_revision": p.Revision, "template_ids": []any{}})
 		},
 		func(p pageProtocol, i int) caseResp { return e.link(t, p, 0, docs[i]) },
 		func(p pageProtocol, i int) caseResp { return e.word(t, p, 0, fmt.Sprint("Тема ", i)) },

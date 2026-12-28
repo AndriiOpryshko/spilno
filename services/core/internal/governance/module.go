@@ -77,7 +77,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster(), history)
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), caseStore,
-		docs, settings, postgres.NewRoster(), postgres.NewRoster())
+		docs, postgres.NewTemplates(), settings, postgres.NewRoster(), postgres.NewRoster())
 	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts, history)
 	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster(), history)
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())

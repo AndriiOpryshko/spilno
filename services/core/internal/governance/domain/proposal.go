@@ -256,6 +256,7 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 			{PartMotion, markedText(texts.Motion)}, {PartDecision, markedText(texts.Decision)},
 		} {
 			pq.Remarks = append(pq.Remarks, sources.remarks(p.part, p.text, vat)...)
+			pq.Remarks = append(pq.Remarks, sources.nameRemarks(p.part, p.text)...)
 		}
 		out.Questions = append(out.Questions, pq)
 	}

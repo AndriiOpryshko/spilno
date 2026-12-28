@@ -253,7 +253,7 @@ func agendaItemToAPI(it ports.AgendaItemRecord, documents []app.ItemDocument) (g
 	}
 	cur := it.Versions[len(it.Versions)-1]
 	out := gen.AgendaItem{
-		Id: it.ID, CaseId: it.CaseID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description,
+		Id: it.ID, CaseId: it.CaseID, TemplateId: it.TemplateID, Position: int32(it.Position), Subject: cur.Subject, Description: cur.Description,
 		Documents:             itemDocumentsToAPI(documents),
 		WordingAuthorMemberId: cur.AuthorMemberID, WordingRevisedAt: cur.At.UTC(),
 		Fragments: []gen.TextFragment{}, Slots: make([]gen.DecisionSlot, len(it.Slots)),

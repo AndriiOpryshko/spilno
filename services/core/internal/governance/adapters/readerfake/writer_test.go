@@ -166,3 +166,31 @@ func TestWriterAnswersWithATable(t *testing.T) {
 		t.Fatalf("%v, %v", table(got), err)
 	}
 }
+
+// The fake follows a sample: its words, references for the known variables, «___» for the rest and for old facts,
+// which the switch puts back.
+func TestWriterBySample(t *testing.T) {
+	request := fakeRequest("")
+	request.Templates = []domain.LabelledTemplate{{Label: "T1", Template: domain.DecisionTemplate{
+		Name: "Зразок", Decision: "Оплатити {сума_рахунка} з причини {причина}, як минулого разу 7 777,00 грн.",
+	}}}
+	for comment, want := range map[string]string{"": "разу ___", "spilno-fake:old_facts": "разу 7 777,00"} {
+		request.Comment = comment
+		_, p, err := checked(t, NewWriter(), request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var text strings.Builder
+		sums := 0
+		for _, f := range p.Questions[0].Texts.Decision {
+			text.WriteString(f.Text)
+			if f.Field == domain.FieldTotal {
+				sums++
+			}
+		}
+		got := text.String()
+		if sums != 1 || !strings.HasPrefix(got, "Оплатити ") || !strings.Contains(got, "з причини ___") || !strings.Contains(got, want) {
+			t.Errorf("%q: %d sums, %q", comment, sums, got)
+		}
+	}
+}

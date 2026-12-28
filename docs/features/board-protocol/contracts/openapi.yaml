@@ -1420,7 +1420,9 @@ paths:
       operationId: saveDecisionTemplate
       tags: [governance]
       summary: Change a template (AC-90)
-      description: Texts already saved keep the areas they were made with (AC-86).
+      description: |
+        Texts already saved keep the areas they were made with (AC-86). Typed facts are asked about only when the name,
+        the note or a text changes.
       parameters:
         - $ref: "#/components/parameters/TemplateRevision"
       requestBody:
@@ -1438,7 +1440,16 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/TemplateConflict" }
+        "409":
+          description: |
+            `governance.template_conflict`: somebody else changed the template;
+            `governance.sample_facts_unconfirmed`: as for `createDecisionTemplate` (AC-123).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                template_conflict: { $ref: "#/components/examples/TemplateStale" }
+                sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
     delete:
       operationId: deleteDecisionTemplate

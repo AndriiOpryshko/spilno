@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
@@ -69,7 +70,8 @@ func (Templates) Insert(ctx context.Context, association uuid.UUID, t domain.Dec
 	}
 	return q.InsertDecisionTemplate(ctx, sqlcgen.InsertDecisionTemplateParams{
 		ID: uuidOf(t.ID), AssociationID: uuidOf(association), Revision: int32(t.Revision), //nolint:gosec // 1 on insert
-		Name: t.Name, Context: t.Context, SharePart: int8Of(t.SharePart), ShareWhole: int8Of(t.ShareWhole),
+		Name: t.Name, Context: t.Context, Report: sampleTextOf(t.Report), Motion: sampleTextOf(t.Motion), Decision: sampleTextOf(t.Decision),
+		SharePart: int8Of(t.SharePart), ShareWhole: int8Of(t.ShareWhole),
 		BasisDocumentID: chairOf(t.BasisDocumentID), ChangedByMemberID: uuidOf(t.ChangedByMemberID),
 	})
 }
@@ -81,10 +83,23 @@ func (Templates) Update(ctx context.Context, association uuid.UUID, t domain.Dec
 	}
 	n, err := q.UpdateDecisionTemplate(ctx, sqlcgen.UpdateDecisionTemplateParams{
 		ID: uuidOf(t.ID), AssociationID: uuidOf(association), Revision: int32(t.Revision), //nolint:gosec // the stored int4
-		Name: t.Name, Context: t.Context, SharePart: int8Of(t.SharePart), ShareWhole: int8Of(t.ShareWhole),
+		Name: t.Name, Context: t.Context, Report: sampleTextOf(t.Report), Motion: sampleTextOf(t.Motion), Decision: sampleTextOf(t.Decision),
+		SharePart: int8Of(t.SharePart), ShareWhole: int8Of(t.ShareWhole),
 		BasisDocumentID: chairOf(t.BasisDocumentID), ChangedByMemberID: uuidOf(t.ChangedByMemberID),
 	})
 	return n == 1, err
+}
+
+func (Templates) Hold(ctx context.Context, association, id uuid.UUID) (string, bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return "", false, err
+	}
+	name, err := q.HoldDecisionTemplate(ctx, sqlcgen.HoldDecisionTemplateParams{AssociationID: uuidOf(association), ID: uuidOf(id)})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return name, err == nil, err
 }
 
 func (Templates) Delete(ctx context.Context, association, id uuid.UUID, revision int) (bool, error) {
@@ -101,7 +116,11 @@ func (Templates) Delete(ctx context.Context, association, id uuid.UUID, revision
 func templateOf(r sqlcgen.ListDecisionTemplatesRow) domain.DecisionTemplate {
 	return domain.DecisionTemplate{
 		ID: r.ID.Bytes, Revision: int(r.Revision), Name: r.Name, Context: r.Context,
+		Report: r.Report.String, Motion: r.Motion.String, Decision: r.Decision.String,
 		SharePart: int8Ptr(r.SharePart), ShareWhole: int8Ptr(r.ShareWhole),
 		BasisDocumentID: chairPtr(r.BasisDocumentID), ChangedByMemberID: r.ChangedByMemberID.Bytes,
 	}
 }
+
+// sampleTextOf is a text of a sample as it is stored: NULL for none.
+func sampleTextOf(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

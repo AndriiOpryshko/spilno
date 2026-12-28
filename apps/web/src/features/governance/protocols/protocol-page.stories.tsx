@@ -51,6 +51,7 @@ const document: LibraryDocument = {
 const item: AgendaItem = {
   id: '00000000-0000-7000-8000-00000000a101',
   position: 1,
+  template_id: null,
   case_id: null,
   subject: 'Заміна циркуляційного насоса',
   description: 'Старий насос у котельні вийшов з ладу.',

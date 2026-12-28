@@ -369,11 +369,15 @@ func quoted(s string) [][2]int {
 	return out
 }
 
-type knownFacts struct{ description, template map[string]bool }
+type knownFacts struct {
+	description, template map[string]bool
+	// names are the words of the names of people in the samples sent, said the words the person typed.
+	names, said []string
+}
 
 // factSources are the facts a person has given: in the comment, answers and wishes, and in the template used.
 func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
-	known := knownFacts{map[string]bool{}, map[string]bool{}}
+	known := knownFacts{description: map[string]bool{}, template: map[string]bool{}}
 	add := func(into map[string]bool, texts ...string) {
 		for _, text := range texts {
 			for _, f := range findFacts(visible(text), true) {
@@ -383,17 +387,25 @@ func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
 			}
 		}
 	}
-	add(known.description, src.Comment)
+	said := []string{src.Comment}
 	for _, r := range src.Rounds {
-		add(known.description, r.Change)
+		said = append(said, r.Change)
 		for _, a := range r.Answers {
-			add(known.description, a.Answer)
+			said = append(said, a.Answer)
 		}
+	}
+	add(known.description, said...)
+	for _, text := range said {
+		known.said = append(known.said, nameWord.FindAllString(plain(visible(text)), -1)...)
+	}
+	// The names of every sample sent: the model may have copied from one it does not name.
+	for _, t := range src.Templates {
+		known.names = append(known.names, nameWords(sampleTexts(t.Template)...)...)
 	}
 	if used == nil {
 		return known
 	}
-	add(known.template, used.Template.Name, used.Template.Context)
+	add(known.template, sampleTexts(used.Template)...)
 	if used.BasisNumber != nil {
 		add(known.template, *used.BasisNumber)
 	}

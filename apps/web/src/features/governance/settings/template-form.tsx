@@ -142,8 +142,16 @@ export function TemplateForm({
       },
     };
     setGone(false);
-    if (template) save.mutate({ associationId, templateId: template.id, params: { revision: template.revision }, data: checked.data }, answer);
-    else create.mutate({ associationId, data: checked.data }, answer);
+    // The texts of a sample go back as they came; this form neither shows them nor confirms typed facts.
+    const data = {
+      ...checked.data,
+      report: template?.report ?? null,
+      motion: template?.motion ?? null,
+      decision: template?.decision ?? null,
+      facts_confirmed: false,
+    };
+    if (template) save.mutate({ associationId, templateId: template.id, params: { revision: template.revision }, data }, answer);
+    else create.mutate({ associationId, data }, answer);
   };
 
   const load = async () => {

@@ -75,6 +75,7 @@ type AgendaItem struct {
 	Position          int16
 	CreatedByMemberID pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
+	TemplateID        pgtype.UUID
 }
 
 type AgendaItemDocument struct {
@@ -343,6 +344,10 @@ type DecisionTemplate struct {
 	BasisDocumentID   pgtype.UUID
 	ChangedByMemberID pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
+	Report            pgtype.Text
+	Motion            pgtype.Text
+	Decision          pgtype.Text
+	ExampleFileID     pgtype.UUID
 }
 
 type DocumentCardRevision struct {
@@ -666,6 +671,20 @@ type RiverQueue struct {
 	Metadata  []byte
 	PausedAt  pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type SampleComposition struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	State             string
+	Model             string
+	ErrorClass        pgtype.Text
+	InputTokens       pgtype.Int4
+	OutputTokens      pgtype.Int4
+	DurationMs        pgtype.Int4
+	FinishedAt        pgtype.Timestamptz
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
 }
 
 type Session struct {

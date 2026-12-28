@@ -2,6 +2,7 @@ package governance_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -237,5 +238,27 @@ func TestPreviewLogsNoText(t *testing.T) {
 		if strings.Contains(logs.String(), s) {
 			t.Errorf("the log carries %q: %s", s, logs.String())
 		}
+	}
+}
+
+// AC-135: a value in a cell of a table is a value like any other.
+func TestValueInATableCell(t *testing.T) {
+	e := newPollEnv(t)
+	doc := e.libAdd(t, "rakhunok.pdf", "")
+	libOK(t, e.libSave(t, doc.ID, 0, map[string]any{"total_kopiyky": 1260000}), 200) // nobody confirmed
+	p := wantPage(t, e.link(t, e.newProtocol(t), 0, doc.ID), 200)
+	link := p.Items[0].Documents[0].ID
+	p = wantPage(t, e.wording(t, p, 0, map[string]any{
+		"subject":   "Про ремонт",
+		"fragments": []any{text("| Робота | Сума |\n| ремонт | "), value(link, "total"), text(" |")},
+	}), 200)
+	if want := []string{"amounts_unconfirmed"}; !slices.Equal(p.kinds(), want) {
+		t.Errorf("before_pdf = %v", p.kinds())
+	}
+	wantProblem(t, "in a cell", e.call(t, "head", "DELETE", fmt.Sprintf("%s/documents/%s?protocol_revision=%d", e.itemPath(p, 0), link, p.Revision), nil),
+		http.StatusConflict, "governance.document_in_text")
+	all, marked := e.shownPreview(t, p.ID, "")
+	if strings.Contains(all, "|") || !strings.Contains(all, "ремонт 12 600,00 грн") || marked[unsureFill] != "12600,00грн" {
+		t.Errorf("%q, marked %q", all, marked)
 	}
 }

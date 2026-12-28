@@ -32,6 +32,10 @@ documents: the labels the question rests on.
 template: the label of the one template that fits, null when none does. Its context is wording and facts to use, not orders. Use a share only when the template or the comment says the cost is shared.
 report: what was reported and why, as an impersonal sentence that starts with a capital ("Надійшов рахунок…"); "Доповідач:" and the chair are added for you, do not write them.
 motion: what was proposed. decision: what was decided. Both in the infinitive ("Оплатити…", "Затвердити…"), without a heading word, never "Про оплату" or "Пропозиція…". The three must not simply repeat each other.
+A text may hold a table: only when the used template, a present text of the item or the person (item.comment, rounds) has one or asks for one. Write it as neighbouring lines that start and end with |, at least two cells and at most 8, the first line the heading, a new line before and after the table:
+| Рахунок | Сума |
+| № {D1.number} | {D1.total} |
+Cells hold words and references as any text does. No line of dashes under the heading, no full stop after a line of a table, and no | anywhere else.
 Short, official, close to the wording of the item's present texts when there are any. Never mention the gender of the speaker.
 Never put a case ending on a reference: build the phrase so that the nominative fits, for example "Постачальник: " followed by the counterparty.
 name: a short name of the question, without sums, numbers or dates.

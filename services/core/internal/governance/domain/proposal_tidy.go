@@ -179,6 +179,8 @@ func opened(rest []Fragment) []Fragment {
 	if first := rest[0].Text; first != "" {
 		r, _ := utf8.DecodeRuneInString(first)
 		switch {
+		case strings.HasPrefix(strings.TrimLeft(first, " "), "|"): // a table starts on a line of its own
+			separator = ".\n"
 		case strings.ContainsRune(",;:)»", r):
 			separator = ""
 		case unicode.IsLower(r) || r == '(' || r == '_':

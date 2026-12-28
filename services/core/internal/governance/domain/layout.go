@@ -185,7 +185,7 @@ func ParseLayout(text string) (Layout, error) {
 			issues = append(issues, FieldIssue{Pointer: "/body", Detail: detail})
 		}
 	}
-	text = strings.NewReplacer("\r\n", "\n", "\r", "\n", "\v", "\n", "\f", "\n", "\u2028", "\n", "\u2029", "\n").Replace(text)
+	text = lineBreaks.Replace(text)
 	for _, raw := range strings.Split(text, "\n") {
 		if strings.TrimSpace(raw) == "" {
 			spaced = true

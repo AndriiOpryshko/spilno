@@ -193,3 +193,12 @@ func TestInWordsOfARecordedAnswerReachesTheFragment(t *testing.T) {
 		t.Errorf("flags = %v, remarks = %+v", flags, proposal.Questions[0].Remarks)
 	}
 }
+
+// The model is told how to write a table and when it may (AC-135).
+func TestWriterInstructionHasTables(t *testing.T) {
+	for _, rule := range []string{"start and end with |", "at most 8", "no | anywhere else"} {
+		if !strings.Contains(writerInstruction, rule) {
+			t.Errorf("no %q", rule)
+		}
+	}
+}

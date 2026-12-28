@@ -51,6 +51,8 @@ type document struct {
 	pdf   *fpdf.Fpdf
 	fonts []*sfnt.Font
 	units []unit
+	// tables is off for content frozen before layouts: its lines with bars stay lines, as they were voted on.
+	tables bool
 }
 
 // Print implements ports.ProtocolPrinter. It reads the layout of p, so the standard one is printed as any other.
@@ -83,7 +85,7 @@ func (Printer) Print(p domain.Printed) ([]byte, error) {
 	f.SetTitle(title, true)
 	f.SetFont(family, regular, bodySize)
 
-	d := &document{pdf: f, fonts: fonts}
+	d := &document{pdf: f, fonts: fonts, tables: p.Layout != ""}
 	d.layout(p, layout, date.Format("02.01.2006"))
 
 	pages := paginate(d.units, top, bottom)
@@ -263,8 +265,39 @@ func (d *document) add(b block) {
 	}
 }
 
-// paragraphs sets the text of an item, one paragraph for each line a person broke, the first after gap.
+// paragraphs sets the text of an item: its plain lines as paragraphs and its tables, the first after gap.
 func (d *document) paragraphs(pieces []domain.PrintedPiece, style string, center bool, gap float64) {
+	var blocks []domain.TextBlock
+	if d.tables {
+		blocks = domain.SplitTables(pieces)
+	}
+	if !slices.ContainsFunc(blocks, func(b domain.TextBlock) bool { return b.Rows != nil }) {
+		d.plainLines(pieces, style, center, gap)
+		return
+	}
+	for _, b := range blocks {
+		if b.Rows == nil {
+			d.plainLines(b.Pieces, style, center, gap)
+			gap = 1
+			continue
+		}
+		rows := make([][]cell, len(b.Rows))
+		for i, row := range b.Rows {
+			face := style
+			if i == 0 {
+				face = bold
+			}
+			for _, c := range row {
+				rows[i] = append(rows[i], cell{text: inFace(clean(d.fonts, joinPieces(c)), face), marks: d.marks(c)})
+			}
+		}
+		d.textTable(rows, gap)
+		gap = 3 // so that two tables do not read as one
+	}
+}
+
+// plainLines sets one paragraph for each line a person broke, the first after gap.
+func (d *document) plainLines(pieces []domain.PrintedPiece, style string, center bool, gap float64) {
 	marks, at, set := d.marks(pieces), 0, false
 	for _, line := range strings.Split(clean(d.fonts, joinPieces(pieces)), "\n") {
 		n := visible(line)
@@ -325,8 +358,9 @@ func (d *document) layout(p domain.Printed, layout domain.Layout, date string) {
 		lines = append(lines, placedLine{l, 0})
 	}
 
-	noted := 0
-	for i, l := range lines {
+	noted, plainUntil := 0, 0
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
 		var prev, next *domain.LayoutLine
 		if i > 0 {
 			prev = &lines[i-1].LayoutLine
@@ -334,11 +368,30 @@ func (d *document) layout(p domain.Printed, layout domain.Layout, date string) {
 		if i+1 < len(lines) {
 			next = &lines[i+1].LayoutLine
 		}
+		var rows [][][]domain.LayoutSpan
+		if d.tables && i >= plainUntil {
+			rows = rowsAt(lines[i:])
+			if slices.ContainsFunc(rows, func(r [][]domain.LayoutSpan) bool { return len(r) > domain.MaxTableColumns }) {
+				rows, plainUntil = nil, i+len(rows)
+			}
+		}
 		from := len(d.units)
-		if v := l.Block(); v != "" {
+		gap := gapBefore(l.LayoutLine, prev, next)
+		switch v := l.Block(); {
+		case rows != nil:
+			if gap == 0 && prev != nil {
+				gap = 1
+			}
+			d.layoutTable(s, l.n, rows, gap)
+			i += len(rows) - 1
+		case v != "":
 			d.blockLine(s, l, v)
-		} else {
-			d.textLine(s, l, gapBefore(l.LayoutLine, prev, next), keeps(l.LayoutLine, next))
+		default:
+			if gap == 0 && prev != nil && d.tables && isRow(*prev) {
+				gap = 1
+			}
+			// A line above a table is its heading, as one above a list.
+			d.textLine(s, l, gap, keeps(l.LayoutLine, next) || d.tables && next != nil && isRow(*next))
 		}
 		// «пропозиція» stands beside the first line of a proposed item.
 		if l.n > noted && len(d.units) > from {
@@ -352,6 +405,47 @@ func (d *document) layout(p domain.Printed, layout domain.Layout, date string) {
 			}
 		}
 	}
+}
+
+func isRow(l domain.LayoutLine) bool {
+	_, ok := l.Cells()
+	return ok
+}
+
+// rowsAt are the neighbouring rows of one table that lines start with, of one item.
+func rowsAt(lines []placedLine) (rows [][][]domain.LayoutSpan) {
+	for i, l := range lines {
+		cells, ok := l.Cells()
+		if !ok || i > 0 && (l.Spaced || l.n != lines[0].n) {
+			break
+		}
+		rows = append(rows, cells)
+	}
+	return rows
+}
+
+// layoutTable sets the rows of a table of the layout, the values put into its cells.
+func (d *document) layoutTable(s sheet, n int, rows [][][]domain.LayoutSpan, gap float64) {
+	columns := 0
+	for _, r := range rows {
+		columns = max(columns, len(r))
+	}
+	out := make([][]cell, len(rows))
+	for i, r := range rows {
+		out[i] = make([]cell, columns)
+		for j, spans := range r {
+			spans = slices.Clone(spans)
+			for k := range spans {
+				spans[k].Bold = spans[k].Bold || i == 0
+			}
+			text, marks := d.compose(s, spans, n)
+			out[i][j] = cell{text: text, marks: marks}
+			if slices.ContainsFunc(spans, func(sp domain.LayoutSpan) bool { return sp.Var == domain.VarItemName }) {
+				out[i][j].blank = blankMark(subject(s.p.Items[n-1]))
+			}
+		}
+	}
+	d.textTable(out, gap)
 }
 
 // itemLines are the lines of the block for one item. An empty «Розгляд» or «Запропонував» is left out with the lines
@@ -623,36 +717,108 @@ func (d *document) blockLine(s sheet, l placedLine, name string) {
 	}
 }
 
-func (d *document) row(style string, cells [4]string) unit {
-	var lines [4][][]string
-	n := 1
+// cell is a cell of a table: its text cleaned and in its faces, and the marks of its visible characters.
+type cell struct {
+	text  string
+	marks []domain.Mark
+	blank domain.Mark // of the place left for words there are none of
+}
+
+// linesIn is how many lines of a row fit into height.
+func linesIn(height float64) int { return max(1, int((height-2*cellPaddingY)/lineHeight)) }
+
+// row sets the cells of one row between their borders. A row of more than most lines is cut into several units, so
+// that a page break loses none of it.
+func (d *document) row(widths []float64, cells []cell, most int) (out []unit) {
 	measure := d.measure(bodySize)
+	lines, first := make([][][]string, len(cells)), make([][]int, len(cells))
+	n := 1
 	for i, c := range cells {
-		room := columns[i] - 2*cellPadding
-		lines[i] = wrap(words(inFace(clean(d.fonts, c), style)), room, room, measure)
+		room := widths[i] - 2*cellPadding
+		lines[i] = wrap(words(c.text), room, room, measure)
+		at := 0 // the visible characters of the lines before
+		for _, line := range lines[i] {
+			first[i] = append(first[i], at)
+			at += visible(strings.Join(line, ""))
+		}
 		n = max(n, len(lines[i]))
 	}
-	height := float64(n)*lineHeight + 2*cellPaddingY
-	return unit{height: height, draw: func(y float64) {
-		x := left
-		for i, cell := range lines {
-			d.pdf.Rect(x, y, columns[i], height, "D")
-			for j, line := range cell {
-				d.text(x+cellPadding, baseline(y+cellPaddingY+float64(j)*lineHeight), bodySize, strings.Join(line, " "))
+	for from := 0; from < n; from += most {
+		to := min(n, from+most)
+		height := float64(to-from)*lineHeight + 2*cellPaddingY
+		out = append(out, unit{height: height, draw: func(y float64) {
+			marked := make([]domain.Mark, to-from) // the greatest of each line, for the margin
+			x := left
+			for i, c := range cells {
+				d.pdf.Rect(x, y, widths[i], height, "D")
+				for j := from; j < to; j++ {
+					at := y + cellPaddingY + float64(j-from)*lineHeight
+					if j < len(lines[i]) {
+						marked[j-from] = max(marked[j-from], d.highlight(c.marks, first[i][j], lines[i][j], x+cellPadding, at, lineHeight, 0, measure))
+						d.text(x+cellPadding, baseline(at), bodySize, strings.Join(lines[i][j], " "))
+					}
+					if j == 0 && c.blank != 0 && len(lines[i]) == 0 {
+						d.fill(c.blank, x+cellPadding, at, min(blankWidth, widths[i]-2*cellPadding), lineHeight)
+						marked[0] = max(marked[0], c.blank)
+					}
+				}
+				x += widths[i]
 			}
-			x += columns[i]
+			for j, m := range marked {
+				d.margin(m, y+cellPaddingY+float64(j)*lineHeight, lineHeight)
+			}
+		}})
+	}
+	return out
+}
+
+// textTable sets a table of a text or of the layout: equal columns, the first row its heading, repeated on every page
+// the table runs over.
+func (d *document) textTable(rows [][]cell, gap float64) {
+	widths := make([]float64, len(rows[0]))
+	for i := range widths {
+		widths[i] = width / float64(len(widths))
+	}
+	const page = bottom - top
+	head := d.row(widths, rows[0], linesIn(page))
+	// A heading of half a page or more is not repeated.
+	repeated := len(head) == 1 && head[0].height <= page/2
+	room := page
+	if repeated {
+		room -= head[0].height
+	}
+	for i := range head {
+		head[i].keep = len(rows) > 1
+	}
+	first := len(d.units)
+	d.units = append(d.units, head...)
+	d.units[first].gap = gap
+	for _, cells := range rows[1:] {
+		for _, u := range d.row(widths, cells, linesIn(room)) {
+			if repeated {
+				u.head = &head[0]
+			}
+			d.units = append(d.units, u)
 		}
-	}}
+	}
 }
 
 func (d *document) table(board []domain.PrintedMember, gap float64) {
-	head := d.row(bold, [4]string{"№", "Член правління", "«за» / «проти» / «утримався»", "Підпис"})
+	// A name is far shorter than a page, so a row is one unit.
+	line := func(style string, texts ...string) unit {
+		cells := make([]cell, len(columns))
+		for i, t := range texts {
+			cells[i].text = inFace(clean(d.fonts, t), style)
+		}
+		return d.row(columns[:], cells, linesIn(bottom-top))[0]
+	}
+	head := line(bold, "№", "Член правління", "«за» / «проти» / «утримався»", "Підпис")
 	head.keep = true
 	first := head
 	first.gap = gap
 	d.units = append(d.units, first)
 	for i, m := range board {
-		row := d.row(regular, [4]string{fmt.Sprint(i + 1), m.FullName})
+		row := line(regular, fmt.Sprint(i+1), m.FullName)
 		row.head = &head
 		// The head goes with the first two rows, and the last row with the count under the table.
 		row.keep = i == 0 && len(board) > 1 || i == len(board)-1

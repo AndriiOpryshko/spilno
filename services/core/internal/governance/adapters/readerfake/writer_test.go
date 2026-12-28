@@ -135,3 +135,34 @@ func TestWriterInWords(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterAnswersWithATable(t *testing.T) {
+	table := func(p domain.Proposal) (rows []int) {
+		var pieces []domain.PrintedPiece
+		for _, f := range p.Questions[0].Texts.Decision {
+			piece := domain.PrintedPiece{Text: f.Text}
+			if f.Text == "" {
+				piece = domain.PrintedPiece{Text: "v", Value: &f}
+			}
+			pieces = append(pieces, piece)
+		}
+		for _, b := range domain.SplitTables(pieces) {
+			for _, r := range b.Rows {
+				rows = append(rows, len(r))
+			}
+		}
+		return rows
+	}
+	w := NewWriter()
+	request := fakeRequest("Оплатити, додайте таблицю")
+	written, got, err := checked(t, w, request)
+	if err != nil || !slices.Equal(table(got), []int{2, 2, 2}) || len(kinds(got)) != 0 {
+		t.Fatalf("%v %+v, %v", table(got), got, err)
+	}
+	// A refinement keeps the one table.
+	request.Earlier = &ports.EarlierProposal{Questions: written.Answer.Questions}
+	request.Rounds = []domain.PersonRound{{Change: "коротше"}}
+	if _, got, err = checked(t, w, request); err != nil || !slices.Equal(table(got), []int{2, 2, 2}) {
+		t.Fatalf("%v, %v", table(got), err)
+	}
+}

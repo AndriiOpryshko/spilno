@@ -66,6 +66,7 @@ so it becomes «___» and is reported. A fact that comes from a sample or its no
 **Layout** (`protocol_layouts`): a name and one text, at most 10 per association, at most one the default. The standard layout is part of the program, is always there and is the default until another is chosen.
 Markup: `**жирний**` and `>>по центру<<` for a line; an unpaired mark is plain text; markup in a value or an item's text is never read. Sizes follow what a line holds (number, requisites), so there is no markup for them.
 Paragraphs are parted by an empty line, and one whose `{розгляд}` or `{запропонував}` is empty is left out with its heading.
+`{розгляд}`, `{запропонував}` and `{вирішили}` stand alone on their line; `{номер_протоколу}` prints «№ 34», and nothing before there is a number. A line's size follows from what it holds (`{номер_протоколу}` 14 pt, `{реквізити}` 10 pt, the rest and table cells 12 pt), the gap above it from what it and its neighbours hold and whether an empty line stands before it.
 Refused on saving, all reasons at once: an unknown variable; a missing `{назва_осбб}`, `{номер_протоколу}`, `{дата_засідання}`, `{список_присутніх}`, `{порядок_денний}`, `{підписи}`, item block, `{назва_питання}`, `{запропонував}`,
 `{таблиця_голосування}` or `{вирішили}`; an item's variable outside the block or another one inside it; a table, list or block that stands twice or shares its line. Outside the text, always by spilno: page numbers, the preview's «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ…», the columns of the table.
 The printer has one path: it reads the standard layout as any other, and that gives the pages ADR-0024 gave.
@@ -78,6 +79,7 @@ What it finds is listed, and only a second press saves it. In the preview they s
 **Tables in a text** (an item, a sample, a layout). Neighbouring lines that start and end with `|` and have at least two cells are a table, the first line its heading:
 `| Рахунок | Сума |`. The bars are typed text and the cells hold ordinary fragments, so sums in them are values of cards or computed ones, and «Перед PDF», the search for facts, the ban on removing a used document and the storage work unchanged.
 A bar inside a value never makes a cell. The printer, the preview and the screen draw the lines with borders, equal columns and the heading repeated on a new page; at most 8 columns, more are printed as plain lines. The editor has a button that inserts one. The model may write such lines when the sample or the comment has or asks for a table.
+A table has as many columns as its longest row, shorter rows filled with empty cells; its heading is bold; only typed line breaks part its rows; a content frozen without a layout has none.
 
 **From an example.** Two ways in, one way out:
 
@@ -115,7 +117,7 @@ It is refreshed after a save and after a ready proposal. Unsaved typing is not i
 - Columns of a table are equal; their widths cannot be set.
 - A layout can be made ugly or legally thin; spilno guards only that the parts are there.
 - The default changes also the чернетки that follow it.
-- One more web dependency, about 400 KB compressed, on the protocol page and in the settings.
+- One more web dependency, about 550 KB compressed, on the protocol page and in the settings.
 
 **Neutral**
 - A preview costs a page layout per refresh, well under a second for two pages (ADR-0024).

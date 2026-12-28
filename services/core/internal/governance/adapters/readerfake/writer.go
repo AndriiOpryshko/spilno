@@ -118,6 +118,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 	}
 	if request.Earlier != nil && len(request.Earlier.Questions) > 0 {
 		answer.Questions = refine(request.Earlier.Questions, request.Rounds)
+		tabled(answer.Questions, request)
 		inWords(answer.Questions, request)
 		return answer
 	}
@@ -132,6 +133,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 	for _, documents := range groups {
 		answer.Questions = append(answer.Questions, question(documents, typed(request.Comment), template))
 	}
+	tabled(answer.Questions, request)
 	inWords(answer.Questions, request)
 	if template == nil {
 		answer.Clarifications = []string{whoPays}
@@ -198,16 +200,55 @@ func question(documents []domain.LabelledDocument, comment string, template *dom
 	return q
 }
 
-// inWords asks for the sums in words when the comment, the last wish or the template says «словами».
-func inWords(questions []domain.RawQuestion, request ports.WriteRequest) {
-	asked := request.Comment
+// asked is what the person and the template ask for: the comment, the last wish and the template.
+func asked(request ports.WriteRequest) string {
+	out := request.Comment
 	if n := len(request.Rounds); n > 0 {
-		asked += " " + request.Rounds[n-1].Change
+		out += " " + request.Rounds[n-1].Change
 	}
 	if len(request.Templates) > 0 {
-		asked += " " + request.Templates[0].Template.Name + " " + request.Templates[0].Template.Context
+		out += " " + request.Templates[0].Template.Name + " " + request.Templates[0].Template.Context
 	}
-	if !strings.Contains(strings.ToLower(asked), "словами") {
+	return strings.ToLower(out)
+}
+
+// tabled ends each decision with a table of its documents when a table is asked for.
+func tabled(questions []domain.RawQuestion, request ports.WriteRequest) {
+	if !strings.Contains(asked(request), "таблиц") {
+		return
+	}
+	for i := range questions {
+		q := &questions[i]
+		if slices.ContainsFunc(q.Decision, func(p domain.Piece) bool { return strings.Contains(p.Text, "\n|") }) {
+			continue // an earlier answer has it
+		}
+		table := []domain.Piece{words("\n| Документ | Сума |")}
+		for _, d := range request.Documents {
+			if !slices.Contains(q.Documents, d.Label) {
+				continue
+			}
+			cell := func(before string, field domain.TextField) {
+				table = append(table, words(before))
+				if domain.CardValueMissing(d.Card, field) {
+					table = append(table, words(domain.Unknown))
+					return
+				}
+				table = append(table, value(d.Label, string(field)))
+			}
+			cell("\n| № ", domain.FieldNumber)
+			cell(" | ", domain.FieldTotal)
+			table = append(table, words(" |"))
+		}
+		if len(q.Documents) == 0 {
+			table = append(table, words("\n| "+domain.Unknown+" | "+domain.Unknown+" |"))
+		}
+		q.Decision = append(slices.Clip(q.Decision), table...)
+	}
+}
+
+// inWords asks for the sums in words when the comment, the last wish or the template says «словами».
+func inWords(questions []domain.RawQuestion, request ports.WriteRequest) {
+	if !strings.Contains(asked(request), "словами") {
 		return
 	}
 	for _, q := range questions {

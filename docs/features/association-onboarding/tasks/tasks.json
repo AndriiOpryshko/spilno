@@ -3092,6 +3092,33 @@
         "apps/web/src/features/governance/",
         "docs/"
       ]
+    },
+    {
+      "id": "T140",
+      "title": "Keep a history of changes; mark the required fields of the split and the template form",
+      "layer": "app",
+      "deps": [
+        "T139"
+      ],
+      "acs": [
+        "AC-50",
+        "AC-51",
+        "AC-52",
+        "AC-53",
+        "AC-54",
+        "AC-55",
+        "AC-56",
+        "AC-57",
+        "AC-58",
+        "AC-59"
+      ],
+      "dod": "The board, the ревізор and the admin of a self-hosted installation read who changed what, when, with the old and new values for 3 years, also of deleted documents; `mise run lint`, `mise run test` and `mise run e2e` are green.",
+      "files_hint": [
+        "services/core/",
+        "apps/web/src/features/governance/",
+        "apps/web/src/routes/",
+        "docs/"
+      ]
     }
   ]
 }

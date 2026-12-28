@@ -114,3 +114,13 @@ func (s *Associations) IDs(ctx context.Context) ([]uuid.UUID, error) {
 	}
 	return out, nil
 }
+
+// ShareLock holds the association's row against a change of its storage until the transaction in ctx ends.
+func (s *Associations) ShareLock(ctx context.Context, id uuid.UUID) error {
+	tx, err := db.From(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = sqlcgen.New(tx).ShareLockAssociation(ctx, pgtype.UUID{Bytes: id, Valid: true})
+	return err
+}

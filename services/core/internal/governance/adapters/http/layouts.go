@@ -147,6 +147,9 @@ func layoutRefused(err error) *gen.Problem {
 		return nil
 	}
 	switch code = de.Code; code {
+	case domain.CodeStorageMoving:
+		p := storageMovingProblem()
+		return &p
 	case domain.CodeLayoutConflict:
 		detail = "Вигляд щойно змінили. Оновіть сторінку."
 	case domain.CodeLayoutLimitReached:

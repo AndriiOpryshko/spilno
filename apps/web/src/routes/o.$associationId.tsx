@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { createFileRoute, Navigate, Outlet, useMatch, useRouterState } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { useListProtocols } from '@/api/gen/endpoints/governance/governance';
-import { useGetAssociationCard, useGetSession } from '@/api/gen/endpoints/identity/identity';
+import { getGetStorageConnectionQueryKey, useGetAssociationCard, useGetSession } from '@/api/gen/endpoints/identity/identity';
 import { AssociationShell } from '@/components/app-shell';
 import { CommandSearch } from '@/features/governance/command-search';
 import { SuspendedNotice } from '@/features/identity/association/suspended-notice';
@@ -12,6 +13,7 @@ import { SettingsShell } from '@/features/identity/shell/settings-shell';
 import { SignOutButton } from '@/features/identity/shell/sign-out-button';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 import { ViewOnlyNote } from '@/features/identity/shell/view-only-note';
+import { StorageMoveBanner } from '@/features/identity/storage/storage-move';
 
 export const Route = createFileRoute('/o/$associationId')({
   component: AssociationLayout,
@@ -37,11 +39,14 @@ function AssociationLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const lastPath = useRef(pathname);
   const refetchMemberships = memberships.refetch;
+  const queryClient = useQueryClient();
   useEffect(() => {
     if (lastPath.current === pathname) return;
     lastPath.current = pathname;
     void refetchMemberships();
-  }, [pathname, refetchMemberships]);
+    // A move of the storage started by somebody else is noticed on the next page.
+    void queryClient.invalidateQueries({ queryKey: getGetStorageConnectionQueryKey(associationId) });
+  }, [pathname, refetchMemberships, queryClient, associationId]);
 
   if (isNoAccessProblem(memberships.error) || isNoAccessProblem(protocols.error)) return <Navigate to="/no-access" replace />;
   if (session.isError) return <RequestFallback error={session.error} onRetry={() => void session.refetch()} />;
@@ -59,6 +64,7 @@ function AssociationLayout() {
     return (
       <SettingsShell associationId={associationId}>
         {notice && <div className="mb-4">{notice}</div>}
+        <StorageMoveBanner associationId={associationId} className="mb-4" />
         <Outlet />
       </SettingsShell>
     );
@@ -72,6 +78,7 @@ function AssociationLayout() {
       </>
     }>
       <CommandSearch associationId={associationId} open={searching} onOpenChange={setSearching} />
+      <StorageMoveBanner associationId={associationId} className="px-4 py-4 lg:px-8" />
       <Outlet />
     </AssociationShell>
   );

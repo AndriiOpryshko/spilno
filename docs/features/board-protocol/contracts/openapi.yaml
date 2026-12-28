@@ -1446,12 +1446,14 @@ paths:
           description: |
             `governance.template_conflict`: somebody else changed the template;
             `governance.sample_facts_unconfirmed`: as for `createDecisionTemplate` (AC-123).
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a save that would send the original to the trash is refused.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 template_conflict: { $ref: "#/components/examples/TemplateStale" }
                 sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
     delete:
       operationId: deleteDecisionTemplate
@@ -1547,12 +1549,14 @@ paths:
           description: |
             `governance.layout_conflict`: somebody else changed the layout;
             `governance.sample_facts_unconfirmed`: the text holds numbers, dates, companies or names typed as text; `errors[]` names each with its field. Send again with `facts_confirmed: true` (AC-123).
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a save that would send the original to the trash is refused.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 layout_conflict: { $ref: "#/components/examples/LayoutStale" }
                 sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
         "422": { $ref: "#/components/responses/LayoutInvalid" }
     delete:
       operationId: deleteProtocolLayout
@@ -1569,11 +1573,13 @@ paths:
         "409":
           description: |
             `governance.layout_conflict`: somebody else changed the layout.
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a deletion that would send an original to the trash is refused.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 layout_conflict: { $ref: "#/components/examples/LayoutStale" }
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
   /governance/associations/{association_id}/sample-previews:
     parameters:
       - $ref: "#/components/parameters/AssociationId"
@@ -1764,10 +1770,13 @@ paths:
         "403": { $ref: "#/components/responses/NotCurrentMember" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
-          description: The association has not connected its storage (`governance.drive_not_connected`).
+          description: |
+            The association has not connected its storage (`governance.drive_not_connected`).
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
+              examples: { storage_moving: { $ref: "#/components/examples/StorageMoving" } }
         "413": { $ref: "#/components/responses/PayloadTooLarge" }
         "422":
           description: |
@@ -2512,10 +2521,11 @@ components:
       description: |
         `governance.template_conflict`: somebody else changed the template (AC-90);
         `governance.sample_facts_unconfirmed`: on saving, as for `createDecisionTemplate` (AC-123).
+        `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a deletion that would send an original to the trash is refused.
       content:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problem" }
-          examples: { template_conflict: { $ref: "#/components/examples/TemplateStale" } }
+          examples: { template_conflict: { $ref: "#/components/examples/TemplateStale" }, storage_moving: { $ref: "#/components/examples/StorageMoving" } }
     LayoutInvalid:
       description: |
         `governance.layout_invalid`: a required part is missing, or a variable is unknown, doubled or misplaced; `errors[]`
@@ -2541,6 +2551,8 @@ components:
             document_in_text: { $ref: "#/components/examples/DocumentInText" }
 
   examples:
+    StorageMoving:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.storage_moving, detail: "Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення" }
     SessionRequired:
       value: { type: about:blank, title: Unauthorized, status: 401, code: identity.session_required, detail: Увійдіть, щоб продовжити }
     NotCurrentMember:

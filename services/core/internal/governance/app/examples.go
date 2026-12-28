@@ -26,12 +26,16 @@ const docxMediaType = "application/vnd.openxmlformats-officedocument.wordprocess
 type Originals struct {
 	repo  ports.ExampleFiles
 	files ports.FilesResolver // nil until the storage is wired
+	hold  ports.StorageHold
 }
 
 func NewOriginals(repo ports.ExampleFiles) *Originals { return &Originals{repo: repo} }
 
 // SetFiles wires the storage; call it before serving.
 func (o *Originals) SetFiles(files ports.FilesResolver) { o.files = files }
+
+// SetHold wires the lock on the storage connection; call it before serving.
+func (o *Originals) SetHold(hold ports.StorageHold) { o.hold = hold }
 
 // drop takes the original off the held sample or layout, if it has one: its name for the history, and the storage id
 // when nothing names the file any more. It runs on the transaction in ctx.
@@ -68,11 +72,19 @@ func (o *Originals) release(ctx context.Context, association uuid.UUID, files ..
 }
 
 // after runs write in a transaction and, once it is committed, moves the files it released to the storage's trash,
-// best effort.
+// best effort. As with a document, a write that releases a file while the files are moved is rolled back as
+// storage_moving; one that releases none goes through.
 func (o *Originals) after(ctx context.Context, association uuid.UUID, write func(context.Context) (released []string, err error)) error {
 	var released []string
-	err := db.InScope(ctx, func(ctx context.Context) (err error) {
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		_, moving, err := holdStorage(ctx, o.hold, association)
+		if err != nil {
+			return err
+		}
 		released, err = write(ctx)
+		if err == nil && moving && len(released) > 0 {
+			err = &domain.DomainError{Code: domain.CodeStorageMoving} // rolls the release back
+		}
 		return err
 	})
 	if err != nil {
@@ -255,6 +267,7 @@ func (s *ExampleService) Keep(ctx context.Context, association uuid.UUID, in Kee
 		mediaType string
 		store     ports.Files
 		none      ports.StoredDocumentFile
+		account   string
 	)
 	owners := make([]keptOwner, 0, len(in.Templates)+1)
 	for i, id := range in.Templates {
@@ -270,6 +283,9 @@ func (s *ExampleService) Keep(ctx context.Context, association uuid.UUID, in Kee
 
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
+		if account, err = holdWritable(ctx, s.originals.hold, association); err != nil {
+			return err
+		}
 		if by, err = s.drafts.member(ctx, association); err != nil {
 			return err
 		}
@@ -303,6 +319,9 @@ func (s *ExampleService) Keep(ctx context.Context, association uuid.UUID, in Kee
 		DriveFileID: stored.ID, DriveRevisionID: stored.Revision,
 	}
 	err = s.originals.after(ctx, association, func(ctx context.Context) ([]string, error) {
+		if err := holdSame(ctx, s.originals.hold, association, account); err != nil {
+			return nil, err
+		}
 		names, err := s.hold(ctx, association, owners)
 		if err != nil {
 			return nil, err

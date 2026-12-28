@@ -199,3 +199,23 @@ func TestDecide_AuditorAndAdmin(t *testing.T) {
 		}
 	}
 }
+
+// AC-69: a change of the Drive account is started, cancelled and finished by whoever may connect the storage.
+func TestDecide_StorageMoveOperations(t *testing.T) {
+	for _, op := range []string{"startStorageMove", "cancelStorageMove", "completeStorageMove"} {
+		for who, c := range map[string]struct {
+			actor Actor
+			code  string
+		}{
+			"board":                   {Actor{Member: true, Position: "head"}, ""},
+			"the admin off the board": {Actor{Admin: true}, ""},
+			"the ревізор":             {Actor{Member: true, Position: PositionAuditor}, CodeBoardOnly},
+			"a stranger":              {Actor{}, CodeNotCurrentMember},
+			"disabled":                {Actor{Member: true, Position: "head", ReadOnly: true}, CodeAssociationDisabled},
+		} {
+			if d := Decide(c.actor, AssociationPath, op, true); d.Code != c.code || d.Allowed != (c.code == "") {
+				t.Errorf("%s by %s = %+v, want %q", op, who, d, c.code)
+			}
+		}
+	}
+}

@@ -73,6 +73,9 @@ func (s *DocumentService) Read(ctx context.Context, association, id uuid.UUID) (
 func (s *DocumentService) startReading(ctx context.Context, association, document uuid.UUID) (job readingJob, err error) {
 	job = readingJob{id: newID(), association: association, document: document}
 	err = db.InScope(ctx, func(ctx context.Context) error {
+		if _, _, err := holdStorage(ctx, s.hold, association); err != nil {
+			return err
+		}
 		by, err := currentMember(ctx, s.roster, association, s.now())
 		if err != nil {
 			return err

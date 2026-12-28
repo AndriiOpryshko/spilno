@@ -41,6 +41,46 @@ func (f *Files) folder(ctx context.Context, path []ports.Folder) (string, error)
 	return parent, nil
 }
 
+// maxDepth bounds Locate's walk up; spilno makes two levels of folders.
+const maxDepth = 10
+
+// Locate reads the name and walks up the parents to the association's folder. A parent that cannot be seen or has
+// no key of ours ends the path: a person moved the file there.
+func (f *Files) Locate(ctx context.Context, id string) (string, []ports.Folder, error) {
+	file, err := f.entry(ctx, id)
+	if err != nil {
+		return "", nil, err
+	}
+	var path []ports.Folder
+	for dir := file; len(dir.Parents) > 0 && dir.Parents[0] != f.cfg.FolderID && len(path) < maxDepth; {
+		parent := dir.Parents[0]
+		dir, err = f.entry(ctx, parent)
+		if errors.Is(err, ports.ErrFileNotFound) {
+			break
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		key := dir.AppProperties[folderKey]
+		if key == "" {
+			break
+		}
+		path = append([]ports.Folder{{Key: key, Name: dir.Name}}, path...)
+	}
+	return file.Name, path, nil
+}
+
+// entry is what Locate reads of a file or a folder.
+func (f *Files) entry(ctx context.Context, id string) (fileResource, error) {
+	var out fileResource
+	resp, err := f.send(ctx, http.MethodGet, f.fileURL(id)+"?fields="+url.QueryEscape("name,parents,appProperties"), "", nil)
+	if err != nil {
+		return out, err
+	}
+	err = readJSON(ctx, resp, &out)
+	return out, err
+}
+
 // findFolder returns the oldest live folder with the key in parent, "" when there is none. Keys are spilno's own
 // words and ids, never a person's text, so they need no escaping in the search.
 func (f *Files) findFolder(ctx context.Context, parent, key string) (string, error) {

@@ -32,4 +32,8 @@ The storage consent asks for `drive.file` only. It reaches the files spilno crea
 - Changing `SPILNO_OPERATOR_EMAIL` ends every session. Only one way to sign in may be on; the API refuses to start otherwise.
 - Bad: other members of the board cannot sign in. Letting them in means replacing the single address by the roster
   (ADR-0004) and moving the files to an account of the association, which `identity.storage_has_files` refuses today.
+
+  > **Amended 2026-12-28** by [ADR 0011](0011-move-the-files-through-spilno-when-the-drive-account-changes.md): the
+  > account may be changed with files, spilno moves them; `identity.storage_has_files` is gone.
+
 - Bad: a print template must be created by spilno itself; with `drive.file` it cannot read one a person made.

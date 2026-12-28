@@ -101,9 +101,11 @@ export function LayoutForm({
       ? undefined
       : info?.code === 'governance.layout_limit_reached'
         ? t.limit(10)
-        : info?.code === 'identity.association_disabled'
-          ? uk.association.disabled(info.detail ?? '')
-          : (boardOnlyText(error) ?? t.failed);
+        : info?.code === 'governance.storage_moving'
+          ? uk.storage.moving
+          : info?.code === 'identity.association_disabled'
+            ? uk.association.disabled(info.detail ?? '')
+            : (boardOnlyText(error) ?? t.failed);
 
   const nameError = (tried && !fits(values.name, 100)) || (error?.status === 422 && sent?.name === values.name && (error.info as { errors?: { pointer: string }[] })?.errors?.some((e) => e.pointer === '/name'));
   const bodyError = tried && !fits(values.body, 10000) ? t.fieldErrors.body : undefined;

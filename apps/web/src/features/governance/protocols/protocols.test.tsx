@@ -238,6 +238,14 @@ describe('«Перенумерувати за датами» (AC-117, AC-118)', 
     expect(bodies[1]).toEqual({ items: [{ protocol_id: id(3), protocol_revision: 7, new_number: 6 }] });
   });
 
+  it('words a renumbering refused because the files are being moved', async () => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => problem(409, 'governance.storage_moving');
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(uk.protocolPage.refusal['governance.storage_moving']!);
+  });
+
   it.each([
     ['the list changed', () => problem(409, 'governance.renumbering_changed')],
     ['the connection was lost', () => Promise.reject(new TypeError('Failed to fetch'))],

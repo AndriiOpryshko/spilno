@@ -163,9 +163,11 @@ export function TemplateForm({
       ? undefined
       : info?.code === 'governance.template_limit_reached'
         ? t.limit(20)
-        : info?.code === 'identity.association_disabled'
-          ? uk.association.disabled(info.detail ?? '')
-          : (boardOnlyText(error) ?? t.failed);
+        : info?.code === 'governance.storage_moving'
+          ? uk.storage.moving
+          : info?.code === 'identity.association_disabled'
+            ? uk.association.disabled(info.detail ?? '')
+            : (boardOnlyText(error) ?? t.failed);
 
   const errors = { ...serverErrors, ...(tried ? checked.errors : {}) };
 

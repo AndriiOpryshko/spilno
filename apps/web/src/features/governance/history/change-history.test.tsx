@@ -121,6 +121,15 @@ describe('ChangeHistory', () => {
     expect(valuesOf('share_part')).toEqual(was(none, '4 000,00'));
   });
 
+  it('labels the move of the storage and the files left behind (AC-70)', async () => {
+    pages = [[entry({ changes: [change('storage_move_to', null, 'osbb-2@example.test'), change('files_left_behind', null, '2')] })]];
+    open();
+    await headings();
+    expect(screen.getByText('Перенесення файлів на акаунт', { selector: 'dt' })).toBeInTheDocument();
+    expect(screen.getByText('Файлів залишилося в старому акаунті', { selector: 'dt' })).toBeInTheDocument();
+    expect(valuesOf('files_left_behind')).toEqual([`${t.old}: ${uk.protocolPage.missingSum}`, `${t.new}: 2`]);
+  });
+
   it('shows only the new value of what was created', async () => {
     pages = [[entry({ action: 'created', changes: [change('fund_name', null, 'Тестовий фонд')] })]];
     open();

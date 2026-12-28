@@ -36,6 +36,7 @@ type ProposalService struct {
 	templates *TemplateService
 	catalog   ports.FileCatalog
 	files     ports.FilesResolver
+	hold      ports.StorageHold
 }
 
 func NewProposalService(drafts *DraftService, templates *TemplateService, catalog ports.FileCatalog) *ProposalService {
@@ -47,6 +48,9 @@ func (s *ProposalService) SetWriter(writer ports.DecisionWriter) { s.drafts.writ
 
 // SetFiles wires the storage the files are taken from; call it before serving.
 func (s *ProposalService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// SetHold wires the lock on the storage connection; call it before serving.
+func (s *ProposalService) SetHold(hold ports.StorageHold) { s.hold = hold }
 
 // ProposalInput is what a person sent with «Запропонувати текст».
 type ProposalInput struct {
@@ -138,6 +142,9 @@ func (s *ProposalService) start(ctx context.Context, writer ports.DecisionWriter
 	job = proposalJob{id: newID(), association: association, item: itemID, writer: writer}
 	d := s.drafts
 	err = db.InScope(ctx, func(ctx context.Context) error {
+		if _, _, err := holdStorage(ctx, s.hold, association); err != nil {
+			return err
+		}
 		by, err := d.member(ctx, association)
 		if err != nil {
 			return err

@@ -26,12 +26,12 @@ Changed: `createDecisionTemplate` and `saveDecisionTemplate` take the three text
 
 **Operational notes:**
 
-- Migrations `00075`–`00080`, applied at start; only additions, no backfill. Take a dump of the database before the merge.
+- Migrations `00077`–`00082`, applied at start; only additions, no backfill. Take a dump of the database before the merge.
 - What rollback does:
-  - `00080`, `00079`, `00076` drop their indexes.
-  - `00078` drops `agenda_items.template_id` and the three texts and `example_file_id` of templates: the texts of samples are lost. A sample without a note stays as a template with an empty note.
-  - `00077` drops `sample_compositions`: past compositions no longer count towards the daily limit.
-  - `00075` drops `protocols.layout_id` and `protocol_layouts`: every layout of the association is lost.
+  - `00082`, `00081`, `00078` drop their indexes.
+  - `00080` drops `agenda_items.template_id` and the three texts and `example_file_id` of templates: the texts of samples are lost. A sample without a note stays as a template with an empty note.
+  - `00079` drops `sample_compositions`: past compositions no longer count towards the daily limit.
+  - `00077` drops `protocols.layout_id` and `protocol_layouts`: every layout of the association is lost.
 - A rollback leaves on Drive what was uploaded, and leaves the rows of originals in `files`. A round voting at that time keeps its layout in `frozen`, which the previous program does not read: its final PDF is printed with the standard layout. Finish or return such votes first.
 - Settings: none new.
 - New requests to Google: compositions of samples (the shown text, or a whole scan), counted in the shared limit of 100 in 24 hours; a proposal now also sends the three texts of samples ([privacy](../../privacy.md)).

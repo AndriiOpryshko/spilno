@@ -21,6 +21,7 @@ type DocumentService struct {
 	cases   ports.CaseRepository
 	roster  ports.RosterWriter
 	files   ports.FilesResolver // nil until the storage is wired
+	hold    ports.StorageHold
 	catalog ports.FileCatalog
 	reader  ports.DocumentReader // nil while reading is off
 	pages   ports.PageCutter
@@ -37,6 +38,9 @@ func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepositor
 
 // SetFiles wires the storage; call it before serving.
 func (s *DocumentService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// SetHold wires the lock on the storage connection; call it before serving.
+func (s *DocumentService) SetHold(hold ports.StorageHold) { s.hold = hold }
 
 // DocumentPage is one slice of the newest-first library.
 type DocumentPage struct {
@@ -152,9 +156,13 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 		store     ports.Files
 		caseID    *uuid.UUID
 		folder    = []ports.Folder{{Key: "documents", Name: "Документи"}}
+		account   string
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
+			return err
+		}
 		if by, err = currentMember(ctx, s.roster, association, s.now()); err != nil {
 			return err
 		}
@@ -196,7 +204,7 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 	if err != nil {
 		return DocumentDetail{}, err
 	}
-	out, err := s.record(ctx, association, caseID, by, mediaType, stored, up)
+	out, err := s.record(ctx, association, account, caseID, by, mediaType, stored, up)
 	if err != nil {
 		removeOrphan(ctx, store, stored.ID, err)
 		return DocumentDetail{}, err
@@ -205,9 +213,12 @@ func (s *DocumentService) Upload(ctx context.Context, association uuid.UUID, up 
 }
 
 // record writes the file, the document and the copied card in one transaction.
-func (s *DocumentService) record(ctx context.Context, association uuid.UUID, caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (out DocumentDetail, err error) {
+func (s *DocumentService) record(ctx context.Context, association uuid.UUID, account string, caseID *uuid.UUID, by uuid.UUID, mediaType string, stored ports.StoredFile, up Upload) (out DocumentDetail, err error) {
 	d := newDocument(caseID, by, mediaType, stored, up)
 	err = db.InScope(ctx, func(ctx context.Context) error {
+		if err := holdSame(ctx, s.hold, association, account); err != nil {
+			return err
+		}
 		if previous := up.PreviousVersionID; previous != nil {
 			// The lock comes first: a concurrent upload or card save has committed when the checks below read.
 			ok, err := s.repo.Lock(ctx, association, *previous)
@@ -239,11 +250,17 @@ func (s *DocumentService) record(ctx context.Context, association uuid.UUID, cas
 func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID) error {
 	var stored []string
 	err := db.InScope(ctx, func(ctx context.Context) error {
-		_, err := currentMember(ctx, s.roster, association, s.now())
+		_, moving, err := holdStorage(ctx, s.hold, association)
 		if err != nil {
 			return err
 		}
+		if _, err := currentMember(ctx, s.roster, association, s.now()); err != nil {
+			return err
+		}
 		stored, err = s.repo.Delete(ctx, association, id, s.history.Forget(association))
+		if err == nil && moving && len(stored) > 0 {
+			err = &domain.DomainError{Code: domain.CodeStorageMoving} // rolls the deletion back
+		}
 		return err
 	})
 	if err != nil {

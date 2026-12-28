@@ -23,7 +23,7 @@ sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-s
 
 > **Inputs:** [PRD](./PRD.md) · [SAD](./sad.md) · [CONTEXT](./CONTEXT.md) · rules [`.claude/rules/migrations.md`](../../../.claude/rules/migrations.md)
 
-The full column list is in the parent `data-model.md` on the branch. The migrations are `00075` to `00080` in `services/core/migrations/`, promoted from the six pairs staged under
+The full column list is in the parent `data-model.md` on the branch. The migrations are `00077` to `00082` in `services/core/migrations/`, promoted from the six pairs staged under
 `docs/features/board-protocol/migrations/`; check the numbers again before the PR is ready.
 
 ## ER diagram
@@ -133,15 +133,15 @@ The queries are in `adapters/postgres/queries/` (`protocol_layouts.sql`, `exampl
 
 | Order | Live file | Change |
 |---|---|---|
-| 1 | `00075_create_protocol_layouts` | table, row-level policy, nullable `protocols.layout_id` |
-| 2 | `00076_index_protocols_layout` | concurrent index, own file |
-| 3 | `00077_create_sample_compositions` | table, row-level policy |
-| 4 | `00078_add_decision_template_texts` | nullable columns on `decision_templates` and `agenda_items` |
-| 5 | `00079_index_decision_templates_example_file` | concurrent index, own file |
-| 6 | `00080_index_agenda_items_template` | concurrent index, own file |
+| 1 | `00077_create_protocol_layouts` | table, row-level policy, nullable `protocols.layout_id` |
+| 2 | `00078_index_protocols_layout` | concurrent index, own file |
+| 3 | `00079_create_sample_compositions` | table, row-level policy |
+| 4 | `00080_add_decision_template_texts` | nullable columns on `decision_templates` and `agenda_items` |
+| 5 | `00081_index_decision_templates_example_file` | concurrent index, own file |
+| 6 | `00082_index_agenda_items_template` | concurrent index, own file |
 
 All ship in PR #113, only additions, no backfill. PR #113 says the staged files were run up and down over the live schema (00001–00074, empty tables);
-`TestSampleMigrationKeepsTemplates` runs `00077`–`00080` over templates and a чернетка; `TestLayoutMigrationsKeepTheVoteAndTheSample` goes down to `00074` and up over a template, a чернетка and a frozen round.
+`TestSampleMigrationKeepsTemplates` runs `00077`–`00082` over templates and a чернетка; `TestLayoutMigrationsKeepTheVoteAndTheSample` goes down to `00076` and up over a template, a чернетка and a frozen round.
 
 **Reversibility:** see [PRD §9](./PRD.md).
 

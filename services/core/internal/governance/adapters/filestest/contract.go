@@ -34,6 +34,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"slices"
 	"testing"
 	"testing/iotest"
 
@@ -47,6 +48,8 @@ type Harness struct {
 	// Trash moves a stored file to the storage's trash, as a person working
 	// in the storage's own UI would.
 	Trash func(t *testing.T, id string)
+	// TrashRoot moves the storage's root folder to the trash.
+	TrashRoot func(t *testing.T)
 }
 
 const mediaPDF = "application/pdf"
@@ -117,6 +120,17 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 		if got.MediaType != mediaPDF {
 			t.Errorf("MediaType = %q, want %q", got.MediaType, mediaPDF)
+		}
+	})
+
+	t.Run("check root refuses a root in the trash", func(t *testing.T) {
+		h := newHarness(t)
+		if err := h.Files.CheckRoot(context.Background()); err != nil {
+			t.Fatalf("CheckRoot = %v, want nil", err)
+		}
+		h.TrashRoot(t)
+		if err := h.Files.CheckRoot(context.Background()); !errors.Is(err, ports.ErrFileNotFound) {
+			t.Fatalf("CheckRoot of a trashed root = %v, want ErrFileNotFound", err)
 		}
 	})
 
@@ -224,15 +238,57 @@ func Run(t *testing.T, newHarness func(t *testing.T) Harness) {
 		}
 	})
 
+	t.Run("locate reports the name and the folders a file was uploaded into", func(t *testing.T) {
+		h := newHarness(t)
+		path := []ports.Folder{{Key: "cases", Name: "Справи"}, {Key: "case:1", Name: "2026-01-01 Дах"}}
+		got, err := h.Files.Upload(context.Background(), path, "scan.pdf", mediaPDF, bytes.NewReader(body(10)))
+		if err != nil {
+			t.Fatalf("Upload: %v", err)
+		}
+		root := upload(t, h.Files, body(11))
+		for _, c := range []struct {
+			id   string
+			path []ports.Folder
+		}{{got.ID, path}, {root.ID, nil}} {
+			name, where, err := h.Files.Locate(context.Background(), c.id)
+			if err != nil || name != "scan.pdf" || !slices.Equal(where, c.path) {
+				t.Errorf("Locate = %q %v %v, want scan.pdf %v", name, where, err, c.path)
+			}
+		}
+	})
+
+	t.Run("upload under a reserved id, and a taken id is refused", func(t *testing.T) {
+		h := newHarness(t)
+		ctx := context.Background()
+		id, err := h.Files.ReserveID(ctx)
+		if err != nil || id == "" {
+			t.Fatalf("ReserveID = %q %v", id, err)
+		}
+		b := body(100)
+		got, err := h.Files.UploadAs(ctx, id, nil, "scan.pdf", mediaPDF, bytes.NewReader(b))
+		if err != nil || got.ID != id || got.SHA256 != digest(b) {
+			t.Fatalf("UploadAs = %+v %v, want id %q", got, err, id)
+		}
+		_, err = h.Files.UploadAs(ctx, id, nil, "scan.pdf", mediaPDF, bytes.NewReader(body(5)))
+		if !errors.Is(err, ports.ErrFileExists) {
+			t.Errorf("UploadAs(taken) = %v, want ports.ErrFileExists", err)
+		}
+		if !bytes.Equal(readAll(t, h.Files, id), b) {
+			t.Error("the refused upload changed the file")
+		}
+	})
+
 	t.Run("an unknown id is ErrFileNotFound for every lookup", func(t *testing.T) {
 		h := newHarness(t)
 		ctx := context.Background()
 		const id = "no-such-file"
 		_, errOpen := h.Files.Open(ctx, id)
 		_, errStat := h.Files.Stat(ctx, id)
+		_, _, errLocate := h.Files.Locate(ctx, id)
 		for name, err := range map[string]error{
 			"Open":        errOpen,
 			"Stat":        errStat,
+			"Locate":      errLocate,
 			"SetReadOnly": h.Files.SetReadOnly(ctx, id),
 			"Untrash":     h.Files.Untrash(ctx, id),
 		} {

@@ -14,8 +14,8 @@ const address = 'osbb-storage@example.test';
 const json = (status: number, body: unknown, type = 'application/json') =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': type } });
 
-const connected = { connected: true, has_files: false, google_account_email: address, connected_by_member_id: '00000000-0000-7000-8000-0000000000b1', connected_at: '2026-11-10T10:00:00Z' };
-const notConnected = { connected: false, has_files: false, google_account_email: null, connected_by_member_id: null, connected_at: null };
+const connected = { connected: true, has_files: false, move: null, left_files: [], moved_from_account_email: null, google_account_email: address, connected_by_member_id: '00000000-0000-7000-8000-0000000000b1', connected_at: '2026-11-10T10:00:00Z' };
+const notConnected = { connected: false, has_files: false, move: null, left_files: [], moved_from_account_email: null, google_account_email: null, connected_by_member_id: null, connected_at: null };
 
 // The core API may still answer 501: every test runs against a stubbed fetch.
 // Who is looking is answered here unless the test serves the memberships itself.
@@ -101,10 +101,8 @@ describe('reconnecting, where one association is served', () => {
   const card = `/o/${associationId}/association`;
   const reconnect = () => screen.queryByRole('link', { name: /Підключити/ });
 
-  it.each([
-    [false, uk.storage.reconnectOrChange],
-    [true, uk.storage.reconnectSame],
-  ])('with files: %s offers the same start of the consent', async (has_files, label) => {
+  it.each([false, true])('with files: %s offers to reconnect or change the account (AC-33, AC-60)', async (has_files) => {
+    const label = uk.storage.reconnectOrChange;
     stubApi(() => json(200, { ...connected, has_files }), false, false);
     renderRoutes(card, () => <></>);
     const link = await screen.findByRole('link', { name: label });
@@ -156,22 +154,26 @@ describe('StorageCallback (AC-27, AC-28b)', () => {
     expect(screen.queryByText(/Сховище документів:/)).not.toBeInTheDocument();
   });
 
-  it('tells why another account was refused while the files exist: names the connected account, says the files stay, links back to the card (AC-27b)', async () => {
+  it('says that only the old or the new account can be connected during a move (AC-68)', async () => {
     stubApi((_url, init) =>
       init?.method === 'POST'
-        ? json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'identity.storage_has_files', detail: 'the storage already holds files' }, 'application/problem+json')
+        ? json(409, { type: 'about:blank', title: 'Conflict', status: 409, code: 'identity.storage_move_running', detail: 'x' }, 'application/problem+json')
         : json(200, connected),
     );
     renderRoutes('/storage/callback', () => <StorageCallback associationId={associationId} code="auth-code" state="auth-state" />);
-    const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent(address);
-    expect(alert).toHaveTextContent('файли');
-    expect(alert).toHaveTextContent('залиша');
-    expect(alert).not.toHaveTextContent('the storage already holds files');
-    expect(alert).not.toHaveTextContent('Conflict');
-    expect(screen.queryByText('Підключення сховища не завершено: запит відхилено. Почніть підключення спочатку з картки ОСББ.')).not.toBeInTheDocument();
-    const back = screen.getByRole('link', { name: 'До картки ОСББ' });
-    expect(back.getAttribute('href')).toBe(`/o/${associationId}/association`);
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.storage.move.running);
+    expect(screen.getByRole('link', { name: uk.storage.callbackToCard })).toHaveAttribute('href', `/o/${associationId}/association`);
+  });
+
+  it.each([
+    ['one association: the storage tab of the settings', false, `/o/${associationId}/settings`, { tab: 'storage' }],
+    ['a hosted installation, which has no such tab: the card', true, `/o/${associationId}/association`, {}],
+  ])('leads a proposal started on the card to %s (AC-60)', async (_, hosted, pathname, search) => {
+    const proposed = { ...connected, has_files: true, move: { state: 'proposed', problem: null, google_account_email: 'new@example.test', files_total: 1, bytes_total: 1, files_copied: 0, bytes_copied: 0, unreadable_files: [] } };
+    stubApi((_url, init) => json(init?.method === 'POST' ? 201 : 200, proposed), false, hosted);
+    const router = renderRoutes('/storage/callback', () => <StorageCallback associationId={associationId} code="c" state="s" />);
+    await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
+    expect(router.state.location.search).toEqual(search);
   });
 });
 

@@ -197,7 +197,8 @@ describe('the texts of a sample (AC-122)', () => {
     fireEvent.change(input(t.kind), { target: { value: 'акта' } });
     await press('{номер_акта}');
     expect(text('motion')).toHaveValue('Оплатити {номер_акта}.');
-    await waitFor(() => expect(text('motion')).toHaveFocus());
+    // The caret moves a frame later: the focus is already there.
+    await waitFor(() => expect(text('motion').selectionStart).toBe('Оплатити {номер_акта}'.length));
     await press('{доповідач}');
     expect(text('motion').value).toContain('{доповідач}');
     await waitFor(() => expect(text('motion').selectionStart).toBe('Оплатити {номер_акта}{доповідач}'.length));

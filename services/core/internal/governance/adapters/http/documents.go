@@ -92,6 +92,8 @@ func (h *Handler) UploadDocument(ctx context.Context, req gen.UploadDocumentRequ
 		switch de.Code {
 		case domain.CodeDocumentSuperseded:
 			return gen.UploadDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+		case domain.CodeStorageMoving:
+			return gen.UploadDocument409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
 		case domain.CodeStorageUnavailable:
 			return gen.UploadDocument503ApplicationProblemPlusJSONResponse{
 				StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),
@@ -125,6 +127,9 @@ func (h *Handler) DeleteDocument(ctx context.Context, req gen.DeleteDocumentRequ
 			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code),
 			Detail: ptr("Документ використовується в протоколі, у шаблоні рішень або в даних фонду ОСББ, тому його не можна видалити."),
 		}, nil
+	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageMoving {
+		return gen.DeleteDocument409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
 	}
 	if err != nil {
 		return nil, err
@@ -267,6 +272,8 @@ func (h *Handler) SplitDocument(ctx context.Context, req gen.SplitDocumentReques
 		switch de.Code {
 		case domain.CodeDocumentSuperseded, domain.CodeDocumentCardConflict:
 			return gen.SplitDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
+		case domain.CodeStorageMoving:
+			return gen.SplitDocument409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
 		case domain.CodeDocumentNotSplittable:
 			return conflict("Цей файл не можна розділити. Завантажте документи окремо"), nil
 		case domain.CodeDocumentInUse:

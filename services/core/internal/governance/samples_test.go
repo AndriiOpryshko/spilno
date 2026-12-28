@@ -319,8 +319,8 @@ func TestLayoutMigrationsKeepTheVoteAndTheSample(t *testing.T) {
 	if err != nil {
 		t.Fatalf("goose provider: %v", err)
 	}
-	if _, err := provider.DownTo(ctx, 74); err != nil {
-		t.Fatalf("down to 74: %v", err)
+	if _, err := provider.DownTo(ctx, 76); err != nil {
+		t.Fatalf("down to 76: %v", err)
 	}
 	if _, err := provider.Up(ctx); err != nil {
 		t.Fatalf("up: %v", err)

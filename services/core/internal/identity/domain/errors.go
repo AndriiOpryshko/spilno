@@ -31,7 +31,9 @@ const (
 	CodeAssociationDisabled         = "identity.association_disabled"
 	CodeTermEnded                   = "identity.term_ended"
 	CodeStorageAccountPersonal      = "identity.storage_account_personal"
-	CodeStorageHasFiles             = "identity.storage_has_files"
+	CodeStorageMoveRunning          = "identity.storage_move_running"
+	CodeStorageMoveChanged          = "identity.storage_move_changed"
+	CodeStorageMoveNotFound         = "identity.storage_move_not_found"
 	CodeSessionRequired             = "identity.session_required"
 	// Repo ADR 0007, one association per installation.
 	CodeHostedOnly = "identity.hosted_only"
@@ -83,7 +85,9 @@ var ErrorRegistry = []ErrorDef{
 	{CodeAssociationDisabled, http.StatusForbidden},
 	{CodeTermEnded, http.StatusConflict},
 	{CodeStorageAccountPersonal, http.StatusConflict},
-	{CodeStorageHasFiles, http.StatusConflict},
+	{CodeStorageMoveRunning, http.StatusConflict},
+	{CodeStorageMoveChanged, http.StatusConflict},
+	{CodeStorageMoveNotFound, http.StatusNotFound},
 	{CodeSessionRequired, http.StatusUnauthorized},
 	{CodeHostedOnly, http.StatusNotFound},
 	{CodeBoardOnly, http.StatusForbidden},

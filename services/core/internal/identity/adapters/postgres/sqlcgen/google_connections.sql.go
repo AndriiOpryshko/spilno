@@ -32,7 +32,7 @@ func (q *Queries) GetAccountEmail(ctx context.Context, id pgtype.UUID) (string, 
 }
 
 const getGoogleConnection = `-- name: GetGoogleConnection :one
-SELECT id, association_id, google_account_email, refresh_token_ciphertext, refresh_token_nonce, encryption_key_id, scopes, drive_root_folder_id, authorized_by_account_id, created_at FROM google_connections WHERE association_id = $1
+SELECT id, association_id, google_account_email, refresh_token_ciphertext, refresh_token_nonce, encryption_key_id, scopes, drive_root_folder_id, authorized_by_account_id, created_at, moved_from_account_email FROM google_connections WHERE association_id = $1
 `
 
 func (q *Queries) GetGoogleConnection(ctx context.Context, associationID pgtype.UUID) (GoogleConnection, error) {
@@ -49,6 +49,7 @@ func (q *Queries) GetGoogleConnection(ctx context.Context, associationID pgtype.
 		&i.DriveRootFolderID,
 		&i.AuthorizedByAccountID,
 		&i.CreatedAt,
+		&i.MovedFromAccountEmail,
 	)
 	return i, err
 }
@@ -56,10 +57,10 @@ func (q *Queries) GetGoogleConnection(ctx context.Context, associationID pgtype.
 const insertGoogleConnection = `-- name: InsertGoogleConnection :exec
 INSERT INTO google_connections (
     id, association_id, google_account_email, refresh_token_ciphertext, refresh_token_nonce,
-    encryption_key_id, scopes, drive_root_folder_id, authorized_by_account_id
+    encryption_key_id, scopes, drive_root_folder_id, authorized_by_account_id, moved_from_account_email
 ) VALUES (
     $1, $2, $3, $4, $5,
-    $6, $7, $8, $9
+    $6, $7, $8, $9, $10
 )
 `
 
@@ -73,6 +74,7 @@ type InsertGoogleConnectionParams struct {
 	Scopes                 string
 	DriveRootFolderID      pgtype.Text
 	AuthorizedByAccountID  pgtype.UUID
+	MovedFromAccountEmail  pgtype.Text
 }
 
 func (q *Queries) InsertGoogleConnection(ctx context.Context, arg InsertGoogleConnectionParams) error {
@@ -86,6 +88,7 @@ func (q *Queries) InsertGoogleConnection(ctx context.Context, arg InsertGoogleCo
 		arg.Scopes,
 		arg.DriveRootFolderID,
 		arg.AuthorizedByAccountID,
+		arg.MovedFromAccountEmail,
 	)
 	return err
 }

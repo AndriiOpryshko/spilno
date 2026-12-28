@@ -61,8 +61,13 @@ func (h *Handler) SaveDecisionTemplate(ctx context.Context, req gen.SaveDecision
 			ValidationFailedApplicationProblemPlusJSONResponse: validationFailed(fields.Fields...),
 		}, nil
 	}
-	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeTemplateConflict {
-		return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(templateConflict()), nil
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		switch de.Code {
+		case domain.CodeTemplateConflict:
+			return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(templateConflict()), nil
+		case domain.CodeStorageMoving:
+			return gen.SaveDecisionTemplate409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -75,10 +80,19 @@ func (h *Handler) DeleteDecisionTemplate(ctx context.Context, req gen.DeleteDeci
 	if errors.Is(err, domain.ErrTemplateNotFound) {
 		return gen.DeleteDecisionTemplate404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: templateNotFound(req.TemplateId)}, nil
 	}
-	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeTemplateConflict {
-		return gen.DeleteDecisionTemplate409ApplicationProblemPlusJSONResponse{
-			TemplateConflictApplicationProblemPlusJSONResponse: templateConflict(),
-		}, nil
+	if de, ok := errors.AsType[*domain.DomainError](err); ok {
+		var refused gen.TemplateConflictApplicationProblemPlusJSONResponse
+		switch de.Code {
+		case domain.CodeTemplateConflict:
+			refused = templateConflict()
+		case domain.CodeStorageMoving:
+			refused = gen.TemplateConflictApplicationProblemPlusJSONResponse(storageMovingProblem())
+		}
+		if refused.Status != 0 {
+			return gen.DeleteDecisionTemplate409ApplicationProblemPlusJSONResponse{
+				TemplateConflictApplicationProblemPlusJSONResponse: refused,
+			}, nil
+		}
 	}
 	if err != nil {
 		return nil, err

@@ -439,6 +439,7 @@ describe('saving', () => {
   it.each([
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
     [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+    [409, 'governance.storage_moving', uk.storage.moving],
   ])('says why the original was not kept (%s) and tries again', async (status, code, words) => {
     answers['/example-files'] = (_, n) => (n === 1 ? problem(status, code) : json(201, file('f1')));
     open();
@@ -500,6 +501,25 @@ describe('in the lists', () => {
     open(() => <DecisionTemplates associationId={id} />);
     fireEvent.click(await screen.findByRole('button', { name: uk.decisionTemplates.deleteLabel('Дах') }));
     expect(screen.getByRole('dialog')).toHaveTextContent(t.original.trash);
+  });
+
+  it.each([
+    ['a sample', () => <DecisionTemplates associationId={id} />, uk.decisionTemplates.editLabel('Дах'), uk.decisionTemplates.deleteLabel('Дах'), '/decision-templates/t1'],
+    ['a layout', () => <ProtocolLayouts associationId={id} />, uk.protocolLayouts.editLabel('Наш'), uk.protocolLayouts.deleteLabel('Наш'), '/protocol-layouts/l1'],
+  ])('says that the files are being moved when %s cannot lose its original', async (_, element, edit, remove, path) => {
+    templates = [template];
+    layouts = [layout];
+    answers[path] = () => problem(409, 'governance.storage_moving');
+    open(element);
+    fireEvent.click(await screen.findByRole('button', { name: remove }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: uk.confirmDelete.confirm }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent(uk.storage.moving);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: uk.confirmDelete.cancel }));
+    press(edit);
+    press(t.original.remove);
+    press(uk.decisionTemplates.save);
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.storage.moving);
+    expect(screen.getByText(t.original.removing)).toBeInTheDocument();
   });
 
   it('gives the ревізор the original and no way in', async () => {

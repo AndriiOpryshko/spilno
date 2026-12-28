@@ -10,5 +10,6 @@ import type { Problem } from './problem';
 
 /**
  * Somebody else changed the template (`governance.template_conflict`, AC-90).
+ * `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a deletion that would send an original to the trash is refused.
  */
 export type TemplateConflictResponse = Problem;

@@ -227,6 +227,7 @@ paths:
           description: |
             `governance.template_conflict`: somebody else changed the template;
             `governance.sample_facts_unconfirmed`: as for `createDecisionTemplate` (AC-123).
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a save that would send the original to the trash is refused.
           content:
             application/problem+json:
               schema:
@@ -236,6 +237,7 @@ paths:
                   $ref: "#/components/examples/TemplateStale"
                 sample_facts_unconfirmed:
                   $ref: "#/components/examples/SampleFactsUnconfirmed"
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
         "422":
           $ref: "#/components/responses/ValidationFailed"
   /governance/associations/{association_id}/protocols/{protocol_id}/preview:
@@ -407,6 +409,9 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes.
+            Only a save that would send the original to the trash is refused.
+
             `governance.layout_conflict`: somebody else changed the layout;
 
             `governance.sample_facts_unconfirmed`: the changed body holds numbers, dates, companies or names
@@ -422,6 +427,7 @@ paths:
                   $ref: "#/components/examples/LayoutStale"
                 sample_facts_unconfirmed:
                   $ref: "#/components/examples/SampleFactsUnconfirmed"
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
         "422":
           $ref: "#/components/responses/LayoutInvalid"
     delete:
@@ -444,6 +450,7 @@ paths:
         "409":
           description: |
             `governance.layout_conflict`: somebody else changed the layout.
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes. Only a deletion that would send an original to the trash is refused.
           content:
             application/problem+json:
               schema:
@@ -451,6 +458,7 @@ paths:
               examples:
                 layout_conflict:
                   $ref: "#/components/examples/LayoutStale"
+                storage_moving: { $ref: "#/components/examples/StorageMoving" }
   /governance/associations/{association_id}/sample-previews:
     parameters:
       - $ref: "#/components/parameters/AssociationId"
@@ -732,11 +740,14 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The association has not connected its storage (`governance.drive_not_connected`).
+          description: |
+            The association has not connected its storage (`governance.drive_not_connected`).
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing changes.
           content:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+              examples: { storage_moving: { $ref: "#/components/examples/StorageMoving" } }
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
@@ -974,6 +985,8 @@ components:
             board_only:
               $ref: "#/components/examples/BoardOnly"
   examples:
+    StorageMoving:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.storage_moving, detail: "Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення" }
     SessionRequired:
       value:
         type: about:blank

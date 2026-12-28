@@ -21,7 +21,7 @@ state: in progress
 
 ## What
 
-Staged as `20261228120000` to `20261228120005`; live as `00075` to `00080`. See [data-model](../data-model.md).
+Staged as `20261228120000` to `20261228120005`; live as `00077` to `00082`. See [data-model](../data-model.md).
 
 Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 

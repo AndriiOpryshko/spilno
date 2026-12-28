@@ -221,6 +221,8 @@ func (h *Handler) KeepExampleFile(ctx context.Context, req gen.KeepExampleFileRe
 		switch de.Code {
 		case domain.CodeDriveNotConnected:
 			return gen.KeepExampleFile409ApplicationProblemPlusJSONResponse(driveNotConnectedProblem()), nil
+		case domain.CodeStorageMoving:
+			return gen.KeepExampleFile409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
 		case domain.CodeStorageUnavailable:
 			return gen.KeepExampleFile503ApplicationProblemPlusJSONResponse{StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable()}, nil
 		}

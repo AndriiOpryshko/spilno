@@ -97,6 +97,9 @@ func (h *Handler) DeleteCase(ctx context.Context, req gen.DeleteCaseRequestObjec
 			Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(de.Code), Detail: ptr("Справу або її документ використано в протоколі, у шаблоні рішень чи в даних фонду ОСББ"),
 		}, nil
 	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageMoving {
+		return gen.DeleteCase409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +137,9 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeDocumentSuperseded {
 		return gen.AddCaseDocument409ApplicationProblemPlusJSONResponse(documentConflict(de.Code)), nil
 	}
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageMoving {
+		return gen.AddCaseDocument409ApplicationProblemPlusJSONResponse(storageMovingProblem()), nil
+	}
 	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeStorageUnavailable {
 		return gen.AddCaseDocument503ApplicationProblemPlusJSONResponse{
 			StorageUnavailableApplicationProblemPlusJSONResponse: storageUnavailable(),
@@ -143,6 +149,15 @@ func (h *Handler) AddCaseDocument(ctx context.Context, req gen.AddCaseDocumentRe
 		return nil, err
 	}
 	return gen.AddCaseDocument201JSONResponse(caseDocumentToAPI(doc)), nil
+}
+
+const storageMovingDetail = "Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення."
+
+func storageMovingProblem() gen.Problem {
+	return gen.Problem{
+		Type: "about:blank", Title: "Conflict", Status: http.StatusConflict, Code: ptr(domain.CodeStorageMoving),
+		Detail: ptr(storageMovingDetail),
+	}
 }
 
 func storageUnavailable() gen.StorageUnavailableApplicationProblemPlusJSONResponse {

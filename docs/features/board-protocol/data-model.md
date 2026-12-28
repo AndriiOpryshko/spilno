@@ -529,7 +529,7 @@ Untouched: the existing `CHECK`s, `updated_at` + trigger and `DEFAULT gen_random
 |---|---|---|---|
 | `id` | UUID | PK | One row per stored file version — case documents, print copies, signed scans |
 | `drive_file_id` | VARCHAR(128) | NOT NULL, UNIQUE | |
-| `drive_revision_id` | VARCHAR(128) | NOT NULL | Head revision at upload |
+| `drive_revision_id` | VARCHAR(128) | NOT NULL | Head revision at upload; a move to another account replaces it with `drive_file_id` ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)) |
 | `sha256` | BYTEA | NOT NULL | 32 bytes, computed while streaming, compared with Drive's |
 | `size_bytes` | BIGINT | NOT NULL | ≤ 20 MB enforced in app (PRD §6) |
 | `media_type` | VARCHAR(100) | NOT NULL | Sniffed: PDF / JPEG / PNG; `.docx` only for the original of a sample (ADR-0025) |

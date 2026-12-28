@@ -98,4 +98,4 @@ migrations. The lead runs them one after another in the order 1a, 1b, 2a, 2b, 3a
 - An old number of an example never stands unmarked; a separate test at every step.
 - No text of a sample, example, protocol or answer in logs, errors, traces or metrics.
 - Drive and Gemini are never called inside a transaction; the real Gemini is never called by a test.
-- Live migrations are `00075` to `00080`; the numbers are checked again before the PR is ready.
+- Live migrations are `00077` to `00082`; the numbers are checked again before the PR is ready.

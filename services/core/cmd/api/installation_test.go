@@ -462,7 +462,8 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 		url := param.ReplaceAllStringFunc(strings.Replace(path, "{association_id}", e.id, 1), func(string) string { return uuid.NewString() })
 		for method, op := range item.Operations() {
 			seen++
-			read := method == http.MethodGet && op.OperationID != "startStorageConnection"
+			// previewSample is a POST that writes nothing: a reader runs it (AC-132).
+			read := method == http.MethodGet && op.OperationID != "startStorageConnection" || op.OperationID == "previewSample"
 			for who, c := range map[string]*http.Cookie{"auditor": auditor, "admin": admin} {
 				may := read || who == "admin" && adminMay[op.OperationID]
 				if who == "admin" && adminMay[op.OperationID] {

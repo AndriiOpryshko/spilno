@@ -35,6 +35,11 @@ export interface Protocol {
      * @nullable
      */
   number: number | null;
+  /**
+     * The picked layout; null follows the default (AC-129).
+     * @nullable
+     */
+  layout_id: string | null;
   /** @nullable */
   copied_from_protocol_id: string | null;
   created_by_member_id: string;

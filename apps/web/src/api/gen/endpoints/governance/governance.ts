@@ -48,6 +48,7 @@ import type {
   DeleteAgendaItemParams,
   DeleteDecisionTemplateParams,
   DeleteProtocolDraftParams,
+  DeleteProtocolLayoutParams,
   DocumentAmountConfirmation,
   DocumentCardConflictResponse,
   DocumentCardInput,
@@ -56,6 +57,7 @@ import type {
   GetProtocolDateChangeParams,
   ItemProposal,
   Job,
+  LayoutInvalidResponse,
   LibraryDocumentDetail,
   LibraryDocumentPage,
   LibraryDocumentUpload,
@@ -82,6 +84,9 @@ import type {
   ProtocolDateChange,
   ProtocolDateInput,
   ProtocolEditConflictResponse,
+  ProtocolLayout,
+  ProtocolLayoutInput,
+  ProtocolLayoutList,
   ProtocolMeetingInput,
   ProtocolNumberInput,
   ProtocolRenumbering,
@@ -89,9 +94,12 @@ import type {
   ProtocolRevisionInput,
   ProtocolSummaryPage,
   RegistryDecisionPage,
+  SamplePreviewRequest,
   SaveDecisionTemplateParams,
+  SaveProtocolLayoutParams,
   SearchRegistryParams,
   SessionRequiredResponse,
+  SetProtocolLayoutRequest,
   SignedCopyUpload,
   SignedProtocol,
   SlotConfirmationInput,
@@ -7612,7 +7620,849 @@ export function usePreviewProtocol<TData = Awaited<ReturnType<typeof previewProt
 
 
 
-export type startPollRoundResponse201 = {
+export type listProtocolLayoutsResponse200 = {
+  data: ProtocolLayoutList
+  status: 200
+}
+
+export type listProtocolLayoutsResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type listProtocolLayoutsResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type listProtocolLayoutsResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type listProtocolLayoutsResponseSuccess = (listProtocolLayoutsResponse200) & {
+  headers: Headers;
+};
+export type listProtocolLayoutsResponseError = (listProtocolLayoutsResponse401 | listProtocolLayoutsResponse403 | listProtocolLayoutsResponse404) & {
+  headers: Headers;
+};
+
+export const getListProtocolLayoutsUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocol-layouts`
+}
+
+/**
+ * Not paginated, at most 10.
+ * @summary Every layout of the association, oldest first, and the standard one (AC-127)
+ */
+export const listProtocolLayouts = async (associationId: string, options?: RequestInit): Promise<listProtocolLayoutsResponseSuccess> => {
+
+  const res = await fetch(getListProtocolLayoutsUrl(associationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listProtocolLayoutsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listProtocolLayoutsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: listProtocolLayoutsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listProtocolLayoutsResponseSuccess
+}
+
+
+
+
+
+export const getListProtocolLayoutsQueryKey = (associationId: string,) => {
+    return [
+    `/api/governance/associations/${associationId}/protocol-layouts`
+    ] as const;
+    }
+
+
+export const getListProtocolLayoutsQueryOptions = <TData = Awaited<ReturnType<typeof listProtocolLayouts>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProtocolLayoutsQueryKey(associationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProtocolLayouts>>> = ({ signal }) => listProtocolLayouts(associationId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProtocolLayoutsQueryResult = NonNullable<Awaited<ReturnType<typeof listProtocolLayouts>>>
+export type ListProtocolLayoutsQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }
+
+
+export function useListProtocolLayouts<TData = Awaited<ReturnType<typeof listProtocolLayouts>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProtocolLayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listProtocolLayouts>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProtocolLayouts<TData = Awaited<ReturnType<typeof listProtocolLayouts>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProtocolLayouts>>,
+          TError,
+          Awaited<ReturnType<typeof listProtocolLayouts>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProtocolLayouts<TData = Awaited<ReturnType<typeof listProtocolLayouts>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Every layout of the association, oldest first, and the standard one (AC-127)
+ */
+
+export function useListProtocolLayouts<TData = Awaited<ReturnType<typeof listProtocolLayouts>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocolLayouts>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProtocolLayoutsQueryOptions(associationId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type createProtocolLayoutResponse201 = {
+  data: ProtocolLayout
+  status: 201
+}
+
+export type createProtocolLayoutResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type createProtocolLayoutResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type createProtocolLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type createProtocolLayoutResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type createProtocolLayoutResponse422 = {
+  data: LayoutInvalidResponse
+  status: 422
+}
+
+export type createProtocolLayoutResponseSuccess = (createProtocolLayoutResponse201) & {
+  headers: Headers;
+};
+export type createProtocolLayoutResponseError = (createProtocolLayoutResponse401 | createProtocolLayoutResponse403 | createProtocolLayoutResponse404 | createProtocolLayoutResponse409 | createProtocolLayoutResponse422) & {
+  headers: Headers;
+};
+
+export const getCreateProtocolLayoutUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocol-layouts`
+}
+
+/**
+ * With `is_default` it replaces the default of the association.
+ * @summary Add a layout (AC-127, AC-128)
+ */
+export const createProtocolLayout = async (associationId: string,
+    protocolLayoutInput: ProtocolLayoutInput, options?: RequestInit): Promise<createProtocolLayoutResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCreateProtocolLayoutUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolLayoutInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: createProtocolLayoutResponseError['data'], status?: number} = new globalThis.Error();
+    const data : createProtocolLayoutResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: createProtocolLayoutResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createProtocolLayoutResponseSuccess
+}
+
+
+
+
+
+export const getCreateProtocolLayoutMutationKey = () => ['createProtocolLayout'] as const;
+
+export const getCreateProtocolLayoutMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProtocolLayout>>, TError,CreateProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof createProtocolLayout>>, TError,CreateProtocolLayoutMutationVariables, TContext> => {
+
+const mutationKey = getCreateProtocolLayoutMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createProtocolLayout>>, CreateProtocolLayoutMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  createProtocolLayout(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateProtocolLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof createProtocolLayout>>>
+    export type CreateProtocolLayoutMutationBody = ProtocolLayoutInput
+    export type CreateProtocolLayoutMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number }
+    export type CreateProtocolLayoutMutationVariables = {associationId: string;data: ProtocolLayoutInput}
+
+    /**
+ * @summary Add a layout (AC-127, AC-128)
+ */
+export const useCreateProtocolLayout = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createProtocolLayout>>, TError,CreateProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof createProtocolLayout>>,
+        TError,
+        CreateProtocolLayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateProtocolLayoutMutationOptions(options), queryClient);
+    }
+    export type saveProtocolLayoutResponse200 = {
+  data: ProtocolLayout
+  status: 200
+}
+
+export type saveProtocolLayoutResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type saveProtocolLayoutResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type saveProtocolLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type saveProtocolLayoutResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type saveProtocolLayoutResponse422 = {
+  data: LayoutInvalidResponse
+  status: 422
+}
+
+export type saveProtocolLayoutResponseSuccess = (saveProtocolLayoutResponse200) & {
+  headers: Headers;
+};
+export type saveProtocolLayoutResponseError = (saveProtocolLayoutResponse401 | saveProtocolLayoutResponse403 | saveProtocolLayoutResponse404 | saveProtocolLayoutResponse409 | saveProtocolLayoutResponse422) & {
+  headers: Headers;
+};
+
+export const getSaveProtocolLayoutUrl = (associationId: string,
+    layoutId: string,
+    params: SaveProtocolLayoutParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocol-layouts/${layoutId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocol-layouts/${layoutId}`
+}
+
+/**
+ * A protocol whose vote has started keeps the text the vote started with (AC-130). With `is_default` the layout
+ * that was the default gets a new revision. A save that changes nothing keeps the revision.
+ * @summary Change a layout or make it the default (AC-127–AC-130)
+ */
+export const saveProtocolLayout = async (associationId: string,
+    layoutId: string,
+    protocolLayoutInput: ProtocolLayoutInput,
+    params: SaveProtocolLayoutParams, options?: RequestInit): Promise<saveProtocolLayoutResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSaveProtocolLayoutUrl(associationId,layoutId,params),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolLayoutInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: saveProtocolLayoutResponseError['data'], status?: number} = new globalThis.Error();
+    const data : saveProtocolLayoutResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: saveProtocolLayoutResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as saveProtocolLayoutResponseSuccess
+}
+
+
+
+
+
+export const getSaveProtocolLayoutMutationKey = () => ['saveProtocolLayout'] as const;
+
+export const getSaveProtocolLayoutMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveProtocolLayout>>, TError,SaveProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof saveProtocolLayout>>, TError,SaveProtocolLayoutMutationVariables, TContext> => {
+
+const mutationKey = getSaveProtocolLayoutMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveProtocolLayout>>, SaveProtocolLayoutMutationVariables> = (props) => {
+          const {associationId,layoutId,data,params} = props ?? {};
+
+          return  saveProtocolLayout(associationId,layoutId,data,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveProtocolLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof saveProtocolLayout>>>
+    export type SaveProtocolLayoutMutationBody = ProtocolLayoutInput
+    export type SaveProtocolLayoutMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number }
+    export type SaveProtocolLayoutMutationVariables = {associationId: string;layoutId: string;data: ProtocolLayoutInput;params: SaveProtocolLayoutParams}
+
+    /**
+ * @summary Change a layout or make it the default (AC-127–AC-130)
+ */
+export const useSaveProtocolLayout = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveProtocolLayout>>, TError,SaveProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof saveProtocolLayout>>,
+        TError,
+        SaveProtocolLayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveProtocolLayoutMutationOptions(options), queryClient);
+    }
+    export type deleteProtocolLayoutResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteProtocolLayoutResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type deleteProtocolLayoutResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type deleteProtocolLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type deleteProtocolLayoutResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type deleteProtocolLayoutResponseSuccess = (deleteProtocolLayoutResponse204) & {
+  headers: Headers;
+};
+export type deleteProtocolLayoutResponseError = (deleteProtocolLayoutResponse401 | deleteProtocolLayoutResponse403 | deleteProtocolLayoutResponse404 | deleteProtocolLayoutResponse409) & {
+  headers: Headers;
+};
+
+export const getDeleteProtocolLayoutUrl = (associationId: string,
+    layoutId: string,
+    params: DeleteProtocolLayoutParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocol-layouts/${layoutId}?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocol-layouts/${layoutId}`
+}
+
+/**
+ * Protocols that picked it follow the default again; a started vote keeps its text.
+ * @summary Delete a layout (AC-129)
+ */
+export const deleteProtocolLayout = async (associationId: string,
+    layoutId: string,
+    params: DeleteProtocolLayoutParams, options?: RequestInit): Promise<deleteProtocolLayoutResponseSuccess> => {
+
+  const res = await fetch(getDeleteProtocolLayoutUrl(associationId,layoutId,params),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: deleteProtocolLayoutResponseError['data'], status?: number} = new globalThis.Error();
+    const data : deleteProtocolLayoutResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: deleteProtocolLayoutResponseSuccess['data'] = body ? JSON.parse(body) : undefined
+  return { data, status: res.status, headers: res.headers } as deleteProtocolLayoutResponseSuccess
+}
+
+
+
+
+
+export const getDeleteProtocolLayoutMutationKey = () => ['deleteProtocolLayout'] as const;
+
+export const getDeleteProtocolLayoutMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolLayout>>, TError,DeleteProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolLayout>>, TError,DeleteProtocolLayoutMutationVariables, TContext> => {
+
+const mutationKey = getDeleteProtocolLayoutMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteProtocolLayout>>, DeleteProtocolLayoutMutationVariables> = (props) => {
+          const {associationId,layoutId,params} = props ?? {};
+
+          return  deleteProtocolLayout(associationId,layoutId,params,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteProtocolLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof deleteProtocolLayout>>>
+
+    export type DeleteProtocolLayoutMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type DeleteProtocolLayoutMutationVariables = {associationId: string;layoutId: string;params: DeleteProtocolLayoutParams}
+
+    /**
+ * @summary Delete a layout (AC-129)
+ */
+export const useDeleteProtocolLayout = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteProtocolLayout>>, TError,DeleteProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof deleteProtocolLayout>>,
+        TError,
+        DeleteProtocolLayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDeleteProtocolLayoutMutationOptions(options), queryClient);
+    }
+    export type previewSampleResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type previewSampleResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type previewSampleResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type previewSampleResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type previewSampleResponse422 = {
+  data: LayoutInvalidResponse
+  status: 422
+}
+
+export type previewSampleResponseSuccess = (previewSampleResponse200) & {
+  headers: Headers;
+};
+export type previewSampleResponseError = (previewSampleResponse401 | previewSampleResponse403 | previewSampleResponse404 | previewSampleResponse422) & {
+  headers: Headers;
+};
+
+export const getPreviewSampleUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/sample-previews`
+}
+
+/**
+ * A PDF with the association's requisites and board and invented items; variables of a sample stay visible.
+ * Nothing is stored or sent to Google. The ревізор may ask for it too.
+ * @summary Show an unsaved sample or layout inside a whole protocol (AC-122, AC-127)
+ */
+export const previewSample = async (associationId: string,
+    samplePreviewRequest: SamplePreviewRequest, options?: RequestInit): Promise<previewSampleResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getPreviewSampleUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(samplePreviewRequest)
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: previewSampleResponseError['data'], status?: number} = new globalThis.Error();
+    const data : previewSampleResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: previewSampleResponseSuccess['data'] = body as previewSampleResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as previewSampleResponseSuccess
+}
+
+
+
+
+
+export const getPreviewSampleMutationKey = () => ['previewSample'] as const;
+
+export const getPreviewSampleMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSample>>, TError,PreviewSampleMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof previewSample>>, TError,PreviewSampleMutationVariables, TContext> => {
+
+const mutationKey = getPreviewSampleMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewSample>>, PreviewSampleMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  previewSample(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewSampleMutationResult = NonNullable<Awaited<ReturnType<typeof previewSample>>>
+    export type PreviewSampleMutationBody = SamplePreviewRequest
+    export type PreviewSampleMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | LayoutInvalidResponse; status?: number }
+    export type PreviewSampleMutationVariables = {associationId: string;data: SamplePreviewRequest}
+
+    /**
+ * @summary Show an unsaved sample or layout inside a whole protocol (AC-122, AC-127)
+ */
+export const usePreviewSample = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | LayoutInvalidResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewSample>>, TError,PreviewSampleMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof previewSample>>,
+        TError,
+        PreviewSampleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewSampleMutationOptions(options), queryClient);
+    }
+    export type setProtocolLayoutResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type setProtocolLayoutResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type setProtocolLayoutResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type setProtocolLayoutResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setProtocolLayoutResponse409 = {
+  data: ProtocolEditConflictResponse
+  status: 409
+}
+
+export type setProtocolLayoutResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type setProtocolLayoutResponseSuccess = (setProtocolLayoutResponse200) & {
+  headers: Headers;
+};
+export type setProtocolLayoutResponseError = (setProtocolLayoutResponse401 | setProtocolLayoutResponse403 | setProtocolLayoutResponse404 | setProtocolLayoutResponse409 | setProtocolLayoutResponse422) & {
+  headers: Headers;
+};
+
+export const getSetProtocolLayoutUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/layout`
+}
+
+/**
+ * @summary Pick the layout of a чернетка, or let it follow the default (AC-129)
+ */
+export const setProtocolLayout = async (associationId: string,
+    protocolId: string,
+    setProtocolLayoutRequest: SetProtocolLayoutRequest, options?: RequestInit): Promise<setProtocolLayoutResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSetProtocolLayoutUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(setProtocolLayoutRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: setProtocolLayoutResponseError['data'], status?: number} = new globalThis.Error();
+    const data : setProtocolLayoutResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: setProtocolLayoutResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setProtocolLayoutResponseSuccess
+}
+
+
+
+
+
+export const getSetProtocolLayoutMutationKey = () => ['setProtocolLayout'] as const;
+
+export const getSetProtocolLayoutMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolLayout>>, TError,SetProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof setProtocolLayout>>, TError,SetProtocolLayoutMutationVariables, TContext> => {
+
+const mutationKey = getSetProtocolLayoutMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setProtocolLayout>>, SetProtocolLayoutMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  setProtocolLayout(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetProtocolLayoutMutationResult = NonNullable<Awaited<ReturnType<typeof setProtocolLayout>>>
+    export type SetProtocolLayoutMutationBody = SetProtocolLayoutRequest
+    export type SetProtocolLayoutMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number }
+    export type SetProtocolLayoutMutationVariables = {associationId: string;protocolId: string;data: SetProtocolLayoutRequest}
+
+    /**
+ * @summary Pick the layout of a чернетка, or let it follow the default (AC-129)
+ */
+export const useSetProtocolLayout = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolLayout>>, TError,SetProtocolLayoutMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setProtocolLayout>>,
+        TError,
+        SetProtocolLayoutMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetProtocolLayoutMutationOptions(options), queryClient);
+    }
+    export type startPollRoundResponse201 = {
   data: Protocol
   status: 201
 }

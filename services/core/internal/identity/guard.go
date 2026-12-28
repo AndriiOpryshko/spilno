@@ -189,7 +189,7 @@ func (m *Module) serveAssociation(w http.ResponseWriter, r *http.Request, next h
 }
 
 // namedOperations are the operations the decision table tells apart, by method and route: the three a disabled
-// association still serves and the eight the admin off the board may run.
+// association still serves, the eight the admin off the board may run and the POST that only reads.
 var namedOperations = map[string]string{
 	"POST /governance/associations/{association_id}/board-members":                   "createBoardMember",
 	"PUT /governance/associations/{association_id}/board-members/{board_member_id}":  "updateBoardMember",
@@ -202,6 +202,7 @@ var namedOperations = map[string]string{
 	"GET /governance/associations/{association_id}/registry/decisions":               "searchRegistry",
 	"GET /governance/associations/{association_id}/registry/protocols/{protocol_id}": "getSignedProtocol",
 	"GET /governance/associations/{association_id}/files/{file_id}":                  "downloadFile",
+	"POST /governance/associations/{association_id}/sample-previews":                 "previewSample",
 }
 
 // outsideIOOperations are the operations that talk to an outside service (file storage, the Google

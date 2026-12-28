@@ -81,11 +81,13 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts, history)
 	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster(), history)
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
-	polls := app.NewPollService(drafts, pdf.Printer{})
+	layoutStore := postgres.NewLayouts()
+	layouts := app.NewLayoutService(drafts, layoutStore, postgres.NewRoster(), history)
+	polls := app.NewPollService(drafts, pdf.Printer{}, layoutStore)
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
-		Templates: templates, Proposals: proposals, Polls: polls, History: history,
+		Templates: templates, Layouts: layouts, Proposals: proposals, Polls: polls, History: history,
 	}, hasStorage, access)
 	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
 	m.polls, m.history = polls, history

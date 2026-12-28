@@ -97,6 +97,7 @@ const draft = (over: Partial<Protocol> = {}, first: Partial<AgendaItem> = {}): P
   proposing_available: true,
   revision: 3,
   number: null,
+  layout_id: null,
   copied_from_protocol_id: null,
   created_by_member_id: memberId,
   created_at: '2027-01-09T10:00:00Z',

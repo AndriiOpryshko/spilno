@@ -63,4 +63,7 @@ export const ChangeHistoryField = {
   share_part: 'share_part',
   share_whole: 'share_whole',
   basis_document: 'basis_document',
+  layout_name: 'layout_name',
+  layout_body: 'layout_body',
+  layout_default: 'layout_default',
 } as const;

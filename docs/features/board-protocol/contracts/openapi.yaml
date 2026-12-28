@@ -1509,7 +1509,10 @@ paths:
       operationId: saveProtocolLayout
       tags: [governance]
       summary: Change a layout or make it the default (AC-127–AC-130)
-      description: A protocol whose vote has started keeps the text the vote started with (AC-130).
+      description: |
+        A protocol whose vote has started keeps the text the vote started with (AC-130). With `is_default` the layout
+        that was the default gets a new revision. A save that changes nothing keeps the revision. Typed facts are asked
+        about only when the body changes; each of `errors[]` has `pointer: /body` and `detail` the words as typed.
       parameters:
         - $ref: "#/components/parameters/TemplateRevision"
       requestBody:
@@ -2694,7 +2697,7 @@ components:
     LayoutLimitReached:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_limit_reached, detail: "Вже є 10 виглядів. Видаліть непотрібний, щоб додати новий." }
     SampleFactsUnconfirmed:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.sample_facts_unconfirmed, detail: "У тексті є числа, дати або назви. Перевірте, чи мають вони бути в кожному протоколі.", errors: [{ pointer: /decision, detail: "1 234,00" }] }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.sample_facts_unconfirmed, detail: "У тексті є числа, дати або назви. Перевірте, чи мають вони бути в кожному протоколі.", errors: [{ pointer: /body, detail: "1 234,00" }] }
     LayoutInvalid:
       value: { type: about:blank, title: Validation failed, status: 422, code: governance.layout_invalid, detail: "У тексті бракує обов’язкових частин.", errors: [{ pointer: /body, detail: "missing {підписи}" }] }
     ExampleInvalid:

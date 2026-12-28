@@ -78,6 +78,7 @@ const empty: Protocol = {
   proposing_available: false,
   revision: 1,
   number: null,
+  layout_id: null,
   copied_from_protocol_id: null,
   created_by_member_id: memberId,
   created_at: '2027-01-09T10:00:00Z',

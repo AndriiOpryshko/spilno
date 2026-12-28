@@ -279,9 +279,8 @@ func (l Layout) MarkFacts() {
 	}
 }
 
-// markFacts cuts the typed spans where a fact or a name stands. It is looked for in the whole line, a variable
-// standing as «|», so one that crosses bold is found too.
-func (l *LayoutLine) markFacts() {
+// typed is the whole typed line, a variable standing as «|», so that what crosses bold is found too.
+func (l LayoutLine) typed() string {
 	var whole strings.Builder
 	for _, s := range l.Spans {
 		if s.Var != "" {
@@ -289,8 +288,14 @@ func (l *LayoutLine) markFacts() {
 		}
 		whole.WriteString(s.Text)
 	}
-	marked := make([]bool, whole.Len())
-	for _, at := range TypedPlaces(whole.String()) {
+	return whole.String()
+}
+
+// markFacts cuts the typed spans where a fact or a name stands.
+func (l *LayoutLine) markFacts() {
+	whole := l.typed()
+	marked := make([]bool, len(whole))
+	for _, at := range TypedPlaces(whole) {
 		for i := at[0]; i < at[1]; i++ {
 			marked[i] = true
 		}

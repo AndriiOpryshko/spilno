@@ -16,7 +16,7 @@ WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id)
   AND revision = sqlc.arg(expected_revision) AND state = sqlc.arg(expected_state);
 
 -- name: GetProtocol :one
-SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
+SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, layout_id
 FROM protocols
 WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);
 
@@ -26,7 +26,7 @@ SELECT id FROM meetings WHERE association_id = sqlc.arg(association_id) AND id =
 
 -- name: GetOpenProtocolForMeeting :one
 -- Served by uq_protocols_meeting_not_withdrawn (AC-03c).
-SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
+SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, layout_id
 FROM protocols
 WHERE association_id = sqlc.arg(association_id) AND meeting_id = sqlc.arg(meeting_id) AND state <> 'withdrawn';
 
@@ -175,3 +175,8 @@ WHERE p.association_id = sqlc.arg(association_id) AND p.number IS NOT NULL;
 -- name: ClearProtocolNumbers :exec
 UPDATE protocols SET number = NULL
 WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: SetProtocolLayout :exec
+-- Runs after UpdateProtocolAtRevision has guarded the draft.
+UPDATE protocols SET layout_id = sqlc.narg(layout_id)
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);

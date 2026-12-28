@@ -2770,6 +2770,170 @@ paths:
                 transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
                 settings_missing: { $ref: "#/components/examples/SettingsMissing" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
+  /governance/associations/{association_id}/protocol-layouts:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    get:
+      operationId: listProtocolLayouts
+      tags: [governance]
+      summary: Every layout of the association, oldest first, and the standard one (AC-127)
+      description: Not paginated, at most 10.
+      responses:
+        "200":
+          description: The layouts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolLayoutList" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      operationId: createProtocolLayout
+      tags: [governance]
+      summary: Add a layout (AC-127, AC-128)
+      description: With `is_default` it replaces the default of the association.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolLayoutInput" }
+            examples: { body: { $ref: "#/components/examples/ProtocolLayoutInput" } }
+      responses:
+        "201":
+          description: The layout.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolLayout" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.layout_limit_reached`: there are 10 already;
+            `governance.sample_facts_unconfirmed`: the text holds numbers, dates, companies or names typed as text;
+            `errors[]` holds each, `detail` the words as typed. Send again with `facts_confirmed: true` (AC-123).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                layout_limit_reached: { $ref: "#/components/examples/LayoutLimitReached" }
+                sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
+        "422": { $ref: "#/components/responses/LayoutInvalid" }
+  /governance/associations/{association_id}/protocol-layouts/{layout_id}:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/LayoutId"
+    put:
+      operationId: saveProtocolLayout
+      tags: [governance]
+      summary: Change a layout or make it the default (AC-127–AC-130)
+      description: |
+        A protocol whose vote has started keeps the text the vote started with (AC-130). With `is_default` the layout
+        that was the default gets a new revision. A save that changes nothing keeps the revision.
+      parameters:
+        - $ref: "#/components/parameters/TemplateRevision"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolLayoutInput" }
+            examples: { body: { $ref: "#/components/examples/ProtocolLayoutInput" } }
+      responses:
+        "200":
+          description: The changed layout.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolLayout" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.layout_conflict`: somebody else changed the layout;
+            `governance.sample_facts_unconfirmed`: the changed body holds numbers, dates, companies or names typed as
+            text; `errors[]` holds each. Send again with `facts_confirmed: true` (AC-123).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                layout_conflict: { $ref: "#/components/examples/LayoutStale" }
+                sample_facts_unconfirmed: { $ref: "#/components/examples/SampleFactsUnconfirmed" }
+        "422": { $ref: "#/components/responses/LayoutInvalid" }
+    delete:
+      operationId: deleteProtocolLayout
+      tags: [governance]
+      summary: Delete a layout (AC-129)
+      description: Protocols that picked it follow the default again; a started vote keeps its text.
+      parameters:
+        - $ref: "#/components/parameters/TemplateRevision"
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.layout_conflict`: somebody else changed the layout.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                layout_conflict: { $ref: "#/components/examples/LayoutStale" }
+  /governance/associations/{association_id}/sample-previews:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    post:
+      operationId: previewSample
+      tags: [governance]
+      summary: Show an unsaved sample or layout inside a whole protocol (AC-122, AC-127)
+      description: |
+        A PDF with the association's requisites and board and invented items; variables of a sample stay visible.
+        Nothing is stored or sent to Google. The ревізор may ask for it too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SamplePreviewRequest" }
+            examples: { body: { $ref: "#/components/examples/SamplePreviewRequest" } }
+      responses:
+        "200":
+          description: The pages.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, const: no-store }
+          content:
+            application/pdf:
+              schema: { type: string, contentMediaType: application/pdf }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/LayoutInvalid" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/layout:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+    put:
+      operationId: setProtocolLayout
+      tags: [governance]
+      summary: Pick the layout of a чернетка, or let it follow the default (AC-129)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SetProtocolLayoutRequest" }
+            example: { protocol_revision: 8, layout_id: null }
+      responses:
+        "200":
+          description: The protocol.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Protocol" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/ProtocolEditConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -3265,6 +3429,11 @@ components:
       required: true
       description: The revision the person saw.
       schema: { type: integer, format: int32, minimum: 1 }
+    LayoutId:
+      name: layout_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     SlotId:
       name: slot_id
       in: path
@@ -3282,6 +3451,14 @@ components:
       schema: { type: integer, format: int64, minimum: 1 }
 
   responses:
+    LayoutInvalid:
+      description: |
+        `governance.layout_invalid`: a required part is missing, or a variable is unknown, doubled or misplaced; `errors[]`
+        names every reason (AC-128). A broken field has no code.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples: { layout_invalid: { $ref: "#/components/examples/LayoutInvalid" } }
     UahEquivalentConflict:
       description: |
         `finance.equivalent_not_applicable` — the contract is in UAH; `finance.equivalent_out_of_range` — the
@@ -3743,6 +3920,22 @@ components:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_not_splittable, detail: Цей файл не можна розділити. Завантажте документи окремо }
     DocumentInText:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.document_in_text, detail: У тексті рішення є значення з цього документа }
+    ProtocolLayoutInput:
+      value:
+        name: Наш вигляд
+        is_default: true
+        facts_confirmed: false
+        body: ">>**{назва_осбб}**<<\n>>{реквізити}<<\n\n>>**ПРОТОКОЛ {номер_протоколу}**<<\n\nДата засідання: {дата_засідання}\n\n**Присутні:**\n{список_присутніх}\n\n**Порядок денний:**\n{порядок_денний}\n\n{початок_питання}\n**Питання № {номер_питання}. {назва_питання}**\n\n**Розгляд:**\n{розгляд}\n\n**Запропонував:**\n{запропонував}\n\n{таблиця_голосування}\n\n**Вирішили:**\n{вирішили}\n{кінець_питання}\n\n{підписи}"
+    SamplePreviewRequest:
+      value: { layout_body: null, layout_id: null, report: "Надійшов рахунок {номер_рахунка}.", motion: "Оплатити {сума_рахунка}.", decision: "Оплатити рахунок {номер_рахунка} на суму {сума_рахунка}." }
+    LayoutStale:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_conflict, detail: "Вигляд щойно змінили. Оновіть сторінку." }
+    LayoutLimitReached:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_limit_reached, detail: "Вже є 10 виглядів. Видаліть непотрібний, щоб додати новий." }
+    SampleFactsUnconfirmed:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.sample_facts_unconfirmed, detail: "У тексті є числа, дати, назви чи імена. Перевірте, чи мають вони бути в кожному протоколі.", errors: [{ pointer: /body, detail: "1 234,00" }] }
+    LayoutInvalid:
+      value: { type: about:blank, title: Validation failed, status: 422, code: governance.layout_invalid, detail: "У тексті бракує обов’язкових частин.", errors: [{ pointer: /body, detail: "missing {підписи}" }] }
     DraftRevisionConflict:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.draft_revision_conflict, detail: Чернетку змінено, оновіть сторінку }
     ProtocolLocked:
@@ -3889,6 +4082,7 @@ components:
         state: draft
         revision: 8
         number: 14
+        layout_id: null
         copied_from_protocol_id: null
         created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
         created_at: "2026-10-27T10:00:00Z"
@@ -3971,7 +4165,7 @@ components:
     ChangeHistoryField:
       type: string
       description: The fields an entry may name, in the order they are listed in `changes`.
-      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, share_part, share_whole, basis_document]
+      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, share_part, share_whole, basis_document, layout_name, layout_body, layout_default]
     ChangeHistoryValue:
       type: object
       description: |
@@ -3988,7 +4182,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         changed_at: { type: string, format: date-time }
-        section: { type: string, enum: [association, requisites, fund, storage, settings, board, document, template] }
+        section: { type: string, enum: [association, requisites, fund, storage, settings, board, document, template, layout] }
         action: { type: string, enum: [created, changed, deleted] }
         subject:
           type: [string, "null"]
@@ -4877,6 +5071,70 @@ components:
             - $ref: "#/components/schemas/LibraryDocument"
             - type: "null"
         changed_by_member_id: { type: string, format: uuid }
+    LayoutBody:
+      description: The text of a layout with variables, `**жирний**` and `>>по центру<<` (ADR-0025).
+      type: string
+      minLength: 1
+      maxLength: 10000
+    ProtocolLayoutInput:
+      type: object
+      additionalProperties: false
+      required: [name, body, is_default, facts_confirmed]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        body: { $ref: "#/components/schemas/LayoutBody" }
+        is_default: { type: boolean }
+        remove_example_file: { description: Stop keeping the original (AC-134)., type: boolean, default: false }
+        facts_confirmed: { description: The person has seen the facts typed in the text (AC-123)., type: boolean }
+    ProtocolLayout:
+      type: object
+      additionalProperties: false
+      required: [id, revision, name, body, is_default, used_by_drafts, example_file, changed_by_member_id]
+      properties:
+        id: { type: string, format: uuid }
+        revision: { type: integer, format: int32, minimum: 1 }
+        name: { type: string, maxLength: 100 }
+        body: { $ref: "#/components/schemas/LayoutBody" }
+        is_default: { type: boolean }
+        used_by_drafts: { description: Protocols being formed that picked it (AC-129)., type: integer, format: int32, minimum: 0 }
+        example_file:
+          description: The original it was made from; null when none is kept (AC-134).
+          oneOf:
+            - $ref: "#/components/schemas/FileRef"
+            - type: "null"
+        changed_by_member_id: { type: string, format: uuid }
+    ProtocolLayoutList:
+      type: object
+      additionalProperties: false
+      required: [items, standard_body]
+      properties:
+        items:
+          type: array
+          maxItems: 10
+          items: { $ref: "#/components/schemas/ProtocolLayout" }
+        standard_body: { $ref: "#/components/schemas/LayoutBody" }
+    SetProtocolLayoutRequest:
+      type: object
+      additionalProperties: false
+      required: [protocol_revision, layout_id]
+      properties:
+        protocol_revision: { type: integer, format: int32, minimum: 1 }
+        layout_id: { description: Null follows the default., type: [string, "null"], format: uuid }
+    SamplePreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [layout_body, layout_id, report, motion, decision]
+      properties:
+        layout_body: { description: An unsaved layout; null uses `layout_id`., type: [string, "null"], minLength: 1, maxLength: 10000 }
+        layout_id: { description: A saved layout; null uses the default., type: [string, "null"], format: uuid }
+        report: { $ref: "#/components/schemas/SampleText" }
+        motion: { $ref: "#/components/schemas/SampleText" }
+        decision: { $ref: "#/components/schemas/SampleText" }
+    SampleText:
+      description: A text with named variables in braces, null when there is none (ADR-0025).
+      type: [string, "null"]
+      minLength: 1
+      maxLength: 5000
     DecisionTemplateList:
       type: object
       additionalProperties: false
@@ -5287,7 +5545,7 @@ components:
       description: The protocol aggregate in its current state (draft view).
       type: object
       additionalProperties: false
-      required: [id, meeting, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, roster_in_force, agenda_items, documents, proposing_available, before_pdf, poll_rounds, print_copies, transitions]
+      required: [id, meeting, state, revision, number, layout_id, copied_from_protocol_id, created_by_member_id, created_at, roster_in_force, agenda_items, documents, proposing_available, before_pdf, poll_rounds, print_copies, transitions]
       properties:
         id: { type: string, format: uuid }
         proposing_available:
@@ -5306,6 +5564,7 @@ components:
             released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
           type: [integer, "null"]
           format: int32
+        layout_id: { description: The picked layout; null follows the default (AC-129)., type: [string, "null"], format: uuid }
         copied_from_protocol_id: { type: [string, "null"], format: uuid }
         created_by_member_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }

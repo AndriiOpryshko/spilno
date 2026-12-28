@@ -570,6 +570,7 @@ export const uk = {
       board: { created: 'Склад правління: запис додано', changed: 'Склад правління: запис змінено', deleted: 'Склад правління: запис видалено' },
       document: { created: 'Документ завантажено', changed: 'Картку документа змінено', deleted: 'Документ видалено' },
       template: { created: 'Шаблон рішення додано', changed: 'Шаблон рішення змінено', deleted: 'Шаблон рішення видалено' },
+      layout: { created: 'Вигляд протоколу додано', changed: 'Вигляд протоколу змінено', deleted: 'Вигляд протоколу видалено' },
     } satisfies Record<ChangeHistoryEntrySection, Record<ChangeHistoryEntryAction, string>>,
   },
   settings: {
@@ -1260,6 +1261,9 @@ export const historyFieldLabels: Record<ChangeHistoryField, string> = {
   share_part: templates.part,
   share_whole: templates.whole,
   basis_document: templates.basisTitle,
+  layout_name: 'Назва вигляду',
+  layout_body: 'Текст вигляду',
+  layout_default: 'За замовчуванням',
 };
 
 const kyivDay = new Intl.DateTimeFormat('en-GB', {

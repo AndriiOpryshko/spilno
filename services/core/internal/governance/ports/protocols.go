@@ -21,6 +21,7 @@ type ProtocolRecord struct {
 	CopiedFromProtocolID *uuid.UUID
 	CreatedByMemberID    uuid.UUID
 	CreatedAt            time.Time
+	LayoutID             *uuid.UUID         // picked for the draft; nil follows the default (AC-129)
 	Transitions          []TransitionRecord // oldest first
 	Items                []AgendaItemRecord // by position
 	PollRounds           []PollRoundRecord  // oldest first
@@ -165,6 +166,8 @@ type ProtocolSummary struct {
 // ProtocolRepository stores protocol aggregates on the transaction in ctx (db.InAssociation). Every
 // query also filters by the association explicitly (ADR-0015).
 type ProtocolRepository interface {
+	// SetLayout picks the layout of a draft already guarded by Save; nil follows the default.
+	SetLayout(ctx context.Context, association, id uuid.UUID, layout *uuid.UUID) error
 	// Create stores a new protocol and every row it holds.
 	Create(ctx context.Context, association uuid.UUID, p ProtocolRecord) error
 	// Get returns false when the association has no protocol with the id.

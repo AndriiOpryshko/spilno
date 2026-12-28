@@ -181,7 +181,7 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	r := v.Protocol
 	out := gen.Protocol{
 		Id: r.ID, State: gen.ProtocolState(r.State), Revision: int32(r.Revision), Number: shownNumber(r.State, r.Number),
-		CopiedFromProtocolId: r.CopiedFromProtocolID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
+		CopiedFromProtocolId: r.CopiedFromProtocolID, LayoutId: r.LayoutID, CreatedByMemberId: r.CreatedByMemberID, CreatedAt: r.CreatedAt.UTC(),
 		Meeting: gen.ProtocolMeeting{
 			Id: v.Meeting.ID, HeldAt: v.Meeting.HeldAt.UTC(), MeetingDate: openapi_types.Date{Time: v.MeetingDate},
 		},

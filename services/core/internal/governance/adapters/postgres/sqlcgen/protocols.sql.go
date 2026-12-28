@@ -70,7 +70,7 @@ func (q *Queries) DeleteProtocolDraft(ctx context.Context, arg DeleteProtocolDra
 }
 
 const getOpenProtocolForMeeting = `-- name: GetOpenProtocolForMeeting :one
-SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
+SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, layout_id
 FROM protocols
 WHERE association_id = $1 AND meeting_id = $2 AND state <> 'withdrawn'
 `
@@ -89,6 +89,7 @@ type GetOpenProtocolForMeetingRow struct {
 	CopiedFromProtocolID pgtype.UUID
 	CreatedByMemberID    pgtype.UUID
 	CreatedAt            pgtype.Timestamptz
+	LayoutID             pgtype.UUID
 }
 
 // Served by uq_protocols_meeting_not_withdrawn (AC-03c).
@@ -104,12 +105,13 @@ func (q *Queries) GetOpenProtocolForMeeting(ctx context.Context, arg GetOpenProt
 		&i.CopiedFromProtocolID,
 		&i.CreatedByMemberID,
 		&i.CreatedAt,
+		&i.LayoutID,
 	)
 	return i, err
 }
 
 const getProtocol = `-- name: GetProtocol :one
-SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
+SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at, layout_id
 FROM protocols
 WHERE association_id = $1 AND id = $2
 `
@@ -128,6 +130,7 @@ type GetProtocolRow struct {
 	CopiedFromProtocolID pgtype.UUID
 	CreatedByMemberID    pgtype.UUID
 	CreatedAt            pgtype.Timestamptz
+	LayoutID             pgtype.UUID
 }
 
 func (q *Queries) GetProtocol(ctx context.Context, arg GetProtocolParams) (GetProtocolRow, error) {
@@ -142,6 +145,7 @@ func (q *Queries) GetProtocol(ctx context.Context, arg GetProtocolParams) (GetPr
 		&i.CopiedFromProtocolID,
 		&i.CreatedByMemberID,
 		&i.CreatedAt,
+		&i.LayoutID,
 	)
 	return i, err
 }
@@ -550,6 +554,23 @@ func (q *Queries) MatchDocumentsByCard(ctx context.Context, arg MatchDocumentsBy
 		return nil, err
 	}
 	return items, nil
+}
+
+const setProtocolLayout = `-- name: SetProtocolLayout :exec
+UPDATE protocols SET layout_id = $1
+WHERE association_id = $2 AND id = $3
+`
+
+type SetProtocolLayoutParams struct {
+	LayoutID      pgtype.UUID
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+// Runs after UpdateProtocolAtRevision has guarded the draft.
+func (q *Queries) SetProtocolLayout(ctx context.Context, arg SetProtocolLayoutParams) error {
+	_, err := q.db.Exec(ctx, setProtocolLayout, arg.LayoutID, arg.AssociationID, arg.ID)
+	return err
 }
 
 const updateProtocolAtRevision = `-- name: UpdateProtocolAtRevision :execrows

@@ -558,6 +558,19 @@ type Protocol struct {
 	DriveFolderID        pgtype.Text
 	CreatedByMemberID    pgtype.UUID
 	CreatedAt            pgtype.Timestamptz
+	LayoutID             pgtype.UUID
+}
+
+type ProtocolLayout struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	Revision          int32
+	Name              string
+	Body              string
+	IsDefault         bool
+	ExampleFileID     pgtype.UUID
+	ChangedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
 }
 
 type ProtocolRegister struct {

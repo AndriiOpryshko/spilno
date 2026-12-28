@@ -24,13 +24,14 @@ var ErrPollRoundNotFound = errors.New("poll round not found")
 // PollService makes a protocol's PDFs, opens the vote, takes the votes and finishes it (ADR-0024).
 type PollService struct {
 	drafts     *DraftService
+	layouts    ports.LayoutRepository
 	printer    ports.ProtocolPrinter
 	files      ports.FilesResolver         // nil until the storage is wired
 	requisites ports.AssociationRequisites // wired by SetRequisites
 }
 
-func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter) *PollService {
-	return &PollService{drafts: drafts, printer: printer}
+func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter, layouts ports.LayoutRepository) *PollService {
+	return &PollService{drafts: drafts, printer: printer, layouts: layouts}
 }
 
 // SetFiles wires the storage the PDF goes to; call it before serving.
@@ -265,8 +266,11 @@ func (s *PollService) compose(ctx context.Context, association uuid.UUID, v Prot
 	}
 	out := domain.Printed{
 		MeetingDate: v.MeetingDate.Format(time.DateOnly), MeetingForm: settings.Settings.MeetingForm,
-		Layout: domain.StandardLayout, MarkLayout: preview,
-		Board: make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(items)),
+		MarkLayout: preview,
+		Board:      make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(items)),
+	}
+	if out.Layout, err = s.layoutOf(ctx, association, v.Protocol.LayoutID); err != nil {
+		return domain.Printed{}, err
 	}
 	if out.Association, err = s.requisites(ctx, association); err != nil {
 		return domain.Printed{}, err

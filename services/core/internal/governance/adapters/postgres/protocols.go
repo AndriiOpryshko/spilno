@@ -41,6 +41,14 @@ func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.Prot
 	return appendRows(ctx, q, association, p)
 }
 
+func (Protocols) SetLayout(ctx context.Context, association, id uuid.UUID, layout *uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.SetProtocolLayout(ctx, sqlcgen.SetProtocolLayoutParams{AssociationID: uuidOf(association), ID: uuidOf(id), LayoutID: optUUIDOf(layout)})
+}
+
 func (Protocols) HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -483,7 +491,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, root f
 func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r sqlcgen.GetOpenProtocolForMeetingRow) (ports.ProtocolRecord, error) {
 	p := ports.ProtocolRecord{
 		ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
-		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID),
+		Number: intPtr(r.Number), CopiedFromProtocolID: optUUIDPtr(r.CopiedFromProtocolID), LayoutID: optUUIDPtr(r.LayoutID),
 		CreatedByMemberID: uuid.UUID(r.CreatedByMemberID.Bytes), CreatedAt: r.CreatedAt.Time.UTC(),
 	}
 	a, pid := uuidOf(association), r.ID

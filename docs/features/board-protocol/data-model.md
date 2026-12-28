@@ -691,6 +691,8 @@ A вигляд протоколу ([ADR-0025](./adr/0025-keep-samples-and-the-la
 
 `protocols.layout_id` (UUID, NULL, FK → `protocol_layouts(id)` ON DELETE SET NULL): the layout picked for a чернетка; NULL follows the default (AC-129). `poll_rounds.frozen` gains `layout`, the text the vote started with (AC-130); absent in rounds opened before, which print with the standard layout of that time.
 
+A new default takes the revision of the one it displaces, so a form open on that one cannot take the place back. A save that changes nothing keeps the revision and writes no history. Deletion nulls `layout_id` of protocols in any state: only a чернетка, also one returned from a vote, reads it; what a vote or signature froze is untouched. A copy of a withdrawn protocol (not built yet) takes `layout_id` with the rest of the draft. The history of changes holds the name, the whole text and the default flag (section `layout`).
+
 #### `sample_compositions`
 One request to compose a sample from an example (AC-125). Counts towards the 24-hour limit shared with readings and proposals; holds no text.
 

@@ -38,6 +38,8 @@ function openEntry() {
   return router;
 }
 
+// Both tests end on the resolved location: the address changes earlier, and a load that outlives its test fails the run.
+
 // The cached list of a person whose заявка was approved meanwhile is empty: «Головна» waits for the fresh one.
 it('leads a newly accepted person into their association, not back to the заявки', async () => {
   const router = openEntry();
@@ -45,7 +47,7 @@ it('leads a newly accepted person into their association, not back to the зая
 
   accepted = true;
   fireEvent.click(await screen.findByRole('link', { name: 'Головна' }));
-  await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
+  await waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe(`/o/${association}/protocols`));
 });
 
 // The entry page stays mounted while the next one loads; the frame with «Головна» is not up yet, the address bar is.
@@ -58,7 +60,7 @@ it('decides again when the person returns to `/` before the заявки page ha
 
     accepted = true;
     void router.navigate({ to: '/' });
-    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/protocols`));
+    await waitFor(() => expect(router.state.resolvedLocation?.pathname).toBe(`/o/${association}/protocols`));
   } finally {
     delete options.loader;
   }

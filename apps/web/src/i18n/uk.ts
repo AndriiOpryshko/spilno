@@ -163,7 +163,6 @@ export const uk = {
     notPicked: 'Не вибрано',
     loadingDocument: 'Завантаження…',
     unreadableDocument: 'Не вдалося прочитати документ',
-    partialDate: 'Введіть дату повністю',
     saved: 'Дані фонду й компанії збережено',
     failed: 'Не вдалося зберегти дані фонду й компанії',
     fieldErrors: {
@@ -541,6 +540,7 @@ export const uk = {
     },
   },
   requiredNote: '* обов’язкове поле',
+  partialDate: 'Введіть дату повністю',
   settingsTabs: { association: 'ОСББ', company: 'Компанія і фонд', protocols: 'Протоколи', storage: 'Сховище' },
   settings: {
     title: 'Налаштування протоколу',

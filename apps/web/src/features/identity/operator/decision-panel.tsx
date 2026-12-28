@@ -11,7 +11,7 @@ import type { ApplicationReview } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { InlineAlert } from '@/features/governance/inline-alert';
 import { formatDate, uk } from '@/i18n/uk';
@@ -75,13 +75,16 @@ export function DecisionPanel({
   const email = session.data?.data.email;
   if (email && email === review.applicant_email) return <p>{t.ownApplication}</p>;
 
+  // The server takes no approval with a name mismatch without the document.
+  const needsDocument = review.warnings.some((w) => w.kind === 'name_mismatch');
   const refresh = () => client.invalidateQueries({ queryKey: getGetApplicationForReviewQueryKey(applicationId) });
 
   return (
     <div className="flex flex-col gap-3">
+      {needsDocument && <RequiredNote />}
       <div className="flex flex-col gap-1">
-        <Label htmlFor="decision-document">{t.reliedOnDocument}</Label>
-        <Textarea id="decision-document" maxLength={500} value={document} onChange={(e) => setDocument(e.target.value)} />
+        <Label htmlFor="decision-document" required={needsDocument}>{t.reliedOnDocument}</Label>
+        <Textarea id="decision-document" aria-required={needsDocument || undefined} maxLength={500} value={document} onChange={(e) => setDocument(e.target.value)} />
       </div>
       <div className="flex gap-2">
         <Button
@@ -114,9 +117,10 @@ export function DecisionPanel({
           </DialogTrigger>
           <DialogContent aria-describedby={undefined}>
             <DialogTitle>{t.rejectTitle}</DialogTitle>
+            <RequiredNote />
             <div className="flex flex-col gap-1">
-              <Label htmlFor="decision-reason">{t.reasonLabel}</Label>
-              <Input id="decision-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Label htmlFor="decision-reason" required>{t.reasonLabel}</Label>
+              <Input id="decision-reason" aria-required value={reason} onChange={(e) => setReason(e.target.value)} />
             </div>
             {reasonError && <ErrorText>{reasonError}</ErrorText>}
             <Button

@@ -21,8 +21,8 @@ operations answer `404 identity.self_hosted_only`.
   address: the admin only (`403 identity.not_operator`), once (`409 identity.association_already_connected`). Nobody is
   seated as голова. The admin then lands in «Налаштування». `api open-association` stays and takes the same path: an
   advisory lock and a re-check in the opening transaction, so simultaneous openings make one association.
-- **Association data.** The board and the admin change the name, code and address in «Налаштування» → «Дані ОСББ». The
-  ревізор only sees them; a вимкнене ОСББ refuses. No history is kept, the last save wins. The contacts, the bank
+- **Association data.** The board and the admin change the name, code and address in «Налаштування» → «ОСББ» (a tab) →
+  «Дані ОСББ». The ревізор only sees them; a вимкнене ОСББ refuses. No history is kept, the last save wins. The contacts, the bank
   account, the fund and the managing company are edited there too, under the same rules
   ([ADR 0009](0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)).
 - **Protocol settings.** The admin off the board saves them; such a revision has no author (NULL). Protocols and

@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadConfirmationExtractUrl, getGetAssociationCardUrl } from '@/api/gen/endpoints/identity/identity';
 import { getCreateBoardMemberUrl, getListBoardMembersUrl, getUpdateBoardMemberUrl } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationCard, BoardMember } from '@/api/gen/model';
+import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { markedIn, starsIn } from '@/test/required-marks';
 
 import { RosterScreen } from './roster-screen';
 
@@ -275,6 +277,24 @@ describe('RosterScreen: the mark follows the decision effect and kind (AC-20, AC
   });
 });
 
+describe('RosterScreen: required marks', () => {
+  it('marks the name and the term start; an ended entry has no term start, so only the name', async () => {
+    await renderScreen();
+    fireEvent.click(await screen.findByRole('button', { name: 'Додати члена правління' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(markedIn(dialog)).toEqual(['ПІБ', 'Початок строку'].map((name) => expect.stringContaining(name)));
+    expect(starsIn(dialog)).toBe(2);
+    expect(within(dialog).getByText(uk.requiredNote)).toBeInTheDocument();
+    cleanup();
+
+    await renderScreen();
+    fireEvent.click((await entryOf(previousHead.full_name)).getByRole('button', { name: /Змінити/ }));
+    dialog = await screen.findByRole('dialog');
+    expect(markedIn(dialog)).toEqual([expect.stringContaining('ПІБ')]);
+    expect(starsIn(dialog)).toBe(1);
+  });
+});
+
 describe('RosterScreen: add a член правління (AC-09)', () => {
   const fillAdd = () => {
     fireEvent.change(screen.getByLabelText(/ПІБ/), { target: { value: 'Додана Особа Тестова' } });
@@ -406,6 +426,23 @@ describe('RosterScreen: change a член правління (AC-09)', () => {
     expect(put?.path).toBe(getUpdateBoardMemberUrl(associationId, memberId));
     expect(put?.body).toMatchObject({ full_name: plainMember.full_name, sign_in_email: 'member@example.test', term_start: '2025-03-01', term_end: '2026-12-31' });
     expect(await screen.findByText(/31\.12\.2026|31 грудня 2026/)).toBeInTheDocument();
+  });
+
+  it('sends nothing while the term end is partly typed (AC-49)', async () => {
+    await renderScreen();
+    fireEvent.click((await entryOf(plainMember.full_name)).getByRole('button', { name: /Змінити/ }));
+    const end = screen.getByLabelText(/Кінець строку/);
+    Object.defineProperty(end, 'validity', { value: { badInput: true }, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+    expect(end).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById(end.getAttribute('aria-describedby')!)).toHaveTextContent(uk.partialDate);
+    expect(writes()).toEqual([]);
+
+    Object.defineProperty(end, 'validity', { value: { badInput: false } });
+    fireEvent.change(end, { target: { value: '2026-12-31' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Зберегти' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(writes()[0]?.body).toMatchObject({ term_end: '2026-12-31' });
   });
 
   it('names every field the server refused on a change, in Ukrainian', async () => {

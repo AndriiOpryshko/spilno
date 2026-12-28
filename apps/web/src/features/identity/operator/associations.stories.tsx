@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 
 import { OperatorAssociations } from './associations';
 
@@ -31,5 +31,13 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(/Липки/)).toBeInTheDocument();
+  },
+};
+
+export const Disabling: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Вимкнути' }));
+    await expect(canvas.getByRole('textbox', { name: 'Причина' })).toHaveAttribute('aria-required', 'true');
   },
 };

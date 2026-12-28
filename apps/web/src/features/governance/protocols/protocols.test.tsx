@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
+import { starsIn } from '@/test/required-marks';
 
 // «Протоколи» and «Новий протокол» (T46, AC-55, AC-66) through the real route tree over a fake API.
 const t = uk.protocols;
@@ -135,6 +136,15 @@ describe('«Новий протокол» (AC-55)', () => {
     await screen.findByRole('option', { name: 'Тестовий Голова' });
     fireEvent.change(screen.getByLabelText(d.chair), { target: { value: chairId } });
   };
+
+  it('marks the meeting date alone', async () => {
+    open();
+    await openDialog();
+    const form = screen.getByRole('dialog');
+    expect(Array.from(form.querySelectorAll('[aria-required]'), (c) => c.id)).toEqual(['new-protocol-meeting_date']);
+    expect(starsIn(form)).toBe(1);
+    expect(within(form).getByText(uk.requiredNote)).toBeInTheDocument();
+  });
 
   it('creates from the date and the chair of the board on that date, then opens the protocol', async () => {
     const router = open();

@@ -1,0 +1,259 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: protocol-sample"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: governance
+    description: Board meetings and their decisions.
+security:
+  - SessionCookie: []
+paths:
+  /governance/associations/{association_id}/protocols/{protocol_id}/preview:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+    get:
+      operationId: previewProtocol
+      tags:
+        - governance
+      summary: The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
+      description: >
+        Made anew on each request and stored nowhere: no number, no Drive, no vote, no new revision.
+        Unconfirmed and
+
+        missing values, «___», empty texts and typed facts a proposal reported as possibly old are marked by
+        colour
+
+        only. The ревізор may ask for it too.
+      parameters:
+        - name: proposals
+          in: query
+          description: Put the offered proposals in place of the saved texts, marked «пропозиція».
+          schema:
+            type: boolean
+            default: false
+          example: true
+      responses:
+        "200":
+          description: The pages.
+          headers:
+            Cache-Control:
+              required: true
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/pdf:
+              schema:
+                type: string
+                contentMediaType: application/pdf
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: |
+            `governance.transition_not_allowed` (not a чернетка); `governance.settings_missing`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                transition_not_allowed:
+                  $ref: "#/components/examples/TransitionNotAllowed"
+                settings_missing:
+                  $ref: "#/components/examples/SettingsMissing"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+components:
+  parameters:
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+    ProtocolId:
+      name: protocol_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    NotFound:
+      description: No such resource in the association.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+    ValidationFailed:
+      description: Request failed validation; every broken field named in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Validation failed
+            status: 422
+            errors:
+              - pointer: /protocol_revision
+                detail: property "protocol_revision" is missing
+  schemas:
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+  examples:
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+    TransitionNotAllowed:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.transition_not_allowed
+        detail: Чернетку знято з розгляду; створіть нову чернетку як її копію
+    SettingsMissing:
+      value:
+        type: about:blank
+        title: Settings missing
+        status: 409
+        code: governance.settings_missing
+        detail: Заповніть налаштування об'єднання перед першою чернеткою
+        errors:
+          - pointer: /meeting_form
+            detail: not set
+          - pointer: /signers
+            detail: not set
+          - pointer: /register_start_number
+            detail: not set
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

@@ -1,0 +1,3632 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: drive-account-move"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: identity
+    description: Sign-in, sessions and the current principal.
+  - name: governance
+    description: Board meetings and their decisions.
+security:
+  - SessionCookie: []
+paths:
+  /identity/associations/{association_id}/storage-connection:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: getStorageConnection
+      tags:
+        - identity
+      summary: Whether the document storage is connected and which account holds the files (AC-27, AC-09)
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.association_disabled
+      responses:
+        "200":
+          description: The connection status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+              examples:
+                connected:
+                  $ref: "#/components/examples/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+    post:
+      operationId: completeStorageConnection
+      tags:
+        - identity
+      summary: Finish the storage consent the SPA received back from Google (ADR-0008, AC-27, AC-28b)
+      description: >
+        The SPA's callback route posts the authorization code and state; the state is bound to the session and
+
+        the association. With no stored file, or with the connected account again (same address, any letter
+        case),
+
+        the consent replaces the connection at once. Another account while the association has a file replaces
+
+        nothing: it is kept as a proposed move (`move.state` `proposed`), which `startStorageMove` begins; the
+
+        connected account stays the only one in use until the move is complete (repo ADR 0011). While a move
+        is
+
+        `running` or `attention`, consent for the connected account or for the move's one renews that token,
+        and
+
+        any other account is refused with `identity.storage_move_running`.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "409":
+          - identity.storage_account_personal
+          - identity.storage_move_running
+        "422":
+          - about:blank
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteStorageConnectionRequest"
+            example:
+              code: <authorization-code>
+              state: <state>
+      responses:
+        "201":
+          description: Connected; the `spilno/` folder exists in the account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+              examples:
+                connected:
+                  $ref: "#/components/examples/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: The Google account is a member's sign-in account, or a move is running and the account is neither
+            the connected one nor the move's.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_account_personal:
+                  $ref: "#/components/examples/StorageAccountPersonal"
+                storage_move_running:
+                  $ref: "#/components/examples/StorageMoveRunning"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /identity/associations/{association_id}/storage-connection/move:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: startStorageMove
+      tags:
+        - identity
+      summary: Start moving the files to the proposed account, or check the unreadable ones again
+      description: >
+        `google_account_email` must be the move's account. From `proposed` the files are copied one at a time
+        in the
+
+        background; from `attention` the unreadable ones are tried again; on `running` it changes nothing.
+        While
+
+        the move is `running` or `attention`, uploads, new versions, splits and deletions of stored files
+        answer
+
+        `409 governance.storage_moving`. The same people as `completeStorageConnection`.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "404":
+          - identity.storage_move_not_found
+        "409":
+          - identity.storage_move_changed
+        "422":
+          - about:blank
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartStorageMoveRequest"
+            example:
+              google_account_email: osbb-2@example.test
+      responses:
+        "200":
+          description: The connection with the move.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: No move is proposed or running (`identity.storage_move_not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_move_not_found:
+                  $ref: "#/components/examples/StorageMoveNotFound"
+        "409":
+          description: The address is not the one of the move (`identity.storage_move_changed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_move_changed:
+                  $ref: "#/components/examples/StorageMoveChanged"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: cancelStorageMove
+      tags:
+        - identity
+      summary: Cancel the move and forget the new account
+      description: |
+        The new account's token and the record of the copies are deleted; the connected account stays in use.
+        Nothing is deleted on any Drive: the copies already made stay in the new account.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "404":
+          - identity.storage_move_not_found
+      responses:
+        "200":
+          description: The connection without the move.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: No move is proposed or running (`identity.storage_move_not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_move_not_found:
+                  $ref: "#/components/examples/StorageMoveNotFound"
+  /identity/associations/{association_id}/storage-connection/move/completion:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: completeStorageMove
+      tags:
+        - identity
+      summary: Finish a move although some files could not be read
+      description: >
+        `file_ids` are the unreadable files the person saw. The new account becomes the connected one; those
+        files
+
+        stay listed in `left_files`.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.board_only
+          - identity.association_disabled
+        "404":
+          - identity.storage_move_not_found
+        "409":
+          - identity.storage_move_changed
+        "422":
+          - about:blank
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompleteStorageMoveRequest"
+            example:
+              file_ids:
+                - 0192f6a0-0000-7000-8000-000000000702
+      responses:
+        "200":
+          description: The connection of the new account.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageConnection"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: No move is proposed or running (`identity.storage_move_not_found`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_move_not_found:
+                  $ref: "#/components/examples/StorageMoveNotFound"
+        "409":
+          description: |
+            The move is not waiting for a decision, or the unreadable files are no longer those
+            (`identity.storage_move_changed`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_move_changed:
+                  $ref: "#/components/examples/StorageMoveChanged"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /governance/associations/{association_id}/history:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listChangeHistory
+      tags:
+        - governance
+      summary: Who changed what in the association, newest first
+      description: >
+        Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and
+        their
+
+        cards, and decision templates, with the old and the new value of each field in full. Every member of
+        the
+
+        roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+
+        `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was
+        made by
+
+        the admin off the board. Entries older than 3 years are not listed.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.association_disabled
+        "404":
+          - identity.self_hosted_only
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeHistoryPage"
+              example:
+                items:
+                  - id: 0192f6a0-0000-7000-8000-000000000c01
+                    changed_at: 2026-11-05T09:05:00Z
+                    section: template
+                    action: changed
+                    subject: Test template
+                    changed_by_name: Test User
+                    changed_by_email: user-1@example.test
+                    changes:
+                      - field: template_context
+                        old: Test context
+                        new: Another test context
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /governance/associations/{association_id}/cases/{case_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/CaseId"
+    delete:
+      operationId: deleteCase
+      tags:
+        - governance
+      summary: Delete a справа no protocol was started from (AC-43)
+      description: |
+        Deletes the справа and every document version in it. The files go to the trash of the association's
+        storage, where a person can restore them; when the storage cannot be reached they stay where they are.
+      responses:
+        "204":
+          description: Case deleted.
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account.
+
+            A protocol, of any state, was started from the справа and rests on its documents, or the
+            association's fund links one of them (`governance.case_in_use`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                case_in_use:
+                  $ref: "#/components/examples/CaseInUse"
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+  /governance/associations/{association_id}/cases/{case_id}/documents:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/CaseId"
+    post:
+      operationId: addCaseDocument
+      tags:
+        - governance
+      summary: Upload a document, or a newer version of one, into a справа (US-04, AC-09, Flow 3, Flow 8)
+      description: >
+        A version with `previous_version_id` writes nothing to a protocol: its decision text reads the card of
+        the
+
+        new version, which starts without sums (ADR-0020, AC-60). A version that was already replaced takes no
+        new one. The file is streamed to storage before the transaction (Flow 8).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/CaseDocumentUpload"
+            encoding:
+              file:
+                contentType: application/pdf, image/jpeg, image/png
+            example:
+              file: <binary kosztorys.pdf>
+              previous_version_id: 0192f6a0-0000-7000-8000-000000000d01
+              document_date: 2026-10-18
+      responses:
+        "201":
+          description: Document version stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseDocument"
+              examples:
+                case_document:
+                  $ref: "#/components/examples/CaseDocument"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            The previous version was already replaced (`governance.document_superseded`), or the association
+            has not
+
+            connected its document storage (`governance.drive_not_connected`, AC-28).
+
+            `governance.storage_moving`: the files are being moved to another Google Drive account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+                document_superseded:
+                  $ref: "#/components/examples/DocumentSuperseded"
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          description: |
+            File over 20 MB or not PDF / JPEG / PNG by content (`governance.file_invalid`), or
+            `previous_version_id` is not a document of this case.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                file_invalid:
+                  $ref: "#/components/examples/FileInvalid"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/documents:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: uploadDocument
+      tags:
+        - governance
+      summary: Upload a document to the library, or a newer version of one (US-14, AC-45, AC-47)
+      description: >
+        The file is stored before the transaction (Flow 8). A new version starts its card from the previous
+        one,
+
+        without the date, the amounts and the confirmations, and stays with the справа of the previous version
+        if it has one.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/LibraryDocumentUpload"
+            encoding:
+              file:
+                contentType: application/pdf, image/jpeg, image/png
+            example:
+              file: <binary koshtorys.pdf>
+              previous_version_id: 0192f6a0-0000-7000-8000-000000000d01
+      responses:
+        "201":
+          description: Document version stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LibraryDocumentDetail"
+              examples:
+                document:
+                  $ref: "#/components/examples/LibraryDocumentDetail"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: >
+            The previous version was already replaced (`governance.document_superseded`), or the association
+            has not
+
+            connected its storage (`governance.drive_not_connected`, association-onboarding AC-28).
+
+            `governance.storage_moving`: the files are being moved to another Google Drive account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                document_superseded:
+                  $ref: "#/components/examples/DocumentSuperseded"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          description: |
+            File over 20 MB, empty, or not PDF / JPEG / PNG by content (`governance.file_invalid`), or
+            `previous_version_id` is not a document of this association.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                file_invalid:
+                  $ref: "#/components/examples/FileInvalid"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/documents/{document_id}:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    delete:
+      operationId: deleteDocument
+      tags:
+        - governance
+      summary: Delete a document nothing rests on, with every version of it
+      description: |
+        Whichever version the id names, deletes all versions of the document with their cards. The files go to
+        the trash of the association's storage, where a person can restore them; when the storage cannot be
+        reached they stay where they are.
+      responses:
+        "204":
+          description: Document deleted.
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.document_in_use`: a version is linked to an agenda item, is the source of a decision
+            value
+
+            or was given to the assistant, is the basis of a decision template, its справа is behind a
+
+            protocol that is no longer a draft, or the association's fund links it.
+
+            `governance.storage_moving`: the files are being moved to another Google Drive account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                document_in_use:
+                  $ref: "#/components/examples/DocumentInUse"
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+  /governance/associations/{association_id}/documents/{document_id}/split:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: splitDocument
+      tags:
+        - governance
+      summary: Cut a PDF with several documents into separate library documents (US-16, AC-79–AC-81)
+      description: >
+        Creates one document per part and deletes the original, all or nothing. A part with the pages the
+        model proposed
+
+        gets its values, if it has any, as an unsaved reading. Items of a чернетка that rest on the original
+        rest on the new documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocumentSplitInput"
+            example:
+              reading_id: 0192f6a0-0000-7000-8000-000000000f01
+              card_revision: 0
+              parts:
+                - first_page: 1
+                  last_page: 1
+                - first_page: 2
+                  last_page: 3
+      responses:
+        "201":
+          description: The new documents in the order of the parts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentSplitResult"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.document_not_splittable`: a photo, or a document with earlier versions;
+
+            `governance.document_superseded`: a newer version replaced this one;
+
+            `governance.document_in_text`: the text of a чернетка holds a value of the document;
+
+            `governance.document_in_use`: something else rests on it, as in `deleteDocument`;
+
+            `governance.document_card_conflict`: the card changed since the shown revision, reload (AC-51);
+
+            `governance.drive_not_connected`: the association has not connected its storage
+            (association-onboarding AC-28).
+
+            `governance.storage_moving`: the files are being moved to another Google Drive account.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                document_not_splittable:
+                  $ref: "#/components/examples/DocumentNotSplittable"
+                document_superseded:
+                  $ref: "#/components/examples/DocumentSuperseded"
+                document_in_text:
+                  $ref: "#/components/examples/DocumentInText"
+                document_in_use:
+                  $ref: "#/components/examples/DocumentInUse"
+                document_card_conflict:
+                  $ref: "#/components/examples/DocumentCardStale"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+        "422":
+          description: >
+            A page outside the file or in no part, at `/parts`; a `reading_id` that is not the latest
+            successful reading
+
+            with parts, at `/reading_id`; or `governance.document_unreadable`, the file cannot be cut.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                document_unreadable:
+                  $ref: "#/components/examples/DocumentUnreadable"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/protocols/renumbering:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: renumberProtocols
+      tags:
+        - governance
+      summary: Apply the accepted renumbering (AC-117, AC-118)
+      description: >
+        The server computes the list again and applies it only when it equals the accepted one. Numbers,
+        revisions and
+
+        final PDFs change in one transaction; the old PDFs are void. An empty list equal to an empty computed
+        one
+
+        answers 200 and changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolRenumberingInput"
+            example:
+              items:
+                - protocol_id: 0192f6a0-0000-7000-8000-000000000e01
+                  protocol_revision: 9
+                  new_number: 14
+      responses:
+        "200":
+          description: The applied items.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProtocolRenumbering"
+              examples:
+                renumbering:
+                  $ref: "#/components/examples/ProtocolRenumbering"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing
+            changes.
+
+            `governance.renumbering_changed` — the computed list differs from the accepted one (a protocol, a
+            revision or a
+
+            number): read it again and show it; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+                renumbering_changed:
+                  $ref: "#/components/examples/RenumberingChanged"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/protocols/{protocol_id}/number:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+    put:
+      operationId: setProtocolNumber
+      tags:
+        - governance
+      summary: Give a protocol готовий до підпису another number (AC-101)
+      description: >
+        Only in готовий до підпису (a чернетка and a protocol in voting have no number). Makes the final PDF
+        again from
+
+        the frozen content with the new number, voids the old one and raises the revision, all or nothing. The
+        web
+
+        warns first: copies printed earlier must not be signed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolNumberInput"
+            example:
+              protocol_revision: 9
+              number: 35
+      responses:
+        "200":
+          description: The protocol with the number and its new PDF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+              examples:
+                protocol:
+                  $ref: "#/components/examples/Protocol"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing
+            changes.
+
+            `governance.protocol_number_taken` — another protocol holds the number;
+
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (not готовий до
+            підпису);
+
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+                protocol_number_taken:
+                  $ref: "#/components/examples/ProtocolNumberTaken"
+                draft_revision_conflict:
+                  $ref: "#/components/examples/DraftRevisionConflict"
+                transition_not_allowed:
+                  $ref: "#/components/examples/TransitionNotAllowed"
+                protocol_locked:
+                  $ref: "#/components/examples/ProtocolLocked"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/protocols/{protocol_id}/date:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+    put:
+      operationId: setProtocolDate
+      tags:
+        - governance
+      summary: Change the meeting date of a protocol готовий до підпису (AC-116)
+      description: >
+        Moves the meeting to the date, keeping its time of day as `updateProtocolMeeting` does, makes the
+        final PDF
+
+        again, voids the old one and raises the revision, all or nothing. Never refused for the board or the
+        texts: the
+
+        web warns with `getProtocolDateChange`, and the vote stays. The voted content is never rewritten: the
+        date in
+
+        the heading and where a text inserts the meeting date follows the meeting; the board, головуючий,
+        signature
+
+        lines and typed text stay as voted. A чернетка changes its date with `updateProtocolMeeting`; during
+        the vote
+
+        nothing changes it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolDateInput"
+            example:
+              protocol_revision: 9
+              meeting_date: 2027-01-14
+      responses:
+        "200":
+          description: The protocol on the new date with its new PDF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+              examples:
+                protocol:
+                  $ref: "#/components/examples/Protocol"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing
+            changes.
+
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (not готовий до
+            підпису);
+
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+                draft_revision_conflict:
+                  $ref: "#/components/examples/DraftRevisionConflict"
+                transition_not_allowed:
+                  $ref: "#/components/examples/TransitionNotAllowed"
+                protocol_locked:
+                  $ref: "#/components/examples/ProtocolLocked"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+    post:
+      operationId: startPollRound
+      tags:
+        - governance
+      summary: «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
+      description: >
+        Lays out the preview, stores it in the protocol's folder on Drive and opens the next round on exactly
+        that text,
+
+        all or nothing. The preview has no number and every page says «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ, НЕ ДЛЯ ПІДПИСУ»
+
+        (AC-102). It is the entry of `print_copies` with `voided_at: null` and `number: null`; its bytes come
+        from
+
+        `downloadFile`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolRevisionInput"
+            example:
+              protocol_revision: 7
+      responses:
+        "201":
+          description: The protocol готовий до голосування with its preview and an open round without votes.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+              examples:
+                protocol:
+                  $ref: "#/components/examples/Protocol"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing
+            changes.
+
+            `governance.draft_incomplete` — «Перед PDF» has a blocking line, every one named in `errors`;
+
+            `governance.draft_revision_conflict` — the protocol, a card or a printed fact changed meanwhile;
+
+            `governance.drive_not_connected`; `governance.transition_not_allowed` (not a чернетка);
+
+            `governance.protocol_locked`; `governance.settings_missing` — settings not saved, every missing
+            one
+
+            named. Nothing is stored.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+                draft_incomplete:
+                  $ref: "#/components/examples/DraftIncomplete"
+                draft_revision_conflict:
+                  $ref: "#/components/examples/DraftRevisionConflict"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+                transition_not_allowed:
+                  $ref: "#/components/examples/TransitionNotAllowed"
+                protocol_locked:
+                  $ref: "#/components/examples/ProtocolLocked"
+                settings_missing:
+                  $ref: "#/components/examples/SettingsMissing"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+  /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+      - $ref: "#/components/parameters/ProtocolId"
+      - $ref: "#/components/parameters/RoundNumber"
+    post:
+      operationId: finishPollRound
+      tags:
+        - governance
+      summary: «Завершити голосування» (готовий до голосування → готовий до підпису) (AC-115)
+      description: >
+        All or nothing: gives the protocol the next number, makes the final PDF from the voted content, the
+        number and
+
+        the date, closes the round (`closed_by_member_id` is the caller) and voids the preview. Any current
+        член
+
+        правління may; missing votes (`members_not_voted`) do not block, and no «прийнято / не прийнято» is
+        computed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProtocolRevisionInput"
+            example:
+              protocol_revision: 8
+      responses:
+        "200":
+          description: The protocol готовий до підпису with its number and final PDF.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Protocol"
+              examples:
+                protocol:
+                  $ref: "#/components/examples/Protocol"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >
+            `governance.storage_moving`: the files are being moved to another Google Drive account. Nothing
+            changes.
+
+            `governance.poll_not_open` — the round is closed or the protocol is not готовий до голосування;
+
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (знятий з розгляду);
+
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                storage_moving:
+                  $ref: "#/components/examples/StorageMoving"
+                poll_not_open:
+                  $ref: "#/components/examples/PollNotOpen"
+                draft_revision_conflict:
+                  $ref: "#/components/examples/DraftRevisionConflict"
+                transition_not_allowed:
+                  $ref: "#/components/examples/TransitionNotAllowed"
+                protocol_locked:
+                  $ref: "#/components/examples/ProtocolLocked"
+                drive_not_connected:
+                  $ref: "#/components/examples/DriveNotConnected"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/StorageUnavailable"
+components:
+  parameters:
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor; omit for the first page.
+      schema:
+        type: string
+        minLength: 1
+    CaseId:
+      name: case_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DocumentId:
+      name: document_id
+      in: path
+      required: true
+      description: One version of a document.
+      schema:
+        type: string
+        format: uuid
+    ProtocolId:
+      name: protocol_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    RoundNumber:
+      name: round_number
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+  schemas:
+    StorageConnection:
+      type: object
+      additionalProperties: false
+      required:
+        - connected
+        - google_account_email
+        - connected_by_member_id
+        - connected_at
+        - has_files
+        - move
+        - left_files
+        - moved_from_account_email
+      properties:
+        connected:
+          type: boolean
+        has_files:
+          description: The association has a stored file, so another account is connected only by moving the files;
+            false when not connected.
+          type: boolean
+        google_account_email:
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        connected_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        connected_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        move:
+          description: The change of account under way or proposed; null without one.
+          oneOf:
+            - $ref: "#/components/schemas/StorageMove"
+            - type: "null"
+        left_files:
+          description: The files a move left behind in an earlier account; empty when there are none. Kept until the
+            files move back to that account.
+          type: array
+          items:
+            $ref: "#/components/schemas/LeftFile"
+        moved_from_account_email:
+          description: The account the files were last moved from, until the account changes again; null otherwise.
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+    StorageMove:
+      type: object
+      additionalProperties: false
+      required:
+        - state
+        - problem
+        - google_account_email
+        - files_total
+        - bytes_total
+        - files_copied
+        - bytes_copied
+        - unreadable_files
+      properties:
+        state:
+          $ref: "#/components/schemas/StorageMoveState"
+        problem:
+          oneOf:
+            - $ref: "#/components/schemas/StorageMoveProblem"
+            - type: "null"
+        google_account_email:
+          type: string
+          format: email
+          maxLength: 320
+          description: The account the files are moved to.
+        files_total:
+          type: integer
+          minimum: 0
+        bytes_total:
+          type: integer
+          format: int64
+          minimum: 0
+        files_copied:
+          type: integer
+          minimum: 0
+        bytes_copied:
+          type: integer
+          format: int64
+          minimum: 0
+        unreadable_files:
+          type: array
+          items:
+            $ref: "#/components/schemas/UnreadableFile"
+    StorageMoveState:
+      type: string
+      description: >
+        `proposed` — another account consented, nothing is copied or blocked; `running` — files are being
+        copied;
+
+        `attention` — all that can be read is copied, a person decides about the rest.
+      enum:
+        - proposed
+        - running
+        - attention
+    StorageMoveProblem:
+      type: string
+      description: Why a running move does not advance now; it is retried by itself.
+      enum:
+        - source_access_lost
+        - target_access_lost
+        - target_full
+        - storage_unavailable
+    UnreadableFile:
+      type: object
+      additionalProperties: false
+      required:
+        - file_id
+        - document_id
+        - name
+        - reason
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        document_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: The library document of the file; null when it has none.
+        name:
+          type: string
+        reason:
+          type: string
+          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded."
+          enum:
+            - missing
+            - changed
+    LeftFile:
+      type: object
+      additionalProperties: false
+      required:
+        - file_id
+        - document_id
+        - name
+        - reason
+        - google_account_email
+      properties:
+        file_id:
+          type: string
+          format: uuid
+        document_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+          description: The library document of the file; null when it has none.
+        name:
+          type: string
+        reason:
+          type: string
+          description: "`missing` — not in the old account; `changed` — its bytes are not those recorded."
+          enum:
+            - missing
+            - changed
+        google_account_email:
+          type: string
+          format: email
+          maxLength: 320
+          description: The account the file stayed in.
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+    CompleteStorageConnectionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - state
+      properties:
+        code:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+    StartStorageMoveRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - google_account_email
+      properties:
+        google_account_email:
+          type: string
+          minLength: 1
+          maxLength: 320
+    CompleteStorageMoveRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - file_ids
+      properties:
+        file_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+    ChangeHistoryPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeHistoryEntry"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    ChangeHistoryEntry:
+      type: object
+      required:
+        - id
+        - changed_at
+        - section
+        - action
+        - subject
+        - changed_by_name
+        - changed_by_email
+        - changes
+      properties:
+        id:
+          type: string
+          format: uuid
+        changed_at:
+          type: string
+          format: date-time
+        section:
+          type: string
+          enum:
+            - association
+            - requisites
+            - fund
+            - storage
+            - settings
+            - board
+            - document
+            - template
+        action:
+          type: string
+          enum:
+            - created
+            - changed
+            - deleted
+        subject:
+          type:
+            - string
+            - "null"
+          description: The person, file or template the entry is about.
+        changed_by_name:
+          type:
+            - string
+            - "null"
+          description: With `changed_by_email` null, the admin off the board.
+        changed_by_email:
+          type:
+            - string
+            - "null"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeHistoryValue"
+    ChangeHistoryValue:
+      type: object
+      description: >
+        Values are strings: text as is, dates as YYYY-MM-DD, `true`, whole numbers in digits (money in
+        kopiyky, areas
+
+        in hundredths of a square metre, never a float). null means «not given».
+      required:
+        - field
+        - old
+        - new
+      properties:
+        field:
+          $ref: "#/components/schemas/ChangeHistoryField"
+        old:
+          type:
+            - string
+            - "null"
+        new:
+          type:
+            - string
+            - "null"
+    ChangeHistoryField:
+      type: string
+      description: The fields an entry may name, in the order they are listed in `changes`.
+      enum:
+        - association_name
+        - edrpou
+        - address
+        - phone
+        - email
+        - iban
+        - bank_name
+        - has_managing_company
+        - managing_company_name
+        - managing_company_edrpou
+        - contract_document
+        - company_manages_fund
+        - agreement_document
+        - agreement_signed_on
+        - service_fee_kopiyky
+        - fund_name
+        - fund_iban
+        - fund_bank_name
+        - contribution_kopiyky
+        - storage_account
+        - storage_move_to
+        - files_left_behind
+        - meeting_form
+        - signers
+        - register_start_number
+        - full_name
+        - sign_in_email
+        - position
+        - term_start
+        - term_end
+        - file_name
+        - split_into
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - description
+        - net_kopiyky
+        - net_confirmed
+        - vat_kopiyky
+        - vat_confirmed
+        - total_kopiyky
+        - total_confirmed
+        - template_name
+        - template_context
+        - share_part
+        - share_whole
+        - basis_document
+    CaseDocumentUpload:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          description: PDF, JPEG or PNG by content, ≤ 20 MB.
+          type: string
+          contentMediaType: application/octet-stream
+        previous_version_id:
+          description: The version this one replaces (a revised estimate, an amendment) — AC-09.
+          type: string
+          format: uuid
+        document_date:
+          description: The date written on the document; AC-22 picks the latest by it.
+          type: string
+          format: date
+    CaseDocument:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - case_id
+        - file
+        - previous_version_id
+        - document_date
+        - created_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        case_id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/FileRef"
+        previous_version_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    FileRef:
+      description: files row. Drive file and revision ids are never exposed (ADR-0005).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - original_name
+        - media_type
+        - size_bytes
+        - sha256
+        - uploaded_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        original_name:
+          type: string
+          maxLength: 255
+        media_type:
+          type: string
+          enum:
+            - application/pdf
+            - image/jpeg
+            - image/png
+        size_bytes:
+          type: integer
+          format: int64
+          maximum: 20971520
+        sha256:
+          description: Hex of the 32-byte SHA-256 computed while streaming.
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        uploaded_by_member_id:
+          description: Null for a print copy rendered by the worker.
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    LibraryDocumentUpload:
+      type: object
+      required:
+        - file
+      properties:
+        file:
+          description: PDF, JPEG or PNG by content, ≤ 20 MB.
+          type: string
+          contentMediaType: application/octet-stream
+        previous_version_id:
+          description: The latest version of the document this file replaces.
+          type: string
+          format: uuid
+    LibraryDocumentDetail:
+      description: A version with all versions of its document, oldest first (a closed shape, so not allOf).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - file
+        - card
+        - used_in
+        - created_by_member_id
+        - created_at
+        - reading_available
+        - reading
+        - card_reading
+        - superseded
+        - versions
+      properties:
+        id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/FileRef"
+        card:
+          $ref: "#/components/schemas/DocumentCard"
+        used_in:
+          description: Newest meeting first (AC-58).
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentUse"
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        reading_available:
+          description: Reading by a model is turned on (AC-74).
+          type: boolean
+        reading:
+          description: The latest successful reading of this version.
+          oneOf:
+            - $ref: "#/components/schemas/DocumentReading"
+            - type: "null"
+        card_reading:
+          description: The reading named by `card.reading_id`, so the marks of a saved card stay after a newer reading
+            (AC-72).
+          oneOf:
+            - $ref: "#/components/schemas/DocumentReading"
+            - type: "null"
+        superseded:
+          description: A newer version replaced this one, so its card is read-only (AC-47).
+          type: boolean
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentVersion"
+    DocumentCard:
+      description: Revision 0 means no card row exists; its date is the one given at a справа upload, if any.
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - description
+        - currency
+        - net
+        - vat
+        - total
+        - amounts_state
+        - reading_id
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        counterparty:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        counterparty_code:
+          type:
+            - string
+            - "null"
+          maxLength: 8
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        due_text:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        currency:
+          $ref: "#/components/schemas/Currency"
+        net:
+          $ref: "#/components/schemas/DocumentAmount"
+        vat:
+          $ref: "#/components/schemas/DocumentAmount"
+        total:
+          $ref: "#/components/schemas/DocumentAmount"
+        amounts_state:
+          $ref: "#/components/schemas/DocumentAmountsState"
+        reading_id:
+          description: The reading the person started from; null for a card typed by hand (AC-72).
+          type:
+            - string
+            - "null"
+          format: uuid
+    DocumentKind:
+      description: Labels кошторис · рахунок · договір · акт · інше.
+      type: string
+      enum:
+        - estimate
+        - invoice
+        - contract
+        - act
+        - other
+    Currency:
+      description: Existing repo schema (finance), reused as slot_values.currency / registry_entries.currency.
+      type: string
+      enum:
+        - UAH
+        - EUR
+        - USD
+    DocumentAmount:
+      description: One amount of the card; both confirmation fields are null until a person confirms it.
+      type: object
+      additionalProperties: false
+      required:
+        - amount_kopiyky
+        - confirmed_by_member_id
+        - confirmed_at
+      properties:
+        amount_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+        confirmed_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        confirmed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+    DocumentAmountsState:
+      description: >
+        `no_card`: nobody has saved a card yet, including a card copied from the previous version (AC-47) that
+        no
+
+        person has saved since; `no_amounts`: a card saved by a person without amounts; `confirmed`: every
+        amount present
+
+        is confirmed and, with all three present, net + vat = total; `needs_review`: anything else (AC-50).
+      type: string
+      enum:
+        - no_card
+        - no_amounts
+        - needs_review
+        - confirmed
+    DocumentUse:
+      description: A protocol with an item that rests on the document in any version; withdrawn protocols are left out.
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_id
+        - meeting_date
+        - state
+      properties:
+        protocol_id:
+          type: string
+          format: uuid
+        meeting_date:
+          type: string
+          format: date
+        state:
+          $ref: "#/components/schemas/ProtocolState"
+    ProtocolState:
+      description: protocols.state (ADR-0009); UI labels чернетка · готовий до голосування · готовий до підпису ·
+        підписаний · знятий з розгляду.
+      type: string
+      enum:
+        - draft
+        - ready_for_vote
+        - ready_for_signing
+        - signed
+        - withdrawn
+    DocumentReading:
+      description: >
+        What the model read in this version (AC-69). A proposal: the card holds it only after a save. A null
+        field is
+
+        not in the document.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - net_kopiyky
+        - vat_kopiyky
+        - total_kopiyky
+        - amounts_issue
+        - page_count
+        - parts
+        - unsaved
+        - finished_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        counterparty:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        counterparty_code:
+          type:
+            - string
+            - "null"
+          maxLength: 8
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        due_text:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        net_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        vat_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        total_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        amounts_issue:
+          description: Why the amounts are null although the document has some (AC-73).
+          oneOf:
+            - $ref: "#/components/schemas/DocumentAmountsIssue"
+            - type: "null"
+        page_count:
+          description: Pages of the PDF when several documents were found and it can be cut; otherwise null.
+          type:
+            - integer
+            - "null"
+          minimum: 1
+        parts:
+          description: Two or more documents found in the file, in page order; the values above are then null. Empty for
+            one document (AC-78).
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentReadingPart"
+        unsaved:
+          description: >
+            The card has not changed since this reading, so the form offers it (AC-76). False once a card
+            revision was
+
+            created after the reading finished, and always false for a replaced version.
+          type: boolean
+        finished_at:
+          type: string
+          format: date-time
+    DocumentAmountsIssue:
+      type: string
+      enum:
+        - several_totals
+        - other_currency
+        - unreadable
+    DocumentReadingPart:
+      type: object
+      additionalProperties: false
+      required:
+        - first_page
+        - last_page
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - net_kopiyky
+        - vat_kopiyky
+        - total_kopiyky
+        - amounts_issue
+      properties:
+        first_page:
+          type: integer
+          minimum: 1
+        last_page:
+          type: integer
+          minimum: 1
+        kind:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentKind"
+            - type: "null"
+        number:
+          type:
+            - string
+            - "null"
+          maxLength: 100
+        document_date:
+          type:
+            - string
+            - "null"
+          format: date
+        counterparty:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        counterparty_code:
+          type:
+            - string
+            - "null"
+          maxLength: 8
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        due_text:
+          type:
+            - string
+            - "null"
+          maxLength: 200
+        net_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        vat_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        total_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+          minimum: 0
+          maximum: 99999999999999
+        amounts_issue:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentAmountsIssue"
+            - type: "null"
+    DocumentVersion:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - previous_version_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        previous_version_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    DocumentSplitInput:
+      type: object
+      additionalProperties: false
+      required:
+        - reading_id
+        - card_revision
+        - parts
+      properties:
+        reading_id:
+          type: string
+          format: uuid
+        card_revision:
+          description: The card revision the person saw, 0 for a card nobody has saved; another is a 409, the split
+            deletes the card.
+          type: integer
+          minimum: 0
+        parts:
+          type: array
+          minItems: 2
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PageRange"
+    PageRange:
+      description: Pages of the file from 1, both ends included.
+      type: object
+      additionalProperties: false
+      required:
+        - first_page
+        - last_page
+      properties:
+        first_page:
+          type: integer
+          minimum: 1
+        last_page:
+          type: integer
+          minimum: 1
+    DocumentSplitResult:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/LibraryDocumentDetail"
+    ProtocolRenumberingInput:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          description: The accepted list of `getProtocolRenumbering`.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - protocol_id
+              - protocol_revision
+              - new_number
+            properties:
+              protocol_id:
+                type: string
+                format: uuid
+              protocol_revision:
+                type: integer
+                format: int32
+                minimum: 1
+              new_number:
+                type: integer
+                format: int32
+                minimum: 1
+    ProtocolRenumbering:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - out_of_order
+      properties:
+        out_of_order:
+          description: A protocol holding a number, a signed one too, has a smaller number than one of an earlier
+            meeting date.
+          type: boolean
+        items:
+          description: Only the protocols whose number changes, in the new order.
+          type: array
+          items:
+            $ref: "#/components/schemas/ProtocolRenumberingItem"
+    ProtocolRenumberingItem:
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_id
+        - protocol_revision
+        - meeting_date
+        - old_number
+        - new_number
+      properties:
+        protocol_id:
+          type: string
+          format: uuid
+        protocol_revision:
+          type: integer
+          format: int32
+        meeting_date:
+          type: string
+          format: date
+        old_number:
+          type: integer
+          format: int32
+        new_number:
+          type: integer
+          format: int32
+    ProtocolNumberInput:
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_revision
+        - number
+      properties:
+        protocol_revision:
+          type: integer
+          format: int32
+          minimum: 1
+        number:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999999
+    Protocol:
+      description: The protocol aggregate in its current state (draft view).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - meeting
+        - state
+        - revision
+        - number
+        - copied_from_protocol_id
+        - created_by_member_id
+        - created_at
+        - roster_in_force
+        - agenda_items
+        - documents
+        - proposing_available
+        - before_pdf
+        - poll_rounds
+        - print_copies
+        - transitions
+      properties:
+        id:
+          type: string
+          format: uuid
+        proposing_available:
+          description: Whether a model is configured (AC-92).
+          type: boolean
+        before_pdf:
+          description: Everything missing for the PDF, in agenda order; no blocking line means ready. Empty outside
+            чернетка.
+          type: array
+          items:
+            $ref: "#/components/schemas/BeforePdfIssue"
+        meeting:
+          $ref: "#/components/schemas/ProtocolMeeting"
+        state:
+          $ref: "#/components/schemas/ProtocolState"
+        revision:
+          type: integer
+          format: int32
+          minimum: 1
+        number:
+          description: >
+            Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in
+            готовий до підпису,
+
+            released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
+          type:
+            - integer
+            - "null"
+          format: int32
+        copied_from_protocol_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        roster_in_force:
+          description: Board members whose term covers the meeting date (AC-03); in готовий до голосування and готовий
+            до підпису the board as voted, with the names it had then (AC-116).
+          type: array
+          items:
+            $ref: "#/components/schemas/BoardMember"
+        agenda_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaItem"
+        documents:
+          description: Document versions of the справи behind older agenda items; it only names the sources of their
+            слоти рішення. The documents of an item are `AgendaItem.documents`.
+          type: array
+          items:
+            $ref: "#/components/schemas/CaseDocument"
+        poll_rounds:
+          description: Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest
+            one in готовий до підпису and підписаний, whose votes the finish counted (AC-115).
+          type: array
+          items:
+            $ref: "#/components/schemas/PollRound"
+        print_copies:
+          description: Every rendered copy, newest first; only a copy with voided_at null may be signed.
+          type: array
+          items:
+            $ref: "#/components/schemas/PrintCopy"
+        transitions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProtocolTransition"
+    BeforePdfIssue:
+      description: >
+        One line of «Перед PDF» (AC-64, AC-65). The web words it by `kind`: `chair_missing`, `no_items`,
+
+        `subject_missing`, `text_missing`, `card_missing` (`no_card`), `amounts_unconfirmed` (`needs_review`),
+
+        `value_missing` (the text names a value the card does not have), `typed_amount` (a sum in гривні typed
+        by hand;
+
+        the only kind that does not block).
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - blocking
+        - agenda_item_id
+        - item_document_id
+      properties:
+        kind:
+          type: string
+          enum:
+            - chair_missing
+            - no_items
+            - subject_missing
+            - text_missing
+            - card_missing
+            - amounts_unconfirmed
+            - value_missing
+            - typed_amount
+        blocking:
+          type: boolean
+        agenda_item_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        item_document_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+    ProtocolMeeting:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - held_at
+        - meeting_date
+        - chair_board_member_id
+      properties:
+        id:
+          type: string
+          format: uuid
+        held_at:
+          type: string
+          format: date-time
+        meeting_date:
+          description: Europe/Kyiv calendar date of held_at (SAD §8 Dates).
+          type: string
+          format: date
+        chair_board_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+    BoardMember:
+      description: board_members + its latest board_member_revisions row.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - full_name
+        - sign_in_email
+        - term_start
+        - term_end
+        - revised_by_member_id
+        - revised_at
+        - position
+        - decision_id
+        - decision_effect
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+          maxLength: 200
+        sign_in_email:
+          type:
+            - string
+            - "null"
+          format: email
+          maxLength: 320
+        term_start:
+          type: string
+          format: date
+        term_end:
+          type:
+            - string
+            - "null"
+          format: date
+        revised_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        revised_at:
+          type: string
+          format: date-time
+        position:
+          $ref: "#/components/schemas/BoardPosition"
+        decision_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        decision_effect:
+          description: |
+            What the entry's decision did to it: `seated` (the approval made this entry голова) or `ended`
+            (it ended this entry); null for an entry without a decision. The board cannot clear or move later
+            the term end of an `ended` entry (422 `governance.roster_entry_invalid` on `/term_end`).
+          oneOf:
+            - $ref: "#/components/schemas/DecisionEffect"
+            - type: "null"
+    BoardPosition:
+      description: |
+        application_filings.position and board_member_revisions.position — голова правління / член правління /
+        ревізор (`auditor`, reads what the board reads and changes nothing). A заявка accepts only `head`.
+      type: string
+      enum:
+        - head
+        - member
+        - auditor
+    DecisionEffect:
+      description: What a decision did to a roster entry. `seated` — the approval made the entry голова; `ended` —
+        it ended the entry.
+      type: string
+      enum:
+        - seated
+        - ended
+    AgendaItem:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - position
+        - case_id
+        - subject
+        - description
+        - report_fragments
+        - motion_fragments
+        - fragments
+        - proposal
+        - outdated_proposal
+        - wording_author_member_id
+        - wording_revised_at
+        - documents
+        - slots
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 32767
+        case_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        description:
+          type:
+            - string
+            - "null"
+          maxLength: 2000
+        documents:
+          description: In the order they were linked.
+          type: array
+          items:
+            $ref: "#/components/schemas/AgendaItemDocument"
+        report_fragments:
+          description: «Розгляд»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          description: «Запропонував»; empty when never written (AC-95).
+          $ref: "#/components/schemas/TextFragments"
+        proposal:
+          description: >
+            The latest succeeded proposal while it is offered (AC-93), so a later failed one leaves it
+            offered; null
+
+            otherwise and outside чернетка.
+          oneOf:
+            - $ref: "#/components/schemas/ItemProposal"
+            - type: "null"
+        outdated_proposal:
+          description: A proposal is not offered because one of its documents left the item (AC-93).
+          type: boolean
+        fragments:
+          type: array
+          items:
+            $ref: "#/components/schemas/TextFragment"
+        wording_author_member_id:
+          description: Author of the current wording version; null = помічник протоколу (AC-29).
+          type:
+            - string
+            - "null"
+          format: uuid
+        wording_revised_at:
+          type: string
+          format: date-time
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/DecisionSlot"
+    AgendaItemDocument:
+      description: A document an item rests on, always in its newest version (ADR-0020).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - document
+        - changed_amounts
+      properties:
+        id:
+          description: Id of the link; a text fragment names it.
+          type: string
+          format: uuid
+        document:
+          $ref: "#/components/schemas/LibraryDocument"
+        changed_amounts:
+          description: |
+            Sums of the text that differ on the current card from the card at the time the wording was saved
+            (AC-61).
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - amount
+              - previous_kopiyky
+            properties:
+              amount:
+                type: string
+                enum:
+                  - net
+                  - vat
+                  - total
+              previous_kopiyky:
+                type:
+                  - integer
+                  - "null"
+                format: int64
+    LibraryDocument:
+      description: One version of a document; in a listing always the latest one.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - file
+        - card
+        - used_in
+        - created_by_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        file:
+          $ref: "#/components/schemas/FileRef"
+        card:
+          $ref: "#/components/schemas/DocumentCard"
+        used_in:
+          description: Newest meeting first (AC-58).
+          type: array
+          items:
+            $ref: "#/components/schemas/DocumentUse"
+        created_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    TextFragments:
+      type: array
+      maxItems: 500
+      items:
+        $ref: "#/components/schemas/TextFragment"
+    TextFragment:
+      description: ADR-0011, ADR-0020, ADR-0023 — a plain text fragment, a slot placeholder, a meeting fact, a value
+        of a document card, a sum computed from cards, or a share printed as a percent.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required:
+            - text
+          properties:
+            text:
+              type: string
+              maxLength: 10000
+        - type: object
+          additionalProperties: false
+          required:
+            - document
+            - field
+          properties:
+            document:
+              description: An `AgendaItemDocument.id` of the same item.
+              type: string
+              format: uuid
+            field:
+              $ref: "#/components/schemas/DocumentTextField"
+            in_words:
+              description: Print the sum in words after the digits; only for `net`, `vat` and `total` (AC-105). Left out
+                means false.
+              type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - slot
+          properties:
+            slot:
+              type: string
+              format: uuid
+        - type: object
+          additionalProperties: false
+          required:
+            - meeting
+          properties:
+            meeting:
+              type: string
+              enum:
+                - date
+                - chair
+                - present
+        - type: object
+          additionalProperties: false
+          required:
+            - computed
+          properties:
+            computed:
+              description: Cards' sums added or subtracted, and optionally the share of the result; spilno computes it
+                (AC-85, AC-86).
+              type: object
+              additionalProperties: false
+              required:
+                - terms
+                - share
+              properties:
+                terms:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/ComputedTerm"
+                share:
+                  oneOf:
+                    - $ref: "#/components/schemas/AreaShare"
+                    - type: "null"
+            in_words:
+              description: Print the sum in words after the digits (AC-105). Left out means false.
+              type: boolean
+        - type: object
+          additionalProperties: false
+          required:
+            - share
+          properties:
+            share:
+              $ref: "#/components/schemas/AreaShare"
+    DocumentTextField:
+      description: What a text can take from a document card; the sums are «Без ПДВ», «ПДВ» and «Сума до сплати».
+      type: string
+      enum:
+        - net
+        - vat
+        - total
+        - number
+        - date
+        - counterparty
+        - counterparty_code
+    ComputedTerm:
+      type: object
+      additionalProperties: false
+      required:
+        - document
+        - field
+        - sign
+      properties:
+        document:
+          description: An `AgendaItemDocument.id` of the same item.
+          type: string
+          format: uuid
+        field:
+          type: string
+          enum:
+            - net
+            - vat
+            - total
+        sign:
+          type: string
+          enum:
+            - plus
+            - minus
+    AreaShare:
+      description: Areas in hundredths of a square metre, copied from the template; part is at most whole (AC-86).
+      type: object
+      additionalProperties: false
+      required:
+        - part
+        - whole
+      properties:
+        part:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 99999999999
+        whole:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 99999999999
+    ItemProposal:
+      description: What the model proposed, already checked (AC-85, AC-87). The item holds it only after a person
+        takes it.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - template_id
+        - questions
+        - clarifications
+        - finished_at
+      properties:
+        clarifications:
+          description: What the model asks the person (AC-97); empty when nothing is missing.
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            maxLength: 300
+        id:
+          type: string
+          format: uuid
+        template_id:
+          description: The template used; null when none fitted or it was deleted.
+          type:
+            - string
+            - "null"
+          format: uuid
+        questions:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/ProposedQuestion"
+        finished_at:
+          type: string
+          format: date-time
+    ProposedQuestion:
+      type: object
+      additionalProperties: false
+      required:
+        - subject
+        - item_document_ids
+        - report_fragments
+        - motion_fragments
+        - fragments
+        - remarks
+      properties:
+        subject:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        item_document_ids:
+          description: The `AgendaItemDocument.id`s this question rests on.
+          type: array
+          items:
+            type: string
+            format: uuid
+        report_fragments:
+          $ref: "#/components/schemas/TextFragments"
+        motion_fragments:
+          $ref: "#/components/schemas/TextFragments"
+        fragments:
+          $ref: "#/components/schemas/TextFragments"
+        remarks:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProposalRemark"
+    ProposalRemark:
+      description: A fact that stands as plain text, or a reference that was thrown out and left as «___» (AC-85, AC-87).
+      type: object
+      additionalProperties: false
+      required:
+        - part
+        - kind
+        - text
+      properties:
+        part:
+          type: string
+          enum:
+            - subject
+            - report
+            - motion
+            - decision
+        kind:
+          type: string
+          enum:
+            - in_description
+            - in_template
+            - nowhere
+            - bad_reference
+        text:
+          description: The words found; null for `bad_reference`.
+          type:
+            - string
+            - "null"
+          maxLength: 500
+    DecisionSlot:
+      description: A слот рішення; `confirmation` is the latest one and is absent while the slot was never confirmed.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - status
+        - values
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/SlotKind"
+        status:
+          $ref: "#/components/schemas/SlotStatus"
+        values:
+          description: Every value, newest first — the proposal, alternatives from other documents (AC-22) and a new
+            value beside a confirmed one (AC-28b, AC-09).
+          type: array
+          items:
+            $ref: "#/components/schemas/SlotValue"
+        confirmation:
+          $ref: "#/components/schemas/SlotConfirmation"
+    SlotKind:
+      description: decision_slots.kind (AC-28 list).
+      type: string
+      enum:
+        - amount
+        - counterparty
+        - funding_source
+        - document_ref
+        - date
+        - term
+        - person
+        - votes
+        - non_participation
+    SlotStatus:
+      description: decision_slots.status — the AC-21 print gate reads it.
+      type: string
+      enum:
+        - unconfirmed
+        - confirmed
+        - needs_review
+    SlotValue:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - origin
+        - amount_kopiyky
+        - currency
+        - text_value
+        - date_value
+        - date_end_value
+        - person_member_id
+        - source_document_id
+        - source_fragment
+        - assistant_turn_id
+        - author_member_id
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        origin:
+          $ref: "#/components/schemas/SlotOrigin"
+        amount_kopiyky:
+          type:
+            - integer
+            - "null"
+          format: int64
+        currency:
+          oneOf:
+            - $ref: "#/components/schemas/Currency"
+            - type: "null"
+        text_value:
+          type:
+            - string
+            - "null"
+          maxLength: 500
+        date_value:
+          type:
+            - string
+            - "null"
+          format: date
+        date_end_value:
+          type:
+            - string
+            - "null"
+          format: date
+        person_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        source_document_id:
+          description: The case document version the value came from (AC-21, AC-09).
+          type:
+            - string
+            - "null"
+          format: uuid
+        source_fragment:
+          description: Quoted fragment shown next to the value (AC-21).
+          type:
+            - string
+            - "null"
+        assistant_turn_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        author_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    SlotOrigin:
+      type: string
+      enum:
+        - ai
+        - document
+        - human
+    SlotConfirmation:
+      type: object
+      additionalProperties: false
+      required:
+        - slot_value_id
+        - protocol_revision
+        - confirmed_by_member_id
+        - created_at
+      properties:
+        slot_value_id:
+          type: string
+          format: uuid
+        protocol_revision:
+          type: integer
+          format: int32
+        confirmed_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    PollRound:
+      description: One round of the попереднє голосування; never a verdict on quorum, majority or adoption (AC-31, AC-41).
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - round_number
+        - protocol_revision
+        - label
+        - opened_by_member_id
+        - created_at
+        - closed_at
+        - closed_by_member_id
+        - members_not_voted
+        - items
+      properties:
+        id:
+          type: string
+          format: uuid
+        round_number:
+          type: integer
+          format: int32
+          minimum: 1
+        protocol_revision:
+          type: integer
+          format: int32
+        label:
+          type: string
+          const: Попереднє внутрішнє опитування правління — не є голосуванням засідання і не замінює його
+        opened_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        closed_by_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        members_not_voted:
+          description: Current board members who lack a vote on at least one item; null for a closed round.
+          type:
+            - integer
+            - "null"
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PollRoundItem"
+    PollRoundItem:
+      type: object
+      additionalProperties: false
+      required:
+        - agenda_item_id
+        - tally
+        - votes
+      properties:
+        agenda_item_id:
+          type: string
+          format: uuid
+        tally:
+          $ref: "#/components/schemas/PollTally"
+        votes:
+          description: Latest vote of each member in this round.
+          type: array
+          items:
+            $ref: "#/components/schemas/PollVote"
+    PollTally:
+      type: object
+      additionalProperties: false
+      required:
+        - for
+        - against
+        - abstain
+      properties:
+        for:
+          type: integer
+          format: int32
+          minimum: 0
+        against:
+          type: integer
+          format: int32
+          minimum: 0
+        abstain:
+          type: integer
+          format: int32
+          minimum: 0
+    PollVote:
+      type: object
+      additionalProperties: false
+      required:
+        - board_member_id
+        - choice
+        - created_at
+      properties:
+        board_member_id:
+          type: string
+          format: uuid
+        choice:
+          $ref: "#/components/schemas/PollChoice"
+        created_at:
+          type: string
+          format: date-time
+    PollChoice:
+      type: string
+      enum:
+        - for
+        - against
+        - abstain
+    PrintCopy:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - protocol_revision
+        - number
+        - file
+        - requested_by_member_id
+        - created_at
+        - voided_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        protocol_revision:
+          type: integer
+          format: int32
+        number:
+          description: Null for the preview the board votes on; a number is on a final PDF only.
+          type:
+            - integer
+            - "null"
+          format: int32
+        file:
+          $ref: "#/components/schemas/FileRef"
+        requested_by_member_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        voided_at:
+          description: Set when the copy was voided (finish, new number or date, return to чернетка); it must not be
+            signed.
+          type:
+            - string
+            - "null"
+          format: date-time
+    ProtocolTransition:
+      type: object
+      additionalProperties: false
+      required:
+        - from_state
+        - to_state
+        - revision
+        - actor_member_id
+        - created_at
+      properties:
+        from_state:
+          oneOf:
+            - $ref: "#/components/schemas/ProtocolState"
+            - type: "null"
+        to_state:
+          $ref: "#/components/schemas/ProtocolState"
+        revision:
+          type: integer
+          format: int32
+        actor_member_id:
+          type:
+            - string
+            - "null"
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    ProtocolDateInput:
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_revision
+        - meeting_date
+      properties:
+        protocol_revision:
+          type: integer
+          format: int32
+          minimum: 1
+        meeting_date:
+          type: string
+          format: date
+    ProtocolRevisionInput:
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_revision
+      properties:
+        protocol_revision:
+          description: The revision the request was built on (ADR-0009).
+          type: integer
+          format: int32
+          minimum: 1
+  examples:
+    StorageConnection:
+      value:
+        connected: true
+        google_account_email: osbb-1@example.test
+        connected_by_member_id: 00000000-0000-7000-8000-00000000b001
+        connected_at: 2026-11-11T09:00:00Z
+        has_files: false
+        move: null
+        left_files: []
+        moved_from_account_email: null
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+    StorageAccountPersonal:
+      value:
+        type: about:blank
+        title: Storage account personal
+        status: 409
+        code: identity.storage_account_personal
+        detail: Це особистий акаунт члена правління — підключіть акаунт ОСББ
+    StorageMoveRunning:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: identity.storage_move_running
+        detail: Триває перенесення файлів — підключити можна лише старий або новий акаунт
+    StorageMoveNotFound:
+      value:
+        type: about:blank
+        title: Not Found
+        status: 404
+        code: identity.storage_move_not_found
+        detail: Зміну акаунта не розпочато
+    StorageMoveChanged:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: identity.storage_move_changed
+        detail: Стан перенесення змінився. Оновіть сторінку
+    CaseInUse:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.case_in_use
+        detail: Справу або її документ використано в протоколі, у шаблоні рішень чи в даних фонду ОСББ
+    StorageMoving:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.storage_moving
+        detail: Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після
+          його завершення
+    CaseDocument:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000d02
+        case_id: 0192f6a0-0000-7000-8000-000000000c01
+        file:
+          id: 0192f6a0-0000-7000-8000-000000000702
+          original_name: rakhunok-123.pdf
+          media_type: application/pdf
+          size_bytes: 482113
+          sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+          created_at: 2026-10-20T09:10:00Z
+        previous_version_id: null
+        document_date: 2026-10-18
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: 2026-10-20T09:10:00Z
+    DriveNotConnected:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.drive_not_connected
+        detail: Спершу підключіть сховище документів ОСББ
+    DocumentSuperseded:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.document_superseded
+        detail: Цю версію документа вже замінено новішою.
+    PayloadTooLarge:
+      value:
+        type: about:blank
+        title: Request Entity Too Large
+        status: 413
+    FileInvalid:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.file_invalid
+        errors:
+          - pointer: /file
+            detail: media type text/html is not allowed; PDF, JPEG or PNG up to 20 MB
+    StorageUnavailable:
+      value:
+        type: about:blank
+        title: Service Unavailable
+        status: 503
+        code: governance.storage_unavailable
+        detail: Сховище файлів недоступне
+        спробуйте пізніше: null
+    LibraryDocumentDetail:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000d02
+        file:
+          id: 0192f6a0-0000-7000-8000-000000000702
+          original_name: koshtorys-14.pdf
+          media_type: application/pdf
+          size_bytes: 482113
+          sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+          created_at: 2027-01-10T09:10:00Z
+        card:
+          revision: 3
+          kind: estimate
+          number: "14"
+          document_date: 2027-01-08
+          counterparty: ТОВ «Приклад-Сервіс»
+          counterparty_code: null
+          subject: Заміна циркуляційного насоса
+          due_text: null
+          description: null
+          currency: UAH
+          net:
+            amount_kopiyky: 4275000
+            confirmed_by_member_id: null
+            confirmed_at: null
+          vat:
+            amount_kopiyky: 855000
+            confirmed_by_member_id: null
+            confirmed_at: null
+          total:
+            amount_kopiyky: 5130000
+            confirmed_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            confirmed_at: 2027-01-10T09:20:00Z
+          amounts_state: needs_review
+          reading_id: null
+        used_in:
+          - protocol_id: 0192f6a0-0000-7000-8000-000000000e01
+            meeting_date: 2027-01-12
+            state: draft
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: 2027-01-10T09:10:00Z
+        reading_available: true
+        reading: null
+        card_reading: null
+        superseded: false
+        versions:
+          - id: 0192f6a0-0000-7000-8000-000000000d01
+            previous_version_id: null
+            created_at: 2027-01-08T09:10:00Z
+          - id: 0192f6a0-0000-7000-8000-000000000d02
+            previous_version_id: 0192f6a0-0000-7000-8000-000000000d01
+            created_at: 2027-01-10T09:10:00Z
+    DocumentInUse:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.document_in_use
+        detail: Документ використовується в протоколі, у шаблоні рішень або в даних фонду ОСББ, тому його не можна
+          видалити.
+    DocumentNotSplittable:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.document_not_splittable
+        detail: Цей файл не можна розділити. Завантажте документи окремо
+    DocumentInText:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.document_in_text
+        detail: У тексті рішення є значення з цього документа
+    DocumentCardStale:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.document_card_conflict
+        detail: Картку документа щойно змінили. Оновіть сторінку.
+    DocumentUnreadable:
+      value:
+        type: about:blank
+        title: Validation failed
+        status: 422
+        code: governance.document_unreadable
+        detail: У документі не вдалося нічого прочитати. Заповніть картку вручну
+    ProtocolRenumbering:
+      value:
+        out_of_order: true
+        items:
+          - protocol_id: 0192f6a0-0000-7000-8000-000000000e01
+            protocol_revision: 9
+            meeting_date: 2026-11-05
+            old_number: 15
+            new_number: 14
+          - protocol_id: 0192f6a0-0000-7000-8000-000000000e02
+            protocol_revision: 4
+            meeting_date: 2026-11-12
+            old_number: 14
+            new_number: 15
+    RenumberingChanged:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.renumbering_changed
+        detail: Список змінився. Перевірте його ще раз
+    Protocol:
+      value:
+        id: 0192f6a0-0000-7000-8000-000000000e01
+        meeting:
+          id: 0192f6a0-0000-7000-8000-000000000f01
+          held_at: 2026-11-05T16:00:00Z
+          meeting_date: 2026-11-05
+          chair_board_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        state: draft
+        revision: 8
+        number: 14
+        copied_from_protocol_id: null
+        created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        created_at: 2026-10-27T10:00:00Z
+        roster_in_force:
+          - id: 0192f6a0-0000-7000-8000-000000000b02
+            full_name: Test User
+            sign_in_email: user-2@example.test
+            term_start: 2025-03-01
+            term_end: null
+            revised_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            revised_at: 2026-10-27T09:05:00Z
+            position: member
+            decision_id: null
+            decision_effect: null
+        agenda_items:
+          - id: 0192f6a0-0000-7000-8000-000000001001
+            position: 1
+            case_id: 0192f6a0-0000-7000-8000-000000000c01
+            subject: Про затвердження договору на гідроізоляцію покрівлі
+            description: null
+            documents: []
+            report_fragments: []
+            motion_fragments: []
+            proposal: null
+            outdated_proposal: false
+            fragments:
+              - text: "Затвердити договір з "
+              - slot: 0192f6a0-0000-7000-8000-000000001101
+            wording_author_member_id: null
+            wording_revised_at: 2026-10-27T10:00:20Z
+            slots:
+              - id: 0192f6a0-0000-7000-8000-000000001101
+                kind: counterparty
+                status: unconfirmed
+                values:
+                  - id: 0192f6a0-0000-7000-8000-000000001201
+                    origin: ai
+                    amount_kopiyky: null
+                    currency: null
+                    text_value: ТОВ Тест Покрівля
+                    date_value: null
+                    date_end_value: null
+                    person_member_id: null
+                    source_document_id: 0192f6a0-0000-7000-8000-000000000d01
+                    source_fragment: "Підрядник: ТОВ «Тест Покрівля»"
+                    assistant_turn_id: 0192f6a0-0000-7000-8000-000000000902
+                    author_member_id: null
+                    created_at: 2026-10-27T10:00:20Z
+        documents:
+          - id: 0192f6a0-0000-7000-8000-000000000d02
+            case_id: 0192f6a0-0000-7000-8000-000000000c01
+            file:
+              id: 0192f6a0-0000-7000-8000-000000000702
+              original_name: rakhunok-123.pdf
+              media_type: application/pdf
+              size_bytes: 482113
+              sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+              uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+              created_at: 2026-10-20T09:10:00Z
+            previous_version_id: null
+            document_date: 2026-10-18
+            created_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            created_at: 2026-10-20T09:10:00Z
+        proposing_available: true
+        before_pdf: []
+        poll_rounds: []
+        print_copies: []
+        transitions:
+          - from_state: null
+            to_state: draft
+            revision: 1
+            actor_member_id: 0192f6a0-0000-7000-8000-000000000b01
+            created_at: 2026-10-27T10:00:00Z
+    ProtocolNumberTaken:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.protocol_number_taken
+        detail: Цей номер уже має інший протокол
+    DraftRevisionConflict:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.draft_revision_conflict
+        detail: Чернетку змінено
+        оновіть сторінку: null
+    TransitionNotAllowed:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.transition_not_allowed
+        detail: Чернетку знято з розгляду; створіть нову чернетку як її копію
+    ProtocolLocked:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.protocol_locked
+        detail: Підписаний протокол змінюється лише новим рішенням правління
+        що на нього посилається: null
+    DraftIncomplete:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.draft_incomplete
+        errors:
+          - pointer: /agenda_items/1/subject
+            detail: missing
+    SettingsMissing:
+      value:
+        type: about:blank
+        title: Settings missing
+        status: 409
+        code: governance.settings_missing
+        detail: Заповніть налаштування об'єднання перед першою чернеткою
+        errors:
+          - pointer: /meeting_form
+            detail: not set
+          - pointer: /signers
+            detail: not set
+          - pointer: /register_start_number
+            detail: not set
+    PollNotOpen:
+      value:
+        type: about:blank
+        title: Conflict
+        status: 409
+        code: governance.poll_not_open
+        detail: Опитування відкрите лише поки чернетка готова до голосування
+  responses:
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    ValidationFailed:
+      description: Request failed validation; every broken field named in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Validation failed
+            status: 422
+            errors:
+              - pointer: /protocol_revision
+                detail: property "protocol_revision" is missing
+    NotFound:
+      description: No such resource in the association.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+    PayloadTooLarge:
+      description: The request body is over the limit of its operation (6 MB for the identity uploads, 21 MB for a
+        case document).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            payload_too_large:
+              $ref: "#/components/examples/PayloadTooLarge"
+    StorageUnavailable:
+      description: File storage unavailable; nothing was committed, try again later
+        (`governance.storage_unavailable`, Flow 8).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            storage_unavailable:
+              $ref: "#/components/examples/StorageUnavailable"
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

@@ -1,0 +1,385 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: change-history"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: governance
+    description: Board meetings and their decisions.
+security:
+  - SessionCookie: []
+paths:
+  /governance/associations/{association_id}/history:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listChangeHistory
+      tags:
+        - governance
+      summary: Who changed what in the association, newest first
+      description: >
+        Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and
+        their
+
+        cards, and decision templates, with the old and the new value of each field in full. Every member of
+        the
+
+        roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+
+        `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was
+        made by
+
+        the admin off the board. Entries older than 3 years are not listed.
+      x-problem-types:
+        "401":
+          - identity.session_required
+        "403":
+          - identity.not_current_member
+          - identity.association_disabled
+        "404":
+          - identity.self_hosted_only
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeHistoryPage"
+              example:
+                items:
+                  - id: 0192f6a0-0000-7000-8000-000000000c01
+                    changed_at: 2026-11-05T09:05:00Z
+                    section: template
+                    action: changed
+                    subject: Test template
+                    changed_by_name: Test User
+                    changed_by_email: user-1@example.test
+                    changes:
+                      - field: template_context
+                        old: Test context
+                        new: Another test context
+                next_cursor: null
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+components:
+  parameters:
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from a previous page's next_cursor; omit for the first page.
+      schema:
+        type: string
+        minLength: 1
+  schemas:
+    ChangeHistoryPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeHistoryEntry"
+        next_cursor:
+          type:
+            - string
+            - "null"
+    ChangeHistoryEntry:
+      type: object
+      required:
+        - id
+        - changed_at
+        - section
+        - action
+        - subject
+        - changed_by_name
+        - changed_by_email
+        - changes
+      properties:
+        id:
+          type: string
+          format: uuid
+        changed_at:
+          type: string
+          format: date-time
+        section:
+          type: string
+          enum:
+            - association
+            - requisites
+            - fund
+            - storage
+            - settings
+            - board
+            - document
+            - template
+        action:
+          type: string
+          enum:
+            - created
+            - changed
+            - deleted
+        subject:
+          type:
+            - string
+            - "null"
+          description: The person, file or template the entry is about.
+        changed_by_name:
+          type:
+            - string
+            - "null"
+          description: With `changed_by_email` null, the admin off the board.
+        changed_by_email:
+          type:
+            - string
+            - "null"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChangeHistoryValue"
+    ChangeHistoryValue:
+      type: object
+      description: >
+        Values are strings: text as is, dates as YYYY-MM-DD, `true`, whole numbers in digits (money in
+        kopiyky, areas
+
+        in hundredths of a square metre, never a float). null means «not given».
+      required:
+        - field
+        - old
+        - new
+      properties:
+        field:
+          $ref: "#/components/schemas/ChangeHistoryField"
+        old:
+          type:
+            - string
+            - "null"
+        new:
+          type:
+            - string
+            - "null"
+    ChangeHistoryField:
+      type: string
+      description: The fields an entry may name, in the order they are listed in `changes`.
+      enum:
+        - association_name
+        - edrpou
+        - address
+        - phone
+        - email
+        - iban
+        - bank_name
+        - has_managing_company
+        - managing_company_name
+        - managing_company_edrpou
+        - contract_document
+        - company_manages_fund
+        - agreement_document
+        - agreement_signed_on
+        - service_fee_kopiyky
+        - fund_name
+        - fund_iban
+        - fund_bank_name
+        - contribution_kopiyky
+        - storage_account
+        - meeting_form
+        - signers
+        - register_start_number
+        - full_name
+        - sign_in_email
+        - position
+        - term_start
+        - term_end
+        - file_name
+        - split_into
+        - kind
+        - number
+        - document_date
+        - counterparty
+        - counterparty_code
+        - subject
+        - due_text
+        - description
+        - net_kopiyky
+        - net_confirmed
+        - vat_kopiyky
+        - vat_confirmed
+        - total_kopiyky
+        - total_confirmed
+        - template_name
+        - template_context
+        - share_part
+        - share_whole
+        - basis_document
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+  responses:
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    ValidationFailed:
+      description: Request failed validation; every broken field named in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Validation failed
+            status: 422
+            errors:
+              - pointer: /protocol_revision
+                detail: property "protocol_revision" is missing
+  examples:
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

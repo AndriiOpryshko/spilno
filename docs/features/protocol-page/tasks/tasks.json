@@ -1,0 +1,392 @@
+{
+  "slug": "protocol-page",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "retrospective": true,
+  "sources": [
+    "PR #97"
+  ],
+  "tasks": [
+    {
+      "id": "PP1",
+      "title": "Add the rules of a decision text on document cards",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-08",
+        "AC-10",
+        "AC-11",
+        "AC-14",
+        "AC-15"
+      ],
+      "dod": "go test ./internal/governance/domain/... holds TestCheckWording, TestChangedAmounts, TestBeforePDF and TestHasTypedAmount.",
+      "files_hint": [
+        "services/core/internal/governance/domain/decision_text.go",
+        "services/core/internal/governance/domain/decision_text_test.go"
+      ],
+      "ao_layer": "domain",
+      "context": "governance",
+      "adrs": [
+        "0020",
+        "0011"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "ed4f302"
+      ]
+    },
+    {
+      "id": "PP2",
+      "title": "Add the contract and the tables of the page",
+      "layer": "migration",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-16"
+      ],
+      "dod": "go test ./internal/governance/... holds TestOpenProtocolsKeepTheirDocuments, which migrates over existing rows; the new table has association_id and a forced row-level policy.",
+      "files_hint": [
+        "services/core/migrations/00056_create_agenda_item_documents.sql",
+        "services/core/migrations/00057_backfill_agenda_item_documents.sql",
+        "services/core/migrations/00058_add_agenda_item_versions_description.sql",
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/agenda_documents_migration_test.go"
+      ],
+      "ao_layer": "migration",
+      "context": "governance",
+      "adrs": [
+        "0020",
+        "0015"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "5fc4538"
+      ]
+    },
+    {
+      "id": "PP3",
+      "title": "Make and edit a protocol through the API",
+      "layer": "app",
+      "deps": [
+        "PP1",
+        "PP2"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-13",
+        "AC-14",
+        "AC-17",
+        "AC-18",
+        "AC-20"
+      ],
+      "dod": "go test ./internal/governance/... holds one integration test per operation in protocol_page_test.go.",
+      "files_hint": [
+        "services/core/internal/governance/app/protocol_page.go",
+        "services/core/internal/governance/app/slots.go",
+        "services/core/internal/governance/adapters/http/protocol_page.go",
+        "services/core/internal/governance/adapters/postgres/queries/agenda_items.sql",
+        "services/core/internal/governance/adapters/postgres/queries/documents.sql",
+        "services/core/internal/governance/protocol_page_test.go"
+      ],
+      "ao_layer": "app",
+      "context": "governance",
+      "adrs": [
+        "0009",
+        "0015",
+        "0020"
+      ],
+      "errors": [
+        "governance.settings_missing",
+        "governance.draft_revision_conflict",
+        "governance.protocol_locked",
+        "governance.transition_not_allowed",
+        "governance.document_in_text",
+        "governance.document_superseded",
+        "identity.session_required",
+        "identity.not_current_member",
+        "identity.association_disabled",
+        "identity.board_only"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f8bbe17",
+        "1363509"
+      ]
+    },
+    {
+      "id": "PP4",
+      "title": "Start the work from the list of protocols",
+      "layer": "ui",
+      "deps": [
+        "PP3"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-16"
+      ],
+      "dod": "pnpm --filter @spilno/web test holds «Новий протокол» (AC-55) and the redirects of «Справи» in protocols.test.tsx.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/new-protocol-dialog.tsx",
+        "apps/web/src/features/governance/protocols/protocols-screen.tsx",
+        "apps/web/src/routes/",
+        "apps/web/src/components/app-shell.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "governance",
+      "adrs": [
+        "0019"
+      ],
+      "errors": [
+        "governance.settings_missing"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f27f137"
+      ]
+    },
+    {
+      "id": "PP5",
+      "title": "Show and edit a protocol on one page",
+      "layer": "ui",
+      "deps": [
+        "PP3"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-07",
+        "AC-08",
+        "AC-09",
+        "AC-13",
+        "AC-14",
+        "AC-18"
+      ],
+      "dod": "pnpm --filter @spilno/web test holds the groups AC-55 to AC-59, AC-63 and AC-64 of protocol-page.test.tsx.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/protocol-page.tsx",
+        "apps/web/src/features/governance/protocols/agenda-item.tsx",
+        "apps/web/src/features/governance/protocols/item-documents.tsx",
+        "apps/web/src/features/governance/protocols/meeting-dialog.tsx",
+        "apps/web/src/features/governance/readiness-card.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "governance",
+      "adrs": [
+        "0020"
+      ],
+      "errors": [
+        "governance.draft_revision_conflict",
+        "governance.document_in_text",
+        "governance.protocol_locked",
+        "governance.transition_not_allowed"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "45c336f",
+        "21ac625"
+      ]
+    },
+    {
+      "id": "PP6",
+      "title": "Put values of document cards into the text",
+      "layer": "ui",
+      "deps": [
+        "PP5"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-15"
+      ],
+      "dod": "pnpm --filter @spilno/web test holds tokens.test.ts and the groups AC-59 to AC-62 and AC-65 of protocol-page.test.tsx.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/decision-text.tsx",
+        "apps/web/src/features/governance/protocols/tokens.ts",
+        "apps/web/src/features/governance/protocols/sum-dialog.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "governance",
+      "adrs": [
+        "0020",
+        "0011"
+      ],
+      "errors": [],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "9cea44c",
+        "7fcdda2",
+        "d6959bb"
+      ]
+    },
+    {
+      "id": "PP7",
+      "title": "Take the browser specs through the page",
+      "layer": "tests",
+      "deps": [
+        "PP4",
+        "PP6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-07",
+        "AC-08",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-15",
+        "AC-16"
+      ],
+      "dod": "mise run e2e includes protocol-draft.spec.ts; PR #97 records 43 of 43 in CI on 9945443.",
+      "files_hint": [
+        "apps/web/e2e/protocol-draft.spec.ts",
+        "apps/web/e2e/association-support.ts"
+      ],
+      "ao_layer": "e2e",
+      "context": "governance",
+      "adrs": [],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "9c9204e"
+      ]
+    },
+    {
+      "id": "PP8",
+      "title": "Show the sum of the card at once, delete documents, confirm in one press",
+      "layer": "ui",
+      "deps": [
+        "PP3",
+        "PP6"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-19"
+      ],
+      "dod": "go test ./internal/governance/... holds TestAConfirmedSumFollowsIntoEveryDraft, TestDeleteDocument and TestConfirmAllDocumentAmounts; pnpm --filter @spilno/web test holds «deleting a document».",
+      "files_hint": [
+        "services/core/internal/governance/domain/decision_text.go",
+        "services/core/internal/governance/app/documents.go",
+        "services/core/internal/governance/documents_delete_test.go",
+        "apps/web/src/features/governance/documents/amounts.tsx",
+        "apps/web/src/features/governance/documents/delete-document.tsx",
+        "apps/web/src/features/governance/protocols/sum-dialog.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "governance",
+      "adrs": [
+        "0019",
+        "0020"
+      ],
+      "errors": [
+        "governance.document_in_use"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "4e61e97"
+      ]
+    },
+    {
+      "id": "PP9",
+      "title": "Close the races and the lost input found in review",
+      "layer": "ui",
+      "deps": [
+        "PP8"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-14"
+      ],
+      "dod": "go test ./internal/governance/... holds protocol_concurrency_test.go; pnpm --filter @spilno/web test holds the token cases of AC-59.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/protocols.go",
+        "services/core/internal/governance/app/protocol_page.go",
+        "services/core/internal/governance/protocol_concurrency_test.go",
+        "apps/web/src/features/governance/leave-guard.tsx",
+        "apps/web/src/features/governance/protocols/tokens.ts",
+        "apps/web/src/components/ui/kbd.tsx"
+      ],
+      "ao_layer": "web",
+      "context": "governance",
+      "adrs": [
+        "0009"
+      ],
+      "errors": [],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "654abf2",
+        "e19102f",
+        "9945443"
+      ]
+    },
+    {
+      "id": "PP10",
+      "title": "Record the page in the board-protocol documents",
+      "layer": "docs",
+      "deps": [
+        "PP9"
+      ],
+      "acs": [],
+      "dod": "The documents are in the parent folder on main; no mise run command is recorded for them.",
+      "files_hint": [
+        "docs/features/board-protocol/PRD.md",
+        "docs/features/board-protocol/adr/0020-bind-values-in-the-decision-text-to-document-cards.md",
+        "docs/features/board-protocol/tasks/T46-protocol-page.md"
+      ],
+      "ao_layer": "docs",
+      "context": "governance",
+      "adrs": [
+        "0019",
+        "0020"
+      ],
+      "errors": [],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "b592ecc",
+        "f8dad6e",
+        "fd8e24b",
+        "840a2d4"
+      ]
+    }
+  ]
+}

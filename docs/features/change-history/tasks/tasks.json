@@ -1,0 +1,305 @@
+{
+  "slug": "change-history",
+  "generated_by": "ao-break-tasks (retrospective)",
+  "retrospective": true,
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "CH1",
+      "title": "Create the append-only change_records table",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-08",
+        "AC-09"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "The table exists with forced RLS, no UPDATE and deletion of expired rows only; go test ./internal/platform/postgres/... and TestHistoryRecordsAreDeletedOnlyWhenExpired pass.",
+      "files_hint": [
+        "services/core/migrations/00073_create_change_records.sql",
+        "services/core/internal/platform/postgres/migrate_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e632e91",
+        "0a264fb",
+        "1f2f6dd"
+      ]
+    },
+    {
+      "id": "CH2",
+      "title": "Name the sections, actions and fields of an entry",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "domain.ChangeFields equals the contract enum in order; go test -run TestHistoryFieldsAreTheContracts ./internal/governance/ passes.",
+      "files_hint": [
+        "services/core/internal/governance/domain/change.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e632e91"
+      ]
+    },
+    {
+      "id": "CH3",
+      "title": "Query the records together with the stored versions",
+      "layer": "infra",
+      "ao_layer": "sqlc",
+      "context": "governance",
+      "deps": [
+        "CH1",
+        "CH2"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-04",
+        "AC-07",
+        "AC-09",
+        "AC-10"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "Every branch of ListChanges filters association_id and leaves out what is older than 3 years; go test -run TestHistory ./internal/governance/ passes.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/queries/history.sql",
+        "services/core/internal/governance/adapters/postgres/history.go",
+        "services/core/internal/governance/ports/history.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e632e91",
+        "0a264fb"
+      ]
+    },
+    {
+      "id": "CH4",
+      "title": "Record template changes and keep the changes of deleted documents",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "CH2",
+        "CH3"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-06",
+        "AC-07"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "Equal values write nothing, a refused write leaves no record and a deletion keeps every earlier change; go test ./internal/governance/... passes.",
+      "files_hint": [
+        "services/core/internal/governance/app/history.go",
+        "services/core/internal/governance/app/templates.go",
+        "services/core/internal/governance/app/documents.go",
+        "services/core/internal/governance/app/cases.go",
+        "services/core/internal/governance/app/split.go",
+        "services/core/internal/governance/module.go",
+        "services/core/internal/governance/history_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e632e91",
+        "0a264fb"
+      ]
+    },
+    {
+      "id": "CH5",
+      "title": "Serve listChangeHistory on a self-hosted installation",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "CH4"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-08b",
+        "AC-11"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [
+        "identity.session_required",
+        "identity.not_current_member",
+        "identity.association_disabled",
+        "identity.self_hosted_only"
+      ],
+      "dod": "The operation answers a page to anyone on the roster and the four refusals otherwise; go test -run TestHistoryIsRefused ./internal/governance/ passes.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/adapters/http/history.go",
+        "services/core/internal/identity/guard.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "e632e91"
+      ]
+    },
+    {
+      "id": "CH6",
+      "title": "Record changes of the association, fund and storage; purge at start",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "CH4"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-05",
+        "AC-07"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "Saves of data, requisites, fund and storage are recorded in their own transaction and run() purges expired records; go test ./cmd/api/... passes.",
+      "files_hint": [
+        "services/core/internal/identity/history.go",
+        "services/core/internal/identity/app/storage.go",
+        "services/core/internal/finance/app/funds.go",
+        "services/core/cmd/api/main.go",
+        "services/core/cmd/api/history_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f4dd11e",
+        "0a264fb"
+      ]
+    },
+    {
+      "id": "CH7",
+      "title": "Show the history in the settings",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "CH5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-04",
+        "AC-08",
+        "AC-11",
+        "AC-12"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "The tab «Історія» lists the entries in words, never codes, and keeps them when the next page fails; pnpm --filter @spilno/web test passes.",
+      "files_hint": [
+        "apps/web/src/features/governance/history/change-history.tsx",
+        "apps/web/src/routes/o.$associationId.settings.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/src/features/governance/documents/delete-document.tsx",
+        "apps/web/src/features/governance/documents/split.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "fd9aa8d",
+        "fb7e39d"
+      ]
+    },
+    {
+      "id": "CH8",
+      "title": "Mark the required fields of the split and the template form",
+      "layer": "ui",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-13"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "Exactly the fields the server refuses when empty are marked; pnpm --filter @spilno/web test passes.",
+      "files_hint": [
+        "apps/web/src/features/governance/documents/split.tsx",
+        "apps/web/src/features/governance/settings/template-form.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "3bd076e"
+      ]
+    },
+    {
+      "id": "CH9",
+      "title": "Describe the history in the ADR, the parent documents and the guides",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "governance",
+      "deps": [
+        "CH6",
+        "CH7",
+        "CH8"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-12"
+      ],
+      "adrs": [
+        "0010"
+      ],
+      "errors": [],
+      "dod": "ADR 0010, the parent PRD, SAD, data model and test plan and both guides describe what is kept and for how long; mise run lint passes.",
+      "files_hint": [
+        "docs/adr/0010-keep-the-history-of-changes-in-governance.md",
+        "docs/privacy.md",
+        "docs/self-hosting.md",
+        "docs/features/association-onboarding/"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f7fd0f4",
+        "64a9ceb"
+      ]
+    }
+  ]
+}

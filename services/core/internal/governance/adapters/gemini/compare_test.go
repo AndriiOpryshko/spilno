@@ -400,7 +400,7 @@ func TestCompareWithExpected(t *testing.T) {
 	if key == "" {
 		t.Fatal("SPILNO_EVAL_DIR is set and GEMINI_API_KEY is not")
 	}
-	reader, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.5-flash-lite")})
+	reader, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.8-flash")})
 	if err != nil {
 		t.Fatal(err)
 	}

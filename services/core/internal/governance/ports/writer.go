@@ -36,6 +36,8 @@ type WriteFile struct {
 
 // EarlierProposal is what a refinement starts from.
 type EarlierProposal struct {
+	// Template is the label of the template the proposal used, "" when it used none or it is not sent.
+	Template       string
 	Questions      []domain.RawQuestion
 	Clarifications []string
 }

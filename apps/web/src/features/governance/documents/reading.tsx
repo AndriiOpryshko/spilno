@@ -114,7 +114,7 @@ export function useReading({
         <InfoHint id={`${id}-why`}>{why ?? t.readHint}</InfoHint>
         {/* In the page before its text changes, so that the change is announced. */}
         {(detail.reading_available || form.unchanged) && (
-          <p role="status" className={reading || (several && !noOffer) ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
+          <p role="status" className={!reading && several && !noOffer ? 'sr-only' : 'text-[13px] text-muted-foreground'}>
             {reading ? t.readingStatus : several ? !replaced && t.parts.title(several) : form.unchanged && t.noNews}
           </p>
         )}

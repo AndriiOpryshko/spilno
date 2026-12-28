@@ -116,9 +116,9 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 |---|---|---|---|
 | AC-26 happy path | documents, a comment and a template become three texts | unit (recorded answers) + integration + component | the request holds what the (i) names and nothing else; nothing is sent without a press |
 | AC-84 domain invariant | a proposal changes nothing until taken | integration + component | same wording, cards and revision; after «Зберегти» the wording names the proposal; a name typed before stays |
-| AC-85 domain invariant | references, computed sums, invented references | unit (table: foreign document, field the card lacks, minus, one term missing, result zero or less) + integration | only allowed references survive, others are «___» and reported; one unconfirmed term marks the sum and blocks the PDF |
+| AC-85 domain invariant | references, computed sums, invented references | unit (table: foreign document, field the card lacks, minus, one term missing, result zero or less, a document's money counted twice, the opening, the joints, a reference without a document) + integration | only allowed references survive, others are «___» and reported; one unconfirmed term marks the sum and blocks the PDF |
 | AC-86 domain invariant | the share | unit in Go and in the web over one table (percent that differs by a kopiyka, an exact half, the largest sum) | equal results; a later change of the template changes no text |
-| AC-87 domain invariant | facts typed as text | unit (table: `3 354,90`, `№ 7`, «п'ять тисяч», «5 травня», «ТОВ «Приклад»», «без ПДВ», a date from the comment, the address from the template, plain prose) + component | each found once with its origin; plain prose is not |
+| AC-87 domain invariant | facts typed as text | unit (table: `3 354,90`, `№ 7`, «п'ять тисяч», «5 травня», «ТОВ «Приклад»», «без ПДВ», a date from the comment, the address from the template, plain prose, multipliers, fractions, number symbols, a number beside a sum, a quote never closed, another case form of a number) + component | each found once with its origin; plain prose is not |
 | AC-88 happy path | other documents' sums | component | every document with its sum and whether it is used |
 | AC-89 happy path | two questions applied | integration (fault injection, concurrent edit, unlink, delete) + component | items after this one with their documents, or nothing changed |
 | AC-90 happy path | templates are added, changed, deleted | integration + component | the 21st, a stale change, one area without the other and a part over the whole are refused; the basis document cannot be deleted |
@@ -129,12 +129,12 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-94, §6.1 | texts, the comment and the provider's error stay out of the log | integration (captured log) | ids, class, counts, duration, tokens only |
 | AC-95 domain invariant | three texts of new and earlier drafts | integration (migrate over existing rows) + unit («Перед PDF», changed sums) + component | the earlier text is in «Вирішили»; all rules look at all three |
 | AC-96 happy path | ЄДРПОУ on the card | unit (8, 7, 10 digits, letters) + integration + component | kept by a confirmation, copied to a new version with the counterparty name; the refused number is not in the log |
-| AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
+| AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit, the template kept, picked anew or deleted) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
 | AC-26, AC-84–AC-91, AC-97 | template, documents, comment, proposal, one refinement, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 
-`adapters/gemini/propose_eval_test.go`, prepared on 2026-12-27 and not run yet. CI runs only its stub tests (recorded good answers pass, spoiled ones are caught). The hand run, from `services/core`, with `GEMINI_API_KEY` in the environment and an existing folder outside the repository:
+`adapters/gemini/propose_eval_test.go`, first run by hand on 2026-12-27 on both models (ADR-0023). CI runs only its stub tests (recorded good answers pass, spoiled ones are caught). The hand run, from `services/core`, with `GEMINI_API_KEY` in the environment and an existing folder outside the repository:
 
 ```
 SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m -v -run TestProposeByHand ./internal/governance/adapters/gemini
@@ -142,7 +142,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 
 - **Sent:** only the ten invented cases of the file, their 11 pages drawn as PNG by the test. `GEMINI_MODEL` picks the model; one case: `-run 'TestProposeByHand/05'`.
 - **Requests:** 10, at most 20 when each is retried once.
-- **Estimate:** about 35,000 tokens in and 30,000 out: $0.09 on `gemini-3.5-flash-lite`; on `gemini-3.8-flash` $0.14 until 2026-12-31, $0.28 from 2027-01-01 (prices of ADR-0021). With every answer at the output limit: $0.83 and $2.51 (2027).
+- **Estimate:** measured on 2026-12-27, about 22,700 tokens in and 27,400 out on `gemini-3.8-flash` (the default): $0.12 until 2026-12-31, about $0.24 from 2027-01-01; $0.025 on `gemini-3.5-flash-lite` (prices of ADR-0021). With every answer at the output limit: $0.83 on flash-lite, $2.51 on 3.8-flash (2027).
 - **Results:** `propose-<model>-<time>.md` in that folder, the texts with the card values for a person to read. The console has pass or fail per check, tokens and times only; a failed check fails the test after all cases have run.
 
 ### US-15 — the protocol page

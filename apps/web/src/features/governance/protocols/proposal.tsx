@@ -69,6 +69,29 @@ function Question({ question, named, ...shared }: Shared & { question: ProposedQ
   );
 }
 
+// Every document of the item with its sum and whether the proposal uses it (AC-88).
+function Documents({ item, questions }: { item: AgendaItem; questions: ProposedQuestion[] }) {
+  const used = questions.flatMap((q) => [...q.report_fragments, ...q.motion_fragments, ...q.fragments]).flatMap(documentsOf);
+  return (
+    <div className="space-y-1">
+      <p className="text-sm font-medium">{t.documents}</p>
+      <ul aria-label={t.documentsIn} className="space-y-1 text-[13px]">
+        {item.documents.map((d) => {
+          const kopiyky = d.document.card.total.amount_kopiyky;
+          // In no question of a split: the document stays with the first, which is this item.
+          const stays = questions.length > 1 && !questions.some((q) => q.item_document_ids.includes(d.id));
+          return (
+            <li key={d.id} className="break-words">
+              {documentTitle(d.document)} · {page.total(kopiyky === null ? page.missingSum : formatUah(kopiyky / 100))} · {used.includes(d.id) ? t.used : t.unused}
+              {stays && ` · ${t.staysHere}`}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 export function Proposal({
   associationId,
   protocol,
@@ -85,7 +108,6 @@ export function Proposal({
   saving,
   taken,
   onTake,
-  onUndo,
 }: Shared & {
   number: number;
   proposal: ItemProposal;
@@ -100,7 +122,6 @@ export function Proposal({
   saving: boolean;
   taken: boolean;
   onTake: () => void;
-  onUndo?: () => void;
 }) {
   const id = useId();
   const [shown, setShown] = useState(false);
@@ -119,15 +140,16 @@ export function Proposal({
   const typed = answers.length > 0 || !!change;
   const why = proposing.why(description) ?? (typed ? undefined : t.refineEmpty);
   const whyNotApply = textsTyped ? t.applyDirty : typed ? t.applyAnswers : undefined;
-  const refine = () =>
-    proposing.ask(description, { proposal_id: proposal.id, answers, change: change || null }, () => onReply(() => ({ answers: {}, change: '' })));
+  // Used up with this proposal; an answer to an earlier one's question stays to be copied.
+  const spent = () => onReply((r) => ({ answers: Object.fromEntries(Object.entries(r.answers).filter(([q]) => !clarifications.includes(q))), change: '' }));
+  const refine = () => proposing.ask(description, { proposal_id: proposal.id, answers, change: change || null }, spent);
 
   const rejectButton = (
     <Button
       type="button"
       variant="ghost"
       disabled={reject.isPending || pending}
-      onClick={() => reject.mutate({ associationId, protocolId: protocol.id, agendaItemId: item.id, proposalId: proposal.id }, { onSuccess: () => onReply(() => ({ answers: {}, change: '' })) })}
+      onClick={() => reject.mutate({ associationId, protocolId: protocol.id, agendaItemId: item.id, proposalId: proposal.id }, { onSuccess: spent })}
     >
       {t.reject}
     </Button>
@@ -142,11 +164,6 @@ export function Proposal({
           <p role="status" className="text-[13px]">
             {t.taken}
           </p>
-          {onUndo && (
-            <Button type="button" size="sm" variant="outline" disabled={saving} onClick={onUndo}>
-              {t.undo}
-            </Button>
-          )}
           <Button type="button" size="sm" variant="ghost" aria-expanded={shown} onClick={() => setShown(!shown)}>
             {shown ? t.hide : t.show}
           </Button>
@@ -174,23 +191,7 @@ export function Proposal({
           )}
           <p className="text-[13px] font-medium">{t.readIt}</p>
 
-          {!several && item.documents.length > 0 && (
-            <div className="space-y-1">
-              <p className="text-sm font-medium">{t.documents}</p>
-              <ul aria-label={t.documentsIn} className="space-y-1 text-[13px]">
-                {item.documents.map((d) => {
-                  const q = questions[0]!;
-                  const used = [...q.report_fragments, ...q.motion_fragments, ...q.fragments].some((f) => documentsOf(f).includes(d.id));
-                  const kopiyky = d.document.card.total.amount_kopiyky;
-                  return (
-                    <li key={d.id} className="break-words">
-                      {documentTitle(d.document)} · {page.total(kopiyky === null ? page.missingSum : formatUah(kopiyky / 100))} · {used ? t.used : t.unused}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
+          {item.documents.length > 0 && <Documents item={item} questions={questions} />}
 
           {several && <p className="text-sm">{t.applyAbout}</p>}
           <div className="flex flex-wrap items-center gap-2">
@@ -257,10 +258,11 @@ export function Proposal({
               </Button>
               {why && <InfoHint id={`${id}-refine`}>{why}</InfoHint>}
             </div>
-            {!pending && propose.variables?.data.refine && <ProposalRefused associationId={associationId} proposing={proposing} />}
           </div>
         </>
       )}
+      {/* Outside the collapsed part: the text may have been taken while the refinement ran. */}
+      {!pending && propose.variables?.data.refine && <ProposalRefused associationId={associationId} proposing={proposing} />}
       <Refused error={apply.error} onRetry={apply.reset} />
       <Refused error={reject.error} onRetry={reject.reset} />
     </section>

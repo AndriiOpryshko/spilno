@@ -74,11 +74,18 @@ test('US-17: template, document, comment, proposal, one wish, taken and saved', 
     for (const field of texts(item)) await expect(field).toHaveValue('');
   });
 
-  await test.step('«Що змінити» and «Оновити пропозицію» redo it', async () => {
+  await test.step('«Що змінити» redoes it, and a text typed by hand comes back after it', async () => {
+    const [, , decision] = texts(item);
+    await decision!.fill('Мій власний текст.');
+    await proposal.getByRole('button', { name: 'Замінити мій текст' }).click();
+    await proposal.getByRole('button', { name: 'Показати пропозицію' }).click();
     await proposal.getByLabel('Що змінити').fill('Роботи виконати до опалювального сезону.');
     await proposal.getByRole('button', { name: 'Оновити пропозицію' }).click();
     await expect(proposal).toContainText('Роботи виконати до опалювального сезону.');
     await expect(proposal.getByLabel('Що змінити')).toHaveValue('');
+    await item.getByRole('button', { name: 'Повернути мій текст' }).click();
+    await expect(decision!).toHaveValue('Мій власний текст.');
+    await decision!.fill('');
     for (const field of texts(item)) await expect(field).toHaveValue('');
   });
 
@@ -90,8 +97,8 @@ test('US-17: template, document, comment, proposal, one wish, taken and saved', 
 
     const [report, motion, decision] = texts(item);
     await expect(report!).toHaveValue(new RegExp(`^Доповідач: .*Роботи виконати до опалювального сезону\\.$`));
-    await expect(motion!).toHaveValue(/^Пропозиція: затвердити кошторис № /);
-    await expect(decision!).toHaveValue(/^Вирішили: затвердити кошторис № .*Частка будинку: /);
+    await expect(motion!).toHaveValue(/^Затвердити кошторис № /);
+    await expect(decision!).toHaveValue(/^Затвердити кошторис № .*Частка будинку: /);
     // The values are the card's, the share is 4 000 of 50 000 м² of its total.
     const shown = item.getByRole('group', { name: 'Як буде в тексті' }).last();
     await expect(shown).toContainText(/кошторис № 14 .*сума: 51\s300,00.*Частка будинку: 4\s104,00.*\(8,00\s%\)/);

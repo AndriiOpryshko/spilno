@@ -1070,6 +1070,10 @@ describe('«Заповнити з документа» (US-16)', () => {
       const button = await screen.findByRole('button', { name: t.readingNow });
       expect(button).toBeDisabled();
       expect(screen.getByRole('status')).toHaveTextContent(t.readingStatus);
+      // The wait is said in the words of the proposal's.
+      expect(screen.getByRole('status')).toHaveTextContent('це може тривати до хвилини');
+      // And on screen: «Читаємо…» alone looks stuck for half a minute.
+      expect(screen.getByRole('status')).not.toHaveClass('sr-only');
       for (const label of [t.type, t.fields.document_date, t.fields.number, t.fields.description, t.amount.total]) expect(input(label)).toBeDisabled();
       expect(screen.getByRole('button', { name: t.save })).toBeDisabled();
       expect(confirmButton()).toBeDisabled();

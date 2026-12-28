@@ -122,6 +122,7 @@ let admin: boolean;
 let answer: () => Promise<Response>;
 let next: ItemProposal;
 let applyRefusal: Response | undefined;
+let deleteRefusal: Response | undefined;
 let sent: { method: string; path: string; body?: Record<string, unknown> }[];
 
 const patch = (over: Partial<AgendaItem>) => {
@@ -151,6 +152,11 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response
     const { subject, report_fragments, motion_fragments, fragments } = first.proposal!.questions[0]!;
     patch({ proposal: null, subject: first.subject ?? subject, report_fragments, motion_fragments, fragments, wording_revised_at: '2027-01-09T12:00:00Z' });
     protocol = { ...protocol, revision: protocol.revision + 1 };
+    return ok(protocol);
+  }
+  if (method === 'DELETE' && path.endsWith(`/agenda-items/${itemId}`)) {
+    if (deleteRefusal) return Promise.resolve(deleteRefusal.clone());
+    protocol = { ...protocol, agenda_items: [], revision: protocol.revision + 1 };
     return ok(protocol);
   }
   if (method === 'DELETE') {
@@ -204,6 +210,7 @@ beforeEach(() => {
   next = proposal();
   answer = proposed;
   applyRefusal = undefined;
+  deleteRefusal = undefined;
   sent = [];
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
@@ -219,6 +226,8 @@ describe('asking (AC-26, AC-91, AC-92)', () => {
     const select = await screen.findByLabelText(t.template);
     expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([t.anyTemplate, 'З фонду']);
     expect(button(t.ask)).toHaveAccessibleDescription(t.askHint);
+    // What leaves for Google besides the files and texts.
+    expect(t.askHint).toMatch(/назва пункту.*дата засідання.*номером і датою.*підстави/);
     type(page.description, 'З фонду, насос');
     expect(asked()).toEqual([]);
     fireEvent.change(select, { target: { value: templateId } });
@@ -464,6 +473,213 @@ describe('the proposal (AC-84, AC-85, AC-87, AC-88, AC-91)', () => {
   });
 });
 
+const refetch = () => client.invalidateQueries({ queryKey: getGetProtocolQueryKey(association, protocolId) });
+const secondId = '00000000-0000-7000-8000-000000001802';
+const second = (over: Partial<ItemProposal> = {}) => proposal({ id: secondId, questions: [question({ fragments: [{ text: 'Другий варіант.' }] })], ...over });
+
+describe('«Повернути мій текст» outlives the proposal it was taken from', () => {
+  const undo = () => screen.getByRole('button', { name: t.undo });
+  const replaced = async () => {
+    patch({ proposal: proposal() });
+    open();
+    await loaded();
+    await region();
+    type(page.text, 'Мій текст');
+    press(t.replace);
+    press(t.show);
+  };
+  const refined = async () => {
+    next = second();
+    type(t.change, 'Інакше');
+    press(t.refine);
+    await screen.findByText('Другий варіант.');
+  };
+
+  it('after a refinement', async () => {
+    await replaced();
+    await refined();
+    expect(screen.getAllByRole('button', { name: t.undo })).toHaveLength(1);
+    fireEvent.click(undo());
+    expect(field(page.text)).toHaveValue('Мій текст');
+    expect(screen.queryByRole('button', { name: t.undo })).toBeNull();
+  });
+
+  it('gives the text from before the first replace after a second one', async () => {
+    await replaced();
+    await refined();
+    press(t.replace);
+    expect(field(page.text)).toHaveValue('Другий варіант.');
+    fireEvent.click(undo());
+    expect(field(page.text)).toHaveValue('Мій текст');
+  });
+
+  it('after «Відхилити»', async () => {
+    await replaced();
+    press(t.reject);
+    await waitFor(() => expect(block()).toBeNull());
+    fireEvent.click(undo());
+    expect(field(page.text)).toHaveValue('Мій текст');
+  });
+
+  it('after the proposal is outdated elsewhere', async () => {
+    await replaced();
+    patch({ proposal: null, outdated_proposal: true });
+    await refetch();
+    await waitFor(() => expect(block()).toBeNull());
+    fireEvent.click(undo());
+    expect(field(page.text)).toHaveValue('Мій текст');
+  });
+
+  it('follows the server again when nothing was unsaved, through two replaces', async () => {
+    patch({ fragments: [{ text: 'Було' }], proposal: proposal() });
+    open();
+    await loaded();
+    await region();
+    press(t.replace);
+    press(t.show);
+    await refined();
+    press(t.replace);
+    fireEvent.click(undo());
+    expect(field(page.text)).toHaveValue('Було');
+    patch({ fragments: [{ text: 'Змінили' }] });
+    await refetch();
+    await waitFor(() => expect(field(page.text)).toHaveValue('Змінили'));
+  });
+});
+
+describe('typed answers without a field stay on screen', () => {
+  const asks = 'Хто платить?';
+  const typedBlock = () => screen.queryByRole('group', { name: t.typed });
+  const answered = async () => {
+    patch({ proposal: proposal({ clarifications: [asks] }) });
+    const router = open();
+    await loaded();
+    await region();
+    type(asks, 'Ми');
+    type(t.change, 'Коротше');
+    return router;
+  };
+
+  it.each([
+    ['rejected or outdated elsewhere', async () => (patch({ proposal: null }), await refetch())],
+    ['gone with a save of the item', async () => (type(page.text, 'Моє'), await save())],
+  ])('when the proposal is %s; «Прибрати» clears just them', async (_, arrange) => {
+    const router = await answered();
+    expect(typedBlock()).toBeNull();
+    await arrange();
+    await waitFor(() => expect(block()).toBeNull());
+    expect(typedBlock()).toHaveTextContent(`${asks}: Ми`);
+    expect(typedBlock()).toHaveTextContent(`${t.change}: Коротше`);
+    type(page.description, 'Опис');
+    press(page.lost.dismiss);
+    expect(typedBlock()).toBeNull();
+    expect(field(page.description)).toHaveValue('Опис');
+    type(page.description, '');
+    await router.navigate({ to: '/o/$associationId/protocols', params: { associationId: association } });
+    expect(screen.queryByRole('dialog', { name: page.leave.title })).toBeNull();
+  });
+
+  it('when the new proposal does not ask that question; a refinement does not wipe them', async () => {
+    await answered();
+    patch({ proposal: proposal({ id: secondId, clarifications: ['Коли?'] }) });
+    await refetch();
+    await screen.findByLabelText('Коли?');
+    expect(typedBlock()).toHaveTextContent(`${asks}: Ми`);
+    expect(typedBlock()).not.toHaveTextContent('Коротше');
+    expect(field(t.change)).toHaveValue('Коротше');
+    next = second();
+    press(t.refine);
+    await screen.findByText('Другий варіант.');
+    expect(field(t.change)).toHaveValue('');
+    expect(typedBlock()).toHaveTextContent(`${asks}: Ми`);
+  });
+
+  const remove = async () => {
+    press(page.removeItemLabel(1));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: page.removeItemTitle(1) })).getByRole('button', { name: uk.confirmDelete.confirm }));
+  };
+
+  it('go with the item the person deletes', async () => {
+    await answered();
+    await remove();
+    await waitFor(() => expect(screen.queryByRole('article')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(page.lost.deleted)).toBeNull());
+    expect(screen.queryByText(page.item(1))).toBeNull();
+  });
+
+  it('stay after a refused deletion', async () => {
+    deleteRefusal = problem(409, 'governance.draft_revision_conflict');
+    await answered();
+    await remove();
+    await screen.findByRole('alert');
+    expect(field(asks)).toHaveValue('Ми');
+    expect(field(t.change)).toHaveValue('Коротше');
+  });
+});
+
+describe('a refused «Оновити пропозицію»', () => {
+  it('is worded, once, though the block was collapsed meanwhile', async () => {
+    patch({ proposal: proposal() });
+    const release = held();
+    open();
+    await loaded();
+    await region();
+    type(t.change, 'Коротше');
+    press(t.refine);
+    await screen.findByRole('button', { name: t.asking });
+    press(t.take);
+    release(problem(503, 'governance.reading_unavailable'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(t.refusal['governance.reading_unavailable']!);
+    expect(screen.queryByLabelText(t.change)).toBeNull();
+    press(t.show);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+});
+
+describe('a full stop after a value that ends with one', () => {
+  const stopped = (): Protocol => {
+    const document = linked(linkId, '14');
+    document.document.card.counterparty = 'ФОП Прикладенко П. П.';
+    return draft(
+      { roster_in_force: [{ id: memberId, full_name: 'Приклад П. П.' }] as Protocol['roster_in_force'] },
+      { documents: [document] },
+    );
+  };
+  const fragments = [
+    { text: 'Доповідач: ' },
+    { meeting: 'chair' as const },
+    { text: '. Повідомив про роботи з ' },
+    { document: linkId, field: 'counterparty' as const },
+    { text: '.' },
+  ];
+  const read = 'Доповідач: Приклад П. П. Повідомив про роботи з ФОП Прикладенко П. П.';
+  const paragraphs = (within_: HTMLElement) => [...within_.querySelectorAll('p')].map((p) => p.textContent);
+
+  it('is not shown in a proposal, with a remark still marked, nor in the text taken from it', async () => {
+    protocol = stopped();
+    patch({ proposal: proposal({ questions: [question({ report_fragments: fragments, remarks: [{ part: 'report', kind: 'nowhere', text: 'Повідомив' }] })] }) });
+    open();
+    await loaded();
+    const r = await region();
+    expect(paragraphs(r)).toContain(read);
+    expect(r.querySelector('mark')).toHaveTextContent('Повідомив');
+    press(t.take);
+    expect(paragraphs(screen.getByRole('group', { name: page.asShownOf(page.report) }))).toContain(read);
+    // The field and what is saved keep the stop.
+    expect(field(page.report).value).toContain('Головуючий]. Повідомив');
+    expect(await save()).toMatchObject({ report_fragments: fragments });
+  });
+
+  it('is not shown in the read-only text', async () => {
+    protocol = stopped();
+    patch({ fragments });
+    position = 'auditor';
+    open();
+    await loaded();
+    expect(paragraphs(document.body)).toContain(read);
+  });
+});
+
 describe('several questions (AC-89)', () => {
   const two = () => proposal({ questions: [question(), question({ subject: 'Друге', item_document_ids: [otherLink] })] });
   beforeEach(() => patch({ documents: [linked(linkId, '14'), linked(otherLink, '15')], proposal: two() }));
@@ -478,6 +694,21 @@ describe('several questions (AC-89)', () => {
     press('Створити 2 пункти');
     await screen.findByRole('heading', { name: /Заміна насоса/ });
     expect(sent[0]).toMatchObject({ path: `${protocolPath}/agenda-items/${itemId}/proposals/${proposalId}/apply`, body: { protocol_revision: 3 } });
+  });
+
+  it('lists every document of the item: used in any question or not, and what stays here (AC-88)', async () => {
+    const third = '00000000-0000-7000-8000-00000000e003';
+    patch({
+      documents: [linked(linkId, '14'), linked(otherLink, '15'), linked(third, '16')],
+      proposal: proposal({
+        questions: [question(), question({ item_document_ids: [otherLink], fragments: [{ document: otherLink, field: 'total' }] })],
+      }),
+    });
+    open();
+    await loaded();
+    const rows = within(within(await region()).getByRole('list', { name: t.documentsIn })).getAllByRole('listitem');
+    const tail = rows.map((x) => x.textContent!.split(' · ').slice(2));
+    expect(tail).toEqual([[t.used], [t.used], [t.unused, t.staysHere]]);
   });
 
   it('counts five and more in their plural', () => {

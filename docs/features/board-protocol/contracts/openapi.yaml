@@ -2904,7 +2904,10 @@ components:
           type: [string, "null"]
           maxLength: 2000
         template_id:
-          description: Null lets the model choose among all templates (AC-91).
+          description: >-
+            Null on a first request lets the model choose among all templates (AC-91). Null on a refinement keeps the
+            template of the refined proposal; when that template was deleted and the texts hold its share, none is sent
+            and the share is «___» with a remark.
           type: [string, "null"]
           format: uuid
     ProposalRefinement:

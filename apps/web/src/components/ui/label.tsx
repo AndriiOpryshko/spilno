@@ -18,9 +18,16 @@ function Label({ className, required, ...props }: React.ComponentProps<typeof La
   return (
     <span className="flex gap-0.5">
       {label}
-      <span aria-hidden className="text-sm leading-none text-destructive">
-        *
-      </span>
+      <RequiredMark />
+    </span>
+  )
+}
+
+// The asterisk alone, for a required group whose name is a legend.
+function RequiredMark() {
+  return (
+    <span aria-hidden className="text-sm leading-none text-destructive">
+      *
     </span>
   )
 }
@@ -30,4 +37,4 @@ function RequiredNote() {
   return <p className="text-xs text-muted-foreground">{uk.requiredNote}</p>
 }
 
-export { Label, RequiredNote }
+export { Label, RequiredMark, RequiredNote }

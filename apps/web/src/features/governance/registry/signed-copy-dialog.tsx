@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogTitleWithHint } from '@/comp
 import { FileField } from '@/components/ui/file-field';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
-import { Label, RequiredNote } from '@/components/ui/label';
+import { Label, RequiredMark, RequiredNote } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { formatDateTime, uk } from '@/i18n/uk';
 
@@ -226,7 +226,9 @@ function CopyDialog({
             )}
 
             <fieldset className="grid min-w-0 gap-1.5" aria-describedby={errors.present ? `${id}-present-error` : undefined}>
-              <legend className="mb-1.5 text-sm font-medium">{t.present}</legend>
+              <legend className="mb-1.5 text-sm font-medium">
+                {t.present} <RequiredMark />
+              </legend>
               {board.map((m) => (
                 <label key={m.id} className="flex items-start gap-2 text-sm break-words">
                   <input
@@ -250,7 +252,9 @@ function CopyDialog({
               const field = `votes/${item.id}`;
               return (
                 <fieldset key={item.id} className="grid min-w-0 gap-1.5">
-                  <legend className="mb-1.5 text-sm font-medium break-words">{t.votes(item.number, item.subject)}</legend>
+                  <legend className="mb-1.5 text-sm font-medium break-words">
+                    {t.votes(item.number, item.subject)} <RequiredMark />
+                  </legend>
                   <div className="grid grid-cols-3 gap-2">
                     {[t.for, t.against, t.abstain].map((name, i) => (
                       <label key={name} className="grid gap-1 text-[13px]">

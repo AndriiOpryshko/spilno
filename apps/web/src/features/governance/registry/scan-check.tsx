@@ -4,7 +4,6 @@ import { checkSignedCopy } from '@/api/gen/endpoints/governance/governance';
 import type { SignedCopyCheck, SignedCopyCheckDifferencesItem } from '@/api/gen/model';
 import { formatDate, uk } from '@/i18n/uk';
 
-import { InlineAlert } from '../inline-alert';
 import type { ProblemError } from '../upload-refusal';
 
 const t = uk.signedCopy;
@@ -79,9 +78,11 @@ export function ScanCheckStatus({ checking, outcome }: { checking: boolean; outc
     <div role="status" className="space-y-2 text-sm empty:hidden">
       {checking && <p>{t.checking}</p>}
       {outcome && 'failed' in outcome && (
-        <InlineAlert tone="neutral" title={t.notChecked}>
-          {outcome.failed}
-        </InlineAlert>
+        // Not an InlineAlert: that is a live region of its own, and this one already speaks.
+        <div className="rounded-lg bg-muted px-4 py-3">
+          <p className="font-semibold">{t.notChecked}</p>
+          <p className="text-[13px]">{outcome.failed}</p>
+        </div>
       )}
       {result && result.differences.length === 0 && result.unreadable.length === 0 && <p className="font-medium">{t.matches}</p>}
       {!!result?.differences.length && (

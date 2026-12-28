@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SignedCopyCheck } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
+import { starsIn } from '@/test/required-marks';
 
 // Signing with the scan, correcting and the history, through the real route tree over a fake API (T29).
 const t = uk.signedCopy;
@@ -187,6 +188,8 @@ describe('«Завантажити підписаний скан» (AC-14, AC-34
     for (const label of [t.for, t.against, t.abstain]) expect(count(label)).toHaveValue(null);
     expect(person(t.corrected)).not.toBeChecked();
     expect(checks).toHaveLength(0);
+    // The required groups carry the mark, outside their names' text.
+    for (const legend of dialog().querySelectorAll('legend')) expect(starsIn(legend)).toBe(1);
   });
 
   it('names every missing fact at once, on its field, and goes to the first', async () => {
@@ -401,6 +404,7 @@ describe('the check of the chosen scan (AC-142, AC-143, AC-144)', () => {
     await fillAll();
     expect(await form().findByText(t.notChecked)).toBeInTheDocument();
     expect(dialog()).toHaveTextContent(t.notCheckedReason[reason]!);
+    expect(form().getByRole('status').querySelector('[role="status"]')).toBeNull();
     fireEvent.click(submit());
     await waitFor(() => expect(sent).toHaveLength(1));
   });

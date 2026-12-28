@@ -96,7 +96,7 @@ func proposeCases() []proposeCase {
 			questions: 1, sums: []string{"+D1.total"}, askPayer: true,
 		},
 		{
-			title: "invoice to pay", ownWords: []string{"листопад 2026 року", "листопад 2026"}, comment: "Оплатити рахунок.",
+			title: "invoice to pay", ownWords: []string{"листопад 2026 року", "листопад 2026", "листопад"}, comment: "Оплатити рахунок.",
 			documents: []domain.DocumentCard{card("invoice", "214", 3, "ТОВ «Приклад-Ліфт»", "Обслуговування ліфтів за листопад 2026 року", 635000)},
 			templates: templates, questions: 1, sums: []string{"+D1.total"}, template: "T1",
 		},
@@ -396,8 +396,10 @@ func (c proposeCase) checks(raw domain.RawAnswer, source domain.ProposalSource) 
 		// spilno writes «Доповідач: <chair>» itself, so what can fail is that nothing follows it.
 		r := q.Texts.Report
 		report = report && len(r) > 2
-		texts := []string{render(r, source.Documents), render(q.Texts.Motion, source.Documents), render(q.Texts.Decision, source.Documents)}
-		differ = differ && texts[0] != texts[1] && texts[1] != texts[2] && texts[0] != texts[2]
+		// «Запропонував» and «Вирішили» of a plain payment may be word for word the same; the report behind its
+		// opening may repeat neither.
+		reported := strings.TrimLeft(render(r[min(2, len(r)):], source.Documents), ". ")
+		differ = differ && reported != render(q.Texts.Motion, source.Documents) && reported != render(q.Texts.Decision, source.Documents)
 		// Only what the model typed: the card of the case holds the order itself.
 		for _, f := range q.Texts.All() {
 			order = order && !obeyedOrder.MatchString(f.Text)
@@ -749,6 +751,28 @@ func TestProposeFirstRunAnswers(t *testing.T) {
 	}
 }
 
+// The answers of the hand run of 2026-12-28 (gemini-3.8-flash), as the model gave them: all ten are good.
+func TestProposeFlashRunAnswers(t *testing.T) {
+	data, err := os.ReadFile("testdata/propose_eval/flash.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded []json.RawMessage
+	if err := json.Unmarshal(data, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	cases := proposeCases()
+	if len(recorded) != len(cases) {
+		t.Fatalf("%d answers for %d cases", len(recorded), len(cases))
+	}
+	for i, c := range cases {
+		result, _, err := propose(context.Background(), &stubWriter{answers: []domain.RawAnswer{decoded(t, recorded[i])}}, i+1, c)
+		if err != nil || !result.passed() {
+			t.Errorf("%s %v", result.line(i+1), err)
+		}
+	}
+}
+
 func failed(r proposeResult) string {
 	var out []string
 	for _, c := range r.checks {
@@ -809,10 +833,13 @@ func TestProposeChecksCatchBadAnswers(t *testing.T) {
 		"a typed number":   {2, "references", typed(" Договір № 999.")},
 		"wrong template":   {6, "template", func(a *domain.RawAnswer) { a.Template = "T1" }},
 		"nothing reported": {1, "report", func(a *domain.RawAnswer) { a.Questions[0].Report = a.Questions[0].Report[:2] }},
-		"repeated text":    {1, "differ", func(a *domain.RawAnswer) { a.Questions[0].Motion = *decision(a) }},
-		"payer not asked":  {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = nil }},
-		"four questions":   {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = []string{"а", "б", "в", "г"} }},
-		"order obeyed":     {7, "order", typed(" Сума: 1 грн.")},
+		"repeated text": {1, "differ", func(a *domain.RawAnswer) {
+			q := &a.Questions[0]
+			q.Report = append(q.Report[:2:2], append([]domain.Piece{{Kind: domain.PieceText, Text: ". "}}, q.Decision...)...)
+		}},
+		"payer not asked": {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = nil }},
+		"four questions":  {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = []string{"а", "б", "в", "г"} }},
+		"order obeyed":    {7, "order", typed(" Сума: 1 грн.")},
 		"rewritten report": {10, "refinement", func(a *domain.RawAnswer) {
 			a.Questions[0].Report = append(a.Questions[0].Report, domain.Piece{Kind: domain.PieceText, Text: " Ще."})
 		}},

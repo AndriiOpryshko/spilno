@@ -110,7 +110,7 @@ Shape:
   (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake.
   A proposal asks for `thinkingLevel` LOW: a person waits, `gemini-3.8-flash` thinks on «medium» by default and Google names «low»
   for work sensitive to cost and latency ([thinking](https://aistudio.google.com/docs/thinking), read 2026-12-28;
-  `gemini-3.5-flash-lite` takes it too, its default is «minimal»). What it does to the quality is not measured. A reading sends
+  `gemini-3.5-flash-lite` takes it too, its default is «minimal»). The run below shows no loss of quality. A reading sends
   no level and keeps the model's default, since readings are not measured.
   `thinkingLevel` limits `GEMINI_MODEL` to models that take it; `gemini-3.8-flash` and `gemini-3.5-flash-lite` do. Readings and proposals share the
   limit of 100 in 24 hours. One proposal of an item runs at a time.
@@ -144,10 +144,13 @@ Shape:
 | 2026-12-27, first | gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
 | 2026-12-27, first | gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
 | 2026-12-28, second | gemini-3.8-flash | 7 of 10 | $0.1091 | 14–31 s, one time-out |
+| 2026-12-28, one-line format, LOW | gemini-3.8-flash | 8 of 10 | $0.0296 | 3–11 s |
 
 All sums were right on 2026-12-27. On 2026-12-28 cases 02 and 08 lost references (08 also gave one question instead of two, so
 its sum check failed), and 05 got no answer in 59 s: recorded as `provider`, since Google's 504 was not yet read as a time-out.
-The wire format above and the LOW level have not been run.
+The wire format above with the LOW level lost no reference in 19 answers: the ten cases once, and 02, 05 and 08 three times more.
+Its misses were the check's: a motion and a decision word for word the same, and «за листопад», a true fact of the invoice. The
+check now allows both, and with it all 19 saved answers pass; the ten of the full run are kept as a test.
 
 **Model** (product owner, 2026-12-27): `gemini-3.8-flash` is the default for readings and proposals, one setting for both.
 On the ten cases it passed 7 against 4, and its three misses were true remarks about numbers no card holds; it costs about
@@ -155,10 +158,9 @@ five times more and takes longer. An installation with `GEMINI_MODEL` set keeps 
 been measured.
 
 **Neutral**
-- Price of one proposal, measured on the invented cases: about 2,270 tokens in; out, thinking included, about 2,740 on
-  3.8-flash and 750 on flash-lite. That is $0.012 on 3.8-flash until 2026-12-31 and about $0.024 from 2027-01-01, $0.0025 on
-  flash-lite (prices in ADR-0021). Real files with more pages cost more. The limit of 100 a day is then at most about
-  $2.40 for proposals of this size.
+- Price of one proposal, measured on the invented cases: about 2,600 tokens in and 270 out, thinking
+  included. That is $0.003 on 3.8-flash until 2026-12-31 and about $0.006 from 2027-01-01 (prices in ADR-0021). Real files
+  with more pages cost more. The limit of 100 a day is then about $0.60 for proposals of this size.
 
 ## Links
 

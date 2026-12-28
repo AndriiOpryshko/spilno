@@ -1916,11 +1916,41 @@ paths:
       operationId: listProtocols
       tags: [governance]
       summary: List protocol drafts and protocols, newest first, optionally by state
+      description: |
+        The search filters combine with AND; `counterparty` and `subject` match as "contains", case-insensitive.
+        A підписаний protocol is found by one registry decision meeting all of them (the signed values, date
+        inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the period;
+        `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met together
+        by the latest card of the newest version of one document linked to that same item (confirmed or not).
       parameters:
         - name: state
           in: query
           schema: { $ref: "#/components/schemas/ProtocolState" }
           example: draft
+        - name: counterparty
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 500 }
+          example: ТОВ Тест Покрівля
+        - name: subject
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 500 }
+          example: гідроізоляція
+        - name: amount_from_kopiyky
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          example: 10000000
+        - name: amount_to_kopiyky
+          in: query
+          schema: { type: integer, format: int64, minimum: 0 }
+          example: 20000000
+        - name: date_from
+          in: query
+          schema: { type: string, format: date }
+          example: "2026-01-01"
+        - name: date_to
+          in: query
+          schema: { type: string, format: date }
+          example: "2026-12-31"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Cursor"
       responses:
@@ -1943,7 +1973,12 @@ paths:
                 next_cursor: null
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
-        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "422":
+          description: A broken parameter; range "from" above "to" or a bad period is `governance.search_invalid`, every filter named.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { search_invalid: { $ref: "#/components/examples/SearchInvalid" } }
   /governance/associations/{association_id}/protocols/{protocol_id}:
     parameters:
       - $ref: '#/components/parameters/AssociationId'

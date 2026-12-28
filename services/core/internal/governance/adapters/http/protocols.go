@@ -101,16 +101,22 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 	if req.Params.Cursor != nil {
 		cursor = *req.Params.Cursor
 	}
-	page, err := h.drafts.List(ctx, req.AssociationId, state, limit, cursor)
+	f := ports.RegistryFilter{
+		Counterparty: req.Params.Counterparty, Subject: req.Params.Subject,
+		AmountFrom: req.Params.AmountFromKopiyky, AmountTo: req.Params.AmountToKopiyky,
+		DateFrom: dayOf(req.Params.DateFrom), DateTo: dayOf(req.Params.DateTo),
+	}
+	page, err := h.drafts.List(ctx, req.AssociationId, state, f, limit, cursor)
 	if errors.Is(err, app.ErrInvalidCursor) {
-		return gen.ListProtocols422ApplicationProblemPlusJSONResponse{
-			ValidationFailedApplicationProblemPlusJSONResponse: gen.ValidationFailedApplicationProblemPlusJSONResponse{
-				Type:   "about:blank",
-				Title:  "Validation failed",
-				Status: http.StatusUnprocessableEntity,
-				Errors: &[]gen.FieldError{{Pointer: "/query/cursor", Detail: "is not a cursor returned by this endpoint"}},
-			},
-		}, nil
+		return gen.ListProtocols422ApplicationProblemPlusJSONResponse(gen.Problem{
+			Type:   "about:blank",
+			Title:  "Validation failed",
+			Status: http.StatusUnprocessableEntity,
+			Errors: &[]gen.FieldError{{Pointer: "/query/cursor", Detail: "is not a cursor returned by this endpoint"}},
+		}), nil
+	}
+	if fields, ok := errors.AsType[*domain.CodedFieldsError](err); ok {
+		return gen.ListProtocols422ApplicationProblemPlusJSONResponse(fieldsProblem(fields)), nil
 	}
 	if err != nil {
 		return nil, err

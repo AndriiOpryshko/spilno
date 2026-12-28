@@ -126,7 +126,7 @@ func (h *Handler) ListProtocols(ctx context.Context, req gen.ListProtocolsReques
 		out.Items[i] = gen.ProtocolSummary{
 			Id: p.ID, MeetingId: p.MeetingID, MeetingDate: openapi_types.Date{Time: kyivDate(p.MeetingHeldAt)},
 			State: gen.ProtocolState(p.State), Revision: int32(p.Revision), Number: shownNumber(p.State, p.Number),
-			CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
+			PaperNumber: int32Ptr(p.PaperNumber), CreatedAt: p.CreatedAt.UTC(), CaseTitles: p.CaseTitles, AgendaSubjects: p.AgendaSubjects,
 		}
 	}
 	if page.NextCursor != "" {

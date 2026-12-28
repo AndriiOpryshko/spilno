@@ -71,30 +71,67 @@ func (h *Handler) GetSignedProtocol(ctx context.Context, req gen.GetSignedProtoc
 	if err != nil {
 		return nil, err
 	}
-	// The payload names its keys as the contract does; the Drive ids it carries have no field in
-	// gen.SignedProtocol, so decoding drops them (ADR-0005).
-	var out gen.SignedProtocol
-	if err := json.Unmarshal(snap.Payload, &out); err != nil {
-		return nil, fmt.Errorf("decode snapshot of protocol %s: %w", snap.ProtocolID, err)
+	out, err := signedToAPI(snap)
+	if err != nil {
+		return nil, err
 	}
-	// A snapshot frozen before items had documents, or three texts, answers empty lists, not null. The proposal
-	// fields it lacks already decode to their answer: none.
-	for i := range out.AgendaItems {
-		it := &out.AgendaItems[i]
-		if it.Documents == nil {
-			it.Documents = []gen.AgendaItemDocument{}
-		}
-		if it.ReportFragments == nil {
-			it.ReportFragments = gen.TextFragments{}
-		}
-		if it.MotionFragments == nil {
-			it.MotionFragments = gen.TextFragments{}
-		}
-	}
-	out.ProtocolId = snap.ProtocolID
-	out.Number = int32(snap.Number)
-	out.MeetingDate = openapi_types.Date{Time: snap.MeetingDate}
 	return gen.GetSignedProtocol200JSONResponse(out), nil
+}
+
+// signedToAPI is the signed page: the head from the current version, the scan and the facts of every one.
+func signedToAPI(p ports.SignedProtocol) (gen.SignedProtocol, error) {
+	out := gen.SignedProtocol{
+		ProtocolId: p.ProtocolID, Number: int32(p.Number), //nolint:gosec // the contract caps them
+		Versions: make([]gen.SignedVersion, len(p.Versions)),
+	}
+	for i, v := range p.Versions {
+		// The payload names its keys as the contract does; the Drive ids it carries have no field in gen, so
+		// decoding drops them (ADR-0005).
+		var payload struct {
+			Printed      domain.Printed       `json:"printed"`
+			Documents    []gen.SignedDocument `json:"documents"`
+			PrintCopy    gen.PrintCopy        `json:"print_copy"`
+			MeetingFacts gen.MeetingFacts     `json:"meeting_facts"`
+			Reason       *string              `json:"reason"`
+			PollHistory  []gen.PollRound      `json:"poll_history"`
+		}
+		if err := json.Unmarshal(v.Payload, &payload); err != nil {
+			return gen.SignedProtocol{}, fmt.Errorf("decode snapshot %s of protocol %s: %w", v.ID, p.ProtocolID, err)
+		}
+		out.Versions[i] = gen.SignedVersion{Id: v.ID, MeetingFacts: payload.MeetingFacts, Reason: payload.Reason}
+		if i > 0 {
+			continue
+		}
+		printed := payload.Printed
+		a := printed.Association
+		out.PaperNumber, out.MeetingDate = int32(v.PaperNumber), openapi_types.Date{Time: v.MeetingDate} //nolint:gosec
+		out.Association = gen.SignedAssociation{
+			Name: a.Name, Code: a.Code, Address: a.Address,
+			Phone: optional(a.Phone), Email: optional(a.Email), Iban: optional(a.IBAN), Bank: optional(a.Bank),
+		}
+		out.ChairMemberId = printed.Chair.ID
+		out.Board = make([]gen.SignedMember, len(printed.Board))
+		for n, m := range printed.Board {
+			out.Board[n] = gen.SignedMember{Id: m.ID, FullName: m.FullName}
+		}
+		out.Items = make([]gen.SignedAgendaItem, len(printed.Items))
+		for n, it := range printed.Items {
+			out.Items[n] = gen.SignedAgendaItem{
+				Id: it.ID, Position: int32(n + 1), Subject: it.Subject, //nolint:gosec
+				Report: domain.PrintedText(it.Report), Motion: domain.PrintedText(it.Motion), Decision: domain.PrintedText(it.Decision),
+			}
+		}
+		out.Documents, out.PrintCopy, out.PollHistory = payload.Documents, payload.PrintCopy, payload.PollHistory
+	}
+	return out, nil
+}
+
+// optional is null for a requisite that was not printed.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func dayOf(d *openapi_types.Date) *time.Time {
@@ -107,7 +144,7 @@ func dayOf(d *openapi_types.Date) *time.Time {
 func registryDecisionToAPI(d ports.RegistryDecision) gen.RegistryDecision {
 	out := gen.RegistryDecision{
 		ProtocolId: d.ProtocolID, AgendaItemId: d.AgendaItemID,
-		Number: int32(d.Number), MeetingDate: openapi_types.Date{Time: d.Key.MeetingDate},
+		Number: int32(d.Number), PaperNumber: int32(d.PaperNumber), MeetingDate: openapi_types.Date{Time: d.Key.MeetingDate},
 		Subject: d.Subject, Counterparty: d.Counterparty, AmountKopiyky: d.AmountKopiyky,
 	}
 	if d.Currency != nil {

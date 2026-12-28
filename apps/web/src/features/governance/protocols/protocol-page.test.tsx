@@ -937,7 +937,7 @@ describe('the number (AC-101)', () => {
   it.each([
     ['draft', 'member'],
     ['ready_for_vote', 'member'],
-    ['signed', 'member'],
+    ['withdrawn', 'member'],
     ['ready_for_signing', 'auditor'],
     ['ready_for_signing', null],
   ] as const)('has no button in %s for %s', async (state, who) => {
@@ -1174,10 +1174,16 @@ describe('outside чернетка', () => {
     ],
   };
 
-  it('is read-only, shows the earlier слоти and leads to the registry when signed', async () => {
+  it('leads the address of a signed protocol to the signed page, replacing it', async () => {
+    protocol = draft({ state: 'signed', number: 4 });
+    const router = open();
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/registry/${protocolId}`));
+    expect(router.history.length).toBe(1);
+  });
+
+  it('is read-only and shows the earlier слоти when withdrawn', async () => {
     protocol = draft({
-      state: 'signed',
-      number: 4,
+      state: 'withdrawn',
       agenda_items: [item({ subject: 'Покрівля', description: 'Опис', documents: [linked()], fragments: [{ text: 'Затвердити з ' }, { slot: 's1' }], slots: [slot] })],
     });
     open();
@@ -1189,7 +1195,6 @@ describe('outside чернетка', () => {
     expect(within(article()).queryByRole('button', { name: new RegExp(`${t.unlink}|${t.save}|${t.removeItem}|${t.pick}`) })).toBeNull();
     expect(screen.queryByRole('button', { name: t.addItem })).toBeNull();
     expect(screen.queryByRole('complementary', { name: t.beforePdf.title })).toBeNull();
-    expect(screen.getByRole('link', { name: t.inRegistry })).toHaveAttribute('href', `/o/${association}/registry/${protocolId}`);
   });
 });
 
@@ -1486,7 +1491,7 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
   });
 
   it('advises with a link to the list when the numbers do not follow the dates', async () => {
-    renumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33 }], out_of_order: true };
+    renumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33, signed: false, paper_number: null }], out_of_order: true };
     protocol = signing();
     open();
     await loaded();
@@ -1496,7 +1501,7 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
 
   it.each([
     ['nothing would change', []],
-    ['there is only a gap', [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 31 }]],
+    ['there is only a gap', [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 31, signed: false, paper_number: null }]],
   ])('gives no advice when %s', async (_, items) => {
     renumbering = { items, out_of_order: false };
     protocol = signing();
@@ -1558,17 +1563,16 @@ describe('a refusal whose control is gone from the page', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('says why the protocol was not returned to forming', async () => {
+  it('leads to the signed page when a return to forming finds the protocol signed', async () => {
     refusals = { '/return-to-draft': problem(409, 'governance.protocol_locked') };
     protocol = signing();
-    open();
+    const router = open();
     await loaded();
     press(t.toDraft.action);
     const d = await screen.findByRole('dialog', { name: t.toDraft.title });
     protocol = draft({ revision: 4, state: 'signed', number: 34 });
     press(t.toDraft.confirm, d);
-    await shownAlone(t.refusal['governance.protocol_locked']!);
-    await dismiss();
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/o/${association}/registry/${protocolId}`));
   });
 
   it('sends a return to forming without a session to the sign-in', async () => {
@@ -2041,7 +2045,7 @@ describe('the three texts of an item (AC-95)', () => {
   });
 
   it('shows them read-only, and no empty «Розгляд» or «Запропонував»', async () => {
-    protocol = draft({ state: 'signed', agenda_items: [item({ ...three, documents: [linked()] }), item({ id: secondId, position: 2, fragments: [{ text: 'Старий текст' }] })] });
+    protocol = draft({ state: 'withdrawn', agenda_items: [item({ ...three, documents: [linked()] }), item({ id: secondId, position: 2, fragments: [{ text: 'Старий текст' }] })] });
     open();
     await loaded();
     const [full, old] = screen.getAllByRole('article') as [HTMLElement, HTMLElement];
@@ -2132,7 +2136,7 @@ describe('computed sums and shares (AC-85, AC-86)', () => {
 
   it('leads to the cards of the terms outside чернетка', async () => {
     withComputed([computed()]);
-    protocol = { ...protocol, state: 'signed' };
+    protocol = { ...protocol, state: 'withdrawn' };
     open();
     await loaded();
     press(/як пораховано/);

@@ -235,7 +235,7 @@ func (Protocols) List(ctx context.Context, association uuid.UUID, state *string,
 	for i, r := range rows {
 		out[i] = ports.ProtocolSummary{
 			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), MeetingHeldAt: r.MeetingHeldAt.Time,
-			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), CreatedAt: r.CreatedAt.Time,
+			State: r.State, Revision: int(r.Revision), Number: intPtr(r.Number), PaperNumber: intPtr(r.PaperNumber), CreatedAt: r.CreatedAt.Time,
 			CaseTitles: r.CaseTitles, AgendaSubjects: r.AgendaSubjects,
 		}
 	}

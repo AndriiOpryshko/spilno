@@ -83,7 +83,7 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts, history)
 	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster(), history)
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
-	polls := app.NewPollService(drafts, pdf.Printer{})
+	polls := app.NewPollService(drafts, pdf.Printer{}, postgres.NewRegistry())
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
@@ -285,9 +285,11 @@ func NewGeminiReader(apiKey, model string) (DocumentReader, error) {
 // NewDevReader is a reader that calls no model, for development (SPILNO_DEV_READER=true).
 func NewDevReader() DocumentReader { return readerfake.New() }
 
-// WithReader wires the model behind readDocument; without it, or with nil, reading is off. Call it before Routes.
+// WithReader wires the model behind readDocument and checkSignedCopy; without it, or with nil, both are off. Call it
+// before Routes.
 func (m *Module) WithReader(reader DocumentReader) *Module {
 	m.documents.SetReader(reader)
+	m.polls.SetReader(reader)
 	return m
 }
 

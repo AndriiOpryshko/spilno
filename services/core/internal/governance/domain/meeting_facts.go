@@ -1,49 +1,69 @@
 package domain
 
 import (
-	"strconv"
+	"math"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
-// VoteCount is the tally written on the paper for one agenda item.
-type VoteCount struct{ For, Against, Abstained int }
-
-// MeetingFacts are the facts written on the signed paper (AC-14).
+// MeetingFacts are the facts written on the signed paper (AC-14), as a person entered them.
 type MeetingFacts struct {
-	MembersPresent int
-	Votes          map[int]VoteCount // keyed by agenda item index, 0-based
-	HasCorrections bool
-	CorrectionNote string
+	PresentMemberIDs          []uuid.UUID
+	ItemVotes                 []SignedItemVotes
+	HasHandwrittenCorrections bool
+	CorrectionsNote           string
 }
 
-// enteredFacts are the meeting facts stored at lock with who entered them and when.
-type enteredFacts struct {
-	facts MeetingFacts
-	by    string
-	at    time.Time
-}
-
-// Validate reports every missing fact at once for a protocol with agendaItems items.
-// Quorum, majority and signatories are not checked (Stage 1, AC-14).
-func (f MeetingFacts) Validate(agendaItems int) error {
+// Validate names every missing or impossible fact at once for the board and the agenda items on the paper.
+// Quorum, majority, the number of votes against the members present and who signed are not checked (AC-14).
+func (f MeetingFacts) Validate(board, items []uuid.UUID) error {
 	var fields []FieldIssue
-	factsMissing := false
-	if f.MembersPresent <= 0 {
-		fields = append(fields, FieldIssue{Pointer: "/members_present", Detail: "members present is required"})
-		factsMissing = true
+	invalid := func(pointer, detail string) {
+		fields = append(fields, FieldIssue{Pointer: "/meeting_facts/" + pointer, Detail: detail})
 	}
-	for i := 0; i < agendaItems; i++ {
-		if _, ok := f.Votes[i]; !ok {
-			fields = append(fields, FieldIssue{Pointer: "/votes/" + strconv.Itoa(i), Detail: "vote count is required"})
-			factsMissing = true
+	seen := map[uuid.UUID]bool{}
+	for _, id := range f.PresentMemberIDs {
+		if seen[id] || !slices.Contains(board, id) {
+			invalid("present_member_ids", "must name members of the printed board, each once")
+			break
+		}
+		seen[id] = true
+	}
+	if len(f.PresentMemberIDs) == 0 {
+		invalid("present_member_ids", "is required")
+	}
+	votes := map[uuid.UUID]int{}
+	for _, v := range f.ItemVotes {
+		votes[v.AgendaItemID]++
+		if !slices.Contains(items, v.AgendaItemID) {
+			invalid("item_votes/"+v.AgendaItemID.String(), "is not an item of this protocol")
+			continue
+		}
+		for _, n := range []int{v.VotesFor, v.VotesAgainst, v.VotesAbstained} {
+			if n < 0 || n > math.MaxInt16 {
+				invalid("item_votes/"+v.AgendaItemID.String(), "needs the three vote counts, 0 to 32767 each")
+				break
+			}
 		}
 	}
-	if f.HasCorrections && strings.TrimSpace(f.CorrectionNote) == "" {
-		fields = append(fields, FieldIssue{Pointer: "/correction_note", Detail: "correction note is required"})
+	for _, id := range items {
+		switch {
+		case votes[id] == 0:
+			invalid("item_votes/"+id.String(), "vote count is required")
+		case votes[id] > 1:
+			invalid("item_votes/"+id.String(), "is given more than once")
+		}
+	}
+	factsWrong := len(fields) > 0
+	note := strings.TrimSpace(f.CorrectionsNote)
+	if f.HasHandwrittenCorrections && (note == "" || strings.ContainsRune(note, 0)) {
+		invalid("corrections_note", "is required")
 	}
 	switch {
-	case factsMissing:
+	case factsWrong:
 		return &CodedFieldsError{Code: CodeFactsMissing, Fields: fields}
 	case len(fields) > 0:
 		return &CodedFieldsError{Code: CodeNoteRequired, Fields: fields}
@@ -51,32 +71,33 @@ func (f MeetingFacts) Validate(agendaItems int) error {
 	return nil
 }
 
-// SignWithFacts locks a printed protocol with the meeting facts entered by actorID at at.
-// The revision guard and the printed state are checked first; incomplete facts change nothing.
-func (p *Protocol) SignWithFacts(expectedRevision int, f MeetingFacts, actorID string, at time.Time) (Effects, error) {
+// Signed are valid facts as a snapshot keeps them: the votes in the order of the items, a note only with corrections.
+func (f MeetingFacts) Signed(items []uuid.UUID, scan SignedFile, by uuid.UUID, at time.Time) SignedFacts {
+	votes := slices.Clone(f.ItemVotes)
+	slices.SortFunc(votes, func(a, b SignedItemVotes) int {
+		return slices.Index(items, a.AgendaItemID) - slices.Index(items, b.AgendaItemID)
+	})
+	out := SignedFacts{
+		SignedScan: scan, PresentMemberIDs: f.PresentMemberIDs, ItemVotes: votes,
+		HasHandwrittenCorrections: f.HasHandwrittenCorrections, EnteredByMemberID: by, EnteredAt: at,
+	}
+	if note := strings.TrimSpace(f.CorrectionsNote); f.HasHandwrittenCorrections && note != "" {
+		out.CorrectionsNote = &note
+	}
+	return out
+}
+
+// SignWithFacts signs a protocol готовий до підпису whose paper has these facts. The revision guard and the state are
+// checked first; incomplete facts change nothing. The facts live in the signed snapshot alone (ADR-0026).
+func (p *Protocol) SignWithFacts(expectedRevision int, f MeetingFacts, board, items []uuid.UUID, actorID string, at time.Time,
+) (Effects, error) {
 	if err := p.guard(expectedRevision); err != nil {
 		return Effects{}, err
 	}
-	if p.state != ProtocolReadyForSigning {
-		return Effects{}, &DomainError{Code: CodeNotReadyForSigning}
+	if p.state == ProtocolReadyForSigning {
+		if err := f.Validate(board, items); err != nil {
+			return Effects{}, err
+		}
 	}
-	if err := f.Validate(len(p.agenda)); err != nil {
-		return Effects{}, err
-	}
-	stored := f
-	stored.Votes = make(map[int]VoteCount, len(f.Votes))
-	for i, v := range f.Votes {
-		stored.Votes[i] = v
-	}
-	p.facts = &enteredFacts{facts: stored, by: actorID, at: at}
-	p.move(ProtocolSigned, actorID, at)
-	return Effects{}, nil
-}
-
-// MeetingFacts returns the facts stored at lock, who entered them and when; ok is false before lock.
-func (p *Protocol) MeetingFacts() (f MeetingFacts, enteredBy string, enteredAt time.Time, ok bool) {
-	if p.facts == nil {
-		return MeetingFacts{}, "", time.Time{}, false
-	}
-	return p.facts.facts, p.facts.by, p.facts.at, true
+	return p.Sign(expectedRevision, actorID, at)
 }

@@ -20,8 +20,7 @@ const useChanges = (associationId: string, enabled = true) => useGetProtocolRenu
 // The advice on the page of a protocol (AC-117).
 export function OutOfOrder({ associationId }: { associationId: string }) {
   const changes = useChanges(associationId).data?.data;
-  // A gap alone (a number set by hand) also lists changes, but the order is right then. A signed number may keep the
-  // order wrong with nothing left to change.
+  // A gap alone (a number set by hand) also lists changes, but the order is right then.
   if (!changes?.out_of_order || changes.items.length === 0) return null;
   return (
     <InlineAlert
@@ -98,7 +97,8 @@ export function Renumber({ associationId }: { associationId: string }) {
       <Dialog open={shown !== undefined} onOpenChange={(open) => !open && close()}>
         <DialogContent className="max-h-[90svh] overflow-y-auto">
           <DialogTitle>{t.title}</DialogTitle>
-          <DialogDescription>{t.warning}</DialogDescription>
+          {/* The PDF warning is for the unsigned ones; signed ones are named apart below (AC-138). */}
+          <DialogDescription>{shown?.length && shown.every((c) => c.signed) ? t.signedWarning : t.warning}</DialogDescription>
           {changed && shown?.length ? <InlineAlert title={t.changed} /> : null}
           {cut && shown && <InlineAlert title={t.cut} />}
           {shown === null && (
@@ -113,14 +113,18 @@ export function Renumber({ associationId }: { associationId: string }) {
           )}
           {!changed && !cut && <FinalRefused associationId={associationId} error={apply.error} onRetry={apply.reset} words={t.refusal} />}
           {shown?.length ? (
-            <ul aria-label={t.list} className="space-y-1 text-sm">
-              {shown.map((c) => (
-                <li key={c.protocol_id} className="flex flex-wrap gap-x-3">
-                  <span className="font-medium">{t.row(c.old_number, c.new_number)}</span>
-                  <span className="text-muted-foreground">{uk.protocols.meeting(formatDate(c.meeting_date))}</span>
-                </li>
-              ))}
-            </ul>
+            <>
+              {shown.some((c) => !c.signed) && <Changes label={t.list} items={shown.filter((c) => !c.signed)} />}
+              {shown.some((c) => c.signed) && (
+                <section aria-labelledby={`${id}-signed`} className="space-y-2 rounded-lg border border-warning bg-warning-subtle p-3">
+                  <h3 id={`${id}-signed`} className="text-sm font-semibold">
+                    {t.signedList}
+                  </h3>
+                  {shown.some((c) => !c.signed) && <p className="text-sm">{t.signedWarning}</p>}
+                  <Changes label={t.signedList} items={shown.filter((c) => c.signed)} />
+                </section>
+              )}
+            </>
           ) : (
             shown && (
               <p role="status" className="text-sm">
@@ -150,5 +154,19 @@ export function Renumber({ associationId }: { associationId: string }) {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function Changes({ label, items }: { label: string; items: ProtocolRenumberingItem[] }) {
+  return (
+    <ul aria-label={label} className="space-y-1 text-sm">
+      {items.map((c) => (
+        <li key={c.protocol_id} className="flex flex-wrap gap-x-3">
+          <span className="font-medium">{t.row(c.old_number, c.new_number)}</span>
+          {c.paper_number !== null && c.paper_number !== c.old_number && <span>{uk.registry.paper(c.paper_number)}</span>}
+          <span className="text-muted-foreground">{uk.protocols.meeting(formatDate(c.meeting_date))}</span>
+        </li>
+      ))}
+    </ul>
   );
 }

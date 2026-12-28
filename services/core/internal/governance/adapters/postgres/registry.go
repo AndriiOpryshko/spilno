@@ -2,11 +2,9 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
@@ -59,7 +57,7 @@ func (Registry) Search(ctx context.Context, association uuid.UUID, f ports.Regis
 		d := ports.RegistryDecision{
 			Key:        ports.RegistryKey{MeetingDate: r.MeetingDate.Time, ID: uuid.UUID(r.ID.Bytes)},
 			ProtocolID: uuid.UUID(r.ProtocolID.Bytes), AgendaItemID: uuid.UUID(r.AgendaItemID.Bytes),
-			Number: int(r.Number), Subject: r.Subject,
+			Number: int(r.Number), PaperNumber: int(r.PaperNumber), Subject: r.Subject,
 			Counterparty: textPtr(r.Counterparty), Currency: textPtr(r.Currency),
 		}
 		if r.AmountKopiyky.Valid {
@@ -70,19 +68,20 @@ func (Registry) Search(ctx context.Context, association uuid.UUID, f ports.Regis
 	return out, nil
 }
 
-func (Registry) SignedSnapshot(ctx context.Context, association, protocol uuid.UUID) (ports.SignedSnapshot, bool, error) {
+func (Registry) SignedProtocol(ctx context.Context, association, protocol uuid.UUID) (ports.SignedProtocol, bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
-		return ports.SignedSnapshot{}, false, err
+		return ports.SignedProtocol{}, false, err
 	}
-	row, err := q.GetSignedSnapshot(ctx, sqlcgen.GetSignedSnapshotParams{AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol)})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ports.SignedSnapshot{}, false, nil
+	rows, err := q.ListSignedSnapshots(ctx, sqlcgen.ListSignedSnapshotsParams{AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol)})
+	if err != nil || len(rows) == 0 {
+		return ports.SignedProtocol{}, false, err
 	}
-	if err != nil {
-		return ports.SignedSnapshot{}, false, err
+	out := ports.SignedProtocol{ProtocolID: protocol, Number: int(rows[0].Number), Versions: make([]ports.SignedSnapshot, len(rows))}
+	for i, r := range rows {
+		out.Versions[i] = ports.SignedSnapshot{
+			ID: uuid.UUID(r.ID.Bytes), PaperNumber: int(r.PaperNumber), MeetingDate: r.MeetingDate.Time, Payload: r.Snapshot,
+		}
 	}
-	return ports.SignedSnapshot{
-		ProtocolID: uuid.UUID(row.ProtocolID.Bytes), Number: int(row.Number), MeetingDate: row.MeetingDate.Time, Payload: row.Snapshot,
-	}, true, nil
+	return out, true, nil
 }

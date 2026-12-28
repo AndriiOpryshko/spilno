@@ -43,7 +43,7 @@
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | Andrii Opryshko | L | T04, T18, T22 | replaced by T49 |
 | [T27](./T27-gdocs-renderer-adapter.md) | Render the print copy from a pinned Google Docs template, with a fake Renderer | infra | Andrii Opryshko | M | T12 | replaced by T49 |
 | [T28](./T28-ready-for-signing-print.md) | Mark ready for signing: reserve the number and render the print copy in a job | ports | Andrii Opryshko | L | T05, T14, T23, T26, T27 | replaced by T49 |
-| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, and apply Drive restrictions | ports | Andrii Opryshko | L | T19, T49 | todo |
+| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, correct them, renumber signed protocols | ports | Andrii Opryshko | L | T19, T49 | todo |
 | [T30](./T30-withdraw-and-copy.md) | Withdraw a protocol with a reason and copy a withdrawn draft | ports | Andrii Opryshko | M | T29 | todo |
 | [T31](./T31-registry-search.md) | Search the реєстр протоколів and open a signed protocol | ports | Andrii Opryshko | L | T29 | done |
 | [T32](./T32-nightly-integrity-check.md) | Run the nightly integrity check of snapshots and clean up orphan files | app | Andrii Opryshko | M | T14, T29, T30 | todo |

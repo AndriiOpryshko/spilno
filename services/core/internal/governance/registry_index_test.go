@@ -68,7 +68,7 @@ func TestRegistryQueriesUseTheirIndexes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"registry_entries", "protocol_snapshots"} {
+	for _, table := range []string{"registry_entries", "protocol_snapshots", "protocols"} {
 		if _, err := owner.Exec(ctx, "ANALYZE "+table); err != nil {
 			t.Fatalf("analyze %s: %v", table, err)
 		}

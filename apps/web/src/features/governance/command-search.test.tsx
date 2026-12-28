@@ -26,7 +26,8 @@ const pump = {
 let position: 'member' | 'auditor';
 let documentsStatus: number;
 let searches: string[];
-let protocolState: 'draft' | 'withdrawn';
+let protocolState: 'draft' | 'withdrawn' | 'signed';
+let numbers: { number: number | null; paper_number: number | null };
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } });
@@ -38,7 +39,7 @@ function fakeApi(input: RequestInfo | URL): Response {
   if (path === '/api/identity/memberships')
     return json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: 'connected', board_member_id: person, position }], next_cursor: null });
   if (path === `${gov}/protocols`)
-    return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: protocolState, revision: 1, number: null, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ремонт ліфта'] }], next_cursor: null });
+    return json(200, { items: [{ id: protocolId, meeting_id: 'm1', meeting_date: '2027-01-12', state: protocolState, revision: 1, ...numbers, created_at: '2027-01-09T10:00:00Z', case_titles: [], agenda_subjects: ['Ремонт ліфта'] }], next_cursor: null });
   if (path === `${gov}/documents`) {
     const q = url.searchParams.get('q');
     if (q) searches.push(q);
@@ -68,6 +69,7 @@ const dialog = () => within(screen.getByRole('dialog'));
 beforeEach(() => {
   position = 'member';
   protocolState = 'draft';
+  numbers = { number: null, paper_number: null };
   documentsStatus = 200;
   searches = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => fakeApi(input)));
@@ -149,4 +151,15 @@ it('finds a withdrawn protocol by its name and shows it with the meeting alone',
   const link = await dialog().findByRole('link', { name: /Ремонт ліфта/ });
   expect(link).toHaveTextContent(uk.protocols.meeting('12.01.2027'));
   expect(link.textContent).not.toMatch(/[№·]/);
+});
+
+it('finds a renumbered protocol by either number and shows both, the current one first (AC-139)', async () => {
+  protocolState = 'signed';
+  numbers = { number: 15, paper_number: 14 };
+  await open();
+  pressK();
+  for (const typed of ['№ 15', '№ 14']) {
+    type(typed);
+    expect(await dialog().findByRole('link', { name: /Ремонт ліфта/ })).toHaveTextContent('№ 15 · на папері № 14');
+  }
 });

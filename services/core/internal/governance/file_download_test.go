@@ -509,3 +509,29 @@ func actorAccess(ctx context.Context) governance.Access {
 	return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
 		NotMemberCode: identity.CodeNotCurrentMember, DisabledCode: identity.CodeAssociationDisabled}
 }
+
+// AC-136: after a correction the scan of the earlier version is still pinned and served, beside the new one.
+func TestScansOfEveryVersionStayDownloadable(t *testing.T) {
+	e := newDownloadEnv(t, true)
+	aid := uuid.MustParse(e.a)
+	scan := []byte("%PDF-1.7 the right signed scan")
+	var c governancetest.Correction
+	err := db.InAssociation(context.Background(), e.pool, aid, "seed@example.test", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		var by uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT created_by_member_id FROM protocols WHERE id = $1`, e.signedA.ProtocolID).Scan(&by); err != nil {
+			return err
+		}
+		c = governancetest.SeedCorrection(t, tx, aid, e.signedA.SnapshotID, "Не той скан", by, scan)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.files.put(c.DriveIDs[0], scan)
+	e.requireServed(t, "the earlier scan", e.fetch(t, e.a, e.signedA.ScanFileID), e.signedA.ScanFileName, e.scanBytes)
+	e.requireServed(t, "the new scan", e.fetch(t, e.a, c.ScanFileID), c.ScanFileName, scan)
+}

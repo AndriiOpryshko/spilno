@@ -14,6 +14,8 @@ ticket: ""
 - **Date:** 2026-10-25
 - **Deciders:** Andrii Opryshko (Architect), with Claude during the Stage 1 rescope
 
+> **Amended 2026-12-28** by [ADR-0026](./0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md): the facts can be corrected with a reason; they are kept in the snapshot only; the people present are chosen from the board printed on the PDF, not from the roster on the date.
+
 ## Context
 
 In Stage 1 the vote happens on paper at the meeting: the print copy has blank fields for members present and the vote count per item (AC-14c). The system must keep those facts with the locked protocol (AC-14) and refuse the lock without members present or a vote count for every item (AC-34); handwritten corrections on the paper need a note, kept with the scan, while the frozen text stays as is (AC-15). The informal poll must never pre-fill these facts (AC-41). Reading the scan automatically is Stage 2 (AC-14d). The facts go into the immutable lock snapshot (ADR-0007), so their shape is a long-lived contract.

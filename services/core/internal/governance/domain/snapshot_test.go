@@ -3,6 +3,7 @@ package domain
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +172,34 @@ func TestSnapshot_AC5_InvalidSnapshotIsAnError(t *testing.T) {
 				t.Errorf("Fingerprint: want an error for %s", tc.name)
 			}
 		})
+	}
+}
+
+// A typed payload and the same JSON read back fingerprint alike; a fraction is refused.
+func TestSnapshotPayload(t *testing.T) {
+	typed := SignedPayload{Printed: Printed{Number: 14}, Documents: []SignedDocument{}}
+	stored, err := json.Marshal(typed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fingerprint := func(v any) string {
+		t.Helper()
+		payload, err := SnapshotPayload(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, err := Snapshot{SchemaVersion: SignedSchemaVersion, Kind: SnapshotSigned, ProtocolID: "p", Payload: payload}.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fp
+	}
+	if a, b := fingerprint(typed), fingerprint(json.RawMessage(stored)); a != b {
+		t.Errorf("typed %s, stored %s", a, b)
+	}
+	for _, doc := range []string{`{"a":1.5}`, `{"a":[{"b":1e3}]}`} {
+		if _, err := SnapshotPayload(json.RawMessage(doc)); err == nil {
+			t.Errorf("%s was accepted", doc)
+		}
 	}
 }

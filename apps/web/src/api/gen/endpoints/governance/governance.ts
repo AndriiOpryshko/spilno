@@ -91,6 +91,9 @@ import type {
   SaveDecisionTemplateParams,
   SearchRegistryParams,
   SessionRequiredResponse,
+  SignedCopyCheck,
+  SignedCopyCheckUpload,
+  SignedCopyCorrection,
   SignedCopyUpload,
   SignedProtocol,
   SlotConfirmationInput,
@@ -103,6 +106,7 @@ import type {
   WithdrawalInput
 } from '../../model';
 
+import { signedCopyForm } from '../../../signed-copy-form';
 
 
 
@@ -4156,9 +4160,9 @@ export const getGetProtocolRenumberingUrl = (associationId: string,) => {
 
 /**
  * New numbers start at the first number of the settings and follow the meeting date, then the time the number
- * was given (the last transition to готовий до підпису), then the id. Only protocols готовий до підпису are
- * renumbered; a signed one keeps its number and the numbering skips it. Lists only those that would change, in
- * the new order.
+ * was given (the last transition to готовий до підпису), then the id. Signed protocols are renumbered too, without
+ * a new PDF: `signed` marks them, their paper keeps `paper_number` (AC-138). Lists only those that would change,
+ * in the new order.
  * @summary What «Перенумерувати за датами» would change (AC-117)
  */
 export const getProtocolRenumbering = async (associationId: string, options?: RequestInit): Promise<getProtocolRenumberingResponseSuccess> => {
@@ -4311,7 +4315,7 @@ export const getRenumberProtocolsUrl = (associationId: string,) => {
 
 /**
  * The server computes the list again and applies it only when it equals the accepted one. Numbers, revisions and
- * final PDFs change in one transaction; the old PDFs are void. An empty list equal to an empty computed one
+ * final PDFs change in one transaction; the old PDFs are void. A signed protocol gets only the number. An empty list equal to an empty computed one
  * answers 200 and changes nothing.
  * @summary Apply the accepted renumbering (AC-117, AC-118)
  */
@@ -8075,11 +8079,7 @@ export const getLockProtocolWithSignedCopyUrl = (associationId: string,
 export const lockProtocolWithSignedCopy = async (associationId: string,
     protocolId: string,
     signedCopyUpload: SignedCopyUpload, options?: RequestInit): Promise<lockProtocolWithSignedCopyResponseSuccess> => {
-    const formData = new FormData();
-formData.append(`print_copy_id`, signedCopyUpload.print_copy_id);
-formData.append(`scan`, signedCopyUpload.scan instanceof Blob ? signedCopyUpload.scan : new Blob([signedCopyUpload.scan], { type: 'application/pdf, image/jpeg, image/png' }));
-formData.append(`meeting_facts`, JSON.stringify(signedCopyUpload.meeting_facts));
-
+    const formData = signedCopyForm(signedCopyUpload)
   const res = await fetch(getLockProtocolWithSignedCopyUrl(associationId,protocolId),
   {
     ...options,
@@ -8153,6 +8153,282 @@ export const useLockProtocolWithSignedCopy = <TError = globalThis.Error & { info
         TContext
       > => {
       return useMutation(getLockProtocolWithSignedCopyMutationOptions(options), queryClient);
+    }
+    export type checkSignedCopyResponse200 = {
+  data: SignedCopyCheck
+  status: 200
+}
+
+export type checkSignedCopyResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type checkSignedCopyResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type checkSignedCopyResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type checkSignedCopyResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type checkSignedCopyResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type checkSignedCopyResponse429 = {
+  data: Problem
+  status: 429
+}
+
+export type checkSignedCopyResponse503 = {
+  data: Problem
+  status: 503
+}
+
+export type checkSignedCopyResponseSuccess = (checkSignedCopyResponse200) & {
+  headers: Headers;
+};
+export type checkSignedCopyResponseError = (checkSignedCopyResponse401 | checkSignedCopyResponse403 | checkSignedCopyResponse404 | checkSignedCopyResponse409 | checkSignedCopyResponse422 | checkSignedCopyResponse429 | checkSignedCopyResponse503) & {
+  headers: Headers;
+};
+
+export const getCheckSignedCopyUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/signed-copy/check`
+}
+
+/**
+ * Sends the scan to Google Gemini, which returns what is printed on it, and compares that with the final PDF. Answers
+ * within 60 seconds. Stores neither the file nor the answer, changes nothing, and never decides whether the protocol
+ * may be locked.
+ * @summary Check with a model that a scan is of this protocol (AC-142, AC-143, AC-144)
+ */
+export const checkSignedCopy = async (associationId: string,
+    protocolId: string,
+    signedCopyCheckUpload: SignedCopyCheckUpload, options?: RequestInit): Promise<checkSignedCopyResponseSuccess> => {
+    const formData = new FormData();
+formData.append(`scan`, signedCopyCheckUpload.scan instanceof Blob ? signedCopyCheckUpload.scan : new Blob([signedCopyCheckUpload.scan], { type: 'application/pdf, image/jpeg, image/png' }));
+
+  const res = await fetch(getCheckSignedCopyUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: checkSignedCopyResponseError['data'], status?: number} = new globalThis.Error();
+    const data : checkSignedCopyResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: checkSignedCopyResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as checkSignedCopyResponseSuccess
+}
+
+
+
+
+
+export const getCheckSignedCopyMutationKey = () => ['checkSignedCopy'] as const;
+
+export const getCheckSignedCopyMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkSignedCopy>>, TError,CheckSignedCopyMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof checkSignedCopy>>, TError,CheckSignedCopyMutationVariables, TContext> => {
+
+const mutationKey = getCheckSignedCopyMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof checkSignedCopy>>, CheckSignedCopyMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  checkSignedCopy(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CheckSignedCopyMutationResult = NonNullable<Awaited<ReturnType<typeof checkSignedCopy>>>
+    export type CheckSignedCopyMutationBody = SignedCopyCheckUpload
+    export type CheckSignedCopyMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
+    export type CheckSignedCopyMutationVariables = {associationId: string;protocolId: string;data: SignedCopyCheckUpload}
+
+    /**
+ * @summary Check with a model that a scan is of this protocol (AC-142, AC-143, AC-144)
+ */
+export const useCheckSignedCopy = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof checkSignedCopy>>, TError,CheckSignedCopyMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof checkSignedCopy>>,
+        TError,
+        CheckSignedCopyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCheckSignedCopyMutationOptions(options), queryClient);
+    }
+    export type correctSignedCopyResponse201 = {
+  data: SignedProtocol
+  status: 201
+}
+
+export type correctSignedCopyResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type correctSignedCopyResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type correctSignedCopyResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type correctSignedCopyResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type correctSignedCopyResponse422 = {
+  data: Problem
+  status: 422
+}
+
+export type correctSignedCopyResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type correctSignedCopyResponseSuccess = (correctSignedCopyResponse201) & {
+  headers: Headers;
+};
+export type correctSignedCopyResponseError = (correctSignedCopyResponse401 | correctSignedCopyResponse403 | correctSignedCopyResponse404 | correctSignedCopyResponse409 | correctSignedCopyResponse422 | correctSignedCopyResponse503) & {
+  headers: Headers;
+};
+
+export const getCorrectSignedCopyUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/signed-copy/corrections`
+}
+
+/**
+ * Adds a version that replaces `version_id`; the earlier one stays in `versions` (ADR-0026). The text, the PDF, the
+ * date and the number on the paper do not change. Without `scan` the scan of the replaced version stays.
+ * @summary Correct the scan or the meeting facts of a signed protocol, with a reason (AC-136, AC-137, AC-141)
+ */
+export const correctSignedCopy = async (associationId: string,
+    protocolId: string,
+    signedCopyCorrection: SignedCopyCorrection, options?: RequestInit): Promise<correctSignedCopyResponseSuccess> => {
+    const formData = signedCopyForm(signedCopyCorrection)
+  const res = await fetch(getCorrectSignedCopyUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'POST'
+    ,
+    body: formData
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: correctSignedCopyResponseError['data'], status?: number} = new globalThis.Error();
+    const data : correctSignedCopyResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: correctSignedCopyResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as correctSignedCopyResponseSuccess
+}
+
+
+
+
+
+export const getCorrectSignedCopyMutationKey = () => ['correctSignedCopy'] as const;
+
+export const getCorrectSignedCopyMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof correctSignedCopy>>, TError,CorrectSignedCopyMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof correctSignedCopy>>, TError,CorrectSignedCopyMutationVariables, TContext> => {
+
+const mutationKey = getCorrectSignedCopyMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof correctSignedCopy>>, CorrectSignedCopyMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  correctSignedCopy(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CorrectSignedCopyMutationResult = NonNullable<Awaited<ReturnType<typeof correctSignedCopy>>>
+    export type CorrectSignedCopyMutationBody = SignedCopyCorrection
+    export type CorrectSignedCopyMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | StorageUnavailableResponse; status?: number }
+    export type CorrectSignedCopyMutationVariables = {associationId: string;protocolId: string;data: SignedCopyCorrection}
+
+    /**
+ * @summary Correct the scan or the meeting facts of a signed protocol, with a reason (AC-136, AC-137, AC-141)
+ */
+export const useCorrectSignedCopy = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof correctSignedCopy>>, TError,CorrectSignedCopyMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof correctSignedCopy>>,
+        TError,
+        CorrectSignedCopyMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCorrectSignedCopyMutationOptions(options), queryClient);
     }
     export type withdrawProtocolResponse200 = {
   data: Protocol

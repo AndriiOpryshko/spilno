@@ -204,6 +204,22 @@ func TestSearchProtocolsBySignedValues(t *testing.T) {
 	e.found(t, "the changed counterparty", q("counterparty", "Змінений"))
 	e.found(t, "the changed sum", q("amount_from_kopiyky", "9000"))
 
+	// AC-137, AC-139: the registry entries stay on the first version of a corrected protocol, and after a
+	// renumbering the list carries both numbers.
+	e.seed(t, uuid.MustParse(e.a), func(_ context.Context, tx db.DBTX) {
+		governancetest.SeedCorrection(t, tx, uuid.MustParse(e.a), s.SnapshotID, "Не той скан", e.headA, nil)
+	})
+	e.sql(t, `UPDATE protocols SET number = 32 WHERE id = $1`, p.ID)
+	e.found(t, "corrected, by the signed values", q("counterparty", "підписаний"), p)
+	draft := e.searchDraft(t, 4, 15, "")
+	for _, it := range decodeCase[struct{ Items []map[string]json.RawMessage }](t,
+		e.call(t, "head", "GET", protocolsPath(e.a), nil)).Items {
+		want := map[string][2]string{`"` + p.ID + `"`: {"32", "31"}, `"` + draft.ID + `"`: {"null", "null"}}[string(it["id"])]
+		if got := [2]string{string(it["number"]), string(it["paper_number"])}; got != want {
+			t.Errorf("number, paper_number of %s = %v, want %v", it["id"], got, want)
+		}
+	}
+
 	// A second decision of the same protocol: the filters meet on one decision, never across two. Its text is
 	// stored decomposed, as macOS gives it.
 	item := uuid.Must(uuid.NewV7())

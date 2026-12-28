@@ -682,14 +682,10 @@ func TestDownloadResolvesTheStorageUnderTheLock(t *testing.T) {
 	}
 }
 
-// The protocol's PDFs are files like any other (board-protocol ADR-0024): none is made while the files are moved,
-// one laid out before a move is not recorded after it and its file goes, and what writes nothing to the storage
-// stays allowed.
-func TestMovingRefusesEveryProtocolPDF(t *testing.T) {
-	e := newPollEnv(t)
+// holdMoves wires a hold on the account «old» and returns the switch that says whether the files are being moved.
+func (e *caseEnv) holdMoves() (set func(moving bool)) {
 	var mu sync.Mutex
 	moving := false
-	set := func(v bool) { mu.Lock(); defer mu.Unlock(); moving = v }
 	e.gov.WithStorageHold(func(ctx context.Context, association uuid.UUID) (string, bool, error) {
 		if err := shareLock(ctx, association); err != nil {
 			return "", false, err
@@ -698,6 +694,15 @@ func TestMovingRefusesEveryProtocolPDF(t *testing.T) {
 		defer mu.Unlock()
 		return "old@example.test", moving, nil
 	})
+	return func(v bool) { mu.Lock(); defer mu.Unlock(); moving = v }
+}
+
+// The protocol's PDFs are files like any other (board-protocol ADR-0024): none is made while the files are moved,
+// one laid out before a move is not recorded after it and its file goes, and what writes nothing to the storage
+// stays allowed.
+func TestMovingRefusesEveryProtocolPDF(t *testing.T) {
+	e := newPollEnv(t)
+	set := e.holdMoves()
 
 	march, may := e.finished(t, pageDay(3, 3)), e.finished(t, pageDay(5, 5))
 	wantVoted(t, e.setNumber(t, "head", may, 40), http.StatusOK)
@@ -746,12 +751,58 @@ func TestMovingRefusesEveryProtocolPDF(t *testing.T) {
 	}
 }
 
+// A signed scan is an upload like a PDF; a correction of the facts and a renumbering of signed protocols write
+// nothing to the storage and stay allowed.
+func TestMovingRefusesSignedScans(t *testing.T) {
+	e := newPollEnv(t)
+	set := e.holdMoves()
+	p, q := e.finished(t, pageDay(3, 3)), e.finished(t, pageDay(5, 5))
+	version := e.signed(t, q).Versions[0].ID
+
+	actions := map[string]func() caseResp{
+		"lock": func() caseResp { return e.lock(t, "head", p.ID, e.finalCopy(t, p), scanPDF, e.facts(p)) },
+		"correction": func() caseResp {
+			return e.correct(t, "head", q.ID, version, "не той скан", scanJPG, e.facts(q))
+		},
+	}
+	kept := func() [3]int {
+		return [3]int{e.rows(t, "files"), e.rows(t, "protocol_snapshots"), e.files.stored()}
+	}
+	before := kept()
+	for name, action := range actions {
+		set(true)
+		wantProblem(t, name+" during a move", action(), 409, "governance.storage_moving")
+		set(false)
+		var once sync.Once
+		e.files.onUpload = func() { once.Do(func() { set(true) }) }
+		wantProblem(t, name+" overtaken by a move", action(), 409, "governance.storage_moving")
+		e.files.onUpload = nil
+		if got := kept(); got != before {
+			t.Errorf("%s: files, snapshots, stored = %v, want %v", name, got, before)
+		}
+	}
+
+	set(true)
+	wantSigned(t, e.correct(t, "head", q.ID, version, "помилка в голосах", nil, e.facts(q)), http.StatusCreated)
+	set(false)
+	e.signed(t, p)
+	e.sql(t, `UPDATE protocols SET number = 40 WHERE id = $1`, p.ID)
+	set(true)
+	stored := e.files.stored()
+	wantProblem(t, "renumber signed ones", e.accept(t, "head", e.renumberingList(t)), 200, "")
+	if *e.get(t, p.ID).Number == 40 || e.files.stored() != stored {
+		t.Errorf("number %d, %d stored files", *e.get(t, p.ID).Number, e.files.stored())
+	}
+}
+
 // Every PDF of a protocol is a file: the current one, the voided ones and the preview of a vote move into the same
 // folders with the same bytes (AC-61, AC-65).
 func TestMoveTakesEveryProtocolPDF(t *testing.T) {
 	e := newMoveEnv(t)
 	e.pageSettings(t)
 	e.requisites(t)
+	locked := e.finished(t, pageDay(2, 2))
+	scan := e.signed(t, locked).Versions[0].MeetingFacts.SignedScan.ID
 	final := e.finished(t, pageDay(3, 3)) // the preview is void now
 	final = wantVoted(t, e.setNumber(t, "head", final, 40), http.StatusOK)
 	voting := e.inVote(t, "")
@@ -803,5 +854,24 @@ func TestMoveTakesEveryProtocolPDF(t *testing.T) {
 	}
 	if e.new.Len() != len(rows) {
 		t.Errorf("files in the new storage = %d, want %d", e.new.Len(), len(rows))
+	}
+
+	// The signed page names the same scan, which stays read-only.
+	page := decodeCase[signedProtocolBody](t, e.call(t, "head", "GET", e.signedPagePath(locked.ID), nil))
+	if got := page.Versions[0].MeetingFacts.SignedScan.ID; got != scan {
+		t.Fatalf("scan of the signed protocol = %s, want %s", got, scan)
+	}
+	id := uuid.MustParse(scan)
+	if got := e.download(t, id); got.status != http.StatusOK || !bytes.Equal(got.body, scanPDF) {
+		t.Errorf("download of the signed scan: %d %s", got.status, got.body)
+	}
+	var drive string
+	for _, r := range e.fileRows(t) {
+		if r.id == id {
+			drive = r.drive
+		}
+	}
+	if st, err := e.new.Stat(context.Background(), drive); err != nil || !st.ReadOnly {
+		t.Errorf("signed scan in the new storage: read-only %t, %v", st.ReadOnly, err)
 	}
 }

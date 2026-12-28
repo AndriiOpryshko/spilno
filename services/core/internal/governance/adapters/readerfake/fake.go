@@ -18,6 +18,11 @@
 //	two_documents   an invoice on page 1 and an estimate on page 2
 //	two_on_one_page the same two, both on page 1
 //
+// A check of a signed copy answers an invented protocol № 14 to any file, spilno's own PDF included: the fake does
+// not know which protocol is checked. A file with spilno-fake:signed says itself what is read, one value a line:
+// number=14, date=2026-12-01, code=12345678, item=<name> (repeated); a value with no line is not read. The draft mark
+// is seen with a line draft, the signatures unless there is a line nosignatures. The scenarios empty, refused, limit and slow work as above.
+//
 // The Writer builds an answer from the request: the comment as the report, the documents by their kind with
 // references to their values, the first template with its share, «___» and a question without a template, the
 // answers of a refinement in place of «___», and one question per document for «окремо» in the comment. Its
@@ -47,9 +52,10 @@ type Hook func(ctx context.Context, answer ports.Reading) (ports.Reading, error)
 
 // Reader is safe for concurrent use.
 type Reader struct {
-	mu    sync.Mutex
-	calls int
-	hook  Hook
+	mu     sync.Mutex
+	calls  int
+	hook   Hook
+	signed SignedHook
 }
 
 var _ ports.DocumentReader = (*Reader)(nil)
@@ -137,6 +143,74 @@ func (r *Reader) Read(ctx context.Context, _ string, data []byte) (ports.Reading
 		}
 	}
 	answer := ports.Reading{Documents: found, InputTokens: 1000, OutputTokens: 100}
+	if hook != nil {
+		return hook(ctx, answer)
+	}
+	return answer, nil
+}
+
+// SignedHook is Hook for a check of a signed copy.
+type SignedHook func(ctx context.Context, answer ports.SignedCopyReading) (ports.SignedCopyReading, error)
+
+// SetSignedHook replaces the hook; nil removes it.
+func (r *Reader) SetSignedHook(h SignedHook) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.signed = h
+}
+
+var signedLine = regexp.MustCompile(`(?m)^(number|date|code|item|draft|nosignatures)(?:=(.*))?$`)
+
+// ReadSignedCopy answers by the markers in data; Calls counts it too.
+func (r *Reader) ReadSignedCopy(ctx context.Context, _ string, data []byte) (ports.SignedCopyReading, error) {
+	r.mu.Lock()
+	r.calls++
+	hook := r.signed
+	r.mu.Unlock()
+
+	no, yes := false, true
+	read := domain.ScannedCopy{
+		Number: "14", MeetingDate: "2026-12-01", AssociationCode: "12345678", Items: []string{"Заміна циркуляційного насоса"},
+		DraftMark: &no, Signatures: &yes,
+	}
+	scenario := ""
+	if m := marker.FindSubmatch(data); m != nil {
+		scenario = string(m[1])
+	}
+	switch scenario {
+	case "signed":
+		read = domain.ScannedCopy{DraftMark: &no, Signatures: &yes}
+		for _, m := range signedLine.FindAllSubmatch(data, -1) {
+			value := strings.TrimSpace(string(m[2]))
+			switch string(m[1]) {
+			case "number":
+				read.Number = value
+			case "date":
+				read.MeetingDate = value
+			case "code":
+				read.AssociationCode = value
+			case "item":
+				read.Items = append(read.Items, value)
+			case "draft":
+				read.DraftMark = &yes
+			case "nosignatures":
+				read.Signatures = &no
+			}
+		}
+	case "empty":
+		read = domain.ScannedCopy{}
+	case "refused":
+		return ports.SignedCopyReading{}, &ports.ReadError{Class: ports.ReadRefused}
+	case "limit":
+		return ports.SignedCopyReading{}, &ports.ReadError{Class: ports.ReadLimit}
+	case "slow":
+		select {
+		case <-time.After(5 * time.Second):
+		case <-ctx.Done():
+			return ports.SignedCopyReading{}, &ports.ReadError{Class: ports.ReadTimeout}
+		}
+	}
+	answer := ports.SignedCopyReading{Scanned: read, InputTokens: 1000, OutputTokens: 100}
 	if hook != nil {
 		return hook(ctx, answer)
 	}

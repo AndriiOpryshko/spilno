@@ -48,10 +48,13 @@ ORDER BY created_at, id;
 -- Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
 -- from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
 -- The search applies only when searching is true. A signed protocol is matched by one of its registry entries
--- (the signed values); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
+-- (the signed values, which hang on its first snapshot); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
 -- agenda item: its latest subject and, when by_card is true, one linked document among matched_document_ids
 -- (MatchDocumentsByCard).
 SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at,
+       (SELECT f.number FROM protocol_snapshots f
+        WHERE f.protocol_id = p.id AND f.association_id = p.association_id AND f.kind = 'signed'
+          AND f.replaces_snapshot_id IS NULL) AS paper_number,
        ARRAY(SELECT c.title FROM agenda_items a
              JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
              WHERE a.protocol_id = p.id AND a.association_id = p.association_id
@@ -167,7 +170,10 @@ DELETE FROM protocols WHERE protocols.association_id = sqlc.arg(association_id) 
 SELECT p.id, p.state, p.revision, p.number::integer AS number, m.held_at,
        COALESCE((SELECT MAX(t.created_at) FROM protocol_transitions t
                  WHERE t.protocol_id = p.id AND t.association_id = p.association_id AND t.to_state = 'ready_for_signing'),
-                p.created_at)::timestamptz AS numbered_at
+                p.created_at)::timestamptz AS numbered_at,
+       (SELECT s.number FROM protocol_snapshots s
+        WHERE s.protocol_id = p.id AND s.association_id = p.association_id AND s.kind = 'signed'
+          AND s.replaces_snapshot_id IS NULL) AS paper_number
 FROM protocols p
 JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
 WHERE p.association_id = sqlc.arg(association_id) AND p.number IS NOT NULL;
@@ -175,3 +181,33 @@ WHERE p.association_id = sqlc.arg(association_id) AND p.number IS NOT NULL;
 -- name: ClearProtocolNumbers :exec
 UPDATE protocols SET number = NULL
 WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: ListSignedFiles :many
+-- The files a signed snapshot pins, with their storage ids.
+SELECT id, drive_file_id, drive_revision_id, sha256, size_bytes, media_type, original_name, uploaded_by_member_id, created_at
+FROM files
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[]);
+
+-- name: InsertSignedSnapshot :exec
+INSERT INTO protocol_snapshots
+    (id, association_id, protocol_id, replaces_snapshot_id, kind, number, meeting_date, schema_version, snapshot, fingerprint,
+     created_by_member_id)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(protocol_id), sqlc.narg(replaces_snapshot_id), 'signed',
+        sqlc.arg(number), sqlc.arg(meeting_date), sqlc.arg(schema_version), sqlc.arg(snapshot), sqlc.arg(fingerprint),
+        sqlc.arg(created_by_member_id));
+
+-- name: InsertRegistryEntry :exec
+INSERT INTO registry_entries
+    (id, association_id, snapshot_id, agenda_item_id, number, meeting_date, subject, counterparty, amount_kopiyky, currency)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(snapshot_id), sqlc.arg(agenda_item_id), sqlc.arg(number),
+        sqlc.arg(meeting_date), sqlc.arg(subject), sqlc.narg(counterparty), sqlc.narg(amount_kopiyky), sqlc.narg(currency));
+
+-- name: InsertSignedCopyCheck :exec
+INSERT INTO signed_copy_checks (id, association_id, protocol_id, model, created_by_member_id)
+VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(protocol_id), sqlc.arg(model), sqlc.arg(created_by_member_id));
+
+-- name: FinishSignedCopyCheck :exec
+UPDATE signed_copy_checks
+SET error_class = sqlc.narg(error_class), input_tokens = sqlc.arg(input_tokens), output_tokens = sqlc.arg(output_tokens),
+    duration_ms = sqlc.arg(duration_ms), finished_at = now()
+WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id);

@@ -27,11 +27,13 @@ type PollService struct {
 	printer    ports.ProtocolPrinter
 	files      ports.FilesResolver         // nil until the storage is wired
 	requisites ports.AssociationRequisites // wired by SetRequisites
+	registry   ports.RegistryReader        // the signed snapshots
+	reader     ports.DocumentReader        // nil while the check of a scan is off
 	hold       ports.StorageHold
 }
 
-func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter) *PollService {
-	return &PollService{drafts: drafts, printer: printer}
+func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter, registry ports.RegistryReader) *PollService {
+	return &PollService{drafts: drafts, printer: printer, registry: registry}
 }
 
 // SetFiles wires the storage the PDF goes to; call it before serving.
@@ -95,7 +97,7 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 	detached := context.WithoutCancel(ctx)
 	files, cancel := context.WithTimeout(detached, pdfUploadsTimeout)
 	defer cancel()
-	stored, err := uploadPDF(files, store, protocolID, date, name, pdf)
+	stored, err := upload(files, store, protocolID, date, name, "application/pdf", pdf)
 	if err != nil {
 		return ProtocolView{}, err
 	}
@@ -117,14 +119,14 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 	return out, nil
 }
 
-// uploadPDF puts the file into the protocol's folder, named after the meeting date when it is first made.
-func uploadPDF(ctx context.Context, store ports.Files, protocol uuid.UUID, date time.Time, name string, pdf []byte,
+// upload puts the file into the protocol's folder, named after the meeting date when it is first made.
+func upload(ctx context.Context, store ports.Files, protocol uuid.UUID, date time.Time, name, mediaType string, data []byte,
 ) (ports.StoredFile, error) {
 	folder := []ports.Folder{
 		{Key: "protocols", Name: "Протоколи"},
 		{Key: protocol.String(), Name: "Протокол від " + date.Format("02.01.2006")},
 	}
-	stored, err := store.Upload(ctx, folder, name, "application/pdf", bytes.NewReader(pdf))
+	stored, err := store.Upload(ctx, folder, name, mediaType, bytes.NewReader(data))
 	if errors.Is(err, ports.ErrChecksumMismatch) || err != nil && ctx.Err() != nil {
 		return ports.StoredFile{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}

@@ -26,14 +26,23 @@ When you press «Запропонувати текст» on an item of a protoco
   name, text, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
-Proposals and readings share one limit of 100 requests in 24 hours.
+When you choose a scan of a signed protocol in «Завантажити підписаний скан» or «Виправити скан чи дані», spilno sends
+that **whole file** to the same API at once, **without another press**, to check that it is the scan of this protocol.
+A signed scan holds the names and signatures of the board, how the votes went, the text of the decisions and whatever
+else is on the paper. The model returns the number, the date, the association's code, the names of the items, whether it
+is the preview made for the vote and whether signatures are seen. spilno compares this with the protocol, shows you the
+result and does not store it: only the fact of the request (who, when, which protocol, the model, its size and outcome)
+is kept in the database.
+
+Readings, proposals and these checks share one limit of 100 requests in 24 hours.
 
 The names of the board, other items and other documents are not sent, unless they stand in one of the above; of a
 template's basis document only its number and date go. Do not link
 a document with data of co-owners, such as a bank statement, to an item you ask a text for.
 
-Nothing is sent without the press, and with no Gemini key set both buttons are off:
-the admin of an installation turns this off by leaving `GEMINI_API_KEY` empty and deploying again.
+Apart from the chosen scan, nothing is sent without a press. With no Gemini key set nothing is sent at all: both buttons
+are off and a scan is not checked. The admin of an installation turns Gemini off by leaving `GEMINI_API_KEY` empty and
+deploying again.
 spilno has to run with a key of a paid project, and it cannot check that itself: ask the admin of your installation.
 On the paid tier Google does not use what is sent or the answer to improve its products, and
 keeps them for 55 days to detect abuse ([terms](https://aistudio.google.com/docs/terms),
@@ -42,7 +51,8 @@ use them to improve its products.
 
 ## What it is used for
 
-Only to sign you in, to store, show and download the association's documents, to read one and to propose the texts of a protocol item when you ask. The data is
+Only to sign you in, to store, show and download the association's documents, to read one and to propose the texts of a
+protocol item when you ask, and to check a signed scan you choose. The data is
 not sold and not used for advertising. It is not used to train AI models, as long as the Gemini key is of a paid project
 (see above).
 
@@ -51,7 +61,11 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 - Documents: in the folder `spilno` on the connected Google Drive.
 - The PDF of a protocol: in its own folder under `spilno/Протоколи` on the same Drive, also after it became void. It holds
   the names of the board and the association's code, address, phone, mail and bank account.
+- The signed scan of a protocol: in the same folder of that protocol. After a correction the earlier scans stay there too.
 - The text as printed on each PDF, and who voted how and when: in the database of the server spilno runs on.
+- Who was present at the meeting, the votes for each item, the note on corrections made by hand, the reason of each
+  correction, and who entered them and when: in the same database, **for good**. A correction adds a new version and
+  erases nothing: the earlier scan, facts and notes stay visible in «Історія виправлень».
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
 - What Gemini read in a document or proposed for a protocol, the card and texts you saved, and your templates: in the same database.
 - The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its
@@ -87,7 +101,8 @@ the history but **stay in the database**. Copies of the database the admin makes
 
 ## Who it is shared with
 
-Nobody except Google, whose services keep the files, sign you in and, when you ask, read a document or propose a text.
+Nobody except Google, whose services keep the files, sign you in, read a document or propose a text when you ask, and
+check a signed scan when you choose it.
 
 ## How to stop it
 

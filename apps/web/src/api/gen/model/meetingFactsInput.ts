@@ -12,7 +12,7 @@ import type { MeetingItemVotes } from './meetingItemVotes';
  * Facts written on the signed paper; never pre-filled from the poll (AC-41, ADR-0018). Completeness is checked in the domain so every missing fact is named at once (AC-34).
  */
 export interface MeetingFactsInput {
-  /** Members present — a subset of the roster in force on the meeting date. */
+  /** Members present — a non-empty subset of the board printed on the final PDF (`Protocol.roster_in_force`). */
   present_member_ids: string[];
   /** One entry per agenda item. */
   item_votes: MeetingItemVotes[];

@@ -155,7 +155,7 @@ describe('the list of protocols (AC-66)', () => {
 
 describe('«Перенумерувати за датами» (AC-117, AC-118)', () => {
   const r = uk.protocolPage.renumber;
-  const change = (n: number, old_number: number, new_number: number) => ({ protocol_id: id(n), protocol_revision: n + 4, meeting_date: `2027-01-1${n}`, old_number, new_number });
+  const change = (n: number, old_number: number, new_number: number) => ({ protocol_id: id(n), protocol_revision: n + 4, meeting_date: `2027-01-1${n}`, old_number, new_number, signed: false, paper_number: null as number | null });
   const button = () => screen.findByRole('button', { name: r.action });
   const openDialog = async () => {
     await waitFor(async () => expect(await button()).toBeEnabled());
@@ -218,6 +218,33 @@ describe('«Перенумерувати за датами» (AC-117, AC-118)', 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bodies).toEqual([{ items: [{ protocol_id: id(2), protocol_revision: 6, new_number: 4 }, { protocol_id: id(1), protocol_revision: 5, new_number: 5 }] }]);
     await waitFor(async () => expect(await button()).toHaveAccessibleDescription(r.nothing));
+  });
+
+  it('names the signed ones apart, with the warning about their paper (AC-138)', async () => {
+    changes = [change(2, 5, 4), { ...change(1, 4, 5), signed: true, paper_number: 3 }];
+    open();
+    const d = await openDialog();
+    expect(d).toHaveTextContent(r.warning);
+    expect(rows(d)).toEqual([`${r.row(5, 4)}${t.meeting('12.01.2027')}`]);
+    const signed = within(d).getByRole('region', { name: r.signedList });
+    expect(signed).toHaveTextContent(r.signedWarning);
+    expect(signed).toHaveTextContent(`${r.row(4, 5)}${uk.registry.paper(3)}`);
+  });
+
+  it('warns only about the paper when every one is signed', async () => {
+    changes = [{ ...change(1, 4, 5), signed: true, paper_number: 4 }];
+    open();
+    const d = await openDialog();
+    expect(d).toHaveTextContent(r.signedWarning);
+    expect(d).not.toHaveTextContent(r.warning);
+    expect(d).not.toHaveTextContent(uk.registry.paper(4));
+  });
+
+  it('shows the current number first and the paper one only when it differs (AC-139)', async () => {
+    pages = items([summary(1, 'signed', ['Ліфт'], { number: 15, paper_number: 14 }), summary(2, 'signed', ['Насос'], { number: 3, paper_number: 3 })]);
+    open();
+    expect((await list()) && screen.getByRole('link', { name: /Ліфт/ })).toHaveTextContent('№ 15 · на папері № 14');
+    expect(screen.getByRole('link', { name: /Насос/ })).not.toHaveTextContent('на папері');
   });
 
   it('shows the new list when it changed, and accepts that one', async () => {

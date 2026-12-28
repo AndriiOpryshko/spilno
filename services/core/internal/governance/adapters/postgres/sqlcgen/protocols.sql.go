@@ -69,6 +69,34 @@ func (q *Queries) DeleteProtocolDraft(ctx context.Context, arg DeleteProtocolDra
 	return err
 }
 
+const finishSignedCopyCheck = `-- name: FinishSignedCopyCheck :exec
+UPDATE signed_copy_checks
+SET error_class = $1, input_tokens = $2, output_tokens = $3,
+    duration_ms = $4, finished_at = now()
+WHERE association_id = $5 AND id = $6
+`
+
+type FinishSignedCopyCheckParams struct {
+	ErrorClass    pgtype.Text
+	InputTokens   pgtype.Int4
+	OutputTokens  pgtype.Int4
+	DurationMs    pgtype.Int4
+	AssociationID pgtype.UUID
+	ID            pgtype.UUID
+}
+
+func (q *Queries) FinishSignedCopyCheck(ctx context.Context, arg FinishSignedCopyCheckParams) error {
+	_, err := q.db.Exec(ctx, finishSignedCopyCheck,
+		arg.ErrorClass,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.DurationMs,
+		arg.AssociationID,
+		arg.ID,
+	)
+	return err
+}
+
 const getOpenProtocolForMeeting = `-- name: GetOpenProtocolForMeeting :one
 SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
 FROM protocols
@@ -216,23 +244,125 @@ func (q *Queries) InsertProtocolTransition(ctx context.Context, arg InsertProtoc
 	return err
 }
 
+const insertRegistryEntry = `-- name: InsertRegistryEntry :exec
+INSERT INTO registry_entries
+    (id, association_id, snapshot_id, agenda_item_id, number, meeting_date, subject, counterparty, amount_kopiyky, currency)
+VALUES ($1, $2, $3, $4, $5,
+        $6, $7, $8, $9, $10)
+`
+
+type InsertRegistryEntryParams struct {
+	ID            pgtype.UUID
+	AssociationID pgtype.UUID
+	SnapshotID    pgtype.UUID
+	AgendaItemID  pgtype.UUID
+	Number        int32
+	MeetingDate   pgtype.Date
+	Subject       string
+	Counterparty  pgtype.Text
+	AmountKopiyky pgtype.Int8
+	Currency      pgtype.Text
+}
+
+func (q *Queries) InsertRegistryEntry(ctx context.Context, arg InsertRegistryEntryParams) error {
+	_, err := q.db.Exec(ctx, insertRegistryEntry,
+		arg.ID,
+		arg.AssociationID,
+		arg.SnapshotID,
+		arg.AgendaItemID,
+		arg.Number,
+		arg.MeetingDate,
+		arg.Subject,
+		arg.Counterparty,
+		arg.AmountKopiyky,
+		arg.Currency,
+	)
+	return err
+}
+
+const insertSignedCopyCheck = `-- name: InsertSignedCopyCheck :exec
+INSERT INTO signed_copy_checks (id, association_id, protocol_id, model, created_by_member_id)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertSignedCopyCheckParams struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	ProtocolID        pgtype.UUID
+	Model             string
+	CreatedByMemberID pgtype.UUID
+}
+
+func (q *Queries) InsertSignedCopyCheck(ctx context.Context, arg InsertSignedCopyCheckParams) error {
+	_, err := q.db.Exec(ctx, insertSignedCopyCheck,
+		arg.ID,
+		arg.AssociationID,
+		arg.ProtocolID,
+		arg.Model,
+		arg.CreatedByMemberID,
+	)
+	return err
+}
+
+const insertSignedSnapshot = `-- name: InsertSignedSnapshot :exec
+INSERT INTO protocol_snapshots
+    (id, association_id, protocol_id, replaces_snapshot_id, kind, number, meeting_date, schema_version, snapshot, fingerprint,
+     created_by_member_id)
+VALUES ($1, $2, $3, $4, 'signed',
+        $5, $6, $7, $8, $9,
+        $10)
+`
+
+type InsertSignedSnapshotParams struct {
+	ID                 pgtype.UUID
+	AssociationID      pgtype.UUID
+	ProtocolID         pgtype.UUID
+	ReplacesSnapshotID pgtype.UUID
+	Number             pgtype.Int4
+	MeetingDate        pgtype.Date
+	SchemaVersion      int16
+	Snapshot           []byte
+	Fingerprint        []byte
+	CreatedByMemberID  pgtype.UUID
+}
+
+func (q *Queries) InsertSignedSnapshot(ctx context.Context, arg InsertSignedSnapshotParams) error {
+	_, err := q.db.Exec(ctx, insertSignedSnapshot,
+		arg.ID,
+		arg.AssociationID,
+		arg.ProtocolID,
+		arg.ReplacesSnapshotID,
+		arg.Number,
+		arg.MeetingDate,
+		arg.SchemaVersion,
+		arg.Snapshot,
+		arg.Fingerprint,
+		arg.CreatedByMemberID,
+	)
+	return err
+}
+
 const listNumberedProtocols = `-- name: ListNumberedProtocols :many
 SELECT p.id, p.state, p.revision, p.number::integer AS number, m.held_at,
        COALESCE((SELECT MAX(t.created_at) FROM protocol_transitions t
                  WHERE t.protocol_id = p.id AND t.association_id = p.association_id AND t.to_state = 'ready_for_signing'),
-                p.created_at)::timestamptz AS numbered_at
+                p.created_at)::timestamptz AS numbered_at,
+       (SELECT s.number FROM protocol_snapshots s
+        WHERE s.protocol_id = p.id AND s.association_id = p.association_id AND s.kind = 'signed'
+          AND s.replaces_snapshot_id IS NULL) AS paper_number
 FROM protocols p
 JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
 WHERE p.association_id = $1 AND p.number IS NOT NULL
 `
 
 type ListNumberedProtocolsRow struct {
-	ID         pgtype.UUID
-	State      string
-	Revision   int32
-	Number     int32
-	HeldAt     pgtype.Timestamptz
-	NumberedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	State       string
+	Revision    int32
+	Number      int32
+	HeldAt      pgtype.Timestamptz
+	NumberedAt  pgtype.Timestamptz
+	PaperNumber pgtype.Int4
 }
 
 // The protocols that hold a number, with what the renumbering orders them by (AC-117).
@@ -252,6 +382,7 @@ func (q *Queries) ListNumberedProtocols(ctx context.Context, associationID pgtyp
 			&i.Number,
 			&i.HeldAt,
 			&i.NumberedAt,
+			&i.PaperNumber,
 		); err != nil {
 			return nil, err
 		}
@@ -314,6 +445,9 @@ func (q *Queries) ListProtocolTransitions(ctx context.Context, arg ListProtocolT
 
 const listProtocols = `-- name: ListProtocols :many
 SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at,
+       (SELECT f.number FROM protocol_snapshots f
+        WHERE f.protocol_id = p.id AND f.association_id = p.association_id AND f.kind = 'signed'
+          AND f.replaces_snapshot_id IS NULL) AS paper_number,
        ARRAY(SELECT c.title FROM agenda_items a
              JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
              WHERE a.protocol_id = p.id AND a.association_id = p.association_id
@@ -389,6 +523,7 @@ type ListProtocolsRow struct {
 	Revision       int32
 	Number         pgtype.Int4
 	CreatedAt      pgtype.Timestamptz
+	PaperNumber    pgtype.Int4
 	CaseTitles     []string
 	AgendaSubjects []string
 }
@@ -396,7 +531,7 @@ type ListProtocolsRow struct {
 // Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
 // from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
 // The search applies only when searching is true. A signed protocol is matched by one of its registry entries
-// (the signed values); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
+// (the signed values, which hang on its first snapshot); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
 // agenda item: its latest subject and, when by_card is true, one linked document among matched_document_ids
 // (MatchDocumentsByCard).
 func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([]ListProtocolsRow, error) {
@@ -433,8 +568,63 @@ func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([
 			&i.Revision,
 			&i.Number,
 			&i.CreatedAt,
+			&i.PaperNumber,
 			&i.CaseTitles,
 			&i.AgendaSubjects,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSignedFiles = `-- name: ListSignedFiles :many
+SELECT id, drive_file_id, drive_revision_id, sha256, size_bytes, media_type, original_name, uploaded_by_member_id, created_at
+FROM files
+WHERE association_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ListSignedFilesParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+type ListSignedFilesRow struct {
+	ID                 pgtype.UUID
+	DriveFileID        string
+	DriveRevisionID    string
+	Sha256             []byte
+	SizeBytes          int64
+	MediaType          string
+	OriginalName       string
+	UploadedByMemberID pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
+}
+
+// The files a signed snapshot pins, with their storage ids.
+func (q *Queries) ListSignedFiles(ctx context.Context, arg ListSignedFilesParams) ([]ListSignedFilesRow, error) {
+	rows, err := q.db.Query(ctx, listSignedFiles, arg.AssociationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListSignedFilesRow
+	for rows.Next() {
+		var i ListSignedFilesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DriveFileID,
+			&i.DriveRevisionID,
+			&i.Sha256,
+			&i.SizeBytes,
+			&i.MediaType,
+			&i.OriginalName,
+			&i.UploadedByMemberID,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

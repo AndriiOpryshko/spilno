@@ -78,6 +78,51 @@ func (s Snapshot) Fingerprint() (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// SnapshotPayload turns a typed payload, or the stored one as json.RawMessage, into the Payload of a Snapshot: the
+// same JSON gives the same fingerprint. A number that is not a whole one is refused.
+func SnapshotPayload(v any) (map[string]any, error) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var out map[string]any
+	if err := dec.Decode(&out); err != nil {
+		return nil, fmt.Errorf("snapshot: payload: %w", err)
+	}
+	if _, err := wholeNumbers(out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// wholeNumbers replaces every json.Number inside v with its int64.
+func wholeNumbers(v any) (any, error) {
+	var err error
+	switch x := v.(type) {
+	case json.Number:
+		n, err := x.Int64()
+		if err != nil {
+			return nil, errors.New("snapshot: a number that is not a whole one")
+		}
+		return n, nil
+	case []any:
+		for i := range x {
+			if x[i], err = wholeNumbers(x[i]); err != nil {
+				return nil, err
+			}
+		}
+	case map[string]any:
+		for k := range x {
+			if x[k], err = wholeNumbers(x[k]); err != nil {
+				return nil, err
+			}
+		}
+	}
+	return v, nil
+}
+
 // writeCanonical appends v to buf as compact JSON with sorted object keys. Only
 // the payload types the snapshot allows are accepted; float64 is rejected so an
 // amount can never be written as a float.

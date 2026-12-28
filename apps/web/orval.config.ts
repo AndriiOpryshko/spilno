@@ -16,6 +16,10 @@ export default defineConfig({
       override: {
         // Throw non-2xx responses so TanStack Query sees them as errors typed with Problem.
         fetch: { forceSuccessResponse: true },
+        operations: {
+          lockProtocolWithSignedCopy: { formData: { path: './src/api/signed-copy-form.ts', name: 'signedCopyForm' } },
+          correctSignedCopy: { formData: { path: './src/api/signed-copy-form.ts', name: 'signedCopyForm' } },
+        },
       },
     },
   },

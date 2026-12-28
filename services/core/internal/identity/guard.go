@@ -231,6 +231,8 @@ var outsideIOOperations = map[string]bool{
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                             true, // setProtocolNumber
 	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                               true, // setProtocolDate
 	"POST /governance/associations/{association_id}/protocols/renumbering":                                     true, // renumberProtocols
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/check":                 true, // checkSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy/corrections":           true, // correctSignedCopy
 }
 
 func routePattern(r *http.Request) string {

@@ -53,8 +53,8 @@ function App({ items, unread }: { items: ReturnType<typeof protocol>[]; unread?:
         return json(200, {
           out_of_order: true,
           items: [
-            { protocol_id: items[1]?.id, protocol_revision: 1, meeting_date: '2027-01-12', old_number: 5, new_number: 6 },
-            { protocol_id: items[0]?.id, protocol_revision: 1, meeting_date: '2027-01-13', old_number: 6, new_number: 7 },
+            { protocol_id: items[1]?.id, protocol_revision: 1, meeting_date: '2027-01-12', old_number: 5, new_number: 6, signed: false, paper_number: null },
+            { protocol_id: items[0]?.id, protocol_revision: 1, meeting_date: '2027-01-13', old_number: 6, new_number: 7, signed: false, paper_number: null },
           ],
         });
       }

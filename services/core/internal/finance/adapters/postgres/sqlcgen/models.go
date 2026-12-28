@@ -579,17 +579,18 @@ type ProtocolRegister struct {
 }
 
 type ProtocolSnapshot struct {
-	ID                pgtype.UUID
-	AssociationID     pgtype.UUID
-	ProtocolID        pgtype.UUID
-	Kind              string
-	Number            pgtype.Int4
-	MeetingDate       pgtype.Date
-	SchemaVersion     int16
-	Snapshot          []byte
-	Fingerprint       []byte
-	CreatedByMemberID pgtype.UUID
-	CreatedAt         pgtype.Timestamptz
+	ID                 pgtype.UUID
+	AssociationID      pgtype.UUID
+	ProtocolID         pgtype.UUID
+	Kind               string
+	Number             pgtype.Int4
+	MeetingDate        pgtype.Date
+	SchemaVersion      int16
+	Snapshot           []byte
+	Fingerprint        []byte
+	CreatedByMemberID  pgtype.UUID
+	CreatedAt          pgtype.Timestamptz
+	ReplacesSnapshotID pgtype.UUID
 }
 
 type ProtocolTransition struct {
@@ -673,6 +674,20 @@ type Session struct {
 	ExpiresAt  pgtype.Timestamptz
 	LastSeenAt pgtype.Timestamptz
 	CreatedAt  pgtype.Timestamptz
+}
+
+type SignedCopyCheck struct {
+	ID                pgtype.UUID
+	AssociationID     pgtype.UUID
+	ProtocolID        pgtype.UUID
+	Model             string
+	ErrorClass        pgtype.Text
+	InputTokens       pgtype.Int4
+	OutputTokens      pgtype.Int4
+	DurationMs        pgtype.Int4
+	FinishedAt        pgtype.Timestamptz
+	CreatedByMemberID pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
 }
 
 type SlotConfirmation struct {

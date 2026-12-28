@@ -25,19 +25,27 @@ type RegistryDecision struct {
 	Key           RegistryKey
 	ProtocolID    uuid.UUID
 	AgendaItemID  uuid.UUID
-	Number        int
+	Number        int // the current one
+	PaperNumber   int // on the signed paper
 	Subject       string
 	Counterparty  *string
 	AmountKopiyky *int64
 	Currency      *string
 }
 
-// SignedSnapshot is the signed protocol_snapshots row of one protocol.
+// SignedProtocol is a signed protocol: its current number and its versions, never none.
+type SignedProtocol struct {
+	ProtocolID uuid.UUID
+	Number     int
+	Versions   []SignedSnapshot // the current one, which nothing replaces, first
+}
+
+// SignedSnapshot is one signed protocol_snapshots row.
 type SignedSnapshot struct {
-	ProtocolID  uuid.UUID
-	Number      int
+	ID          uuid.UUID
+	PaperNumber int
 	MeetingDate time.Time // a calendar date
-	// Payload is the snapshot document (ADR-0007); it still holds storage ids that never leave the API.
+	// Payload is the stored domain.SignedPayload; it still holds storage ids that never leave the API.
 	Payload []byte
 }
 
@@ -46,6 +54,6 @@ type RegistryReader interface {
 	// Search returns up to limit decisions matching the filter, newest meeting first, strictly after
 	// the key (from the top when nil).
 	Search(ctx context.Context, association uuid.UUID, f RegistryFilter, after *RegistryKey, limit int) ([]RegistryDecision, error)
-	// SignedSnapshot returns the signed snapshot of the protocol; false when it has none (unknown or withdrawn).
-	SignedSnapshot(ctx context.Context, association, protocol uuid.UUID) (SignedSnapshot, bool, error)
+	// SignedProtocol returns the signed protocol; false when it has no signed snapshot (unknown or withdrawn).
+	SignedProtocol(ctx context.Context, association, protocol uuid.UUID) (SignedProtocol, bool, error)
 }

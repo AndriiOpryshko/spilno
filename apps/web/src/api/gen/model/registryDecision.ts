@@ -15,6 +15,8 @@ export interface RegistryDecision {
   protocol_id: string;
   agenda_item_id: string;
   number: number;
+  /** The number on the signed paper (AC-139). */
+  paper_number: number;
   meeting_date: string;
   /** @maxLength 500 */
   subject: string;

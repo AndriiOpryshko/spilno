@@ -24,10 +24,6 @@ func (h *Handler) CopyWithdrawnProtocol(_ context.Context, _ gen.CopyWithdrawnPr
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) LockProtocolWithSignedCopy(_ context.Context, _ gen.LockProtocolWithSignedCopyRequestObject) (gen.LockProtocolWithSignedCopyResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) WithdrawProtocol(_ context.Context, _ gen.WithdrawProtocolRequestObject) (gen.WithdrawProtocolResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

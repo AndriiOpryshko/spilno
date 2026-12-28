@@ -3,6 +3,7 @@ package governance_test
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
@@ -46,6 +48,7 @@ type regDecision struct {
 	ProtocolID    string  `json:"protocol_id"`
 	AgendaItemID  string  `json:"agenda_item_id"`
 	Number        int     `json:"number"`
+	PaperNumber   int     `json:"paper_number"`
 	MeetingDate   string  `json:"meeting_date"`
 	Subject       string  `json:"subject"`
 	Counterparty  *string `json:"counterparty"`
@@ -75,21 +78,40 @@ type regFile struct {
 	UploadedByMemberID *string `json:"uploaded_by_member_id"`
 }
 
+type signedFacts struct {
+	SignedScan       regFile  `json:"signed_scan"`
+	PresentMemberIDs []string `json:"present_member_ids"`
+	ItemVotes        []struct {
+		AgendaItemID   string `json:"agenda_item_id"`
+		VotesFor       int    `json:"votes_for"`
+		VotesAgainst   int    `json:"votes_against"`
+		VotesAbstained int    `json:"votes_abstained"`
+	} `json:"item_votes"`
+	HasHandwrittenCorrections bool    `json:"has_handwritten_corrections"`
+	CorrectionsNote           *string `json:"corrections_note"`
+	EnteredByMemberID         string  `json:"entered_by_member_id"`
+	EnteredAt                 string  `json:"entered_at"`
+}
+
 type signedProtocolBody struct {
-	ProtocolID  string `json:"protocol_id"`
-	Number      int    `json:"number"`
-	MeetingDate string `json:"meeting_date"`
-	Meeting     struct {
-		ID                 string  `json:"id"`
-		HeldAt             string  `json:"held_at"`
-		MeetingDate        string  `json:"meeting_date"`
-		ChairBoardMemberID *string `json:"chair_board_member_id"`
-	} `json:"meeting"`
-	AgendaItems []struct {
-		ID       string  `json:"id"`
-		Position int     `json:"position"`
-		Subject  *string `json:"subject"`
-	} `json:"agenda_items"`
+	ProtocolID  string             `json:"protocol_id"`
+	Number      int                `json:"number"`
+	PaperNumber int                `json:"paper_number"`
+	MeetingDate string             `json:"meeting_date"`
+	Association map[string]*string `json:"association"`
+	Board       []struct {
+		ID       string `json:"id"`
+		FullName string `json:"full_name"`
+	} `json:"board"`
+	ChairMemberID string `json:"chair_member_id"`
+	Items         []struct {
+		ID       string `json:"id"`
+		Position int    `json:"position"`
+		Subject  string `json:"subject"`
+		Report   string `json:"report"`
+		Motion   string `json:"motion"`
+		Decision string `json:"decision"`
+	} `json:"items"`
 	Documents []struct {
 		ID   string  `json:"id"`
 		File regFile `json:"file"`
@@ -100,19 +122,11 @@ type signedProtocolBody struct {
 		File     regFile `json:"file"`
 		VoidedAt *string `json:"voided_at"`
 	} `json:"print_copy"`
-	MeetingFacts struct {
-		SignedScan       regFile  `json:"signed_scan"`
-		PresentMemberIDs []string `json:"present_member_ids"`
-		ItemVotes        []struct {
-			AgendaItemID   string `json:"agenda_item_id"`
-			VotesFor       int    `json:"votes_for"`
-			VotesAgainst   int    `json:"votes_against"`
-			VotesAbstained int    `json:"votes_abstained"`
-		} `json:"item_votes"`
-		HasHandwrittenCorrections bool    `json:"has_handwritten_corrections"`
-		CorrectionsNote           *string `json:"corrections_note"`
-		EnteredByMemberID         string  `json:"entered_by_member_id"`
-	} `json:"meeting_facts"`
+	Versions []struct {
+		ID           string      `json:"id"`
+		Reason       *string     `json:"reason"`
+		MeetingFacts signedFacts `json:"meeting_facts"`
+	} `json:"versions"`
 	PollHistory []struct {
 		ID          string `json:"id"`
 		RoundNumber int    `json:"round_number"`
@@ -126,8 +140,6 @@ type signedProtocolBody struct {
 			} `json:"tally"`
 		} `json:"items"`
 	} `json:"poll_history"`
-	LockedByMemberID string `json:"locked_by_member_id"`
-	LockedAt         string `json:"locked_at"`
 }
 
 type registryEnv struct {
@@ -157,24 +169,9 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 	e.headID = mustEntry(t, e.list(t, "head", e.a, ""), rosterHeadEmail).ID
 	operatorB := mustEntry(t, e.list(t, "operator", e.b, ""), rosterOperatorEmail).ID
 
-	seed := func(assoc string, fn func(tx db.DBTX)) {
-		t.Helper()
-		id := uuid.MustParse(assoc)
-		err := db.InAssociation(context.Background(), e.pool, id, "seed@example.test", func(ctx context.Context) error {
-			tx, err := db.From(ctx)
-			if err != nil {
-				return err
-			}
-			fn(tx)
-			return nil
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	a, b := uuid.MustParse(e.a), uuid.MustParse(e.b)
 	head := uuid.MustParse(e.headID)
-	seed(e.a, func(tx db.DBTX) {
+	e.seed(t, e.a, func(tx db.DBTX) {
 		for _, s := range []governancetest.SignedSpec{
 			{Number: 1, MeetingDate: date("2026-01-15"), Subject: "Про затвердження кошторису на 2026 рік"},
 			{Number: 2, MeetingDate: date("2026-02-10"), Subject: "Про ремонт покрівлі", Counterparty: cpRoof, AmountKopiyky: kop(18450000), CorrectionsNote: correctionsNote},
@@ -189,7 +186,7 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		e.withdrawnA[6] = governancetest.SeedWithdrawn(t, tx, a, 6, date("2026-07-01"), head)
 		e.withdrawnA[8] = governancetest.SeedWithdrawn(t, tx, a, 8, date("2026-10-01"), head)
 	})
-	seed(e.b, func(tx db.DBTX) {
+	e.seed(t, e.b, func(tx db.DBTX) {
 		bm := uuid.MustParse(operatorB)
 		e.signedB[1] = governancetest.SeedSigned(t, tx, b, governancetest.SignedSpec{
 			Number: 1, MeetingDate: date("2026-05-05"), Subject: "Про ремонт покрівлі", Counterparty: cpRoof, AmountKopiyky: kop(18450000), LockedBy: bm,
@@ -197,6 +194,22 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		governancetest.SeedWithdrawn(t, tx, b, 3, date("2026-05-20"), bm)
 	})
 	return e
+}
+
+// seed runs fn on a transaction scoped to the association.
+func (e *registryEnv) seed(t *testing.T, assoc string, fn func(tx db.DBTX)) {
+	t.Helper()
+	err := db.InAssociation(context.Background(), e.pool, uuid.MustParse(assoc), "seed@example.test", func(ctx context.Context) error {
+		tx, err := db.From(ctx)
+		if err != nil {
+			return err
+		}
+		fn(tx)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (e *registryEnv) registry(assoc string) string {
@@ -480,27 +493,29 @@ func TestRegistryIsScopedToOneAssociation(t *testing.T) {
 func TestGetSignedProtocolReturnsTheSignedProtocol(t *testing.T) {
 	e := newRegistryEnv(t)
 	s := e.signedA[2]
-	got, raw := e.get(t, "head", e.a, s.ProtocolID)
+	got, _ := e.get(t, "head", e.a, s.ProtocolID)
 
-	// The seeded snapshot was frozen before items had three texts: they answer empty lists, not null.
-	for _, want := range []string{`"report_fragments":[]`, `"motion_fragments":[]`, `"proposal":null`, `"outdated_proposal":false`} {
-		if !strings.Contains(string(raw), want) {
-			t.Errorf("body = %s, want %s", raw, want)
+	if got.ProtocolID != s.ProtocolID.String() || got.Number != 2 || got.PaperNumber != 2 || got.MeetingDate != "2026-02-10" {
+		t.Errorf("protocol_id/number/paper_number/meeting_date = %s/%d/%d/%s, want %s/2/2/2026-02-10",
+			got.ProtocolID, got.Number, got.PaperNumber, got.MeetingDate, s.ProtocolID)
+	}
+	// What was printed, the requisites that were not as null.
+	for key, want := range map[string]string{
+		"name": governancetest.AssociationName, "code": "00000000", "address": "вул. Тестова, 1",
+		"email": "board@example.test", "phone": "", "iban": "", "bank": "",
+	} {
+		v, ok := got.Association[key]
+		if !ok || (want == "") != (v == nil) || v != nil && *v != want {
+			t.Errorf("association.%s = %v (present %v), want %q or null", key, v, ok, want)
 		}
 	}
-
-	if got.ProtocolID != s.ProtocolID.String() || got.Number != 2 || got.MeetingDate != "2026-02-10" {
-		t.Errorf("protocol_id/number/meeting_date = %s/%d/%s, want %s/2/2026-02-10", got.ProtocolID, got.Number, got.MeetingDate, s.ProtocolID)
+	if len(got.Board) != 1 || got.Board[0].ID != e.headID || got.Board[0].FullName != governancetest.MemberName || got.ChairMemberID != e.headID {
+		t.Errorf("board/chair = %+v/%s, want %s «%s»", got.Board, got.ChairMemberID, e.headID, governancetest.MemberName)
 	}
-	if got.Meeting.ID != s.MeetingID.String() || got.Meeting.MeetingDate != "2026-02-10" ||
-		got.Meeting.ChairBoardMemberID == nil || *got.Meeting.ChairBoardMemberID != e.headID {
-		t.Errorf("meeting = %+v, want id %s, date 2026-02-10, chair %s", got.Meeting, s.MeetingID, e.headID)
-	}
-	sameInstant(t, "meeting.held_at", got.Meeting.HeldAt, date("2026-02-10").Add(16*time.Hour))
-
-	if len(got.AgendaItems) != 1 || got.AgendaItems[0].ID != s.AgendaItemID.String() || got.AgendaItems[0].Position != 1 ||
-		got.AgendaItems[0].Subject == nil || *got.AgendaItems[0].Subject != "Про ремонт покрівлі" {
-		t.Errorf("agenda_items = %+v, want the one item %s «Про ремонт покрівлі»", got.AgendaItems, s.AgendaItemID)
+	if len(got.Items) != 1 || got.Items[0].ID != s.AgendaItemID.String() || got.Items[0].Position != 1 ||
+		got.Items[0].Subject != "Про ремонт покрівлі" || got.Items[0].Report != governancetest.Report ||
+		got.Items[0].Motion != governancetest.Motion || got.Items[0].Decision != governancetest.Decision {
+		t.Errorf("items = %+v, want the one item %s with its printed texts", got.Items, s.AgendaItemID)
 	}
 	if len(got.Documents) != 1 || got.Documents[0].ID != s.DocumentID.String() ||
 		got.Documents[0].File.ID != s.DocumentFileID.String() || got.Documents[0].File.OriginalName != s.DocumentFileName ||
@@ -514,13 +529,16 @@ func TestGetSignedProtocolReturnsTheSignedProtocol(t *testing.T) {
 		pc.File.OriginalName != s.PrintFileName || pc.File.MediaType != "application/pdf" || pc.File.SizeBytes != 91234 || pc.File.SHA256 != s.PrintSHA256 {
 		t.Errorf("print_copy = %+v, want %s number 2 with file %s %s (91234 bytes, sha256 %s)", pc, s.PrintCopyID, s.PrintFileID, s.PrintFileName, s.PrintSHA256)
 	}
-	scan := got.MeetingFacts.SignedScan
+	if len(got.Versions) != 1 || got.Versions[0].ID != s.SnapshotID.String() || got.Versions[0].Reason != nil {
+		t.Fatalf("versions = %+v, want the one first version %s without a reason", got.Versions, s.SnapshotID)
+	}
+	scan := got.Versions[0].MeetingFacts.SignedScan
 	if scan.ID != s.ScanFileID.String() || scan.OriginalName != s.ScanFileName || scan.SizeBytes != 1834221 || scan.SHA256 != s.ScanSHA256 ||
 		scan.UploadedByMemberID == nil || *scan.UploadedByMemberID != e.headID {
 		t.Errorf("meeting_facts.signed_scan = %+v, want %s %s (1834221 bytes, sha256 %s) uploaded by %s", scan, s.ScanFileID, s.ScanFileName, s.ScanSHA256, e.headID)
 	}
 
-	f := got.MeetingFacts
+	f := got.Versions[0].MeetingFacts
 	if !slices.Equal(f.PresentMemberIDs, []string{e.headID}) || f.EnteredByMemberID != e.headID {
 		t.Errorf("meeting_facts present/entered_by = %v/%s, want [%s]/%s", f.PresentMemberIDs, f.EnteredByMemberID, e.headID, e.headID)
 	}
@@ -542,15 +560,12 @@ func TestGetSignedProtocolReturnsTheSignedProtocol(t *testing.T) {
 		t.Errorf("poll_history[0].items = %+v, want the tally 1-0-0 on %s", items, s.AgendaItemID)
 	}
 
-	if got.LockedByMemberID != e.headID {
-		t.Errorf("locked_by_member_id = %s, want %s", got.LockedByMemberID, e.headID)
-	}
-	sameInstant(t, "locked_at", got.LockedAt, s.LockedAt)
+	sameInstant(t, "meeting_facts.entered_at", f.EnteredAt, s.LockedAt)
 
 	// A protocol with no handwritten corrections carries no note.
 	clean, _ := e.get(t, "head", e.a, e.signedA[4].ProtocolID)
-	if clean.MeetingFacts.HasHandwrittenCorrections || clean.MeetingFacts.CorrectionsNote != nil {
-		t.Errorf("protocol 4 corrections = %v/%v, want false/null", clean.MeetingFacts.HasHandwrittenCorrections, clean.MeetingFacts.CorrectionsNote)
+	if facts := clean.Versions[0].MeetingFacts; facts.HasHandwrittenCorrections || facts.CorrectionsNote != nil {
+		t.Errorf("protocol 4 corrections = %v/%v, want false/null", facts.HasHandwrittenCorrections, facts.CorrectionsNote)
 	}
 }
 
@@ -659,4 +674,81 @@ func TestRegistryRefusesAPersonOffTheRoster(t *testing.T) {
 			}
 		}
 	}
+}
+
+// AC-136, AC-139: after a correction and a renumbering the signed page shows the current number beside the paper's,
+// every version newest first with the current facts, and the search finds the protocol once, by both numbers.
+func TestSignedProtocolAfterACorrectionAndARenumbering(t *testing.T) {
+	e := newRegistryEnv(t)
+	a, head := uuid.MustParse(e.a), uuid.MustParse(e.headID)
+	var (
+		s             governancetest.Signed
+		first, second governancetest.Correction
+	)
+	e.seed(t, e.a, func(tx db.DBTX) {
+		s = governancetest.SeedSigned(t, tx, a, governancetest.SignedSpec{
+			Number: 20, CurrentNumber: 21, MeetingDate: date("2026-11-05"), Subject: "Про двері", Counterparty: "ТОВ Тест Двері", LockedBy: head,
+		})
+		first = governancetest.SeedCorrection(t, tx, a, s.SnapshotID, "Не той скан", head, nil)
+		second = governancetest.SeedCorrection(t, tx, a, first.SnapshotID, "Помилка в голосах", head, nil)
+	})
+
+	got, raw := e.get(t, "head", e.a, s.ProtocolID)
+	if got.Number != 21 || got.PaperNumber != 20 || got.PrintCopy.Number != 20 {
+		t.Errorf("number/paper_number/print_copy.number = %d/%d/%d, want 21/20/20", got.Number, got.PaperNumber, got.PrintCopy.Number)
+	}
+	var ids, reasons []string
+	for _, v := range got.Versions {
+		ids = append(ids, v.ID)
+		if v.Reason != nil {
+			reasons = append(reasons, *v.Reason)
+		}
+	}
+	if want := []string{second.SnapshotID.String(), first.SnapshotID.String(), s.SnapshotID.String()}; !slices.Equal(ids, want) ||
+		!slices.Equal(reasons, []string{"Помилка в голосах", "Не той скан"}) {
+		t.Fatalf("versions = %v reasons %v, want %v newest first", ids, reasons, want)
+	}
+	if cur, old := got.Versions[0].MeetingFacts, got.Versions[2].MeetingFacts; cur.SignedScan.ID != second.ScanFileID.String() ||
+		cur.ItemVotes[0].VotesFor != 2 || old.SignedScan.ID != s.ScanFileID.String() || old.ItemVotes[0].VotesFor != 3 {
+		t.Errorf("current/first facts = %+v / %+v", cur, old)
+	}
+	for _, drive := range slices.Concat(s.DriveIDs, first.DriveIDs, second.DriveIDs) {
+		if bytes.Contains(raw, []byte(drive)) {
+			t.Errorf("the answer contains the Drive id %s", drive)
+		}
+	}
+
+	page := e.search(t, "head", e.a, q("counterparty", "Двері"))
+	if len(page.Items) != 1 || page.Items[0].Number != 21 || page.Items[0].PaperNumber != 20 {
+		t.Errorf("registry = %+v, want one decision numbered 21, 20 on paper", page.Items)
+	}
+}
+
+// The stored fingerprint is that of the row read back (ADR-0007): the payload survives jsonb as it was hashed.
+func TestSignedSnapshotFingerprintIsRecomputedFromTheRow(t *testing.T) {
+	e := newRegistryEnv(t)
+	s := e.signedA[2]
+	e.seed(t, e.a, func(tx db.DBTX) {
+		ctx := context.Background()
+		var (
+			number      int
+			meetingDate time.Time
+			stored, fp  []byte
+		)
+		if err := tx.QueryRow(ctx, `SELECT number, meeting_date, snapshot, fingerprint FROM protocol_snapshots WHERE id = $1`,
+			s.SnapshotID).Scan(&number, &meetingDate, &stored, &fp); err != nil {
+			t.Fatal(err)
+		}
+		payload, err := domain.SnapshotPayload(json.RawMessage(stored))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := domain.Snapshot{
+			SchemaVersion: domain.SignedSchemaVersion, Kind: domain.SnapshotSigned, ProtocolID: s.ProtocolID.String(),
+			Number: number, MeetingDate: meetingDate, Payload: payload,
+		}.Fingerprint()
+		if err != nil || got != hex.EncodeToString(fp) {
+			t.Errorf("fingerprint of the row = %s, %v; stored %x", got, err, fp)
+		}
+	})
 }

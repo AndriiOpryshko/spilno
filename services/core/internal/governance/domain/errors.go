@@ -112,6 +112,9 @@ const CodeProtocolNumberTaken = "governance.protocol_number_taken"
 // CodeRenumberingChanged refuses a renumbering that is no longer the computed one (AC-118).
 const CodeRenumberingChanged = "governance.renumbering_changed"
 
+// CodeSignedCopyChanged refuses a correction of a version that is no longer the current one (AC-137).
+const CodeSignedCopyChanged = "governance.signed_copy_changed"
+
 // CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
 const CodeDocumentInText = "governance.document_in_text"
 
@@ -192,6 +195,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentInText, http.StatusConflict},
 	{CodeProtocolNumberTaken, http.StatusConflict},
 	{CodeRenumberingChanged, http.StatusConflict},
+	{CodeSignedCopyChanged, http.StatusConflict},
 	{CodeProposalInProgress, http.StatusConflict},
 	{CodeProposalOutdated, http.StatusConflict},
 	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},

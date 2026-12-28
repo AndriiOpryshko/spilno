@@ -22,6 +22,8 @@ ticket: ""
 
 > **Amended 2026-12-28 (product owner):** the registry no longer shows a `withdrawn` row in any form, and no number is shown for a withdrawn protocol (PRD AC-114); numbering itself is specified by the work on the protocol number (US-18, PR #109). The stored snapshot is unchanged.
 
+> **Amended 2026-12-28** by [ADR-0026](./0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md): a correction of the scan or the facts adds a snapshot that replaces the earlier one, so a signed protocol may have several; the number in a snapshot is the one on the paper, the current one is `protocols.number`; Drive read-only is set in the request, there is no job.
+
 > **Amended 2026-12-28** by [repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md): files may move to another Google account. The snapshot and its fingerprint are untouched; the Drive file and revision ids inside it are history, as of lock. The nightly check finds a pinned file by its file id in `files`, asks Drive about the id recorded there now and compares sha256; it no longer compares the revision with the snapshot.
 
 ## Context

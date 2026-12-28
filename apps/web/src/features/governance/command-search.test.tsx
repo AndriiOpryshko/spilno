@@ -1,12 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 
-configure({ asyncUtilTimeout: 5000 });
 
 const association = '00000000-0000-7000-8000-000000000001';
 const person = '00000000-0000-7000-8000-00000000b001';

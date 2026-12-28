@@ -5,7 +5,7 @@ owner: "Andrii Opryshko"
 reviewers: ["Andrii Opryshko (голова правління, document owner)", "Tech Lead"]
 approved_by: "Andrii Opryshko"
 approved_at: "2026-11-05"
-updated_at: "2026-11-10"
+updated_at: "2026-12-28"
 feature_size: "M"
 stage: "03"
 depth: "easy"
@@ -120,6 +120,11 @@ Traceability and deviations:
 **As a** член правління, ревізор or адміністратор of an installation that serves one association
 **I want** to see who changed the association's settings and documents, when, and what was there before
 **So that** a changed account number or a deleted document can be traced to a person
+
+### US-13: Move the files to another storage account
+**As a** член правління or the адміністратор
+**I want** to change the Google account that holds the files and have every file moved to it
+**So that** the association can leave a personal or a wrong account without losing a document
 
 ## 5. Acceptance criteria
 
@@ -317,9 +322,9 @@ Traceability and deviations:
 **Then** the system records the connection with the account's address and the member who connected it, and shows «Сховище документів: <адреса акаунта>» to every член правління
 
 ### AC-27b (US-08) — domain invariant (edge case: another account while files exist)
-**Given** a підключене ОСББ whose document storage is connected and that has at least one file in it (a signed protocol's print copy, a document of a справа)
+**Given** a підключене ОСББ whose document storage is connected and that has at least one file in it
 **When** a член правління completes the consent with a Google account whose address differs from the connected account's (letter case ignored)
-**Then** the system refuses with «У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені», the connection and every file stay as they were; the same account connects again, and an association without files connects any other account (files are not moved)
+**Then** the connection and every file stay as they are, and the system proposes a перенесення сховища to that account (AC-60); the same account reconnects as before, and an association without files connects any other account at once. **Rewritten 2026-12-28** ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)): until then the system refused with «У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені»
 
 ### AC-28 (US-08) — cross-context
 **Given** a підключене ОСББ without a connected document storage
@@ -374,7 +379,7 @@ Traceability and deviations:
 ### AC-33 (US-08) — happy path (another account before the first file)
 **Given** an installation that serves one association, and a connected document storage with no file in it yet
 **When** a член правління or the адміністратор connects again, from «Сховище» in the settings or on the card
-**Then** Google lets them choose the account: the connected one or another, which replaces it under AC-27 and AC-28b. With a file in the association only the connected account is accepted (AC-27b, unchanged)
+**Then** Google lets them choose the account: the connected one or another, which replaces it under AC-27 and AC-28b. **Amended 2026-12-28:** with a file in the association another account no longer replaces the connection at once: it proposes a move (AC-27b, AC-60)
 
 ### AC-34 (US-11) — happy path (requisites, [repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md))
 **Given** the association of an installation that serves one
@@ -506,6 +511,66 @@ Traceability and deviations:
 **When** the board opens it
 **Then** the association's data, requisites, fund, storage, templates and earlier deletions have no entry from before the update; the roster, the protocol settings, the uploads and the cards show what their stored versions already know, and no past author is made up
 
+### AC-60 (US-13) — happy path (proposal, [repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md))
+**Given** a connected storage with files
+**When** a член правління or the адміністратор completes the consent with another account
+**Then** «Сховище» shows both addresses, the current and the new one, the number of files and their size, and offers to start or to cancel the move; nothing is copied or blocked, and the history gets no entry. A further consent with a third account replaces the proposal; the refusal of a member's personal account applies to the new account too (AC-28b); an association without files has its connection replaced at once and a leftover proposal is deleted; a consent with the connected account also drops the proposal
+
+### AC-61 (US-13) — happy path (start)
+**Given** a proposed move
+**When** the person confirms it, naming the new account's address
+**Then** the move starts; a start of a move already running changes nothing. If the proposal now holds another account than the one named, the system refuses (`identity.storage_move_changed`) and starts nothing
+
+### AC-62 (US-13) — domain invariant (files are read-only during the move)
+**Given** a running move, or one that waits for a decision (AC-66)
+**When** a person uploads a document or a new version, splits a file, deletes something that holds a stored file, or makes a protocol's PDF (starting a vote with «Сформувати PDF і почати голосування», finishing it, changing the number or the date of a numbered protocol, renumbering — [board-protocol](../board-protocol/PRD.md) US-18)
+**Then** the system refuses with the reason (`governance.storage_moving`) and changes nothing; viewing and downloading work from the old account, and a справа without files can be deleted; cards, settings and everything else in protocols work, voting and «Повернути до формування» included
+
+### AC-63 (US-13) — happy path (progress)
+**Given** a running move
+**When** a current член правління, the ревізор or the адміністратор opens «Сховище»
+**Then** they see both addresses and how many files and bytes are copied of how many
+
+### AC-64 (US-13) — domain invariant (continue after a failure or a restart)
+**Given** a running move
+**When** Google does not answer, refuses a request for a while, or the API restarts
+**Then** the move goes on by itself from the first file not yet copied, with growing pauses of up to about a minute, and no file appears twice in the new account; what is wrong is shown on the screen meanwhile (сховище не відповідає)
+
+### AC-65 (US-13) — happy path (the switch)
+**Given** a move whose every file is copied
+**When** the system has checked each copy in the new account against the record (it is there, not in the trash, the same sha256 and size)
+**Then** the new account becomes the storage at once for every file, protocol PDFs and their folders included (their bytes never change), the old account's token is deleted from the database, and «Сховище» shows the new account and the address of the old one, saying that spilno deleted nothing there, and that the folder `spilno` in it may be removed by hand when no left file names that account (AC-66). The address stays until the account changes again; a reconnect of the same account keeps it
+
+### AC-66 (US-13) — domain invariant (missing or changed files)
+**Given** a move in which some files are gone from the old account or their bytes differ from the record
+**When** every other file is copied
+**Then** the move waits and lists those files by name with the reason («немає в старому акаунті» / «змінено»); the person checks again («Перевірити ще раз», only those files are read again), finishes without them («Завершити без цих файлів», naming exactly the listed files; if the list has changed the system refuses with `identity.storage_move_changed`) or cancels. After a finish without them the screen lists what was left behind, each with its reason and the account it stayed in. The list is permanent: a later start, check or cancel does not clear it, those files take no part in later moves, and a file leaves the list only when the files move back into its account
+
+### AC-67 (US-13) — happy path (cancel)
+**Given** a proposed move, a running one or one that waits for a decision
+**When** the person cancels it
+**Then** the new account's token and the record of the copies are deleted, the old account stays the storage with every file, uploads work again, and the copies already made stay in the new account (spilno deletes nothing on any Drive)
+
+### AC-68 (US-13) — domain invariant (lost access, full new Drive)
+**Given** a running move
+**When** access to the old or to the new account is lost, or the new Drive is full
+**Then** the screen says which, the move keeps its copies and keeps trying by itself; a consent with the old account reconnects it, a consent with the new account replaces the move's token, and either makes the move try at once (a reconnect of the new account is not recorded in the history); a consent with a third account is refused (`identity.storage_move_running`). A full Drive goes on once there is space
+
+### AC-69 (US-13) — authorization
+**Given** a storage with or without a move
+**When** a person starts, cancels or finishes a move
+**Then** the rights are those of connecting the storage: a current член правління and the адміністратор off the board may; the ревізор sees the move and changes nothing (`identity.board_only`); a вимкнене ОСББ refuses, and its running move pauses until it is enabled; without a move each of the three actions answers `identity.storage_move_not_found`
+
+### AC-70 (US-12, US-13) — traceability (history)
+**Given** a move
+**When** it is started, cancelled or finished
+**Then** «Історія» says who and when: the start and the cancel with the new account, the finish with the old and the new account and, when files were left behind, their number. The author of an automatic finish is whoever started the move; a proposal is not recorded, nor a reconnect of the new account during a move (AC-52, AC-54)
+
+### AC-71 (US-13) — domain invariant (an upload racing with a change)
+**Given** an upload, or a protocol's PDF, whose bytes are on their way to Drive
+**When** meanwhile a move starts or the storage account changes
+**Then** the file is not recorded, the person is refused (`governance.storage_moving` while the move runs, `governance.storage_unavailable` if the account already changed) and the uploaded copy is removed; no record ever points to another account's Drive
+
 ## 5.1 Error catalogue
 
 | Code | Kind | Message to the actor | AC |
@@ -526,7 +591,10 @@ Traceability and deviations:
 | `identity.association_disabled` | authorization | Доступ призупинено: <причина> | AC-21, AC-25, AC-32b |
 | `identity.term_ended` | invariant | Строк повноважень голови вже завершився — подайте витяг після переобрання | AC-30 |
 | `identity.storage_account_personal` | invariant | Це особистий акаунт члена правління — підключіть акаунт ОСББ | AC-28b |
-| `identity.storage_has_files` | conflict | У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені | AC-27b |
+| `identity.storage_move_running` | conflict | Триває перенесення файлів — підключити можна лише старий або новий акаунт | AC-68 |
+| `identity.storage_move_changed` | conflict | Стан перенесення змінився. Перевірте й натисніть ще раз. | AC-61, AC-66 |
+| `identity.storage_move_not_found` | not found | Зміну акаунта не розпочато (the screen shows it as the changed state: «Стан перенесення змінився. Перевірте й натисніть ще раз.») | AC-69 |
+| `governance.storage_moving` | conflict | Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення. On a PDF action of a protocol the screen says: Триває перенесення файлів на інший акаунт Google Drive. PDF протоколу можна буде зробити після його завершення. | AC-62, AC-71 |
 | `identity.self_hosted_only` | not found | Ця установка обслуговує багато ОСББ: відкрити чи змінити ОСББ тут не можна | AC-31c, AC-32b (repo ADR 0008), AC-41, AC-57 |
 | `governance.drive_not_connected` | invariant | Спершу підключіть сховище документів ОСББ | AC-28 |
 | `governance.document_in_use` | conflict | (existing, board-protocol; the web app's own text) | AC-39 |
@@ -578,7 +646,7 @@ Objects of another association, and another person's заявка, answer as not
 - [ ] How many associations actually wait to join (RICE Reach)? Default now: 6 filings a year. — owner: Andrii Opryshko. **Postponed 2026-12-27** with the hosted variant ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)).
 - [x] Where the operator's back office lives (inside Спільно behind the оператор role or a separate surface)? Closed 2026-11-05 by SAD ADR-0001: inside Спільно, a section shown only to the оператор. — owner: Andrii Opryshko, due: SAD
 - [ ] How long rejected заявки and their extracts are kept (personal data of a person who never got access)? Default now: ≥ 5 years like all decisions. — owner: Andrii Opryshko. **Postponed 2026-12-27** with the hosted variant ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)).
-- [x] Who may replace a connected document storage, and what happens to the files kept on the old account? Closed 2026-11-17 by the product owner (second re-review, R07): any член правління connects another account under the rules of AC-27 and AC-28b, but another account is refused while the association has at least one file (AC-27b, `identity.storage_has_files`); the same account connects again; files are never moved. Alternatives not taken: keep the replacement and write the consequence down, or answer with a distinct status in place of the 404. — owner: Andrii Opryshko
+- [x] Who may replace a connected document storage, and what happens to the files kept on the old account? Closed 2026-11-17 by the product owner (second re-review, R07): any член правління connects another account under the rules of AC-27 and AC-28b, but another account is refused while the association has at least one file (AC-27b, `identity.storage_has_files`); the same account connects again; files are never moved. Alternatives not taken: keep the replacement and write the consequence down, or answer with a distinct status in place of the 404. — owner: Andrii Opryshko. **Reopened and closed again by the product owner, 2026-12-27 and 2026-12-28:** another account is allowed with files and spilno moves every file (US-13, AC-27b, AC-60..AC-71, [repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)); during the move files are view-only, and nothing in the old account is deleted
 - [x] When does the real sign-in provider's adapter (Google OIDC: ID-token verification, issuer pinning, the real `email_verified` rule, client configuration from the environment) replace the development shim? Closed 2026-12-27: the adapter exists (`services/core/internal/identity/adapters/oidc/google.go`, repo ADR 0006, [repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)). — owner: Andrii Opryshko
 - [ ] How does the sign-in state reach more than one API instance? Default now: the pending sign-in is sealed into a cookie under a key random per process (T99, `identity/app/signin.go`), so a restart or a second instance refuses a sign-in already in progress; the storage consent keeps one server-side entry per account in process memory. One API instance is enough for the volume of §6. — owner: Andrii Opryshko, due: before a second API instance is deployed (a shared key comes with the provider adapter above)
 - [ ] Has the document storage been run against real Google? Default now: T97, T112 and T113 are proven on a fake Google through HTTP (`cmd/api/drive_consent_test.go`, `drive_wiring_test.go`); AC-26, AC-27 and AC-28b have never run against a real account. — owner: Andrii Opryshko, due: board-protocol T13 (a run with a test Google account), before rollout step 4 of §9
@@ -587,7 +655,7 @@ Objects of another association, and another person's заявка, answer as not
 - [ ] Does the API meet the latency targets of §6 under load? Default now: the CI load job (T107, T128) fails on throughput and error rate and only prints the three p95 values next to their limits, because a shared runner proves no production latency; the full `mise run load` is run by hand. — owner: Andrii Opryshko, due: before the release of rollout step 1 of §9 (a full `mise run load` on a host like SAD §7)
 - [ ] Which findings of the [security review](./_review/security-2026-11-10.md) are still open? Default now: no High. Closed since: SEC-02 and SEC-12 (T99), SEC-04 (T57), SEC-08 (T50), SEC-13 (T112), SEC-16 (the consent state is named in the tracker's gaps); SEC-03 in part (T53: body caps and a `ReadTimeout`; still without a session check before the validator, a `WriteTimeout` and `IdleTimeout`). Open: SEC-01 (the shim logs nothing and nothing stops it in a deployment), SEC-05 (no cap on filings per account), SEC-06 (any член правління downloads the голова's signed extract: a decision for the product owner, to be written into §6.1 and SAD §8 or reversed), the rest of SEC-03; SEC-07, SEC-09 (the download name; the DER length check came with T56), SEC-10, SEC-11, SEC-14, SEC-15, SEC-17, SEC-18, SEC-19 and SEC-20. The review has not been run again after any of the three follow-ups. — owner: Andrii Opryshko, due: 2026-11-24 for SEC-01, SEC-03, SEC-05 and SEC-06; 2026-12-08 for the others (the dates of the review)
 - [ ] Should every operation advertise the 413 the API answers? Default now: `BodyLimit` answers 413 on every operation of a context; the contract names `PayloadTooLarge` on the three upload operations only, so `createAssistantTurn`, `lockProtocolWithSignedCopy` (21 MB multipart) and the JSON operations (1 MB) answer it unnamed ([api-sync-report.md](./contracts/api-sync-report.md) run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
-- [ ] Should SAD §6 Flow 10 draw the refusal of AC-27b (409 `identity.storage_has_files`)? Default now: it is a guard step inside the write transaction of the connection and the coverage row says so; no branch is drawn, on the standing decision for guard steps (api-sync-report run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
+- [x] **Closed 2026-12-28:** the refusal is gone, the rule is drawn in SAD §6 Flow 15. Should SAD §6 Flow 10 draw the refusal of AC-27b (409 `identity.storage_has_files`)? Default now: it is a guard step inside the write transaction of the connection and the coverage row says so; no branch is drawn, on the standing decision for guard steps (api-sync-report run 6 §D). — owner: Andrii Opryshko, due: 2026-12-08
 - [x] Which form opens and edits the association of one's own installation? Closed 2026-12-27 by the product owner: назва, ЄДРПОУ and address, nothing else (AC-31, AC-32). — owner: Andrii Opryshko. **Amended 2026-12-27** (T137): that form is unchanged; contacts, accounts, the fund and the managing company have their own two sections (AC-34, AC-36), since the tabs in «ОСББ» and «Компанія і фонд» (AC-44).
 - [x] Who edits the association's data there? Closed 2026-12-27 by the product owner: every current член правління and the адміністратор (AC-32, AC-32b). — owner: Andrii Opryshko
 - [x] Is a history of the association's data kept, and what of two people saving at once? Closed 2026-12-27 by the product owner: no history, the last save wins (AC-32). — owner: Andrii Opryshko. **Amended 2026-12-28:** a history of changes is kept for 3 years, the last save still wins (AC-50..AC-59, [repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md))
@@ -603,6 +671,7 @@ Objects of another association, and another person's заявка, answer as not
   > **Amended 2026-12-27** ([repo ADR 0008](../../adr/0008-the-admin-configures-the-installation-in-the-browser.md)): on an installation that serves one association the адміністратор opens it in the browser (AC-31), and the board or the адміністратор enters and corrects the name, ЄДРПОУ and address in the settings (AC-32).
   > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): the requisites and the fund start empty, contracts keep no period and read as one-off; the migrations need no manual step (AC-42).
   > **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the history of changes starts empty, except what stored versions already know (AC-59); no manual step.
+  > **Amended 2026-12-28** ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)): two new tables and one column (live `00075`, `00076`), all empty at first; no manual step.
 - **Board-protocol plan:** tasks T08 and T12 are replaced by this feature; board-protocol PRD §3 and AC-19 are amended (§1 ¶4).
 - **Reversibility:** rolling the release back keeps every заявка, extract and decision; new associations then go back to manual setup. Signed extracts and decisions are never deleted. Restoring «one association per account» is possible only while no account has none or several.
 - **Rollout order:**
@@ -630,6 +699,8 @@ Objects of another association, and another person's заявка, answer as not
 > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): there the board and the admin also keep the requisites and the fund (AC-34..AC-38), the ревізор sees them; off the board the admin links library documents to the fund but uploads none (AC-40).
 
 > **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)): the board, the ревізор and the admin read the history of changes there (AC-57).
+
+> **Amended 2026-12-28** ([repo ADR 0011](../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md)): a move of the storage is started, cancelled and finished by whoever may connect it, the ревізор only sees it (AC-69).
 
 Scope is one association at a time: a person on several rosters has these rights in each association separately; a член правління's rights come from a term in force on the date of the action; a person whose term ended keeps no rights there. The оператор role and a roster membership may sit on one sign-in account: that person has the оператор's rights in the queue and a член правління's rights in their own association, and neither role widens the other.
 

@@ -35,6 +35,10 @@ future is decided later.
   turns Google on.
 - Files stay on the association's Google Drive, preferably an account of the association rather than a personal Gmail:
   after the first file another account cannot be connected (`identity.storage_has_files`).
+
+  > **Amended 2026-12-28** by [ADR 0011](0011-move-the-files-through-spilno-when-the-drive-account-changes.md): another
+  > account may be connected at any time; the files are moved to it.
+
 - Applications, the оператор's section and the association picker are off in the API and the web app
   (`404 identity.hosted_only`).
 - With more than one association in the database the API refuses to start and names `SPILNO_HOSTED=true`. A direct

@@ -39,6 +39,7 @@ Board-protocol [ADR-0005](../../board-protocol/adr/0005-store-files-in-associati
 - Bad: one more OAuth redirect URI to register; an unknown personal address is not detectable (SAD §11).
 - Neutral: scope, encryption and folder layout of board-protocol ADR-0005 are unchanged.
 - Amended 2026-11-17 (second re-review, R07; PRD §8 closed, AC-27b): a connection with another Google account replaces the row and moves no files, so every earlier file would answer 404. It is refused with `identity.storage_has_files` (409) while the association has at least one file; the same account (address compared ignoring letter case) connects again, and an association without files connects any account. The check reads `files` by `association_id` in the association's transaction, before the row is written; identity asks governance through a port wired in `cmd/api`. Not taken: keep the replacement and write the consequence down; a distinct answer in place of the 404.
+- Amended 2026-12-28 ([repo ADR 0011](../../../adr/0011-move-the-files-through-spilno-when-the-drive-account-changes.md); AC-27b rewritten, US-13): the refusal `identity.storage_has_files` is removed. Another account while files exist is kept beside the connection as a proposed move (`storage_moves`); when a person confirms it, spilno copies every file and only then replaces the row in `google_connections`.
 
 ### Migration and rollback
 

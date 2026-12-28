@@ -30,6 +30,9 @@ operations answer `404 identity.self_hosted_only`.
 - **Storage.** «Сховище», in the settings and on the card: the same Google account reconnects at any time, another one
   only until the first file exists (`has_files` in the storage status). The Google consent offers the account choice.
 
+  > **Amended 2026-12-28** by [ADR 0011](0011-move-the-files-through-spilno-when-the-drive-account-changes.md): with
+  > files, another account starts a move of every file instead of a refusal.
+
 ### Consequences
 
 - Good: after the deploy the installation is set up without the server's command line.
@@ -44,6 +47,9 @@ operations answer `404 identity.self_hosted_only`.
 - Bad: a settings revision by the admin does not say who saved it.
 - Bad: another account connected while the very first file is uploading is accepted, because the file is not recorded
   yet; its row then points to the old account's Drive. Deleting that document and uploading it again repairs it.
+
+  > **Amended 2026-12-28** by [ADR 0011](0011-move-the-files-through-spilno-when-the-drive-account-changes.md): closed,
+  > an upload checks the account again, under a lock, when it records the file.
 
 ## Considered alternatives
 

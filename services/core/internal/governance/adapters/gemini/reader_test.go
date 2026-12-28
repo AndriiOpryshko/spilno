@@ -311,22 +311,25 @@ func TestReadStatuses(t *testing.T) {
 		calls int
 		class ports.ReadErrorClass
 	}{
-		"400":                 {apiError(400, "INVALID_ARGUMENT", ""), 1, ports.ReadRequest},
-		"400 our schema":      {refused("The specified schema produces a constraint that has too many states for serving."), 1, ports.ReadRequest},
-		"400 no pages":        {refused("The document has no pages."), 1, ports.ReadUnreadable},
-		"400 bad image":       {refused("Unable to process input image. Please retry."), 1, ports.ReadUnreadable},
-		"400 bad key":         {apiError(400, "INVALID_ARGUMENT", `{"reason":"API_KEY_INVALID"}`), 1, ports.ReadRefused},
-		"400 precondition":    {apiError(400, "FAILED_PRECONDITION", ""), 1, ports.ReadRefused},
-		"401":                 {apiError(401, "UNAUTHENTICATED", ""), 1, ports.ReadRefused},
-		"402":                 {apiError(402, "", ""), 1, ports.ReadRefused},
-		"403":                 {apiError(403, "PERMISSION_DENIED", ""), 1, ports.ReadRefused},
-		"404":                 {apiError(404, "NOT_FOUND", ""), 1, ports.ReadRefused},
-		"413 plain text":      {reply{413, "too large"}, 1, ports.ReadUnreadable},
-		"429":                 {apiError(429, "RESOURCE_EXHAUSTED", ""), 2, ports.ReadLimit},
-		"500":                 {apiError(500, "INTERNAL", ""), 2, ports.ReadProvider},
-		"502":                 {reply{502, "bad gateway"}, 1, ports.ReadProvider},
-		"503":                 {apiError(503, "UNAVAILABLE", ""), 2, ports.ReadProvider},
-		"504":                 {apiError(504, "DEADLINE_EXCEEDED", ""), 1, ports.ReadProvider},
+		"400":              {apiError(400, "INVALID_ARGUMENT", ""), 1, ports.ReadRequest},
+		"400 our schema":   {refused("The specified schema produces a constraint that has too many states for serving."), 1, ports.ReadRequest},
+		"400 no pages":     {refused("The document has no pages."), 1, ports.ReadUnreadable},
+		"400 bad image":    {refused("Unable to process input image. Please retry."), 1, ports.ReadUnreadable},
+		"400 bad key":      {apiError(400, "INVALID_ARGUMENT", `{"reason":"API_KEY_INVALID"}`), 1, ports.ReadRefused},
+		"400 precondition": {apiError(400, "FAILED_PRECONDITION", ""), 1, ports.ReadRefused},
+		"401":              {apiError(401, "UNAUTHENTICATED", ""), 1, ports.ReadRefused},
+		"402":              {apiError(402, "", ""), 1, ports.ReadRefused},
+		"403":              {apiError(403, "PERMISSION_DENIED", ""), 1, ports.ReadRefused},
+		"404":              {apiError(404, "NOT_FOUND", ""), 1, ports.ReadRefused},
+		"413 plain text":   {reply{413, "too large"}, 1, ports.ReadUnreadable},
+		"429":              {apiError(429, "RESOURCE_EXHAUSTED", ""), 2, ports.ReadLimit},
+		"500":              {apiError(500, "INTERNAL", ""), 2, ports.ReadProvider},
+		"502":              {reply{502, "bad gateway"}, 1, ports.ReadProvider},
+		"503":              {apiError(503, "UNAVAILABLE", ""), 2, ports.ReadProvider},
+		// Google ends a request at the deadline the SDK sends it, a moment before ours.
+		"504":                 {apiError(504, "DEADLINE_EXCEEDED", ""), 1, ports.ReadTimeout},
+		"504 plain text":      {reply{504, "gateway timeout"}, 1, ports.ReadTimeout},
+		"500 past a deadline": {apiError(500, "DEADLINE_EXCEEDED", ""), 1, ports.ReadTimeout},
 		"302 is not followed": {reply{302, ""}, 1, ports.ReadProvider},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -354,6 +357,17 @@ func TestReadStatuses(t *testing.T) {
 				t.Errorf("reading %+v, error %v, %d calls", got, err, len(p.calls()))
 			}
 		})
+	}
+}
+
+// A second attempt that runs out of time is a time-out too.
+func TestReadSecondAttemptPastTheDeadline(t *testing.T) {
+	p := newProvider(t, reply{503, `{"error":{"code":503,"status":"UNAVAILABLE"}}`}, reply{504, `{"error":{"code":504,"status":"DEADLINE_EXCEEDED"}}`})
+	ctx, cancel := context.WithTimeout(context.Background(), 55*time.Second)
+	defer cancel()
+	_, err := newReader(t, p.URL).Read(ctx, "application/pdf", []byte("x"))
+	if failed := failure(t, err); failed.Class != ports.ReadTimeout || len(p.calls()) != 2 {
+		t.Errorf("class %s after %d calls, want timeout after 2", failed.Class, len(p.calls()))
 	}
 }
 

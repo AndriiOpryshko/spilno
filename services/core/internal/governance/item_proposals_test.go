@@ -450,7 +450,7 @@ func TestProposalFailures(t *testing.T) {
 		{&ports.ReadError{Class: ports.ReadRequest}, 503, "governance.reading_refused", "request"},
 		{&ports.ReadError{Class: ports.ReadLimit}, 503, "governance.reading_unavailable", "limit"},
 		{&ports.ReadError{Class: ports.ReadProvider}, 503, "governance.reading_unavailable", "provider"},
-		{&ports.ReadError{Class: ports.ReadTimeout}, 503, "governance.reading_unavailable", "timeout"},
+		{&ports.ReadError{Class: ports.ReadTimeout}, 503, "governance.reading_timeout", "timeout"},
 		{&ports.ReadError{Class: ports.ReadNetwork}, 503, "governance.reading_unavailable", "network"},
 		{&ports.ReadError{Class: ports.ReadBlocked}, 503, "governance.reading_unavailable", "blocked"},
 		{errors.New("boom"), 503, "governance.reading_unavailable", "provider"},
@@ -748,7 +748,7 @@ func TestProposalRefinement(t *testing.T) {
 	e.writer.SetHook(func(context.Context, ports.Written) (ports.Written, error) {
 		return ports.Written{}, &ports.ReadError{Class: ports.ReadTimeout}
 	})
-	wantProblem(t, "failed round", e.propose(t, p, 0, refine(second.ID, "ще")), 503, "governance.reading_unavailable")
+	wantProblem(t, "failed round", e.propose(t, p, 0, refine(second.ID, "ще")), 503, "governance.reading_timeout")
 	e.writer.SetHook(nil)
 	if o := e.offerOf(t, p, 0); o.Proposal == nil || o.Proposal.ID != second.ID {
 		t.Fatalf("offered = %+v", o)
@@ -1132,9 +1132,9 @@ func TestRefinementKeepsTheTemplate(t *testing.T) {
 	}
 	half := decodeCase[templateDoc](t, got).ID
 
-	// With neither a template nor a share all go.
-	proposed(t, e.propose(t, p, 0, refine(bare.ID, "коротше")))
-	if r := e.writer.last(t); len(r.Templates) != 2 {
+	// The template is kept, also when there was none.
+	none := proposed(t, e.propose(t, p, 0, refine(bare.ID, "коротше")))
+	if r := e.writer.last(t); len(r.Templates) != 0 || none.Template != nil {
 		t.Errorf("neither: templates sent = %+v", r.Templates)
 	}
 
@@ -1185,5 +1185,10 @@ func TestRefinementKeepsTheTemplate(t *testing.T) {
 	})
 	if r := e.writer.last(t); len(r.Templates) != 0 || got5.Template != nil || len(shares(got5)) != 0 || !bad {
 		t.Errorf("deleted: sent %+v, proposal %+v", r.Templates, got5)
+	}
+	// A second refinement, with the share gone from the texts, takes no other building's share either.
+	got6 := proposed(t, e.propose(t, p, 0, refine(got5.ID, "ще коротше")))
+	if r := e.writer.last(t); len(r.Templates) != 0 || got6.Template != nil || len(shares(got6)) != 0 {
+		t.Errorf("deleted, again: sent %+v, proposal %+v", r.Templates, got6)
 	}
 }

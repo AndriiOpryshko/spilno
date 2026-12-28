@@ -46,7 +46,7 @@ mise run dev          # infra + core API (hot reload) + nbu-rates MCP server + w
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY_ID`, `GOOGLE_TOKEN_KEY` | Set all four to turn the storage connection on; without them it answers 501 |
 | `NBU_RATES_MCP_URL` | Endpoint of the [`nbu-rates`](mcp/nbu-rates/README.md) MCP server (`http://127.0.0.1:3336/mcp` from `mise.toml`); the finance context reads the official NBU rate through it. Unset or unreachable: contracts are still saved, without a hryvnia equivalent |
 | `GEMINI_API_KEY` | Gemini API key of a paid project; set, on a button press the model fills a document card or proposes an item's texts (files and texts are sent to Google, [privacy](docs/privacy.md)). Empty: both are off |
-| `GEMINI_MODEL` | The model that reads documents and proposes texts, default `gemini-3.8-flash` |
+| `GEMINI_MODEL` | The model that reads documents and proposes texts, default `gemini-3.8-flash`; it has to accept a thinking level, or proposals are refused |
 | `SPILNO_DEV_READER` | `true` swaps in a reader and a writer that call no model, for development and e2e only; refused together with `GEMINI_API_KEY` |
 | `VITE_OPERATOR_CONTACT_EMAIL` | Web build: the address an applicant is told to write to |
 

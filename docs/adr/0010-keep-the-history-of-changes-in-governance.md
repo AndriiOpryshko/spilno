@@ -31,18 +31,19 @@ settings, the document cards and the uploads already are append-only rows with a
   recorded a second time.
 - **identity and finance write through a function port** wired in `cmd/api`, on the transaction of the save. Keys are
   the contract's `ChangeHistoryField`; equal values are dropped, and a save that changes nothing writes nothing. The
-  saved row is locked before the old values are read.
+  saved row is locked before the old values are read; a template is guarded by its revision instead.
 - **The values are JSONB**, the changed fields only, never queried by content. No foreign key points at anything that
   may be deleted.
 - **The author is text**: the name on the roster that day and the sign-in address, so they stay after the person leaves.
 - **A deletion of documents** (a document, a справа, a split) first copies what the history reads from their rows into
   the table, with the original times and authors, then adds a `deleted` record.
-- **Append-only**: RLS with `FORCE`, `UPDATE` revoked from `spilno_app`, no trigger.
+- **Append-only**: RLS with `FORCE`, `UPDATE` revoked from `spilno_app`, a restrictive policy that lets it delete only
+  records older than 3 years, no trigger.
 - **3 years**: the list leaves out anything older. Older records of the table are deleted when the next record is
   written and when the API starts, per association. Revisions and uploads are the program's own data and stay.
 
 The list exists only without `SPILNO_HOSTED=true` (the hosted settings page has no tabs, requisites or fund); records
-are written in both modes.
+are written in both modes, except for an association that approving a заявка creates.
 
 ### Consequences
 
@@ -55,8 +56,8 @@ are written in both modes.
 - Bad: a new write path that does not call the port is silently missing from the history.
 - Bad: versions of the roster and protocol settings saved by the admin off the board have no author.
 - Neutral: the history of the overwritten data starts at the update; no past author is invented.
-- Neutral: the migration is `00073`, and `00072` belongs to PR #109. goose refuses a lower number that appears after
-  a higher one was applied: #109 is merged first, or this migration is renumbered.
+- Neutral: the migration is `00073` and `00072` stays unused. goose refuses a lower number that appears after a higher
+  one was applied, so the next migration (PR #109) takes a later number.
 
 ## Considered alternatives
 

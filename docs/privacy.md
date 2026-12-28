@@ -68,14 +68,14 @@ email of the person who made a change, and the **old and new values** in full:
 - the connected Google Drive account's address (never a key or token);
 - protocol settings and decision templates;
 - names, sign-in emails, positions and terms of the board roster;
-- file names and card values of documents, also of **deleted** ones.
+- file names and card values of documents, also of **deleted** ones (the files go to your Drive's trash, which Google empties after 30 days).
 
 Correcting a value does not erase the old one from the history.
 
 The history shows 3 years. Older records kept only for the history are deleted from the database; an expired one stays
 there, unseen, until the next recorded change or restart of the program. Versions of the board roster, the protocol
 settings and document cards, and the record of uploads, are the program's own data: after 3 years they are hidden from
-the history but **stay in the database**.
+the history but **stay in the database**. Copies of the database the admin makes keep old values until the copies are deleted.
 
 ## Who it is shared with
 

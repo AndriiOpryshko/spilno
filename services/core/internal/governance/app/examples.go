@@ -98,6 +98,9 @@ type ExampleService struct {
 	history   *HistoryService
 }
 
+// ComposingAvailable says a model is configured, so composing does not answer 503 for the want of one.
+func (s *ExampleService) ComposingAvailable() bool { return s.drafts.writer != nil }
+
 func NewExampleService(drafts *DraftService, text ports.ExampleText, originals *Originals, history *HistoryService) *ExampleService {
 	return &ExampleService{drafts: drafts, text: text, originals: originals, history: history}
 }

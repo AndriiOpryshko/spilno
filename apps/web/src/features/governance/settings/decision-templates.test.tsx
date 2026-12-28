@@ -54,7 +54,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     sent.push({ method, url: path + full.search, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     return Promise.resolve(write(method));
   }
-  return Promise.resolve(path === url ? json(200, { items }) : json(404, {}));
+  return Promise.resolve(path === url ? json(200, { items, composing_available: true }) : json(404, {}));
 }
 
 function open() {

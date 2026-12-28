@@ -97,7 +97,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   if (path === `${gov}/protocols/${protocolId}`) return json(200, protocol);
   if (path === `${gov}/documents`) return json(200, { items: [libraryDocument], next_cursor: null });
   if (path === `${gov}/documents/${documentId}`) return json(200, { ...libraryDocument, reading_available: true, reading: null, card_reading: null, superseded: false, versions: [{ id: documentId, previous_version_id: null, created_at: '2027-01-08T10:00:00Z' }] });
-  if (path === `${gov}/decision-templates`) return json(200, { items: [] });
+  if (path === `${gov}/decision-templates`) return json(200, { items: [], composing_available: true });
   if (path === `${gov}/protocol-layouts`) return json(200, { items: [], standard_body: '' });
   if (path === `${gov}/history`) return json(200, { items: [], next_cursor: null });
   if (path === `${gov}/settings`) return json(200, { id: 's1', meeting_form: 'Засідання правління в очній формі', signers: 'Голова правління', register_start_number: 1, next_number: 1, created_by_member_id: person, created_at: '2027-01-01T00:00:00Z' });

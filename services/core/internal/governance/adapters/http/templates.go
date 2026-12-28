@@ -17,7 +17,9 @@ func (h *Handler) ListDecisionTemplates(ctx context.Context, req gen.ListDecisio
 	if err != nil {
 		return nil, err
 	}
-	out := gen.ListDecisionTemplates200JSONResponse{Items: make([]gen.DecisionTemplate, len(templates))}
+	out := gen.ListDecisionTemplates200JSONResponse{
+		Items: make([]gen.DecisionTemplate, len(templates)), ComposingAvailable: h.examples.ComposingAvailable(),
+	}
 	for i, t := range templates {
 		out.Items[i] = templateToAPI(t)
 	}

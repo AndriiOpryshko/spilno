@@ -324,6 +324,7 @@ func TestComposeSendsExactlyTheTexts(t *testing.T) {
 		{Name: "Перше", Report: &report, Decision: &decision},
 		{Name: "Друге", Report: &report, Decision: &decision}, // built the same: once
 		{Name: "Третє", Motion: &report},
+		{Name: "Четверте", Motion: &report, Decision: &decision},
 	}
 
 	got := decodeCase[composition](t, mustStatus(t, e.compose(t, "head", &layout, questions), 200))
@@ -333,11 +334,14 @@ func TestComposeSendsExactlyTheTexts(t *testing.T) {
 	}
 	want := libMarshal(t, map[string]any{"l": layout, "q": []domain.ExampleQuestion{
 		{Name: "Перше", Report: &report, Decision: &decision}, {Name: "Друге", Report: &report, Decision: &decision}, {Name: "Третє", Motion: &report},
+		{Name: "Четверте", Motion: &report, Decision: &decision},
 	}})
 	if have := libMarshal(t, map[string]any{"l": *sent[0].Layout, "q": sent[0].Questions}); have != want {
 		t.Errorf("sent %s, want %s", have, want)
 	}
-	if len(got.Questions) != 2 || got.Questions[0].Name != "Перше" || got.Questions[1].Name != "Третє" || len(got.NewFacts) != 0 {
+	// Two alike and two different questions make three samples.
+	if len(got.Questions) != 3 || got.Questions[0].Name != "Перше" || got.Questions[1].Name != "Третє" || got.Questions[2].Name != "Четверте" ||
+		len(got.NewFacts) != 0 {
 		t.Errorf("composition = %+v", got)
 	}
 	if states := e.stateOfCompositions(t); !slices.Equal(states, []string{"succeeded -"}) {
@@ -366,6 +370,16 @@ func TestComposeSendsExactlyTheTexts(t *testing.T) {
 
 func TestComposeWithoutTheModel(t *testing.T) {
 	e := buildCaseEnv(t, nil, false)
+	// The list of samples says beforehand what the compositions would answer.
+	for want, env := range map[bool]*caseEnv{true: newPollEnv(t), false: e} {
+		list := mustStatus(t, env.json(t, "head", "GET", "/governance/associations/"+env.a+"/decision-templates", ""), 200)
+		got := decodeCase[struct {
+			Composing *bool `json:"composing_available"`
+		}](t, list)
+		if got.Composing == nil || *got.Composing != want {
+			t.Errorf("composing_available: want %v in %s", want, list.body)
+		}
+	}
 	text := "Так."
 	wantProblem(t, "text", e.compose(t, "head", &text, nil), 503, "governance.reading_unavailable")
 	wantProblem(t, "scan", e.composeScan(t, "head", "true", casePDF), 503, "governance.reading_unavailable")

@@ -11,6 +11,7 @@ import {
   readExample,
   useCreateDecisionTemplate,
   useCreateProtocolLayout,
+  useListDecisionTemplates,
 } from '@/api/gen/endpoints/governance/governance';
 import type { ExampleQuestion, SampleComposition } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
@@ -112,7 +113,10 @@ export function FromExample({ associationId, onClose }: { associationId: string;
   const [busy, setBusy] = useState<'reading' | 'composing' | 'saving'>();
   // A word of our own, or what the server answered.
   const [refusal, setRefusal] = useState<string | { error: unknown }>();
-  const [modelOff, setModelOff] = useState(false);
+  const [refusedOff, setModelOff] = useState(false);
+  const list = useListDecisionTemplates(associationId, { query: { retry: false } });
+  // Known beforehand from the list; a 503 says it too, should the list be behind.
+  const modelOff = refusedOff || list.data?.data.composing_available === false;
   const [keepOriginal, setKeepOriginal] = useState(true);
   const [kept, setKept] = useState<'done' | { error: unknown }>();
   const [name, setName] = useState('');

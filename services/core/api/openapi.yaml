@@ -2531,7 +2531,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DecisionTemplateList" }
-              example: { items: [] }
+              example: { items: [], composing_available: true }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -4291,6 +4291,7 @@ components:
         agenda_items:
           - id: 0192f6a0-0000-7000-8000-000000001001
             position: 1
+            template_id: null
             case_id: 0192f6a0-0000-7000-8000-000000000c01
             subject: Про затвердження договору на гідроізоляцію покрівлі
             description: null
@@ -5456,12 +5457,15 @@ components:
     DecisionTemplateList:
       type: object
       additionalProperties: false
-      required: [items]
+      required: [items, composing_available]
       properties:
         items:
           type: array
           maxItems: 20
           items: { $ref: "#/components/schemas/DecisionTemplate" }
+        composing_available:
+          description: A model is configured; false means the sample and scan compositions answer 503.
+          type: boolean
     TextFragments:
       type: array
       maxItems: 500

@@ -30,6 +30,7 @@ const meta = {
     const original = globalThis.fetch;
     globalThis.fetch = (input) => {
       const url = String(input);
+      if (url.endsWith('/decision-templates')) return Promise.resolve(json(200, { items: [], composing_available: true }));
       if (url.endsWith('/example-readings'))
         return Promise.resolve(
           json(200, {

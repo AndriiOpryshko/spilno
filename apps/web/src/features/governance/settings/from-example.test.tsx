@@ -46,6 +46,7 @@ let sent: Sent[];
 let answers: Record<string, (body: unknown, n: number) => Response>;
 let position: 'head' | 'auditor';
 let templates: unknown[];
+let composing: boolean;
 let layouts: unknown[];
 const calls = (suffix: string) => sent.filter((s) => s.path.endsWith(suffix));
 
@@ -56,7 +57,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: 'a', email: 'user-1@example.test', is_operator: false, hosted: false }));
   if (path.endsWith('/sample-previews')) return Promise.resolve(new Response('pages', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
   if (method === 'GET') {
-    if (path === `${base}/decision-templates`) return Promise.resolve(json(200, { items: templates }));
+    if (path === `${base}/decision-templates`) return Promise.resolve(json(200, { items: templates, composing_available: composing }));
     if (path === `${base}/protocol-layouts`) return Promise.resolve(json(200, { items: layouts, standard_body: 'стандарт' }));
     return Promise.resolve(json(404, {}));
   }
@@ -125,6 +126,7 @@ beforeEach(() => {
   sent = [];
   position = 'head';
   templates = [];
+  composing = true;
   layouts = [];
   answers = {
     '/example-readings': () => json(200, reading),
@@ -267,6 +269,26 @@ describe('the texts before the model', () => {
         { name: 'Друге', report: null, motion: null, decision: null },
       ],
     });
+  });
+
+  it('says beforehand that no model is configured: neither button asks, the text is still saved', async () => {
+    composing = false;
+    open();
+    await choose('скан.jpg', 'x', 'image/jpeg');
+    const send = await screen.findByRole('button', { name: t.sendScan });
+    await waitFor(() => expect(send).toHaveAccessibleDescription(t.modelOff));
+    expect(send).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(send);
+    press(t.otherFile);
+
+    await choose('старий.docx', 'docx', docxType);
+    const compose = await screen.findByRole('button', { name: t.compose });
+    expect(compose).toHaveAttribute('aria-disabled', 'true');
+    expect(compose).toHaveAccessibleDescription(t.modelOff);
+    fireEvent.click(compose);
+    press(t.withoutModel);
+    expect(await screen.findByRole('button', { name: t.save })).toBeEnabled();
+    expect([...calls('/sample-compositions'), ...calls('/scan-compositions')]).toEqual([]);
   });
 
   it('keeps the text when the model is off, says why, and saves without it', async () => {

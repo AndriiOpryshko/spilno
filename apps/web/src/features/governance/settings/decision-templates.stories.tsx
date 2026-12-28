@@ -39,7 +39,7 @@ const meta = {
       if (url.endsWith('/identity/memberships')) return Promise.resolve(json(membershipsOf(associationId)));
       if (url.endsWith('/identity/session')) return Promise.resolve(json({ account_id: 'a', email: 'user-1@example.test', is_operator: false, hosted: false }));
       if (url.endsWith('/sample-previews')) return Promise.resolve(new Response(tinyPdf('sample'), { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
-      return Promise.resolve(json({ items }));
+      return Promise.resolve(json({ items, composing_available: true }));
     };
     return () => {
       globalThis.fetch = original;

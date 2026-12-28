@@ -143,7 +143,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response
   if (path.endsWith('/identity/memberships')) {
     return ok({ items: [{ association_id: association, association_name: 'ОСББ', association_state: 'connected', board_member_id: memberId, position }], next_cursor: null });
   }
-  if (path.endsWith('/decision-templates')) return ok({ items: templates });
+  if (path.endsWith('/decision-templates')) return ok({ items: templates, composing_available: true });
   if (method === 'GET') return path === protocolPath ? ok(protocol) : ok({ items: [], next_cursor: null });
   const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
   sent.push({ method, path, body });

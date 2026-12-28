@@ -3810,7 +3810,7 @@ export type listProtocolsResponse403 = {
 }
 
 export type listProtocolsResponse422 = {
-  data: ValidationFailedResponse
+  data: Problem
   status: 422
 }
 
@@ -3838,6 +3838,12 @@ export const getListProtocolsUrl = (associationId: string,
 }
 
 /**
+ * The search filters combine with AND; `counterparty` and `subject` match as "contains", case-insensitive.
+ * A підписаний protocol is found by one registry decision meeting all of them (the signed values, date
+ * inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the period;
+ * `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met together
+ * by the latest card of the newest version of one document linked to that same item (confirmed or not).
+ * `state` combines with them by AND.
  * @summary List protocol drafts and protocols, newest first, optionally by state
  */
 export const listProtocols = async (associationId: string,
@@ -3878,7 +3884,7 @@ export const getListProtocolsQueryKey = (associationId: string,
     }
 
 
-export const getListProtocolsQueryOptions = <TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(associationId: string,
+export const getListProtocolsQueryOptions = <TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(associationId: string,
     params?: ListProtocolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocols>>, TError, TData>>, fetch?: RequestInit}
 ) => {
 
@@ -3898,10 +3904,10 @@ const {query: queryOptions, fetch: fetchOptions} = options ?? {};
 }
 
 export type ListProtocolsQueryResult = NonNullable<Awaited<ReturnType<typeof listProtocols>>>
-export type ListProtocolsQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }
+export type ListProtocolsQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
 
 
-export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
  associationId: string,
     params: undefined |  ListProtocolsParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocols>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
@@ -3912,7 +3918,7 @@ export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
  associationId: string,
     params?: ListProtocolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocols>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
@@ -3923,7 +3929,7 @@ export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols
       >, fetch?: RequestInit}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
  associationId: string,
     params?: ListProtocolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocols>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -3932,7 +3938,7 @@ export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols
  * @summary List protocol drafts and protocols, newest first, optionally by state
  */
 
-export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | ValidationFailedResponse; status?: number }>(
+export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }>(
  associationId: string,
     params?: ListProtocolsParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProtocols>>, TError, TData>>, fetch?: RequestInit}
  , queryClient?: QueryClient
@@ -8287,8 +8293,6 @@ export const getSearchRegistryUrl = (associationId: string,
 
 /**
  * Filters combine with AND. `counterparty` and `subject` match as "contains", case-insensitive.
- * `withdrawn_numbers` lists numbers held by знятий з розгляду protocols inside the page's number range,
- * shown as gaps marked «знято з розгляду».
  * @summary Search decisions of signed protocols, newest meeting first (AC-18, Flow 13)
  */
 export const searchRegistry = async (associationId: string,

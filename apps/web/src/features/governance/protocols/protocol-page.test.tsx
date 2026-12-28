@@ -329,6 +329,13 @@ describe('the header and the board (AC-55, AC-03)', () => {
     expect(screen.getByText(t.noDocuments)).toBeInTheDocument();
   });
 
+  it('says nothing about a number of a withdrawn protocol', async () => {
+    protocol = draft({ state: 'withdrawn', number: null });
+    open();
+    await screen.findByText(uk.protocol.state.withdrawn);
+    expect(screen.queryByText(/№/)).toBeNull();
+  });
+
   it('says when there is no chair and no board, and shows the number', async () => {
     protocol = draft({ number: 4, roster_in_force: [], meeting: { ...draft().meeting, chair_board_member_id: null } });
     open();

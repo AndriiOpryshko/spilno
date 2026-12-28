@@ -332,16 +332,55 @@ WHERE p.association_id = $1
   AND ($2::varchar IS NULL OR p.state = $2::varchar)
   AND ($3::timestamptz IS NULL
    OR (p.created_at, p.id) < ($3::timestamptz, $4::uuid))
+  AND (NOT $5::bool OR CASE WHEN p.state = 'signed' THEN EXISTS (
+        SELECT 1 FROM protocol_snapshots s
+        JOIN registry_entries r ON r.snapshot_id = s.id AND r.association_id = s.association_id
+        WHERE s.protocol_id = p.id AND s.association_id = p.association_id
+          AND ($6::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize($6::text, NFC))) > 0)
+          AND ($7::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize($7::text, NFC))) > 0)
+          AND ($8::bigint IS NULL OR r.amount_kopiyky >= $8::bigint)
+          AND ($9::bigint IS NULL OR r.amount_kopiyky <= $9::bigint)
+          AND ($10::date IS NULL OR r.meeting_date >= $10::date)
+          AND ($11::date IS NULL OR r.meeting_date <= $11::date))
+    ELSE ($12::timestamptz IS NULL OR m.held_at >= $12::timestamptz)
+      AND ($13::timestamptz IS NULL OR m.held_at < $13::timestamptz)
+      AND ((NOT $14::bool AND $7::text IS NULL)
+        OR EXISTS (
+          SELECT 1 FROM agenda_items i
+          WHERE i.protocol_id = p.id AND i.association_id = p.association_id
+            AND ($7::text IS NULL OR strpos(
+                  lower(normalize((SELECT v.subject FROM agenda_item_versions v
+                                   WHERE v.agenda_item_id = i.id AND v.association_id = i.association_id
+                                   ORDER BY v.created_at DESC, v.id DESC LIMIT 1), NFC)),
+                  lower(normalize($7::text, NFC))) > 0)
+            AND (NOT $14::bool OR EXISTS (
+                SELECT 1 FROM agenda_item_documents l
+                WHERE l.agenda_item_id = i.id AND l.association_id = i.association_id
+                  AND l.document_id = ANY($15::uuid[])))))
+    END)
 ORDER BY p.created_at DESC, p.id DESC
-LIMIT $5
+LIMIT $16
 `
 
 type ListProtocolsParams struct {
-	AssociationID  pgtype.UUID
-	State          pgtype.Text
-	AfterCreatedAt pgtype.Timestamptz
-	AfterID        pgtype.UUID
-	RowLimit       int32
+	AssociationID      pgtype.UUID
+	State              pgtype.Text
+	AfterCreatedAt     pgtype.Timestamptz
+	AfterID            pgtype.UUID
+	Searching          bool
+	Counterparty       pgtype.Text
+	Subject            pgtype.Text
+	AmountFrom         pgtype.Int8
+	AmountTo           pgtype.Int8
+	DateFrom           pgtype.Date
+	DateTo             pgtype.Date
+	HeldFrom           pgtype.Timestamptz
+	HeldBefore         pgtype.Timestamptz
+	ByCard             bool
+	MatchedDocumentIds []pgtype.UUID
+	RowLimit           int32
 }
 
 type ListProtocolsRow struct {
@@ -358,12 +397,27 @@ type ListProtocolsRow struct {
 
 // Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
 // from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
+// The search applies only when searching is true. A signed protocol is matched by one of its registry entries
+// (the signed values); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
+// agenda item: its latest subject and, when by_card is true, one linked document among matched_document_ids
+// (MatchDocumentsByCard).
 func (q *Queries) ListProtocols(ctx context.Context, arg ListProtocolsParams) ([]ListProtocolsRow, error) {
 	rows, err := q.db.Query(ctx, listProtocols,
 		arg.AssociationID,
 		arg.State,
 		arg.AfterCreatedAt,
 		arg.AfterID,
+		arg.Searching,
+		arg.Counterparty,
+		arg.Subject,
+		arg.AmountFrom,
+		arg.AmountTo,
+		arg.DateFrom,
+		arg.DateTo,
+		arg.HeldFrom,
+		arg.HeldBefore,
+		arg.ByCard,
+		arg.MatchedDocumentIds,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -435,6 +489,64 @@ func (q *Queries) LockProtocolAtRevision(ctx context.Context, arg LockProtocolAt
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const matchDocumentsByCard = `-- name: MatchDocumentsByCard :many
+WITH RECURSIVE chain AS (
+    SELECT l.document_id AS linked_id, l.document_id AS id FROM agenda_item_documents l
+    WHERE l.association_id = $1
+    UNION
+    SELECT chain.linked_id, d.id FROM case_documents d
+    JOIN chain ON d.previous_version_id = chain.id
+    WHERE d.association_id = $1
+)
+SELECT newest.linked_id
+    FROM (SELECT DISTINCT ON (chain.linked_id) chain.linked_id, v.id
+          FROM chain
+          JOIN case_documents v ON v.id = chain.id AND v.association_id = $1
+          ORDER BY chain.linked_id, v.created_at DESC, v.id DESC) newest
+    JOIN document_card_revisions c ON c.document_id = newest.id AND c.association_id = $1
+        AND c.revision = (SELECT max(x.revision) FROM document_card_revisions x
+                          WHERE x.association_id = c.association_id AND x.document_id = c.document_id)
+    WHERE ($2::text IS NULL OR strpos(lower(normalize(c.counterparty, NFC)),
+            lower(normalize($2::text, NFC))) > 0)
+      AND ($3::bigint IS NULL OR c.total_kopiyky >= $3::bigint)
+      AND ($4::bigint IS NULL OR c.total_kopiyky <= $4::bigint)
+`
+
+type MatchDocumentsByCardParams struct {
+	AssociationID pgtype.UUID
+	Counterparty  pgtype.Text
+	AmountFrom    pgtype.Int8
+	AmountTo      pgtype.Int8
+}
+
+// The linked documents whose newest version (the last by (created_at, id) of the linked one and its
+// descendants) has a latest card that fits. UNION stops a cycle. Apart from ListProtocols: the planner
+// overrates a recursive CTE enough to JIT-compile the whole listing.
+func (q *Queries) MatchDocumentsByCard(ctx context.Context, arg MatchDocumentsByCardParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, matchDocumentsByCard,
+		arg.AssociationID,
+		arg.Counterparty,
+		arg.AmountFrom,
+		arg.AmountTo,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var linked_id pgtype.UUID
+		if err := rows.Scan(&linked_id); err != nil {
+			return nil, err
+		}
+		items = append(items, linked_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

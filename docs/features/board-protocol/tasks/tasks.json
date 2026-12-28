@@ -1220,6 +1220,35 @@
         "apps/web/e2e/",
         "docs/privacy.md"
       ]
+    },
+    {
+      "id": "T50",
+      "title": "One page «Протоколи» with the search of the реєстр",
+      "layer": "ports",
+      "deps": [
+        "T43",
+        "T46"
+      ],
+      "acs": [
+        "AC-107",
+        "AC-108",
+        "AC-109",
+        "AC-110",
+        "AC-111",
+        "AC-112",
+        "AC-113",
+        "AC-114"
+      ],
+      "dod": "AC-107..AC-114 each have a test; the menu and ⌘K have no «Реєстр протоколів»; old addresses still work; a protocol is found only when one item meets all conditions; no typed text in the browser address, logs, spans or metrics; no migration.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/",
+        "apps/web/src/features/governance/",
+        "apps/web/src/features/identity/shell/",
+        "apps/web/src/routes/",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/"
+      ]
     }
   ]
 }

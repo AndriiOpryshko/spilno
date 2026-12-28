@@ -15,7 +15,7 @@ export interface ProtocolSummary {
   state: ProtocolState;
   revision: number;
   /**
-     * Null until the vote is finished (ADR-0024).
+     * Null until the vote is finished (ADR-0024), and for a знятий з розгляду protocol (AC-114).
      * @nullable
      */
   number: number | null;

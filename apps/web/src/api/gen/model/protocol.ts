@@ -31,7 +31,7 @@ export interface Protocol {
   revision: number;
   /**
      * Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in готовий до підпису,
-     * released by `returnProtocolToDraft`.
+     * released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
      * @nullable
      */
   number: number | null;

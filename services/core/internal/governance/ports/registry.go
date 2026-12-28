@@ -46,8 +46,6 @@ type RegistryReader interface {
 	// Search returns up to limit decisions matching the filter, newest meeting first, strictly after
 	// the key (from the top when nil).
 	Search(ctx context.Context, association uuid.UUID, f RegistryFilter, after *RegistryKey, limit int) ([]RegistryDecision, error)
-	// WithdrawnNumbers returns the numbers held by withdrawn protocols from lo through hi, ascending.
-	WithdrawnNumbers(ctx context.Context, association uuid.UUID, lo, hi int) ([]int, error)
 	// SignedSnapshot returns the signed snapshot of the protocol; false when it has none (unknown or withdrawn).
 	SignedSnapshot(ctx context.Context, association, protocol uuid.UUID) (SignedSnapshot, bool, error)
 }

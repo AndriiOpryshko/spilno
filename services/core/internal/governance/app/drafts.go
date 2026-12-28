@@ -321,9 +321,13 @@ type ProtocolPage struct {
 	NextCursor string
 }
 
-// List returns up to limit protocols after cursor, newest first, in state when it is set. A limit outside
-// 1..MaxPageSize falls back like the meeting listing; a cursor not issued here is ErrInvalidCursor.
-func (s *DraftService) List(ctx context.Context, association uuid.UUID, state *string, limit int, cursor string) (ProtocolPage, error) {
+// List returns up to limit protocols after cursor, newest first, in state when it is set and matching the
+// filter. A limit outside 1..MaxPageSize falls back like the meeting listing; a cursor not issued here is
+// ErrInvalidCursor, a broken filter *domain.CodedFieldsError.
+func (s *DraftService) List(ctx context.Context, association uuid.UUID, state *string, f ports.RegistryFilter, limit int, cursor string) (ProtocolPage, error) {
+	if err := validateFilter(f); err != nil {
+		return ProtocolPage{}, err
+	}
 	switch {
 	case limit <= 0:
 		limit = DefaultPageSize
@@ -339,7 +343,7 @@ func (s *DraftService) List(ctx context.Context, association uuid.UUID, state *s
 		after = &key
 	}
 	// One extra row tells whether another page follows.
-	items, err := s.protocols.List(ctx, association, state, after, limit+1)
+	items, err := s.protocols.List(ctx, association, state, f, after, limit+1)
 	if err != nil {
 		return ProtocolPage{}, err
 	}

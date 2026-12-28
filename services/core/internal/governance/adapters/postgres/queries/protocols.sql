@@ -47,6 +47,10 @@ ORDER BY created_at, id;
 -- name: ListProtocols :many
 -- Pages newest first by the (created_at, id) keyset, optionally one state; a NULL after_created_at starts
 -- from the top. Served by idx_protocols_association_state_created (skip scan over state when unfiltered).
+-- The search applies only when searching is true. A signed protocol is matched by one of its registry entries
+-- (the signed values); any other by its meeting instant (held_from inclusive, held_before exclusive) and by one
+-- agenda item: its latest subject and, when by_card is true, one linked document among matched_document_ids
+-- (MatchDocumentsByCard).
 SELECT p.id, p.meeting_id, m.held_at AS meeting_held_at, p.state, p.revision, p.number, p.created_at,
        ARRAY(SELECT c.title FROM agenda_items a
              JOIN cases c ON c.id = a.case_id AND c.association_id = a.association_id
@@ -64,8 +68,61 @@ WHERE p.association_id = sqlc.arg(association_id)
   AND (sqlc.narg(state)::varchar IS NULL OR p.state = sqlc.narg(state)::varchar)
   AND (sqlc.narg(after_created_at)::timestamptz IS NULL
    OR (p.created_at, p.id) < (sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+  AND (NOT sqlc.arg(searching)::bool OR CASE WHEN p.state = 'signed' THEN EXISTS (
+        SELECT 1 FROM protocol_snapshots s
+        JOIN registry_entries r ON r.snapshot_id = s.id AND r.association_id = s.association_id
+        WHERE s.protocol_id = p.id AND s.association_id = p.association_id
+          AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize(sqlc.narg(counterparty)::text, NFC))) > 0)
+          AND (sqlc.narg(subject)::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize(sqlc.narg(subject)::text, NFC))) > 0)
+          AND (sqlc.narg(amount_from)::bigint IS NULL OR r.amount_kopiyky >= sqlc.narg(amount_from)::bigint)
+          AND (sqlc.narg(amount_to)::bigint IS NULL OR r.amount_kopiyky <= sqlc.narg(amount_to)::bigint)
+          AND (sqlc.narg(date_from)::date IS NULL OR r.meeting_date >= sqlc.narg(date_from)::date)
+          AND (sqlc.narg(date_to)::date IS NULL OR r.meeting_date <= sqlc.narg(date_to)::date))
+    ELSE (sqlc.narg(held_from)::timestamptz IS NULL OR m.held_at >= sqlc.narg(held_from)::timestamptz)
+      AND (sqlc.narg(held_before)::timestamptz IS NULL OR m.held_at < sqlc.narg(held_before)::timestamptz)
+      AND ((NOT sqlc.arg(by_card)::bool AND sqlc.narg(subject)::text IS NULL)
+        OR EXISTS (
+          SELECT 1 FROM agenda_items i
+          WHERE i.protocol_id = p.id AND i.association_id = p.association_id
+            AND (sqlc.narg(subject)::text IS NULL OR strpos(
+                  lower(normalize((SELECT v.subject FROM agenda_item_versions v
+                                   WHERE v.agenda_item_id = i.id AND v.association_id = i.association_id
+                                   ORDER BY v.created_at DESC, v.id DESC LIMIT 1), NFC)),
+                  lower(normalize(sqlc.narg(subject)::text, NFC))) > 0)
+            AND (NOT sqlc.arg(by_card)::bool OR EXISTS (
+                SELECT 1 FROM agenda_item_documents l
+                WHERE l.agenda_item_id = i.id AND l.association_id = i.association_id
+                  AND l.document_id = ANY(sqlc.arg(matched_document_ids)::uuid[])))))
+    END)
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(row_limit);
+
+-- name: MatchDocumentsByCard :many
+-- The linked documents whose newest version (the last by (created_at, id) of the linked one and its
+-- descendants) has a latest card that fits. UNION stops a cycle. Apart from ListProtocols: the planner
+-- overrates a recursive CTE enough to JIT-compile the whole listing.
+WITH RECURSIVE chain AS (
+    SELECT l.document_id AS linked_id, l.document_id AS id FROM agenda_item_documents l
+    WHERE l.association_id = sqlc.arg(association_id)
+    UNION
+    SELECT chain.linked_id, d.id FROM case_documents d
+    JOIN chain ON d.previous_version_id = chain.id
+    WHERE d.association_id = sqlc.arg(association_id)
+)
+SELECT newest.linked_id
+    FROM (SELECT DISTINCT ON (chain.linked_id) chain.linked_id, v.id
+          FROM chain
+          JOIN case_documents v ON v.id = chain.id AND v.association_id = sqlc.arg(association_id)
+          ORDER BY chain.linked_id, v.created_at DESC, v.id DESC) newest
+    JOIN document_card_revisions c ON c.document_id = newest.id AND c.association_id = sqlc.arg(association_id)
+        AND c.revision = (SELECT max(x.revision) FROM document_card_revisions x
+                          WHERE x.association_id = c.association_id AND x.document_id = c.document_id)
+    WHERE (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(normalize(c.counterparty, NFC)),
+            lower(normalize(sqlc.narg(counterparty)::text, NFC))) > 0)
+      AND (sqlc.narg(amount_from)::bigint IS NULL OR c.total_kopiyky >= sqlc.narg(amount_from)::bigint)
+      AND (sqlc.narg(amount_to)::bigint IS NULL OR c.total_kopiyky <= sqlc.narg(amount_to)::bigint);
 
 -- name: LockProtocolAtRevision :many
 -- Holds off a writer of the same draft; no row when the stored revision is not the one the caller read.

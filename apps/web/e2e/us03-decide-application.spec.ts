@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { addBoardMember, connected, openRoster, rosterEntry } from './association-support';
+import { addBoardMember, connected, openRoster, openSection, rosterEntry } from './association-support';
 import { checkFor, fileAndConfirm, newEmail, newFiling, openReviewFromQueue, recordCheck, sessionFor, signInByButton, today } from './support';
 
 test('US-03: the оператор records the check and approves, the applicant opens the new association (AC-08, AC-09, AC-10)', async ({
@@ -41,9 +41,9 @@ test('US-03: the approved голова adds a член правління, who t
   const c = await connected(browser, newFiling());
   const member = { fullName: 'Член Правління Тестовий', email: newEmail('member'), termStart: '2025-02-01' };
 
-  // The new голова opens the реєстр протоколів, still empty.
-  await c.head.getByRole('link', { name: 'Реєстр протоколів' }).click();
-  await expect(c.head.getByRole('heading', { name: 'Реєстр протоколів' })).toBeVisible();
+  // The new голова opens the signed decisions, still none.
+  await openSection(c.head, 'Протоколи');
+  await c.head.getByRole('tab', { name: 'Підписані рішення' }).click();
   await expect(c.head.getByText(registryEmpty)).toBeVisible();
 
   // The голова is the one entry of the new roster, a member from the term start of the заявка.

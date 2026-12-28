@@ -12,6 +12,7 @@ const t = uk.protocols;
 const d = uk.protocols.dialog;
 configure({ asyncUtilTimeout: 5000 });
 const association = '00000000-0000-7000-8000-000000000001';
+const other = '00000000-0000-7000-8000-000000000002';
 const chairId = '00000000-0000-7000-8000-00000000b001';
 const createdId = '00000000-0000-7000-8000-00000000a009';
 const base = `/api/governance/associations/${association}`;
@@ -28,7 +29,9 @@ const json = (status: number, body: unknown) =>
 const problem = (status: number, code?: string, pointers: string[] = []) =>
   json(status, { type: 'about:blank', title: 'SERVER TITLE', status, code, detail: 'SERVER DETAIL', errors: pointers.map((pointer) => ({ pointer, detail: 'SERVER FIELD' })) });
 
-let pages: (cursor: string | null) => Response;
+let pages: (cursor: string | null, params: URLSearchParams) => Response | Promise<Response>;
+// The signed-in person belongs to a second ОСББ too.
+let second: boolean;
 let createAnswer: () => Response | Promise<Response>;
 let disabled: boolean;
 let position: string | null;
@@ -46,7 +49,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   calls.push(`${method} ${path}${url.search}`);
   if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: chairId, email: 'user-1@example.test', is_operator: false }));
   if (path.endsWith('/identity/memberships')) {
-    return Promise.resolve(json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: position && chairId, position }], next_cursor: null }));
+    return Promise.resolve(json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: position && chairId, position }, ...(second ? [{ association_id: other, association_name: 'ОСББ «Друге»', association_state: 'connected', board_member_id: chairId, position }] : [])], next_cursor: null }));
   }
   if (path.includes('/identity/associations/')) return Promise.resolve(disabled ? problem(403, 'identity.association_disabled') : json(404, {}));
   if (disabled) return Promise.resolve(problem(403, 'identity.association_disabled'));
@@ -60,7 +63,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     return Promise.resolve(applyAnswer());
   }
   if (path === `${base}/protocols/renumbering`) return Promise.resolve(json(200, { items: changes, out_of_order: outOfOrder }));
-  if (path === `${base}/protocols`) return Promise.resolve(pages(url.searchParams.get('cursor')));
+  if (path === `${base}/protocols`) return Promise.resolve(pages(url.searchParams.get('cursor'), url.searchParams));
+  if (path === `${base}/registry/decisions`) return Promise.resolve(json(200, { items: [], next_cursor: null }));
   return Promise.resolve(problem(404, 'governance.not_found'));
 }
 
@@ -85,6 +89,7 @@ beforeEach(() => {
   changes = [];
   outOfOrder = false;
   applyAnswer = () => json(200, { items: changes, out_of_order: false });
+  second = false;
   calls = [];
   bodies = [];
   vi.stubGlobal('fetch', vi.fn(fakeApi));
@@ -111,6 +116,14 @@ describe('the list of protocols (AC-66)', () => {
     expect(calls.some((c) => c.includes('state='))).toBe(false);
     // Only a protocol that is not finished can be asked to be deleted.
     expect(screen.getAllByRole('button', { name: new RegExp(uk.protocolPage.remove.action) })).toHaveLength(2);
+  });
+
+  it('shows a withdrawn protocol with its meeting alone, no number and no separator', async () => {
+    pages = items([summary(1, 'withdrawn', ['Знятий'])]);
+    open();
+    const link = within(await list()).getByRole('link');
+    expect(link).toHaveTextContent(uk.protocols.meeting('11.01.2027'));
+    expect(link.textContent).not.toMatch(/[№·]/);
   });
 
   it('invites to «Новий протокол» when there is none', async () => {
@@ -159,6 +172,20 @@ describe('«Перенумерувати за датами» (AC-117, AC-118)', 
     open();
     await waitFor(async () => expect(await button()).toHaveAccessibleDescription(r.nothing));
     expect(await button()).toBeDisabled();
+  });
+
+  it('stays when a filter finds nothing, and is not on «Підписані рішення»', async () => {
+    pages = (_, params) => items(params.has('state') ? [] : [summary(1, 'ready_for_signing', ['Ліфт'], { number: 5 })])();
+    open();
+    await waitFor(async () => expect(await button()).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(uk.registry.filters.state), { target: { value: 'signed' } });
+    fireEvent.click(screen.getByRole('button', { name: uk.registry.filters.submit }));
+    expect(await screen.findByText(uk.registry.noMatch)).toBeInTheDocument();
+    expect(await button()).toBeEnabled();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: t.tabs.signed }));
+    fireEvent.click(screen.getByRole('tab', { name: t.tabs.signed }));
+    await screen.findByText(uk.registry.empty);
+    expect(screen.queryByRole('button', { name: r.action })).toBeNull();
   });
 
   it('stays on for a gap alone', async () => {
@@ -240,7 +267,12 @@ describe('«Новий протокол» (AC-55)', () => {
     fireEvent.click(await screen.findByRole('button', { name: t.new }));
     return within(await dialog());
   };
-  const submit = () => fireEvent.click(screen.getByRole('button', { name: d.submit }));
+  // The button waits for the check of a picked date.
+  const submit = async () => {
+    const button = screen.getByRole('button', { name: d.submit });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+  };
   const date = (value: string) => fireEvent.change(screen.getByLabelText(d.date), { target: { value } });
   const chair = async () => {
     await screen.findByRole('option', { name: 'Тестовий Голова' });
@@ -262,7 +294,7 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-01');
     await chair();
     expect(calls.some((c) => c.includes('/board-members?') && c.includes('on=2027-02-01'))).toBe(true);
-    submit();
+    await submit();
     await waitFor(() => expect(router.state.location.pathname).toBe(`${listPath}/${createdId}`));
     expect(bodies).toEqual([{ meeting_date: '2027-02-01', chair_board_member_id: chairId }]);
   });
@@ -273,14 +305,14 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-01');
     await chair();
     date('2027-02-02');
-    submit();
+    await submit();
     await waitFor(() => expect(bodies).toEqual([{ meeting_date: '2027-02-02', chair_board_member_id: null }]));
   });
 
   it('asks for the date before anything is sent', async () => {
     open();
     await openDialog();
-    submit();
+    await submit();
     expect(screen.getByLabelText(d.date)).toHaveAccessibleDescription(d.fieldErrors.meeting_date);
     expect(screen.getByLabelText(d.date)).toHaveAttribute('aria-invalid', 'true');
     expect(bodies).toEqual([]);
@@ -293,10 +325,54 @@ describe('«Новий протокол» (AC-55)', () => {
     date('2027-02-02');
     expect(box.queryByText(d.sameDate)).toBeNull();
     date('2027-02-01');
-    expect(box.getByText(d.sameDate)).toBeInTheDocument();
+    expect(await box.findByText(d.sameDate)).toBeInTheDocument();
     expect(box.getByRole('link', { name: d.sameDateOpen }).getAttribute('href')).toBe(`${listPath}/${id(1)}`);
-    submit();
+    await submit();
     await waitFor(() => expect(bodies).toHaveLength(1));
+  });
+
+  const dateCalls = () => calls.filter((c) => c.startsWith(`GET ${base}/protocols?`) && c.includes('date_from='));
+
+  it('asks for the protocols of the chosen date, so an old open one is still found', async () => {
+    // Older than every page of the list: only the request by date answers with it.
+    pages = (_, params) => items(params.get('date_from') === '2027-02-01' ? [summary(1, 'draft', [], { meeting_date: '2027-02-01' })] : [], 'older')();
+    open();
+    const box = await openDialog();
+    // A half-typed date reads as ''.
+    date('');
+    expect(dateCalls()).toEqual([]);
+    date('2027-02-01');
+    expect(await box.findByRole('link', { name: d.sameDateOpen })).toHaveAttribute('href', `${listPath}/${id(1)}`);
+    expect(dateCalls()).toEqual([`GET ${base}/protocols?date_from=2027-02-01&date_to=2027-02-01&limit=100`]);
+  });
+
+  it('says that the date could not be checked, offers a retry, and still creates', async () => {
+    let fail = true;
+    pages = (_, params) => (params.has('date_from') && fail ? problem(500) : items([])());
+    open();
+    const box = await openDialog();
+    date('2027-02-01');
+    expect(await box.findByRole('alert')).toHaveTextContent(d.sameDateFailed);
+    fail = false;
+    fireEvent.click(box.getByRole('button', { name: uk.association.retry }));
+    await waitFor(() => expect(box.queryByRole('alert')).toBeNull());
+    fail = true;
+    date('2027-02-02');
+    expect(await box.findByRole('alert')).toHaveTextContent(d.sameDateFailed);
+    await submit();
+    await waitFor(() => expect(bodies).toEqual([{ meeting_date: '2027-02-02', chair_board_member_id: null }]));
+  });
+
+  it('holds the submit button while the date is being checked', async () => {
+    let answer: (response: Response) => void = () => {};
+    pages = (_, params) => (params.has('date_from') ? new Promise<Response>((resolve) => (answer = resolve)) : items([])());
+    open();
+    const box = await openDialog();
+    expect(box.getByRole('button', { name: d.submit })).toBeEnabled();
+    date('2027-02-01');
+    await waitFor(() => expect(box.getByRole('button', { name: d.submit })).toBeDisabled());
+    answer(items([])());
+    await waitFor(() => expect(box.getByRole('button', { name: d.submit })).toBeEnabled());
   });
 
   it('names the missing settings with a link to them', async () => {
@@ -304,7 +380,7 @@ describe('«Новий протокол» (AC-55)', () => {
     open();
     const box = await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     expect(await box.findByRole('alert')).toHaveTextContent(d.settingsMissing('форма засідання, підписанти'));
     expect(box.getByRole('link', { name: d.settingsLink }).getAttribute('href')).toBe(`/o/${association}/settings`);
     expect(screen.getByLabelText(d.date)).toHaveValue('2027-02-01');
@@ -316,7 +392,7 @@ describe('«Новий протокол» (AC-55)', () => {
     await openDialog();
     date('2027-02-01');
     await chair();
-    submit();
+    await submit();
     await waitFor(() => expect(screen.getByLabelText(d.chair)).toHaveAccessibleDescription(d.fieldErrors.chair_board_member_id));
     expect(screen.getByLabelText(d.date)).toHaveAccessibleDescription(d.fieldErrors.meeting_date);
     expect(screen.getByLabelText(d.chair)).toHaveValue(chairId);
@@ -333,7 +409,7 @@ describe('«Новий протокол» (AC-55)', () => {
     open();
     const box = await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     expect(await box.findByRole('alert')).toHaveTextContent(text);
     expect(screen.getByLabelText(d.date)).toHaveValue('2027-02-01');
   });
@@ -346,8 +422,220 @@ describe('«Новий протокол» (AC-55)', () => {
     const router = open();
     await openDialog();
     date('2027-02-01');
-    submit();
+    await submit();
     await waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+});
+
+describe('the tabs and the search of «Протоколи»', () => {
+  const f = uk.registry.filters;
+  const tab = (name: string) => screen.getByRole('tab', { name });
+  const pick = (name: string) => fireEvent.mouseDown(tab(name));
+  const field = (label: string) => screen.getByLabelText(label);
+  const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+  const find = () => fireEvent.click(screen.getByRole('button', { name: f.submit }));
+  // The layout asks for one protocol of its own; the list asks for a hundred.
+  const listCalls = () => calls.filter((c) => c.startsWith(`GET ${base}/protocols?limit=100`));
+  const registryCalls = () => calls.filter((c) => c.startsWith(`GET ${base}/registry/decisions`));
+  const lastParams = () => Object.fromEntries(new URL(listCalls().at(-1)!.slice(4), 'http://localhost').searchParams);
+  const settled = (router: ReturnType<typeof open>, href: string) => waitFor(() => expect(router.state.resolvedLocation?.href).toBe(href));
+  const found = items([summary(1, 'draft', ['Знайдений'])]);
+  const none = items([]);
+
+  it('keeps the tab in the address, «Усі» without it, and reads only the open one', async () => {
+    const router = open();
+    await screen.findByText(t.empty);
+    expect(tab(t.tabs.all)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('form', { name: f.label })).toBeInTheDocument();
+    expect(registryCalls()).toEqual([]);
+    const before = listCalls().length;
+    pick(t.tabs.signed);
+    expect(await screen.findByText(uk.registry.empty)).toBeInTheDocument();
+    await settled(router, `${listPath}?tab=signed`);
+    expect(screen.getByRole('form', { name: f.label })).toBeInTheDocument();
+    expect(listCalls()).toHaveLength(before);
+    pick(t.tabs.all);
+    await screen.findByText(t.empty);
+    await settled(router, listPath);
+  });
+
+  it('sends the filled filters under the contract’s names', async () => {
+    open();
+    await screen.findByText(t.empty);
+    expect(listCalls()).toEqual([`GET ${base}/protocols?limit=100`]);
+    type(f.counterparty, ' Покрівля ');
+    type(f.subject, 'ремонт');
+    type(f.amountFrom, '100');
+    type(f.amountTo, '200.5');
+    type(f.dateFrom, '2026-01-01');
+    type(f.dateTo, '2026-12-31');
+    find();
+    await waitFor(() =>
+      expect(lastParams()).toEqual({ limit: '100', counterparty: 'Покрівля', subject: 'ремонт', amount_from_kopiyky: '10000', amount_to_kopiyky: '20050', date_from: '2026-01-01', date_to: '2026-12-31' }),
+    );
+    expect(await screen.findByText(uk.registry.noMatch)).toBeInTheDocument();
+    expect(screen.queryByText(t.empty)).toBeNull();
+    expect(screen.getByRole('button', { name: t.new })).toBeInTheDocument();
+  });
+
+  it('keeps the applied search and the typed text across a switch of tabs, neither in the address', async () => {
+    pages = (_, params) => (params.has('subject') ? found() : none());
+    const router = open();
+    await screen.findByText(t.empty);
+    type(f.subject, 'ремонт');
+    find();
+    await screen.findByRole('link', { name: /Знайдений/ });
+    type(f.counterparty, 'ще не шукали');
+    pick(t.tabs.signed);
+    await screen.findByText(uk.registry.noMatch);
+    expect(field(f.subject)).toHaveValue('ремонт');
+    expect(field(f.counterparty)).toHaveValue('ще не шукали');
+    expect(registryCalls().at(-1)).toContain('subject=');
+    expect(registryCalls().join()).not.toContain('counterparty=');
+    await settled(router, `${listPath}?tab=signed`);
+    pick(t.tabs.all);
+    expect(await screen.findByRole('link', { name: /Знайдений/ })).toBeInTheDocument();
+    expect(field(f.subject)).toHaveValue('ремонт');
+    expect(field(f.counterparty)).toHaveValue('ще не шукали');
+    expect(lastParams()).not.toHaveProperty('counterparty');
+    await settled(router, listPath);
+  });
+
+  it('forgets the search for another association', async () => {
+    second = true;
+    const router = open();
+    await screen.findByText(t.empty);
+    type(f.subject, 'ремонт');
+    await router.navigate({ to: '/o/$associationId/protocols', params: { associationId: other } });
+    await waitFor(() => expect(field(f.subject)).toHaveValue(''));
+    await settled(router, `/o/${other}/protocols`);
+  });
+
+  it('marks a refused range and keeps what was typed', async () => {
+    pages = (_, params) => (params.has('amount_from_kopiyky') ? problem(422, 'governance.search_invalid', ['/query/amount_from_kopiyky']) : none());
+    open();
+    await screen.findByText(t.empty);
+    type(f.amountFrom, '300');
+    type(f.amountTo, '10');
+    find();
+    await waitFor(() => expect(field(f.amountFrom)).toHaveAttribute('aria-invalid', 'true'));
+    expect(screen.getByRole('alert')).toHaveTextContent(f.invalidTitle);
+    expect(screen.queryByText(uk.association.requestFailed)).toBeNull();
+    expect(field(f.amountFrom)).toHaveDisplayValue('300');
+    expect(field(f.amountTo)).toHaveDisplayValue('10');
+    expect(field(f.amountTo)).not.toHaveAttribute('aria-invalid');
+    expect(screen.getByRole('button', { name: t.new })).toBeInTheDocument();
+  });
+
+  it('carries the filter to the next page', async () => {
+    pages = (cursor) => (cursor ? items([summary(1, 'draft', ['Друга'])])() : items([summary(2, 'draft', ['Перша'])], 'c2')());
+    open();
+    await screen.findByRole('link', { name: /Перша/ });
+    type(f.subject, 'ремонт');
+    find();
+    await waitFor(() => expect(lastParams()).toHaveProperty('subject', 'ремонт'));
+    fireEvent.click(await screen.findByRole('button', { name: t.more }));
+    await screen.findByRole('link', { name: /Друга/ });
+    expect(lastParams()).toEqual({ limit: '100', subject: 'ремонт', cursor: 'c2' });
+  });
+
+  const offered = () => within(field(f.state)).getAllByRole('option').map((o) => [(o as HTMLOptionElement).value, o.textContent]);
+
+  it('offers every status that a protocol can have, all of them first', async () => {
+    open();
+    await screen.findByText(t.empty);
+    expect(offered()).toEqual([
+      ['', f.anyState],
+      ['draft', 'Формування'],
+      ['ready_for_vote', 'Голосування'],
+      ['ready_for_signing', 'Готовий до підпису'],
+      ['signed', 'Підписаний'],
+      ['withdrawn', 'Знятий з розгляду'],
+    ]);
+  });
+
+  it('sends the status on «Знайти», with the text and to the next page; alone it counts as a filter', async () => {
+    pages = (cursor, params) => {
+      if (!params.has('state')) return none();
+      if (!params.has('subject')) return none();
+      return cursor ? items([summary(1, 'draft', ['Друга'])])() : items([summary(2, 'draft', ['Перша'])], 'c2')();
+    };
+    open();
+    await screen.findByText(t.empty);
+    type(f.state, 'draft');
+    expect(listCalls()).toHaveLength(1);
+    find();
+    expect(await screen.findByText(uk.registry.noMatch)).toBeInTheDocument();
+    expect(lastParams()).toEqual({ limit: '100', state: 'draft' });
+    type(f.subject, 'ремонт');
+    find();
+    fireEvent.click(await screen.findByRole('button', { name: t.more }));
+    await screen.findByRole('link', { name: /Друга/ });
+    expect(lastParams()).toEqual({ limit: '100', state: 'draft', subject: 'ремонт', cursor: 'c2' });
+  });
+
+  it('keeps the status across a switch of tabs; the signed decisions neither show, send nor count it', async () => {
+    open();
+    await screen.findByText(t.empty);
+    type(f.state, 'withdrawn');
+    find();
+    await screen.findByText(uk.registry.noMatch);
+    pick(t.tabs.signed);
+    expect(await screen.findByText(uk.registry.empty)).toBeInTheDocument();
+    expect(screen.queryByLabelText(f.state)).toBeNull();
+    // A search from this tab keeps the status for the other one.
+    type(f.subject, 'ремонт');
+    find();
+    await screen.findByText(uk.registry.noMatch);
+    expect(registryCalls().join()).not.toContain('state=');
+    pick(t.tabs.all);
+    await screen.findByText(uk.registry.noMatch);
+    expect(field(f.state)).toHaveValue('withdrawn');
+    expect(lastParams()).toEqual({ limit: '100', state: 'withdrawn', subject: 'ремонт' });
+  });
+
+  it('still warns about the date of an open protocol that the filter hides', async () => {
+    pages = (_, params) => (params.has('subject') ? none() : items([summary(1, 'draft', [], { meeting_date: '2027-02-01' })])());
+    open();
+    await screen.findByRole('list', { name: t.list });
+    type(f.subject, 'немає');
+    type(f.state, 'signed');
+    find();
+    await screen.findByText(uk.registry.noMatch);
+    fireEvent.click(screen.getByRole('button', { name: t.new }));
+    fireEvent.change(await screen.findByLabelText(d.date), { target: { value: '2027-02-01' } });
+    expect(await screen.findByText(d.sameDate)).toBeInTheDocument();
+  });
+
+  it('keeps both tabs in a вимкнене ОСББ: «Усі» holds nothing, the signed decisions work', async () => {
+    disabled = true;
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
+      new URL(String(input), 'http://localhost').pathname === `${base}/registry/decisions`
+        ? Promise.resolve(json(200, { items: [], next_cursor: null }))
+        : fakeApi(input, init),
+    ));
+    const router = open();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Доступ призупинено'));
+    await waitFor(() => expect(screen.queryByRole('form', { name: f.label })).toBeNull());
+    expect(tab(t.tabs.all)).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    pick(t.tabs.signed);
+    expect(await screen.findByText(uk.registry.empty)).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: f.label })).toBeInTheDocument();
+    await settled(router, `${listPath}?tab=signed`);
+  });
+
+  it('gives a ревізор both tabs with the search, and no «Новий протокол»', async () => {
+    position = 'auditor';
+    pages = found;
+    open();
+    await screen.findByRole('link', { name: /Знайдений/ });
+    expect(screen.getByRole('form', { name: f.label })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.new })).toBeNull();
+    pick(t.tabs.signed);
+    await screen.findByText(uk.registry.empty);
+    expect(screen.getByRole('form', { name: f.label })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t.new })).toBeNull();
   });
 });
 

@@ -93,8 +93,9 @@ test('AC-26: a member of a вимкнене ОСББ opens the реєстр and 
 
   await disabled(browser, c);
 
-  // The реєстр and the protocol open under the notice.
-  await c.head.getByRole('link', { name: 'Реєстр протоколів' }).click();
+  // The signed decisions and the protocol open under the notice.
+  await openSection(c.head, 'Протоколи');
+  await c.head.getByRole('tab', { name: 'Підписані рішення' }).click();
   await expect(c.head.getByText(suspendedText)).toBeVisible();
   await c.head.getByRole('link', { name: subject }).click();
   await expect(c.head.getByRole('heading', { name: 'Протокол № 1' })).toBeVisible();

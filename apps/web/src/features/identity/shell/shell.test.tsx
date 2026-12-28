@@ -134,7 +134,7 @@ describe('the operator entry navigates inside the app (AC-16)', () => {
 });
 
 describe('Sidebar', () => {
-  const daily = ['Протоколи', 'Документи', 'ОСББ', 'Правління', 'Реєстр протоколів'];
+  const daily = ['Протоколи', 'Документи', 'ОСББ', 'Правління'];
   const names = (within_: HTMLElement) => within(within_).getAllByRole('link').map((l) => l.textContent);
 
   it('holds the daily sections and «Налаштування», nothing else, after the link home', async () => {

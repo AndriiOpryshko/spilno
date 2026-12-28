@@ -1,6 +1,6 @@
 # Privacy policy of spilno
 
-Last updated: 2026-12-27.
+Last updated: 2026-12-28.
 
 spilno is an app for the board of a housing association (ОСББ). Whoever installs a copy runs it: one copy serves one
 association, and its admin is the Google account named at installation. The admin and the people on the current roster
@@ -58,6 +58,8 @@ not sold and not used for advertising. It is not used to train AI models, as lon
   code and monthly fee: in the same database. These entries are not sent to Gemini and are not written to
   logs; Google gets the phone, mail and bank account of the association only inside the PDF of a protocol on your Drive. The contract and addendum they point to are documents like any other: files on the Drive.
 - The key Google issues for access to Drive: in the same database, encrypted.
+- When the web server cannot reach the program, its error log records the request's address without the query string, so
+  without search text or a sign-in code.
 
 ## Who it is shared with
 

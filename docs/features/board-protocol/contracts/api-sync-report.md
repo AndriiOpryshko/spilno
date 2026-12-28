@@ -240,8 +240,8 @@ for it, and the SPA of this repo is the client. `ProtocolSummary.number` and `Pr
 ## Addendum 2026-12-28 — samples, layouts and the preview (US-20, ADR-0025, T51)
 
 Added by hand, not by a `--reconcile` run; not merged into the live spec yet. New: `previewProtocol`, `setProtocolLayout`,
-`listProtocolLayouts`, `createProtocolLayout`, `saveProtocolLayout`, `deleteProtocolLayout`, `previewSample`, `readExample`, `composeSample`;
-`layout_id` on a protocol, `report`, `motion`, `decision` and `facts_confirmed` on a template. Fields follow `protocol_layouts`,
-`protocols.layout_id` and `decision_templates` in data-model.md; the bodies of `readExample`, `previewSample` and `composeSample` are stored
+`listProtocolLayouts`, `createProtocolLayout`, `saveProtocolLayout`, `deleteProtocolLayout`, `previewSample`, `readExample`, `composeSamples`, `composeSamplesFromScan`, `keepExampleFile`;
+`layout_id` on a protocol, `report`, `motion`, `decision` and `facts_confirmed` on a template; `example_file` on a template and a layout; `template_id` on an item; `addAgendaItem` takes `template_ids`. A table in a text is typed «|» lines, no new fragment kind. Fields follow `protocol_layouts`,
+`protocols.layout_id` and `decision_templates` in data-model.md; the bodies of `readExample`, `previewSample`, `composeSamples` and `composeSamplesFromScan` are stored
 nowhere. New codes: `governance.layout_conflict`, `governance.layout_limit_reached`, `governance.sample_facts_unconfirmed` (409),
 `governance.layout_invalid`, `governance.example_invalid` (422). In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.

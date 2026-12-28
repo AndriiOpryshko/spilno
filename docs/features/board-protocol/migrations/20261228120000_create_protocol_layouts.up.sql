@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS protocol_layouts (
     name                  VARCHAR(100)   NOT NULL,
     body                  VARCHAR(10000) NOT NULL,
     is_default            BOOLEAN        NOT NULL,
+    example_file_id       UUID           REFERENCES files (id),
     changed_by_member_id  UUID           NOT NULL REFERENCES board_members (id),
     created_at            TIMESTAMPTZ    NOT NULL DEFAULT now()
 );
@@ -13,6 +14,7 @@ CREATE TABLE IF NOT EXISTS protocol_layouts (
 CREATE INDEX IF NOT EXISTS idx_protocol_layouts_association ON protocol_layouts (association_id, created_at, id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_protocol_layouts_default ON protocol_layouts (association_id) WHERE is_default;
 CREATE INDEX IF NOT EXISTS idx_protocol_layouts_changed_by ON protocol_layouts (changed_by_member_id);
+CREATE INDEX IF NOT EXISTS idx_protocol_layouts_example_file ON protocol_layouts (example_file_id);
 
 ALTER TABLE protocol_layouts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE protocol_layouts FORCE ROW LEVEL SECURITY;

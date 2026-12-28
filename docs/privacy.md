@@ -26,9 +26,12 @@ When you press «Запропонувати текст» on an item of a protoco
   name, texts, note, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
-When you make a sample or a layout from an example, spilno reads the `.docx` itself, does not keep it and replaces the names, sums,
+When you make a sample or a layout from an example with text (`.docx`, PDF or pasted), spilno takes out the text itself and replaces the names, sums,
 dates, numbers and companies it finds by variables. It shows you the text, and sends exactly that text only when you press
-«Скласти зразок із цього тексту». It may miss an unusual name, so read the text before you press.
+«Скласти зразки із цього тексту». It may miss an unusual name, so read the text before you press.
+
+A scan or a photo cannot be cleaned first: the whole file, with names, signatures and sums, goes to the Gemini API. The screen says so
+and sends it only after a separate press.
 
 These requests, proposals and readings share one limit of 100 in 24 hours.
 
@@ -52,7 +55,7 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 
 ## Where it is kept
 
-- Documents: in the folder `spilno` on the connected Google Drive.
+- Documents, and the originals of samples you chose to keep: in the folder `spilno` on the connected Google Drive.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
 - What Gemini read in a document or proposed for a protocol, the card and texts you saved, your samples and layouts: in the same database.
 - The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its

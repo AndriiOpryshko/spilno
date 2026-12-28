@@ -770,16 +770,16 @@ paths:
     post:
       operationId: addAgendaItem
       tags: [governance]
-      summary: Add an empty item at the end of a чернетка (AC-57)
+      summary: Add an empty item, or one for each picked sample, at the end of a чернетка (AC-57, AC-134)
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ProtocolRevisionInput" }
-            example: { protocol_revision: 3 }
+            schema: { $ref: "#/components/schemas/AddAgendaItemRequest" }
+            example: { protocol_revision: 3, template_ids: [] }
       responses:
         "201":
-          description: The protocol with the new item.
+          description: The protocol with the new items, all or none.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Protocol" }
@@ -1415,7 +1415,7 @@ paths:
       summary: Take the text of an earlier protocol apart and replace its facts by variables (AC-124, AC-126)
       description: |
         Done by spilno itself: nothing goes to Google, and neither the file nor its text is stored. Links, macros and
-        embedded files are never opened.
+        embedded files are never opened. Exactly one of `file` and `text`: the text of a PDF is taken out in the browser.
       requestBody:
         required: true
         content:
@@ -1435,7 +1435,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "422":
           description: |
-            `governance.example_invalid`: not a `.docx` by content, over 10 MB, unpacks to too much, or holds no text.
+            `governance.example_invalid`: not a `.docx` by content, over 10 MB, unpacks to too much, or holds no text; or not exactly one of `file` and `text`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1445,9 +1445,9 @@ paths:
     parameters:
       - $ref: "#/components/parameters/AssociationId"
     post:
-      operationId: composeSample
+      operationId: composeSamples
       tags: [governance]
-      summary: Let the model finish a sample from the text the person has seen (AC-125)
+      summary: Let the model finish samples from the text the person has seen (AC-125)
       description: |
         Sends exactly the texts of the body to Google Gemini and answers within 60 seconds. The answer is not saved.
         Counts towards the shared limit of 24 hours.
@@ -1459,7 +1459,7 @@ paths:
             examples: { body: { $ref: "#/components/examples/SampleCompositionRequest" } }
       responses:
         "200":
-          description: The text for the editable field.
+          description: The texts for the editable fields.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SampleComposition" }
@@ -1485,6 +1485,92 @@ paths:
                 reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
                 reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
                 reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+  /governance/associations/{association_id}/scan-compositions:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: composeSamplesFromScan
+      tags: [governance]
+      summary: Let the model make samples from a scan or a photo (AC-133)
+      description: |
+        Sends the whole file to Google Gemini, with whatever names it holds, so the person agrees to it each time. Neither
+        the file nor the answer is stored. Counts towards the shared limit of 24 hours.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ScanCompositionRequest" }
+            encoding:
+              file: { contentType: "application/pdf, image/jpeg, image/png" }
+            example: { file: <binary protokol.pdf>, whole_file_confirmed: true }
+      responses:
+        "200":
+          description: The texts for the editable fields; `new_facts` names every fact left in them.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SampleComposition" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422":
+          description: File over 20 MB, empty, or not PDF / JPEG / PNG by content (`governance.file_invalid`), or not confirmed.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
+        "429":
+          description: |
+            Readings, proposals and compositions of the last 24 hours reached the limit (`governance.reading_limit_reached`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" }
+        "503":
+          description: |
+            `governance.reading_unavailable`, `governance.reading_timeout` or `governance.reading_refused`, as for `readDocument`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
+                reading_refused: { $ref: "#/components/examples/ReadingRefused" }
+  /governance/associations/{association_id}/example-files:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    post:
+      operationId: keepExampleFile
+      tags: [governance]
+      summary: Keep the original beside the samples and the layout made from it (AC-134)
+      description: Called after they are saved. The file goes to the Drive folder, is opened with `downloadFile` and is never sent elsewhere.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/ExampleFileUpload" }
+            example: { file: <binary protokol.pdf>, template_ids: [0192f6a0-0000-7000-8000-000000001901] }
+      responses:
+        "201":
+          description: The stored file.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FileRef" }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The association has not connected its storage (`governance.drive_not_connected`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422":
+          description: File over 20 MB, empty or of another kind (`governance.file_invalid`), or a sample or layout that is not of this association.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples: { file_invalid: { $ref: "#/components/examples/FileInvalid" } }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/protocols/{protocol_id}/layout:
     parameters:
       - $ref: "#/components/parameters/ProtocolId"
@@ -1806,7 +1892,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ProtocolWithJob" }
               example:
-                protocol: {"id": "0192f6a0-0000-7000-8000-000000000e01", "meeting": {"id": "0192f6a0-0000-7000-8000-000000000f01", "held_at": "2026-11-05T16:00:00Z", "meeting_date": "2026-11-05", "chair_board_member_id": "0192f6a0-0000-7000-8000-000000000b01"}, "state": "draft", "revision": 8, "number": 14, "layout_id": null, "copied_from_protocol_id": null, "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z", "roster_in_force": [{"id": "0192f6a0-0000-7000-8000-000000000b02", "full_name": "Test User", "sign_in_email": "user-2@example.test", "term_start": "2025-03-01", "term_end": null, "revised_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "revised_at": "2026-10-27T09:05:00Z"}], "agenda_items": [{"id": "0192f6a0-0000-7000-8000-000000001001", "position": 1, "case_id": "0192f6a0-0000-7000-8000-000000000c01", "subject": "Про затвердження договору на гідроізоляцію покрівлі", "description": null, "documents": [], "report_fragments": [], "motion_fragments": [], "proposal": null, "outdated_proposal": false, "fragments": [{"text": "Затвердити договір з "}, {"slot": "0192f6a0-0000-7000-8000-000000001101"}], "wording_author_member_id": null, "wording_revised_at": "2026-10-27T10:00:20Z", "slots": [{"id": "0192f6a0-0000-7000-8000-000000001101", "kind": "counterparty", "status": "unconfirmed", "values": [{"id": "0192f6a0-0000-7000-8000-000000001201", "origin": "ai", "amount_kopiyky": null, "currency": null, "text_value": "ТОВ Тест Покрівля", "date_value": null, "date_end_value": null, "person_member_id": null, "source_document_id": "0192f6a0-0000-7000-8000-000000000d01", "source_fragment": "Підрядник: ТОВ «Тест Покрівля»", "assistant_turn_id": "0192f6a0-0000-7000-8000-000000000902", "author_member_id": null, "created_at": "2026-10-27T10:00:20Z"}]}]}], "documents": [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}], "proposing_available": true, "before_pdf": [], "poll_rounds": [], "print_copies": [], "transitions": [{"from_state": null, "to_state": "draft", "revision": 1, "actor_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z"}]}
+                protocol: {"id": "0192f6a0-0000-7000-8000-000000000e01", "meeting": {"id": "0192f6a0-0000-7000-8000-000000000f01", "held_at": "2026-11-05T16:00:00Z", "meeting_date": "2026-11-05", "chair_board_member_id": "0192f6a0-0000-7000-8000-000000000b01"}, "state": "draft", "revision": 8, "number": 14, "layout_id": null, "copied_from_protocol_id": null, "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z", "roster_in_force": [{"id": "0192f6a0-0000-7000-8000-000000000b02", "full_name": "Test User", "sign_in_email": "user-2@example.test", "term_start": "2025-03-01", "term_end": null, "revised_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "revised_at": "2026-10-27T09:05:00Z"}], "agenda_items": [{"id": "0192f6a0-0000-7000-8000-000000001001", "position": 1, "template_id": null, "case_id": "0192f6a0-0000-7000-8000-000000000c01", "subject": "Про затвердження договору на гідроізоляцію покрівлі", "description": null, "documents": [], "report_fragments": [], "motion_fragments": [], "proposal": null, "outdated_proposal": false, "fragments": [{"text": "Затвердити договір з "}, {"slot": "0192f6a0-0000-7000-8000-000000001101"}], "wording_author_member_id": null, "wording_revised_at": "2026-10-27T10:00:20Z", "slots": [{"id": "0192f6a0-0000-7000-8000-000000001101", "kind": "counterparty", "status": "unconfirmed", "values": [{"id": "0192f6a0-0000-7000-8000-000000001201", "origin": "ai", "amount_kopiyky": null, "currency": null, "text_value": "ТОВ Тест Покрівля", "date_value": null, "date_end_value": null, "person_member_id": null, "source_document_id": "0192f6a0-0000-7000-8000-000000000d01", "source_fragment": "Підрядник: ТОВ «Тест Покрівля»", "assistant_turn_id": "0192f6a0-0000-7000-8000-000000000902", "author_member_id": null, "created_at": "2026-10-27T10:00:20Z"}]}]}], "documents": [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}], "proposing_available": true, "before_pdf": [], "poll_rounds": [], "print_copies": [], "transitions": [{"from_state": null, "to_state": "draft", "revision": 1, "actor_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z"}]}
                 job: {"id": 1042, "kind": "governance.propose_draft", "state": "pending", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "attempt": 0, "max_attempts": 5, "created_at": "2026-10-27T10:00:00Z", "finalized_at": null}
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/NotCurrentMember" }
@@ -2387,7 +2473,7 @@ components:
     SamplePreviewRequest:
       value: { layout_body: null, layout_id: null, report: "Надійшов рахунок {номер_рахунка}.", motion: "Оплатити {сума_рахунка}.", decision: "Оплатити рахунок {номер_рахунка} на суму {сума_рахунка}." }
     SampleCompositionRequest:
-      value: { kind: item, texts: { layout: null, report: "Надійшов рахунок {номер_рахунка} за ремонт замка.", motion: null, decision: "Оплатити {сума_рахунка} за ремонт замка." } }
+      value: { layout: null, questions: [{ name: Про ремонт замка, report: "Надійшов рахунок {номер_рахунка} за ремонт замка.", motion: null, decision: "Оплатити {сума_рахунка} за ремонт замка." }] }
     LayoutStale:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.layout_conflict, detail: "Вигляд щойно змінили. Оновіть сторінку." }
     LayoutLimitReached:
@@ -2555,6 +2641,7 @@ components:
         agenda_items:
           - id: 0192f6a0-0000-7000-8000-000000001001
             position: 1
+            template_id: null
             case_id: 0192f6a0-0000-7000-8000-000000000c01
             subject: Про затвердження договору на гідроізоляцію покрівлі
             description: null
@@ -3308,6 +3395,7 @@ components:
         report: { $ref: "#/components/schemas/SampleText" }
         motion: { $ref: "#/components/schemas/SampleText" }
         decision: { $ref: "#/components/schemas/SampleText" }
+        remove_example_file: { description: Stop keeping the original (AC-134)., type: boolean, default: false }
         facts_confirmed: { description: The person has seen the facts typed in the texts (AC-123)., type: boolean }
         share_part:
           description: Area of the building in hundredths of a square metre; null together with `share_whole` (AC-86).
@@ -3323,7 +3411,7 @@ components:
     DecisionTemplate:
       type: object
       additionalProperties: false
-      required: [id, revision, name, context, report, motion, decision, share_part, share_whole, basis_document, changed_by_member_id]
+      required: [id, revision, name, context, report, motion, decision, share_part, share_whole, basis_document, example_file, changed_by_member_id]
       properties:
         id: { type: string, format: uuid }
         revision: { type: integer, format: int32, minimum: 1 }
@@ -3337,6 +3425,11 @@ components:
         basis_document:
           oneOf:
             - $ref: "#/components/schemas/LibraryDocument"
+            - type: "null"
+        example_file:
+          description: The original it was made from; null when none is kept (AC-134).
+          oneOf:
+            - $ref: "#/components/schemas/FileRef"
             - type: "null"
         changed_by_member_id: { type: string, format: uuid }
     DecisionTemplateList:
@@ -3366,11 +3459,12 @@ components:
         name: { type: string, minLength: 1, maxLength: 100 }
         body: { $ref: "#/components/schemas/LayoutBody" }
         is_default: { type: boolean }
+        remove_example_file: { description: Stop keeping the original (AC-134)., type: boolean, default: false }
         facts_confirmed: { description: The person has seen the facts typed in the text (AC-123)., type: boolean }
     ProtocolLayout:
       type: object
       additionalProperties: false
-      required: [id, revision, name, body, is_default, used_by_drafts, changed_by_member_id]
+      required: [id, revision, name, body, is_default, used_by_drafts, example_file, changed_by_member_id]
       properties:
         id: { type: string, format: uuid }
         revision: { type: integer, format: int32, minimum: 1 }
@@ -3378,6 +3472,11 @@ components:
         body: { $ref: "#/components/schemas/LayoutBody" }
         is_default: { type: boolean }
         used_by_drafts: { description: Protocols being formed that picked it (AC-129)., type: integer, format: int32, minimum: 0 }
+        example_file:
+          description: The original it was made from; null when none is kept (AC-134).
+          oneOf:
+            - $ref: "#/components/schemas/FileRef"
+            - type: "null"
         changed_by_member_id: { type: string, format: uuid }
     ProtocolLayoutList:
       type: object
@@ -3407,11 +3506,41 @@ components:
         motion: { $ref: "#/components/schemas/SampleText" }
         decision: { $ref: "#/components/schemas/SampleText" }
     ExampleUpload:
+      description: Exactly one of the two (AC-124).
+      type: object
+      additionalProperties: false
+      properties:
+        file: { description: A `.docx` up to 10 MB., type: string, contentMediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+        text: { type: string, minLength: 1, maxLength: 100000 }
+    ScanCompositionRequest:
+      type: object
+      additionalProperties: false
+      required: [file, whole_file_confirmed]
+      properties:
+        file: { description: PDF, JPEG or PNG up to 20 MB., type: string, contentMediaType: application/octet-stream }
+        whole_file_confirmed: { description: The person was told that the whole file goes to Google (AC-133)., type: boolean, const: true }
+    ExampleFileUpload:
       type: object
       additionalProperties: false
       required: [file]
       properties:
-        file: { description: A `.docx` up to 10 MB., type: string, contentMediaType: application/vnd.openxmlformats-officedocument.wordprocessingml.document }
+        file: { description: The original - `.docx`, PDF, JPEG or PNG., type: string, contentMediaType: application/octet-stream }
+        template_ids:
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
+        layout_id: { type: string, format: uuid }
+    AddAgendaItemRequest:
+      type: object
+      additionalProperties: false
+      required: [protocol_revision, template_ids]
+      properties:
+        protocol_revision: { type: integer, format: int32, minimum: 1 }
+        template_ids:
+          description: One item for each sample, in this order; empty adds one empty item.
+          type: array
+          maxItems: 20
+          items: { type: string, format: uuid }
     ExampleFact:
       description: What stood in the example and the variable now in its place; the person may put it back (AC-124).
       type: object
@@ -3445,35 +3574,35 @@ components:
         report: { $ref: "#/components/schemas/SampleText" }
         motion: { $ref: "#/components/schemas/SampleText" }
         decision: { $ref: "#/components/schemas/SampleText" }
-    SampleTexts:
+    SampleCompositionRequest:
+      description: The texts exactly as the person saw them.
       type: object
       additionalProperties: false
-      required: [layout, report, motion, decision]
+      required: [layout, questions]
       properties:
         layout: { type: [string, "null"], minLength: 1, maxLength: 10000 }
-        report: { $ref: "#/components/schemas/SampleText" }
-        motion: { $ref: "#/components/schemas/SampleText" }
-        decision: { $ref: "#/components/schemas/SampleText" }
-    SampleCompositionRequest:
-      description: The texts exactly as the person saw them; `layout` for a layout, the other three for an item.
-      type: object
-      additionalProperties: false
-      required: [kind, texts]
-      properties:
-        kind: { type: string, enum: [item, layout] }
-        texts: { $ref: "#/components/schemas/SampleTexts" }
+        questions:
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/ExampleQuestion" }
     SampleComposition:
       type: object
       additionalProperties: false
-      required: [texts, new_facts]
+      required: [layout, questions, new_facts]
       properties:
-        texts: { $ref: "#/components/schemas/SampleTexts" }
+        layout: { type: [string, "null"], maxLength: 10000 }
+        questions:
+          description: One for each different structure (AC-134).
+          type: array
+          maxItems: 20
+          items: { $ref: "#/components/schemas/ExampleQuestion" }
         new_facts:
-          description: Numbers, dates, companies and names of the answer that were not in the sent texts (AC-125).
+          description: Numbers, dates, companies and names that were not in the sent texts; for a scan every one left (AC-125, AC-133).
           type: array
           maxItems: 100
           items: { type: string, maxLength: 500 }
     TextFragments:
+      description: Neighbouring lines that start and end with «|» are a table; its bars are typed text, its cells hold any fragments (AC-135, ADR-0025).
       type: array
       maxItems: 500
       items: { $ref: "#/components/schemas/TextFragment" }
@@ -3731,10 +3860,11 @@ components:
     AgendaItem:
       type: object
       additionalProperties: false
-      required: [id, position, case_id, subject, description, report_fragments, motion_fragments, fragments, proposal, outdated_proposal, wording_author_member_id, wording_revised_at, documents, slots]
+      required: [id, position, template_id, case_id, subject, description, report_fragments, motion_fragments, fragments, proposal, outdated_proposal, wording_author_member_id, wording_revised_at, documents, slots]
       properties:
         id: { type: string, format: uuid }
         position: { type: integer, format: int32, minimum: 1, maximum: 32767 }
+        template_id: { description: The sample it was added from (AC-134)., type: [string, "null"], format: uuid }
         case_id: { type: [string, "null"], format: uuid }
         subject: { type: [string, "null"], maxLength: 500 }
         description: { type: [string, "null"], maxLength: 2000 }

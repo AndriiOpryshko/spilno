@@ -33,7 +33,7 @@ Traceability and deliberate decisions:
 - Protocol first, product owner, 2026-12-27: the work starts from the protocol, not from a справа. Documents live in one library of the association and are reused across protocols (US-14); «справа» leaves the interface, its data stays ([ADR-0019](./adr/0019-start-from-the-protocol-and-keep-documents-in-an-association-library.md)). The protocol page (US-15, [ADR-0020](./adr/0020-bind-values-in-the-decision-text-to-document-cards.md)) replaces the справа flow: AC-03, AC-03c, AC-09 and AC-43 say what is left of them; AC-26 is rewritten with task D (US-17).
 - A model fills the card, product owner, 2026-12-27: Gemini reads a document only when a person presses a button, and its values reach the card only when a person saves them (US-16, [ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)).
 - A model writes the item, product owner, 2026-12-27: a little context, and the item is written as he would write it by hand. From the documents of an item, a comment and a saved template Gemini proposes all its texts; sums stay references to cards or arithmetic over them that spilno does; nothing enters the protocol without a press (US-17, [ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)). It replaces the conversation of US-12.
-- Samples instead of hints, product owner, 2026-12-28: a sample is a text shaped like a real protocol with named variables, for an item and for the layout of the whole protocol, written by hand or made from an example; the whole protocol is seen while the texts are written (US-20, [ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)). «Шаблон рішення» becomes «зразок питання».
+- Samples instead of hints, product owner, 2026-12-28: a sample is a text shaped like a real protocol with named variables, for an item and for the layout of the whole protocol, written by hand or made from an example, scans included; a text may hold tables; the whole protocol is seen while the texts are written (US-20, [ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)). «Шаблон рішення» becomes «зразок питання».
 
 ## 2. Goals
 
@@ -713,19 +713,19 @@ Traceability and deliberate decisions:
 **Then** saving lists them and needs a second press; a proposal highlights each one that came from the sample; the preview marks them. None reaches a protocol unnoticed
 
 ### AC-124 (US-20) — happy path
-**Given** a `.docx` of an earlier protocol
+**Given** a `.docx`, a PDF with text or pasted text of an earlier protocol
 **When** a член правління chooses it as an example
-**Then** spilno itself takes out the text, splits it into the layout and its questions, and replaces the sums, dates, numbers, companies and names it finds by named variables, each listed and changeable back. Nothing has gone to Google, and the file is not kept
+**Then** spilno itself takes out the text, tables included, splits it into the layout and its questions, and replaces the sums, dates, numbers, companies and names it finds by named variables, each listed and changeable back. Nothing has gone to Google and nothing is stored
 
 ### AC-125 (US-20) — domain invariant
 **Given** the text of an example with its facts replaced
-**When** the person presses «Скласти зразок із цього тексту»
-**Then** exactly the text they see goes to Google and the answer stands in an editable field. A fact in it that was not in the sent text is reported. Nothing is saved before «Зберегти»; without Gemini or when it fails, the text with the replaced facts can be edited and saved as it is
+**When** the person presses «Скласти зразки із цього тексту»
+**Then** exactly the text they see goes to Google and the answer stands in editable fields. A fact in it that was not in the sent text is reported. Nothing is saved before «Зберегти»; without Gemini or when it fails, the text with the replaced facts can be edited and saved as it is
 
 ### AC-126 (US-20) — error
-**Given** a file that is not a `.docx`, is over 10 MB or unpacks to too much, a file without text, or one whose parts are not recognised
+**Given** a file of another kind (an old `.doc` too), a `.docx` over 10 MB or one that unpacks to too much, a PDF or photo over 20 MB, or a text whose parts are not recognised
 **When** it is chosen as an example
-**Then** the first ones are refused with the reason; for the last the whole text is shown to be divided by hand. No request goes to Google, and links, macros and embedded files in it are never opened
+**Then** the first ones are refused with the reason, a `.doc` with the advice to save it as `.docx` or PDF; for the last the whole text is shown to be divided by hand. No request goes to Google, and links, macros and embedded files in it are never opened
 
 ### AC-127 (US-20) — happy path
 **Given** a current член правління
@@ -756,6 +756,21 @@ Traceability and deliberate decisions:
 **Given** a person who is not a current член правління, or a sample, layout or protocol of another association
 **When** a preview, sample or layout is opened or changed
 **Then** it is refused as in AC-67; the ревізор sees them and changes nothing and sends nothing to Google
+
+### AC-133 (US-20) — domain invariant
+**Given** a scan or a photo of an earlier protocol
+**When** a член правління chooses it as an example
+**Then** the screen says that the whole file, with names, signatures and sums, will go to Google, and nothing is sent without a separate press each time. The model puts variables in place of the facts; every fact left in its answer is reported before saving
+
+### AC-134 (US-20) — happy path
+**Given** an example with several questions
+**When** the samples are made from it
+**Then** each question of a different structure is a sample of its own and alike ones are one; each can be edited or left out, and one press saves the rest. The original is kept beside them and can be opened, unless the person unticks it. In a protocol several samples can be picked at once, each becoming an item of its own with that sample chosen for its proposal and with empty texts
+
+### AC-135 (US-20) — happy path
+**Given** a text of an item, a sample or a layout
+**When** a person inserts a table, or a proposal follows a sample that has one
+**Then** it is a table with a heading and borders on the screen, in the preview and in the PDF, breaking over pages with its heading repeated. Its sums are values of cards or computed from them, are marked and block the PDF as in the rest of the text, and «|» in a value makes no cell
 
 ### Deferred to Stage 2
 

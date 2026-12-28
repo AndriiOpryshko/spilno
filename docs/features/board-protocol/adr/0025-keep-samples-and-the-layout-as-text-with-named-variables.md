@@ -22,10 +22,10 @@ a real protocol, written by hand or made from an example, and wants to see the w
 
 His answers of the same day: both the questions and the layout itself (header, headings, order, signatures) are samples;
 several layouts, one of them the default; a button makes the sample from an example with the model and puts it into a large field he edits;
-facts of the example are replaced before anything goes to Google, by variables with clear names, not by blanks; the old templates become samples;
+facts of the example are replaced before anything goes to Google, by variables with clear names, not by blanks; after the first draft of this ADR: tables inside the text, scans too, a sample from each question of an example, the original may be kept beside it; the old templates become samples;
 the preview stands beside the text and is a tab on a phone; it is refreshed after a ready answer, not word by word.
 
-His 33 paper protocols (outside the repository) show: one layout for all of the board's own; no table inside an item in 32 of them, lists are plain lines;
+His 33 paper protocols (outside the repository) show: one layout for all of the board's own; no table inside an item in 32 of them, lists are plain lines; some hold several questions of different structure;
 a simple search by form split 29 of 33 files into their parts and found sums, dates, numbers and companies. The subject of the work and the reason have no form to search by.
 
 ## Decision drivers
@@ -33,7 +33,7 @@ a simple search by form split 29 of 33 files into their parts and found sums, da
 - An old number of an example never gets into a new protocol unnoticed.
 - The preview is what will be voted on, not something similar.
 - A protocol already voted on never changes its look.
-- Names and sums of an old protocol do not go to Google.
+- Names and sums of an old protocol do not go to Google unless a scan leaves no other way and the person agrees each time.
 
 ## Considered options
 
@@ -75,14 +75,25 @@ A чернетка names its layout or follows the default. The start of the vot
 **Facts typed in a sample or a layout.** On saving, spilno searches the text as in ADR-0023 (numbers, dates, companies) and for names of people (three words with a patronymic, a surname with initials).
 What it finds is listed, and only a second press saves it. In the preview they stay marked. An address or a decision's date may be meant to stay, so they are not forbidden.
 
-**From an example.** Two requests:
+**Tables in a text** (an item, a sample, a layout). Neighbouring lines that start and end with `|` and have at least two cells are a table, the first line its heading:
+`| Рахунок | Сума |`. The bars are typed text and the cells hold ordinary fragments, so sums in them are values of cards or computed ones, and «Перед PDF», the search for facts, the ban on removing a used document and the storage work unchanged.
+A bar inside a value never makes a cell. The printer, the preview and the screen draw the lines with borders, equal columns and the heading repeated on a new page; at most 8 columns, more are printed as plain lines. The editor has a button that inserts one. The model may write such lines when the sample or the comment has or asks for a table.
 
-1. *Read* a `.docx`. In the API, no Google, nothing stored: `archive/zip` and `encoding/xml` read only `word/document.xml`. At most 10 MB, 5 MB of that part unpacked and counted while reading, 1,000 entries, 100,000 characters.
-   Relations, macros, pictures and embedded files are never opened. The text is split into layout and questions by its headings, facts are replaced by variables, and the answer lists each fact with its variable.
-2. *Compose*. The person sees the exact text that will go, puts a fact back or replaces more, and presses. Only that text goes to Gemini, which finds the remaining variables and returns the text for the field.
-   A number, date or name in the answer that was not in the sent text, and an unknown variable of a layout, are reported. Nothing is saved until «Зберегти».
+**From an example.** Two ways in, one way out:
+
+1. *With text*: a `.docx`, a PDF with text, or pasted text. spilno takes the text out and replaces the facts by variables; no Google, nothing stored. A `.docx` is read in the API: `archive/zip` and `encoding/xml` open only `word/document.xml`, at most 10 MB,
+   5 MB of that part unpacked and counted while reading, 1,000 entries, 100,000 characters; its tables become `|` lines; relations, macros, pictures and embedded files are never opened. The text of a PDF is taken out in the browser by the library of the preview and sent to our API as text.
+   The answer lists each fact with its variable. The person sees the exact text that will go, puts a fact back or replaces more, and presses; only that text goes to Gemini.
+2. *Scan or photo*: PDF without text, JPEG or PNG, at most 20 MB. Its facts cannot be replaced before it is read, so the whole file goes to Gemini, names, signatures and sums included. The screen says exactly this and needs its own press each time. The model is told to put variables in place of the facts.
+
+The answer of either is at most one layout and one sample per question; questions of the same structure come once. spilno runs its own search over it: a fact that was not in the sent text, and for a scan every fact left, is reported, and so is an unknown variable of a layout.
+The texts stand in editable fields; the person unticks what is not needed and one press saves the rest, each as a sample of its own. Nothing is saved before that.
+
+**The original** is kept beside what was made from it: with the press that saves, the file goes to the Drive folder as other files do, and the samples and the layout name it (`example_file_id`). It is only shown and downloaded, never read again or sent anywhere. The person can untick keeping it or remove it later; it goes to the Drive trash when nothing names it. If keeping it fails, the samples stay saved and the screen offers to try again.
 
 Compositions share the limit of 100 readings and proposals in 24 hours. They are counted in `sample_compositions`: who, when, outcome, tokens; no text.
+
+**Several samples in a protocol.** «Додати питання» may take several samples: each becomes an item of its own, in the chosen order, with the sample's name and the sample already picked for its proposal (`agenda_items.template_id`). Its texts stay empty until written or proposed, so no variable gets into a protocol.
 
 **Preview** is the printer's PDF of the current чернетка, made on each request and stored nowhere: no number, no Drive, no vote, no change of a revision. It prints what ADR-0024 refuses to vote on: an empty text, «___», an unconfirmed sum.
 Marks are colour under the text and a line in the margin, never extra words, so lines and pages break as in the PDF of the vote. Marked: an unconfirmed or missing value, «___», a fact typed in the layout, and with the switch on the offered proposals, put in place of the saved texts with «пропозиція» in the margin.
@@ -95,11 +106,13 @@ It is refreshed after a save and after a ready proposal. Unsaved typing is not i
 **Positive**
 - One text shows the whole shape of a protocol, and changing it needs no release.
 - The preview cannot disagree with the PDF: the same code makes both.
-- Names and sums of old protocols stay in spilno unless a person leaves them in.
+- Names and sums of old protocols with text stay in spilno unless a person leaves them in.
 
 **Negative**
 - The search for names goes by form: an unusual one stays in the text. The person has to read what is sent, and the screen says so.
-- `.doc` and scans cannot be examples; their text can be pasted.
+- A scan goes to Google whole, with names and signatures.
+- An old `.doc` has to be saved as `.docx` or PDF first: neither spilno nor the model reads it.
+- Columns of a table are equal; their widths cannot be set.
 - A layout can be made ugly or legally thin; spilno guards only that the parts are there.
 - The default changes also the чернетки that follow it.
 - One more web dependency, about 400 KB compressed, on the protocol page and in the settings.
@@ -109,6 +122,6 @@ It is refreshed after a save and after a ready proposal. Unsaved typing is not i
 
 ## Links
 
-- PRD: [PRD.md](../PRD.md) US-20, AC-119–AC-132, AC-87, AC-90, AC-91, AC-94
+- PRD: [PRD.md](../PRD.md) US-20, AC-119–AC-135, AC-87, AC-90, AC-91, AC-94
 - Data model: [data-model.md](../data-model.md) `decision_templates`, `protocol_layouts`, `sample_compositions`
 - Task: [T51](../tasks/T51-samples-layout-and-preview.md)

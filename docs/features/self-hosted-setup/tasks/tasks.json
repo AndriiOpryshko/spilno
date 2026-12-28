@@ -1,0 +1,360 @@
+{
+  "slug": "self-hosted-setup",
+  "generated_by": "ao-break-tasks",
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "SH1",
+      "title": "Make the author of the protocol settings optional",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-16"
+      ],
+      "adrs": [
+        "0008"
+      ],
+      "errors": [],
+      "dod": "go test of settings_author_migration_test.go: a member's revision survives, Down refuses over a revision without an author.",
+      "files_hint": [
+        "services/core/migrations/00063_make_association_settings_author_optional.sql",
+        "services/core/internal/platform/postgres/settings_author_migration_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH2",
+      "title": "Decide access for the ревізор and the адміністратор",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "identity",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-10",
+        "AC-13"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [
+        "identity.board_only",
+        "identity.not_current_member",
+        "identity.association_disabled"
+      ],
+      "dod": "go test ./internal/identity/domain/...: TestDecide_AuditorAndAdmin has a row per role and kind of operation.",
+      "files_hint": [
+        "services/core/internal/identity/domain/access.go",
+        "services/core/internal/identity/domain/access_test.go",
+        "services/core/internal/identity/domain/errors.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH3",
+      "title": "Read the one association and open it under a lock",
+      "layer": "infra",
+      "ao_layer": "sqlc",
+      "context": "identity",
+      "deps": [
+        "SH1"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-06",
+        "AC-19"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [
+        "identity.association_already_connected"
+      ],
+      "dod": "org-filter: n/a, associations has no association_id and no policy, the id is the guard; go test ./cmd/api/... TestConcurrentOpeningsMakeOneAssociation: one of four openings succeeds.",
+      "files_hint": [
+        "services/core/internal/identity/adapters/postgres/queries/associations.sql",
+        "services/core/internal/identity/adapters/postgres/open_association.go",
+        "services/core/internal/identity/open_association.go",
+        "services/core/internal/identity/installation.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH4",
+      "title": "Admit the roster, check the installation at start, open by the command",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "identity",
+      "deps": [
+        "SH2",
+        "SH3"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-08",
+        "AC-09",
+        "AC-14",
+        "AC-19",
+        "AC-22"
+      ],
+      "adrs": [
+        "0007"
+      ],
+      "errors": [
+        "identity.not_current_member"
+      ],
+      "dod": "go test ./cmd/api/... ./internal/identity/...: TestAdmission, TestCheck, TestRunRefusesSeveralAssociations and TestDevSignInIsRefusedOffLocalhost pass.",
+      "files_hint": [
+        "services/core/cmd/api/main.go",
+        "services/core/cmd/api/open_association.go",
+        "services/core/internal/identity/app/memberships.go",
+        "services/core/internal/identity/app/signin.go",
+        "services/core/internal/identity/adapters/oidc/dev.go",
+        "scripts/deploy-vps.sh"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH5",
+      "title": "Keep the ревізор off the board and save settings without an author",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "governance",
+      "deps": [
+        "SH1"
+      ],
+      "acs": [
+        "AC-11",
+        "AC-12",
+        "AC-16",
+        "AC-21"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [
+        "governance.roster_entry_invalid"
+      ],
+      "dod": "go test ./cmd/api/... TestInstallationPositionsAndAccess, TestInstallationChangeOfPosition and TestInstallationAdminOffTheBoardSavesTheSettings pass.",
+      "files_hint": [
+        "services/core/internal/governance/app/roster.go",
+        "services/core/internal/governance/app/settings.go",
+        "services/core/internal/governance/domain/board_member.go",
+        "services/core/internal/governance/adapters/postgres/queries/roster.sql"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH6",
+      "title": "Expose the opening, the correction and the modes over the API",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "identity",
+      "deps": [
+        "SH4",
+        "SH5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-06",
+        "AC-07",
+        "AC-10",
+        "AC-13",
+        "AC-17",
+        "AC-18",
+        "AC-20",
+        "AC-21"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [
+        "identity.association_already_connected",
+        "identity.application_invalid",
+        "identity.not_operator",
+        "identity.self_hosted_only",
+        "identity.hosted_only",
+        "identity.board_only",
+        "identity.not_current_member",
+        "identity.association_disabled",
+        "identity.session_required",
+        "identity.storage_has_files",
+        "identity.storage_account_personal"
+      ],
+      "dod": "go test ./cmd/api/... ./internal/identity/...: TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin walks every association-scoped operation of the contract; mise run gen leaves no diff.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/identity/guard.go",
+        "services/core/internal/identity/adapters/http/installation.go",
+        "services/core/internal/identity/adapters/http/storage.go",
+        "services/core/internal/platform/google/consent.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH7",
+      "title": "Show one ОСББ, view-only access and the hint",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "SH6"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-13",
+        "AC-15",
+        "AC-20"
+      ],
+      "adrs": [
+        "0007"
+      ],
+      "errors": [
+        "identity.board_only",
+        "governance.roster_entry_invalid"
+      ],
+      "dod": "pnpm --filter @spilno/web test runs self-hosted.test.tsx: no control for a ревізор, the hint only for the адміністратор without a roster entry.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/use-rights.ts",
+        "apps/web/src/features/identity/shell/admin-board-hint.tsx",
+        "apps/web/src/features/identity/shell/entry.ts",
+        "apps/web/src/features/governance/roster/roster-form.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH8",
+      "title": "Open and configure the ОСББ in the browser",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "SH6",
+        "SH7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-04",
+        "AC-06",
+        "AC-07",
+        "AC-16",
+        "AC-17",
+        "AC-18",
+        "AC-21"
+      ],
+      "adrs": [
+        "0008"
+      ],
+      "errors": [
+        "identity.association_already_connected",
+        "identity.application_invalid",
+        "identity.storage_has_files",
+        "identity.storage_account_personal"
+      ],
+      "dod": "pnpm --filter @spilno/web test runs self-hosted.test.tsx and storage-line.test.tsx: the first run lands in the settings, the storage link follows has_files.",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/not-opened-page.tsx",
+        "apps/web/src/features/identity/association/association-form.tsx",
+        "apps/web/src/features/identity/association/association-data-form.tsx",
+        "apps/web/src/features/identity/storage/storage-line.tsx",
+        "apps/web/src/routes/o.$associationId.settings.tsx"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH9",
+      "title": "Run the default mode end to end in CI",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "identity",
+      "deps": [
+        "SH8"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-06",
+        "AC-08",
+        "AC-09",
+        "AC-10",
+        "AC-16",
+        "AC-20"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [
+        "identity.board_only"
+      ],
+      "dod": "mise run e2e with E2E_SELF_HOSTED=1 on an empty database passes the spec; the e2e job in ci.yml runs it.",
+      "files_hint": [
+        "apps/web/e2e/self-hosted.spec.ts",
+        "apps/web/playwright.config.ts",
+        ".github/workflows/ci.yml"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    },
+    {
+      "id": "SH10",
+      "title": "Describe the installation and record the decisions",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "identity",
+      "deps": [
+        "SH9"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-19"
+      ],
+      "adrs": [
+        "0007",
+        "0008"
+      ],
+      "errors": [],
+      "dod": "mise run lint green; docs/self-hosting.md leads from the clone to an opened ОСББ; both ADRs are accepted.",
+      "files_hint": [
+        "docs/self-hosting.md",
+        "docs/adr/0007-one-association-per-installation-by-default.md",
+        "docs/adr/0008-the-admin-configures-the-installation-in-the-browser.md",
+        "infra/vps/.env.example",
+        "scripts/deploy-vps.sh"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done"
+    }
+  ]
+}

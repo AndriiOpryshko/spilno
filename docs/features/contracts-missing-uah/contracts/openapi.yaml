@@ -1,0 +1,282 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: contracts-missing-uah"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: finance
+    description: Association finances.
+security:
+  - SessionCookie: []
+paths:
+  /finance/associations/{association_id}/contracts:
+    parameters:
+      - $ref: "#/components/parameters/AssociationId"
+    get:
+      operationId: listContracts
+      tags:
+        - finance
+      summary: List contracts, newest first, one page at a time
+      parameters:
+        - name: limit
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: cursor
+          in: query
+          description: Opaque cursor from a previous page's next_cursor; omit for the first page.
+          schema:
+            type: string
+            minLength: 1
+        - name: uah_equivalent
+          in: query
+          description: >
+            `missing` keeps only the foreign-currency contracts that have no hryvnia equivalent yet (they wait
+            for resolveContractUahEquivalent); a UAH contract never counts as missing. Omit it for every
+            contract.
+          schema:
+            type: string
+            enum:
+              - missing
+          example: missing
+      responses:
+        "200":
+          description: One page of contracts.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContractPage"
+        "403":
+          $ref: "#/components/responses/MemberOrDisabled"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+components:
+  parameters:
+    AssociationId:
+      name: association_id
+      in: path
+      required: true
+      description: The association the resource belongs to.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    ContractPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Contract"
+        next_cursor:
+          type:
+            - string
+            - "null"
+          description: Pass as cursor to get the next page; null on the last page.
+    Contract:
+      type: object
+      required:
+        - id
+        - counterparty
+        - amount_cents
+        - currency
+        - signed_at
+        - ends_at
+        - amount_period
+        - uah_equivalent
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        counterparty:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+        currency:
+          $ref: "#/components/schemas/Currency"
+        signed_at:
+          type: string
+          format: date
+        ends_at:
+          type:
+            - string
+            - "null"
+          format: date
+        amount_period:
+          $ref: "#/components/schemas/AmountPeriod"
+        uah_equivalent:
+          description: Null for a UAH contract and while the rate has not been read (AC-03, AC-04).
+          oneOf:
+            - $ref: "#/components/schemas/UahEquivalent"
+            - type: "null"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Currency:
+      description: Existing repo schema (finance), reused as slot_values.currency / registry_entries.currency.
+      type: string
+      enum:
+        - UAH
+        - EUR
+        - USD
+    AmountPeriod:
+      description: Whether amount_cents is the whole contract's value or what is paid every month.
+      type: string
+      enum:
+        - one_off
+        - month
+    UahEquivalent:
+      description: The гривневий еквівалент of a foreign-currency contract and the rate it came from (AC-09).
+      type: object
+      required:
+        - amount_kopiyky
+        - rate
+        - rate_date
+        - source
+      properties:
+        amount_kopiyky:
+          type: integer
+          format: int64
+          description: amount_cents × rate, rounded half up to the kopiyka.
+        rate:
+          type: string
+          pattern: ^\d+(\.\d{1,6})?$
+          description: The офіційний курс as published, hryvnias per one unit of the contract's currency; a decimal
+            string, never a float.
+        rate_date:
+          type: string
+          format: date
+          description: The дата курсу; always the contract's signed_at.
+        source:
+          type: string
+          enum:
+            - NBU
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+  responses:
+    MemberOrDisabled:
+      description: >
+        `identity.not_current_member` — not on this association's roster today (same body for a missing
+
+        association, AC-07); `identity.association_disabled` — a member of a вимкнене ОСББ on any operation
+
+        outside the registry reads and the signed-copy download (ADR-0007; AC-21, AC-25). Membership is
+        checked first.
+
+        `identity.board_only` — a write (or `startStorageConnection`) by a ревізор, or by the admin who is not
+        on the
+
+        board; the admin may still add and change roster entries, connect the storage, save the protocol
+        settings and
+
+        correct the association's name, code and address.
+
+        With `SPILNO_HOSTED=true` the оператор role is not asked here: an оператор off the roster gets
+
+        `identity.not_current_member` like anyone, an оператор on the roster is a member and nothing more
+        (AC-16b,
+
+        ADR-0009). Otherwise the оператор is the installation's admin, who is never
+        `identity.not_current_member` in
+
+        its association (repo ADR 0007).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            not_current_member:
+              $ref: "#/components/examples/NotCurrentMember"
+            association_disabled:
+              $ref: "#/components/examples/AssociationDisabled"
+            board_only:
+              $ref: "#/components/examples/BoardOnly"
+    UnprocessableEntity:
+      description: Request failed validation.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  examples:
+    NotCurrentMember:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.not_current_member
+        detail: Доступ мають лише чинні члени правління
+    AssociationDisabled:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.association_disabled
+        detail: "Доступ призупинено: спір щодо складу правління"
+    BoardOnly:
+      value:
+        type: about:blank
+        title: Forbidden
+        status: 403
+        code: identity.board_only
+        detail: Only the board may change this.
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

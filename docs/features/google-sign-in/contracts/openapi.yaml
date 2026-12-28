@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: "Spilno API delta: google-sign-in"
+  version: 0.1.0
+  description: "Retrospective delta: the operations of this feature, cut from services/core/api/openapi.yaml,
+    which stays the source of truth."
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: identity
+    description: Sign-in, sessions and the current principal.
+security:
+  - SessionCookie: []
+paths:
+  /identity/sign-in:
+    get:
+      operationId: startSignIn
+      tags:
+        - identity
+      summary: Redirect to the identity provider (OIDC authorization code + PKCE)
+      description: >
+        ADR-0003. Public. The server keeps no pending state: the PKCE verifier and the state are sealed into
+        the
+
+        short-lived `spilno_signin` cookie (HttpOnly, Secure, SameSite=Lax, scoped to the callback address)
+
+        that the 302 sets and the callback reads.
+      security: []
+      parameters:
+        - name: as
+          in: query
+          description: Development sign-in only, the address to sign in as; every real provider ignores it.
+          schema:
+            type: string
+            format: email
+            maxLength: 320
+          example: member@example.test
+      responses:
+        "302":
+          description: Redirect to the provider's authorization endpoint; the sealed pending sign-in is set as a cookie.
+          headers:
+            Set-Cookie:
+              description: The sealed pending sign-in, `spilno_signin`; HttpOnly, Secure, SameSite=Lax, scoped to the
+                callback address.
+              schema:
+                type: string
+              example: spilno_signin=<sealed>; Path=/api/identity/sign-in/callback; Max-Age=600; HttpOnly; Secure;
+                SameSite=Lax
+            Location:
+              schema:
+                type: string
+                format: uri
+              example: https://accounts.example.test/o/oauth2/auth?client_id=test-client&state=test-state
+  /identity/sign-in/callback:
+    get:
+      operationId: completeSignIn
+      tags:
+        - identity
+      summary: Finish sign-in, create the session and redirect to the SPA
+      description: >
+        ADR-0003, ADR-0004. Public. An installation of one association admits its admin and the addresses on
+        its
+
+        current roster; anyone else is redirected to `/no-access` with no session. A hosted installation
+        admits
+
+        the оператор alone (every verified address with the development sign-in). The associations of the
+        person
+
+        come from `listMemberships`. The `state` must match the pending
+
+        sign-in sealed in the `spilno_signin` cookie that `startSignIn` set; the callback clears that cookie.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: <authorization-code>
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          example: <state>
+      responses:
+        "302":
+          description: >
+            Session created; redirect to the SPA root. A person the installation does not admit is redirected
+            to
+
+            `/no-access`: only the pending cookie is cleared, no session is set.
+          headers:
+            Location:
+              schema:
+                type: string
+              example: /
+            Set-Cookie:
+              description: |
+                The HttpOnly, Secure, SameSite=Lax session cookie; a second `Set-Cookie` clears the pending
+                `spilno_signin` cookie.
+              schema:
+                type: string
+              example: spilno_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax
+        "401":
+          description: The `spilno_signin` cookie is missing or was set for another sign-in, or the state is unknown,
+            expired or replayed — start sign-in again.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                session_required:
+                  $ref: "#/components/examples/SessionRequired"
+  /identity/sign-in/password:
+    post:
+      operationId: signInWithPassword
+      tags:
+        - identity
+      summary: Sign the оператор in with the configured password (repo ADR 0005)
+      description: |
+        Public. A temporary replacement for the OIDC provider on a server that has none: the one login and
+        password come from the server's configuration. A wrong login and a wrong password answer the same 401.
+        `501` when password sign-in is not configured.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordSignInRequest"
+      responses:
+        "204":
+          description: Session created.
+          headers:
+            Set-Cookie:
+              description: The session cookie; HttpOnly, Secure, SameSite=Lax.
+              schema:
+                type: string
+              example: spilno_session=<token>; Path=/; HttpOnly; Secure; SameSite=Lax
+        "401":
+          description: The login or the password is wrong.
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+              examples:
+                session_required:
+                  $ref: "#/components/examples/SessionRequired"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /identity/session:
+    get:
+      operationId: getSession
+      tags:
+        - identity
+      summary: The signed-in person; associations come from listMemberships (ADR-0004)
+      description: Changed repo operation — a person off every roster now has a session (AC-05), so the principal no
+        longer carries one association.
+      x-problem-types:
+        "401":
+          - identity.session_required
+      responses:
+        "200":
+          description: The current principal.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Principal"
+              examples:
+                principal:
+                  $ref: "#/components/examples/Principal"
+        "401":
+          $ref: "#/components/responses/SessionRequired"
+components:
+  schemas:
+    Problem:
+      description: >
+        RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
+
+        `<context>.<error_name>`; it is set by a context and absent on a 422 from the shared request
+        validator.
+
+        Delta to the repo schema: adds `code`.
+      type: object
+      required:
+        - type
+        - title
+        - status
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        code:
+          type: string
+          pattern: ^[a-z]+\.[a-z_]+$
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required:
+        - pointer
+        - detail
+      properties:
+        pointer:
+          type: string
+        detail:
+          type: string
+    PasswordSignInRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - login
+        - password
+      properties:
+        login:
+          type: string
+          minLength: 1
+          maxLength: 320
+          example: operator@example.test
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 200
+    Principal:
+      description: Changed — the signed-in person only; associations from listMemberships (ADR-0004). `is_operator`
+        = the session address equals the configured оператор (ADR-0001); the same person may also have
+        memberships. With `SPILNO_HOSTED=true` neither grant widens the other (ADR-0009); otherwise
+        `is_operator` marks the installation's admin, who reads its association and manages the roster, the
+        storage, the association's data and the protocol settings without a roster entry (repo ADR 0007,
+        0008).
+      type: object
+      additionalProperties: false
+      required:
+        - account_id
+        - email
+        - is_operator
+        - hosted
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          maxLength: 320
+        is_operator:
+          type: boolean
+        hosted:
+          description: The installation serves many associations; false = one, run by the association itself.
+          type: boolean
+  examples:
+    SessionRequired:
+      value:
+        type: about:blank
+        title: Unauthorized
+        status: 401
+        code: identity.session_required
+        detail: Увійдіть
+        щоб продовжити: null
+    Principal:
+      value:
+        account_id: 00000000-0000-7000-8000-00000000a001
+        email: user-1@example.test
+        is_operator: false
+  responses:
+    ValidationFailed:
+      description: Request failed validation; every broken field named in `errors`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Validation failed
+            status: 422
+            errors:
+              - pointer: /protocol_revision
+                detail: property "protocol_revision" is missing
+    SessionRequired:
+      description: No valid session (`identity.session_required`).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          examples:
+            session_required:
+              $ref: "#/components/examples/SessionRequired"
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: spilno_session
+      description: Server-side session (ADR-0003); HttpOnly, Secure, SameSite=Lax.

@@ -39,7 +39,7 @@ import { useRefreshLayouts } from './layout-writes';
 import { fromStart, read } from './template-form';
 import { FactsConfirm, typedFacts } from './typed-facts';
 import { useCaret } from './use-caret';
-import { reasonsOf, useSamplePreview } from './use-sample-preview';
+import { reasonsOf, splitView, useSamplePreview } from './use-sample-preview';
 
 const t = uk.fromExample;
 const parts = ['report', 'motion', 'decision'] as const;
@@ -704,7 +704,7 @@ function Answer({
         <TabsTrigger value="text">{uk.protocolLayouts.text}</TabsTrigger>
         <TabsTrigger value="preview">{uk.protocolLayouts.preview}</TabsTrigger>
       </TabsList>
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className={splitView}>
         <TabsContent value="text" forceMount className="grid min-w-0 gap-4 max-lg:data-[state=inactive]:hidden">
           {newFacts.length > 0 && <InlineAlert title={t.newFacts}>{newFacts.join(' · ')}</InlineAlert>}
           <fieldset disabled={busy} className="grid min-w-0 gap-4">

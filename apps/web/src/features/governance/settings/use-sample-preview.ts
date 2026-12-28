@@ -12,6 +12,10 @@ import type { ProblemError } from '../upload-refusal';
 // A preview is made once the typing has paused this long, so that it does not flood the API.
 const pause = 1000;
 
+// The texts beside the pages: from lg it breaks out of the settings column, an A4 page is unreadable in half of it.
+// Margins, not a width: a width would stretch the grid tracks around it. The column is centred, so 50% is its middle.
+export const splitView = 'grid items-start gap-6 lg:mx-[calc(50%-min(40rem,50vw-1.5rem))] lg:grid-cols-2';
+
 // Every broken rule of a layout's text, in our words.
 export function reasonsOf(error: unknown) {
   const t = uk.protocolLayouts;

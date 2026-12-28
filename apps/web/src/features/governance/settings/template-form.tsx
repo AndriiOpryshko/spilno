@@ -29,7 +29,7 @@ import { useWide } from '../use-wide';
 import { OriginalFile } from './original-file';
 import { FactsConfirm, typedFacts } from './typed-facts';
 import { useCaret } from './use-caret';
-import { useSamplePreview } from './use-sample-preview';
+import { splitView, useSamplePreview } from './use-sample-preview';
 
 const t = uk.decisionTemplates;
 const tabs = uk.protocolLayouts;
@@ -271,7 +271,7 @@ export function TemplateForm({
           <TabsTrigger value="text">{tabs.text}</TabsTrigger>
           <TabsTrigger value="preview">{tabs.preview}</TabsTrigger>
         </TabsList>
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className={splitView}>
           <TabsContent value="text" forceMount className="grid min-w-0 gap-4 max-lg:data-[state=inactive]:hidden">
             {!readOnly && <RequiredNote />}
             {/* Off while saving: the form closes on success, and nothing typed meanwhile may be lost with it. */}

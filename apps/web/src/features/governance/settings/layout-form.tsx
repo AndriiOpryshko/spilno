@@ -23,7 +23,7 @@ import { useRefreshLayouts } from './layout-writes';
 import { OriginalFile } from './original-file';
 import { FactsConfirm, typedFacts } from './typed-facts';
 import { useCaret } from './use-caret';
-import { reasonsOf, useSamplePreview } from './use-sample-preview';
+import { reasonsOf, splitView, useSamplePreview } from './use-sample-preview';
 
 const t = uk.protocolLayouts;
 
@@ -168,7 +168,7 @@ export function LayoutForm({
           <TabsTrigger value="text">{t.text}</TabsTrigger>
           <TabsTrigger value="preview">{t.preview}</TabsTrigger>
         </TabsList>
-        <div className="grid items-start gap-6 lg:grid-cols-2">
+        <div className={splitView}>
           <TabsContent value="text" forceMount className="grid min-w-0 gap-4 max-lg:data-[state=inactive]:hidden">
             {!readOnly && <RequiredNote />}
             {/* Off while saving: the form closes on success, and nothing typed meanwhile may be lost with it. */}

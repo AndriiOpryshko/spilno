@@ -731,6 +731,10 @@ func TestProposalRefinement(t *testing.T) {
 		request.Rounds[0].Change != "додай строк" || request.Rounds[0].Answers[0].Question != question {
 		t.Errorf("request = %+v", request)
 	}
+	// spilno writes the opening of a report itself, so the model is not given it back.
+	if r := request.Earlier.Questions[0].Report; len(r) == 0 || r[0].Kind != domain.PieceText || strings.HasPrefix(r[0].Text, "Доповідач") {
+		t.Errorf("the earlier report = %+v", r)
+	}
 	for _, piece := range request.Earlier.Questions[0].Decision {
 		if piece.Document != "" && piece.Document != "D1" {
 			t.Errorf("the earlier proposal leaves with %q", piece.Document)
@@ -927,7 +931,7 @@ func TestApplyProposal(t *testing.T) {
 			}
 		}
 	}
-	if got.Items[2].Documents[0].ID == old.Documents[1].ID || len(got.Items[2].Motion) != 2 || got.Items[2].Motion[0]["computed"] == nil {
+	if got.Items[2].Documents[0].ID == old.Documents[1].ID || len(got.Items[2].Motion) != 3 || got.Items[2].Motion[0]["computed"] == nil || got.Items[2].Motion[1]["text"] != " " {
 		t.Errorf("second = %+v", got.Items[2])
 	}
 	var n int
@@ -1095,4 +1099,91 @@ func sumPiece(documents ...string) domain.Piece {
 		p.Terms = append(p.Terms, domain.PieceTerm{Document: d, Field: "total", Sign: "plus"})
 	}
 	return p
+}
+
+// shares are the shares of the sums of the decision, as «part/whole».
+func shares(p proposalDoc) []string {
+	var out []string
+	for _, f := range p.Questions[0].Fragments {
+		if c, ok := f["computed"].(map[string]any); ok {
+			if s, ok := c["share"].(map[string]any); ok {
+				out = append(out, fmt.Sprintf("%v/%v", s["part"], s["whole"]))
+			}
+		}
+	}
+	return out
+}
+
+// AC-91, AC-97: a refinement keeps the template of the refined proposal, unless the person picks another.
+func TestRefinementKeepsTheTemplate(t *testing.T) {
+	e := newPageEnv(t)
+	doc := e.confirmedDocument(t, "a.pdf", 100000)
+	p := e.itemWith(t, doc.ID)
+	bare := proposed(t, e.propose(t, p, 0, nil)) // no template yet
+
+	quarter := e.template(t, "Чверть", "Перший.", true)
+	basis := e.libAdd(t, "pidstava-2.pdf", "")
+	libOK(t, e.libSave(t, basis.ID, 0, map[string]any{"number": "13", "document_date": "2026-03-02"}), 200)
+	got := e.createTemplate(t, "head", e.a, map[string]any{
+		"name": "Половина", "context": "Другий.", "share_part": 3, "share_whole": 6, "basis_document_id": basis.ID,
+	})
+	if got.status != http.StatusCreated {
+		t.Fatalf("template: %d %s", got.status, got.body)
+	}
+	half := decodeCase[templateDoc](t, got).ID
+
+	// With neither a template nor a share all go.
+	proposed(t, e.propose(t, p, 0, refine(bare.ID, "коротше")))
+	if r := e.writer.last(t); len(r.Templates) != 2 {
+		t.Errorf("neither: templates sent = %+v", r.Templates)
+	}
+
+	first := proposed(t, e.propose(t, p, 0, map[string]any{"template_id": half}))
+	if !slices.Equal(shares(first), []string{"3/6"}) {
+		t.Fatalf("first = %+v", first.Questions[0].Fragments)
+	}
+	kept := func(name string, got proposalDoc, template, share, label string) {
+		t.Helper()
+		r := e.writer.last(t)
+		if len(r.Templates) != 1 || r.Earlier == nil || r.Earlier.Template != label {
+			t.Errorf("%s: sent %+v, earlier %+v", name, r.Templates, r.Earlier)
+		}
+		if got.Template == nil || *got.Template != template || !slices.Equal(shares(got), []string{share}) {
+			t.Errorf("%s: template %v, shares %v", name, got.Template, shares(got))
+		}
+	}
+	second := proposed(t, e.propose(t, p, 0, refine(first.ID, "коротше")))
+	kept("kept", second, half, "3/6", "T1")
+
+	// Picked: the other one, which the refined proposal did not use.
+	third := proposed(t, e.propose(t, p, 0, map[string]any{
+		"template_id": quarter, "refine": refine(second.ID, "за іншим")["refine"],
+	}))
+	if r := e.writer.last(t); len(r.Templates) != 1 || r.Templates[0].Template.Name != "Чверть" || r.Earlier.Template != "" {
+		t.Errorf("picked: sent %+v, earlier %q", r.Templates, r.Earlier.Template)
+	}
+	if third.Template == nil || *third.Template != quarter {
+		t.Errorf("picked: template %v", third.Template)
+	}
+
+	// Deleted: none is sent, and the share is «___» with a remark instead of another building's.
+	fourth := proposed(t, e.propose(t, p, 0, map[string]any{"template_id": half}))
+	for _, x := range e.templates(t, "head", e.a) {
+		if x.ID == half {
+			if r := e.deleteTemplate(t, "head", x); r.status != http.StatusNoContent {
+				t.Fatalf("delete: %d %s", r.status, r.body)
+			}
+		}
+	}
+	got5 := proposed(t, e.propose(t, p, 0, refine(fourth.ID, "коротше")))
+	bad := slices.ContainsFunc(got5.Questions[0].Remarks, func(r struct {
+		Part string  `json:"part"`
+		Kind string  `json:"kind"`
+		Text *string `json:"text"`
+	}) bool {
+		return r.Kind == "bad_reference"
+	})
+	if r := e.writer.last(t); len(r.Templates) != 0 || got5.Template != nil || len(shares(got5)) != 0 || !bad {
+		t.Errorf("deleted: sent %+v, proposal %+v", r.Templates, got5)
+	}
 }

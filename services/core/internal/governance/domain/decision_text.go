@@ -59,6 +59,11 @@ func ParseTexts(report, motion, decision json.RawMessage) (out Texts, err error)
 	return out, err
 }
 
+// isSum reports whether the fragment is money: a sum of cards or one of their sums.
+func (f Fragment) isSum() bool {
+	return f.Computed != nil || f.Document != "" && (f.Field == FieldNet || f.Field == FieldVAT || f.Field == FieldTotal)
+}
+
 // isValue reports whether spilno puts something in the fragment's place.
 func (f Fragment) isValue() bool {
 	return f.Slot != "" || f.Meeting != "" || f.Document != "" || f.Computed != nil || f.Share != nil

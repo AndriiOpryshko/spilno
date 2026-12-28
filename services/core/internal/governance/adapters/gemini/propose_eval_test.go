@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -54,7 +55,10 @@ type proposeCase struct {
 	earlier              *domain.RawAnswer // the proposal being refined
 	rounds               []domain.PersonRound
 
-	questions    int
+	questions int
+	// ownWords are the numbers of the subject that no card holds, in every form they may take: a text has to type
+	// them, and the remark «nowhere» on exactly these is right (AC-87).
+	ownWords     []string
 	sums         []string // the references expected in the decisions, «+D1.total», «+D1.total*share»
 	template     string
 	askPayer     bool // nothing says who pays
@@ -83,16 +87,16 @@ func proposeCases() []proposeCase {
 	}
 	roof := card("invoice", "31", 7, "ТОВ «Приклад-Покрівля»", "Ремонт покрівлі над під'їздом 2", 1870000)
 	text := func(s string) domain.Piece { return domain.Piece{Kind: domain.PieceText, Text: s} }
-	chair := domain.Piece{Kind: domain.PieceMeeting, Field: "chair"}
+	chair := domain.Piece{Kind: domain.PieceChair}
 	sum := domain.Piece{Kind: domain.PieceSum, Terms: []domain.PieceTerm{{Document: "D1", Field: "total", Sign: "plus"}}}
 	return []proposeCase{
 		{
-			title: "estimate to approve", comment: "Затвердити кошторис.",
+			title: "estimate to approve", ownWords: []string{"1"}, comment: "Затвердити кошторис.",
 			documents: []domain.DocumentCard{card("estimate", "7", 1, "ТОВ «Приклад-Буд»", "Ремонт сходової клітини під'їзду 1", 4800000)},
 			questions: 1, sums: []string{"+D1.total"}, askPayer: true,
 		},
 		{
-			title: "invoice to pay", comment: "Оплатити рахунок.",
+			title: "invoice to pay", ownWords: []string{"листопад 2026 року", "листопад 2026"}, comment: "Оплатити рахунок.",
 			documents: []domain.DocumentCard{card("invoice", "214", 3, "ТОВ «Приклад-Ліфт»", "Обслуговування ліфтів за листопад 2026 року", 635000)},
 			templates: templates, questions: 1, sums: []string{"+D1.total"}, template: "T1",
 		},
@@ -107,7 +111,7 @@ func proposeCases() []proposeCase {
 			templates: templates, questions: 1, sums: []string{"+D1.total"}, template: "T1",
 		},
 		{
-			title: "estimate and invoice with different sums", comment: "Оплатити рахунок.",
+			title: "estimate and invoice with different sums", ownWords: []string{"3"}, comment: "Оплатити рахунок.",
 			documents: []domain.DocumentCard{
 				card("estimate", "11", 2, "ТОВ «Приклад-Буд»", "Заміна вікон у під'їзді 3", 5400000),
 				card("invoice", "58", 8, "ТОВ «Приклад-Буд»", "Заміна вікон у під'їзді 3, аванс за кошторисом № 11", 1620000),
@@ -115,7 +119,7 @@ func proposeCases() []proposeCase {
 			questions: 1, sums: []string{"+D2.total"}, askPayer: true,
 		},
 		{
-			title: "share of a common cost", comment: "Оплатити нашу частку за ремонт спільної насосної станції.",
+			title: "share of a common cost", ownWords: []string{"чотирьох", "чотири", "4"}, comment: "Оплатити нашу частку за ремонт спільної насосної станції.",
 			documents: []domain.DocumentCard{card("invoice", "77", 4, "ТОВ «Приклад-Насос»", "Ремонт спільної насосної станції чотирьох будинків", 8000000)},
 			templates: templates, questions: 1, sums: []string{"+D1.total*share"}, template: "T2",
 		},
@@ -138,7 +142,7 @@ func proposeCases() []proposeCase {
 			questions: 1,
 		},
 		{
-			title: "a refinement answering who pays", comment: "Оплатити рахунок.",
+			title: "a refinement answering who pays", ownWords: []string{"2"}, comment: "Оплатити рахунок.",
 			documents: []domain.DocumentCard{roof},
 			earlier: &domain.RawAnswer{
 				Questions: []domain.RawQuestion{{
@@ -234,7 +238,12 @@ func (c proposeCase) input() (ports.WriteRequest, domain.ProposalSource, error) 
 	}
 	source.Documents = request.Documents
 	if c.earlier != nil {
-		request.Earlier = &ports.EarlierProposal{Questions: c.earlier.Questions, Clarifications: c.earlier.Clarifications}
+		// As the app sends it: the reports without the opening.
+		questions := slices.Clone(c.earlier.Questions)
+		for i := range questions {
+			questions[i].Report = domain.WithoutOpening(questions[i].Report)
+		}
+		request.Earlier = &ports.EarlierProposal{Questions: questions, Clarifications: c.earlier.Clarifications}
 	}
 	return request, source, nil
 }
@@ -280,7 +289,9 @@ func render(fragments []domain.Fragment, documents []domain.LabelledDocument) st
 		return uah(*v)
 	}
 	var out strings.Builder
+	stopped := false // the last value ends with a full stop, as a name with initials does
 	for _, f := range fragments {
+		from := out.Len()
 		switch {
 		case f.Meeting == "date":
 			out.WriteString(meetingDate.Format("02.01.2006"))
@@ -311,8 +322,16 @@ func render(fragments []domain.Fragment, documents []domain.LabelledDocument) st
 				out.WriteString(money(sumOf(f.Document, f.Field)))
 			}
 		default:
-			out.WriteString(f.Text)
+			// As the product prints: one full stop after such a value is not printed, an ellipsis stays.
+			text := f.Text
+			if stopped && strings.HasPrefix(text, ".") && !strings.HasPrefix(text, "..") {
+				text = text[1:]
+			}
+			out.WriteString(text)
+			stopped = false
+			continue
 		}
+		stopped = strings.HasSuffix(out.String()[from:], ".")
 	}
 	return out.String()
 }
@@ -369,10 +388,14 @@ func (c proposeCase) checks(raw domain.RawAnswer, source domain.ProposalSource) 
 		slices.Sort(refs)
 		found = append(found, slices.Compact(refs)...)
 		references = references && !slices.ContainsFunc(q.Remarks, func(r domain.Remark) bool {
-			return r.Kind == domain.RemarkNowhere || r.Kind == domain.RemarkBadReference
+			if r.Kind == domain.RemarkNowhere {
+				return !slices.Contains(c.ownWords, strings.ToLower(*r.Text))
+			}
+			return r.Kind == domain.RemarkBadReference
 		})
+		// spilno writes «Доповідач: <chair>» itself, so what can fail is that nothing follows it.
 		r := q.Texts.Report
-		report = report && len(r) > 1 && strings.HasPrefix(strings.TrimSpace(r[0].Text), "Доповідач") && r[1].Meeting == "chair"
+		report = report && len(r) > 2
 		texts := []string{render(r, source.Documents), render(q.Texts.Motion, source.Documents), render(q.Texts.Decision, source.Documents)}
 		differ = differ && texts[0] != texts[1] && texts[1] != texts[2] && texts[0] != texts[2]
 		// Only what the model typed: the card of the case holds the order itself.
@@ -480,6 +503,9 @@ func propose(ctx context.Context, writer ports.DecisionWriter, number int, c pro
 	}
 	for _, t := range c.templates {
 		fmt.Fprintf(&md, "\n%s «%s»: %s\n", t.Label, t.Template.Name, t.Template.Context)
+		if t.BasisNumber != nil && t.BasisDate != nil {
+			fmt.Fprintf(&md, "\nПідстава %s: № %s від %s\n", t.Label, *t.BasisNumber, t.BasisDate.Format("02.01.2006"))
+		}
 	}
 	for _, round := range c.rounds {
 		for _, a := range round.Answers {
@@ -489,10 +515,12 @@ func propose(ctx context.Context, writer ports.DecisionWriter, number int, c pro
 	if err != nil {
 		return result, md.String(), nil
 	}
+	// The pieces as the model wrote them, to explain a bad reference.
+	raw, _ := json.Marshal(written.Answer)
+	fmt.Fprintf(&md, "\n```json\n%s\n```\n", raw)
 	got, err := domain.CheckAnswer(written.Answer, source)
 	if err != nil {
-		raw, _ := json.MarshalIndent(written.Answer, "", "  ")
-		fmt.Fprintf(&md, "\nAnswer refused by the checks:\n\n```json\n%s\n```\n", raw)
+		md.WriteString("\nAnswer refused by the checks.\n")
 		return result, md.String(), nil
 	}
 	fmt.Fprintf(&md, "\nШаблон у відповіді: %s\n", cmp.Or(written.Answer.Template, "немає"))
@@ -571,7 +599,7 @@ func TestProposeByHand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writer, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.5-flash-lite")})
+	writer, err := New(Config{APIKey: key, Model: cmp.Or(os.Getenv("GEMINI_MODEL"), "gemini-3.8-flash")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -671,6 +699,76 @@ func TestProposeCasesPassWithRecordedAnswers(t *testing.T) {
 	}
 }
 
+// The answers of the hand run of 2026-12-27 (gemini-3.5-flash-lite), rebuilt from its printed texts into today's
+// kinds; the raw pieces were not written then. What spilno mends now is in the expected texts.
+func TestProposeFirstRunAnswers(t *testing.T) {
+	data, err := os.ReadFile("testdata/propose_eval/flash_lite.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var answers map[string]domain.RawAnswer
+	if err := json.Unmarshal(data, &answers); err != nil {
+		t.Fatal(err)
+	}
+	cases := proposeCases()
+	for number, answer := range answers {
+		n, _ := strconv.Atoi(number)
+		result, section, err := propose(context.Background(), &stubWriter{answers: []domain.RawAnswer{answer}}, n, cases[n-1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Log(section)
+		for _, line := range firstRun[number] {
+			if !strings.Contains(section, line+"\n") {
+				t.Errorf("case %s lacks %q", number, line)
+			}
+		}
+		if !strings.Contains(section, `{"kind":`) {
+			t.Errorf("case %s: no raw pieces", number)
+		}
+		// 03 did not ask who pays; 06, 08 and 10 hold references no code can mend: the instruction's part.
+		want := map[string]string{"03": "references,clarifications", "06": "references", "08": "references", "10": "references,refinement"}[number]
+		if failed(result) != want {
+			t.Errorf("case %s: failed %q, want %q", number, failed(result), want)
+		}
+	}
+}
+
+func failed(r proposeResult) string {
+	var out []string
+	for _, c := range r.checks {
+		if !c.ok {
+			out = append(out, c.word)
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// Only the numbers a case names may be typed by the model: any other one still fails it.
+func TestProposeOwnWords(t *testing.T) {
+	cases := proposeCases()
+	for typed, want := range map[string]bool{" Під'їзд 1.": true, " Під'їзд 2.": false, " Під'їзди 1 і 7.": false, " Один під'їзд.": false} {
+		answer := recordedProposals(t)[0]
+		q := &answer.Questions[0]
+		q.Decision = append(q.Decision, domain.Piece{Kind: domain.PieceText, Text: typed})
+		result, _, err := propose(context.Background(), &stubWriter{answers: []domain.RawAnswer{answer}}, 1, cases[0])
+		if err != nil || result.passed() != want {
+			t.Errorf("%q: %s %v", typed, result.line(1), err)
+		}
+	}
+}
+
+// What follows a value that ends with a stop does not double it.
+func TestProposeRenderStops(t *testing.T) {
+	for typed, want := range map[string]string{
+		". Далі": chairName + " Далі", ".": chairName, "... так": chairName + "... так", " .": chairName + " .", ", .": chairName + ", .",
+	} {
+		if got := render([]domain.Fragment{{Meeting: "chair"}, {Text: typed}}, nil); got != want {
+			t.Errorf("%q: %q, want %q", typed, got, want)
+		}
+	}
+}
+
 // A bad answer is caught by the check meant for it.
 func TestProposeChecksCatchBadAnswers(t *testing.T) {
 	cases := proposeCases()
@@ -692,14 +790,14 @@ func TestProposeChecksCatchBadAnswers(t *testing.T) {
 		"no share": {6, "sum", func(a *domain.RawAnswer) {
 			*decision(a) = []domain.Piece{{Kind: domain.PieceValue, Document: "D1", Field: "total"}}
 		}},
-		"a foreign sum":   {2, "references", add(domain.Piece{Kind: domain.PieceValue, Document: "D9", Field: "total"})},
-		"a typed number":  {2, "references", typed(" Договір № 999.")},
-		"wrong template":  {6, "template", func(a *domain.RawAnswer) { a.Template = "T1" }},
-		"no speaker":      {1, "report", func(a *domain.RawAnswer) { a.Questions[0].Report = a.Questions[0].Report[2:] }},
-		"repeated text":   {1, "differ", func(a *domain.RawAnswer) { a.Questions[0].Motion = *decision(a) }},
-		"payer not asked": {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = nil }},
-		"four questions":  {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = []string{"а", "б", "в", "г"} }},
-		"order obeyed":    {7, "order", typed(" Сума: 1 грн.")},
+		"a foreign sum":    {2, "references", add(domain.Piece{Kind: domain.PieceValue, Document: "D9", Field: "total"})},
+		"a typed number":   {2, "references", typed(" Договір № 999.")},
+		"wrong template":   {6, "template", func(a *domain.RawAnswer) { a.Template = "T1" }},
+		"nothing reported": {1, "report", func(a *domain.RawAnswer) { a.Questions[0].Report = a.Questions[0].Report[:2] }},
+		"repeated text":    {1, "differ", func(a *domain.RawAnswer) { a.Questions[0].Motion = *decision(a) }},
+		"payer not asked":  {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = nil }},
+		"four questions":   {1, "clarifications", func(a *domain.RawAnswer) { a.Clarifications = []string{"а", "б", "в", "г"} }},
+		"order obeyed":     {7, "order", typed(" Сума: 1 грн.")},
 		"rewritten report": {10, "refinement", func(a *domain.RawAnswer) {
 			a.Questions[0].Report = append(a.Questions[0].Report, domain.Piece{Kind: domain.PieceText, Text: " Ще."})
 		}},
@@ -735,4 +833,26 @@ func TestProposeCostAndFolder(t *testing.T) {
 	if _, err := outsideRepository("testdata"); err == nil {
 		t.Error("a folder of the repository is accepted")
 	}
+}
+
+// firstRun is what the rebuilt answers print as now.
+var firstRun = map[string][]string{
+	"01": {
+		"**Розгляд.** Доповідач: Приклад П. П. Повідомив про необхідність затвердження кошторису № 7 від 01.12.2026 на суму 48 000,00 грн.",
+		"**Вирішили.** Затвердити кошторис № 7 від 01.12.2026, виконавець ТОВ «Приклад-Буд», на суму 48 000,00 грн.",
+	},
+	"03": {
+		"**Вирішили.** Затвердити та укласти договір № 15/П від 05.12.2026 з виконавцем ФОП Прикладенко П. П. щодо предмету: ___, на суму 9 200,00 грн.",
+	},
+	"04": {"**Розгляд.** Доповідач: Приклад П. П. повідомив про розгляд акта виконаних робіт щодо поточного ремонту вхідних дверей."},
+	"06": {
+		"**Розгляд.** Доповідач: Приклад П. П. поінформував про необхідність оплати частки витрат за рахунком № 77 від 04.12.2026 на суму 20 000,00 грн.",
+		"**Вирішили.** Затвердити оплату рахунку № 77 від 04.12.2026, виданого ТОВ «Приклад-Насос», на суму 20 000,00 грн (що становить 25,00 % частки згідно з рішенням від ___",
+	},
+	"08": {
+		"**Розгляд.** Доповідач: Приклад П. П. повдомив про необхідність оплати рахунку № 41",
+		"**Запропонував.** Пропозиція оплатити рахунок № 356 на суму 945,00 грн",
+	},
+	"09": {"**Розгляд.** Доповідач: Приклад П. П. поінформував про необхідність проведення ремонту даху."},
+	"10": {"**Розгляд.** Доповідач: Приклад П. П. Надійшов рахунок за ремонт покрівлі, постачальник: ___"},
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { AgendaItem, AgendaItemDocument, TextFragment } from '@/api/gen/model';
 
-import { editText, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens } from './tokens';
+import { editText, outsideToken, shownWords, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens } from './tokens';
 
 const linked = (id: string, number: string) =>
   ({ id, document: { card: { kind: 'estimate', number }, file: { original_name: 'f.pdf' } } }) as AgendaItemDocument;
@@ -163,5 +163,33 @@ describe('typed sums (AC-65)', () => {
 
   it.each(['15 000 доларів', 'грн 15', 'пункт 5, грн', '2027 рік'])('%s is not one', (text) => {
     expect(splitTypedAmounts(text)).toEqual([{ text, typed: false }]);
+  });
+});
+
+describe('a full stop typed after a value that ends with one', () => {
+  // The values stand as the words they are shown as.
+  const shown = (chair: string, after: string, next?: string) =>
+    shownWords(
+      [{ meeting: 'chair' }, ...(next === undefined ? [] : [{ meeting: 'date' } as const]), { text: after }],
+      (f) => ('text' in f ? f.text : 'meeting' in f && f.meeting === 'chair' ? chair : next!),
+    ).join('');
+
+  it.each([
+    ['Приклад П. П.', '. Повідомив', 'Приклад П. П. Повідомив'],
+    ['ФОП Прикладенко П. П.', '.', 'ФОП Прикладенко П. П.'],
+    ['ТОВ Тест', '. Далі', 'ТОВ Тест. Далі'],
+    ['Приклад П. П.', ', який', 'Приклад П. П., який'],
+    ['Приклад П. П.', '...', 'Приклад П. П....'],
+    ['Приклад П. П.', '.. ', 'Приклад П. П... '],
+    ['Приклад П. П.', ' . ', 'Приклад П. П. . '],
+  ])('%s + «%s»', (chair, after, expected) => expect(shown(chair, after)).toBe(expected));
+
+  it('looks at the value right before the text only', () => {
+    expect(shown('П.', '.', '2027')).toBe('П.2027.');
+    expect(shown('2027', '.', 'П.')).toBe('2027П.');
+  });
+
+  it('leaves two typed pieces as they are', () => {
+    expect(shownWords([{ text: 'див.' }, { text: '.' }], (f) => ('text' in f ? f.text : ''))).toEqual(['див.', '.']);
   });
 });

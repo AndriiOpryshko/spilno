@@ -32,7 +32,7 @@ type Config struct {
 	NBURatesMCPURL string
 	// GeminiAPIKey turns document reading on (GEMINI_API_KEY); never log it.
 	GeminiAPIKey string
-	// GeminiModel is the model that reads documents (GEMINI_MODEL).
+	// GeminiModel is the model that reads documents and proposes the texts of an item (GEMINI_MODEL).
 	GeminiModel string
 	// DevReader swaps in a reader that calls no model; off unless SPILNO_DEV_READER=true.
 	DevReader bool
@@ -54,7 +54,7 @@ func Load() Config {
 		WebOrigin:             env("SPILNO_WEB_ORIGIN", "http://localhost:5180"),
 		NBURatesMCPURL:        os.Getenv("NBU_RATES_MCP_URL"),
 		GeminiAPIKey:          os.Getenv("GEMINI_API_KEY"),
-		GeminiModel:           env("GEMINI_MODEL", "gemini-3.5-flash-lite"),
+		GeminiModel:           env("GEMINI_MODEL", "gemini-3.8-flash"),
 		DevReader:             os.Getenv("SPILNO_DEV_READER") == "true",
 	}
 }

@@ -565,7 +565,7 @@ Traceability and deliberate decisions:
 ### AC-85 (US-17) — domain invariant
 **Given** a proposed text
 **When** it holds a sum, number, date, counterparty or its ЄДРПОУ from a document, the meeting date or the головуючий
-**Then** it is a marked value of the card or the meeting, as if a person had inserted it (AC-59–AC-62). A sum may also be computed: cards' sums added or subtracted; spilno computes it from the current cards and shows how. A sum from an unconfirmed card, also inside a computed one, is marked «не підтверджено» and blocks the PDF; a text is proposed all the same. A reference to another document, or to a value the card does not have, is replaced by «___» and reported
+**Then** it is a marked value of the card or the meeting, as if a person had inserted it (AC-59–AC-62). A sum may also be computed: cards' sums added or subtracted; spilno computes it from the current cards and shows how. A computed sum counts each document's money once (its net, its VAT or both); another one is replaced by «___» and reported. The report opens with «Доповідач:» and the головуючий, written by spilno; a currency is not printed twice after a sum. A sum from an unconfirmed card, also inside a computed one, is marked «не підтверджено» and blocks the PDF; a text is proposed all the same. A reference to another document, or to a value the card does not have, is replaced by «___» and reported
 
 ### AC-86 (US-17) — domain invariant
 **Given** a template with the area of the building, the area of all buildings and the document they come from
@@ -574,8 +574,8 @@ Traceability and deliberate decisions:
 
 ### AC-87 (US-17) — domain invariant
 **Given** a proposed text
-**When** a number, sum, date, company name or «без ПДВ» beside a document with ПДВ stands in it as plain text
-**Then** the proposal lists it before it can be taken and says whether it is in the comment, in the template or in neither; the last ones are highlighted. The search goes by form: a name of a person or a wrong word is not recognised, and the screen says that the text has to be read
+**When** a number, sum, date, company name, multiplier, fraction or number symbol, or «без ПДВ» beside a document with ПДВ, stands in it as plain text
+**Then** the proposal lists it before it can be taken and says whether it is in the comment, in the template or in neither; the last ones are highlighted. A number directly beside an inserted sum is in neither, whatever the comment or the template say. The search goes by form: a name of a person or a wrong word is not recognised, and the screen says that the text has to be read
 
 ### AC-88 (US-17) — happy path
 **Given** an item with several documents with different sums
@@ -625,7 +625,7 @@ Traceability and deliberate decisions:
 ### AC-97 (US-17) — happy path
 **Given** a proposal for which the documents, the comment and the template did not say something, or which the person wants different
 **When** it is shown
-**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
+**Then** the unknown place is «___» and up to three short questions stand beside the proposal, each with a field, and one field «Що змінити». Answering is optional: the text can be taken as it is. «Оновити пропозицію» makes a new proposal from the earlier one, the answers and the wish, as often as needed, each time as one request of the limit (AC-92). It keeps the template of the earlier proposal unless the person picks another; a share of a deleted template becomes «___» and is reported. When it fails, the earlier proposal and what was typed stay. A fact from an answer counts as given by the person (AC-87). Nothing of it reaches the protocol without AC-84, and there is no chat history on the screen
 
 ### Deferred to Stage 2
 

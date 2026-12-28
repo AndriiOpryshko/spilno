@@ -5,6 +5,7 @@ import { getDownloadFileUrl } from '@/api/gen/endpoints/governance/governance';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 import { percentText } from '../protocols/computed';
+import { shownWords } from '../protocols/tokens';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 
 const t = uk.registry.signed;
@@ -98,7 +99,7 @@ function AgendaItemCard({ item, protocol }: { item: AgendaItem; protocol: Signed
       {texts.map(([name, fragments]) => (
         <div key={name} className="space-y-1">
           {texts.length > 1 && <h4 className="text-sm font-medium">{name}</h4>}
-          <p className="text-sm leading-6">{fragments.map((fragment) => fragmentText(fragment, item, protocol)).join('')}</p>
+          <p className="text-sm leading-6">{shownWords(fragments, (fragment) => fragmentText(fragment, item, protocol)).join('')}</p>
         </div>
       ))}
       {votes && (

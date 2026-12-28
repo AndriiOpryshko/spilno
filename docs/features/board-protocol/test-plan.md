@@ -143,7 +143,7 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-116 domain invariant | a new date; the board differs on it; a text inserts the date; a date typed by hand | integration + unit on the file + component | a new PDF with the new date in the heading and the inserted places; board, head, typed text and `frozen` unchanged; warnings only where they apply |
 | AC-117 happy path | numbers out of date order, ties, a signed protocol among them | integration + component | numbers follow the dates from the start value and skip the signed one; all PDFs renewed |
 | AC-118 error | something changes between the list and the accept; a failure in the middle | integration | `renumbering_changed` with nothing changed |
-| AC-100–AC-103, AC-115, AC-31 | preview, vote, finish, number changed, return, second preview, finish | e2e-through-UI | the second vote is empty |
+| AC-100–AC-103, AC-115–AC-117, AC-31 | preview, vote, finish, number changed, date changed with its warnings, return, second preview, finish; two protocols numbered against their dates are renumbered | e2e-through-UI (`apps/web/e2e/protocol-draft.spec.ts`) | the second vote is empty; the released number is given again; the renumbered PDFs are new and the old ones void |
 
 Quality is checked apart, by hand, on invented cases with the owner's permission (ADR-0023).
 

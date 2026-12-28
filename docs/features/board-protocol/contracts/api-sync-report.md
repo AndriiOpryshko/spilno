@@ -252,3 +252,16 @@ answers only `items` and `next_cursor`. A field leaves a response in place, with
 for it, and the SPA of this repo is the client. `ProtocolSummary.number` and `Protocol.number` are `null` for state
 `withdrawn` in `listProtocols` and `getProtocol`; `protocols.number` is not changed. The «Статус» filter uses the existing
 `state` parameter of `listProtocols`. No new operation, schema, code, column or migration.
+
+## Addendum 2026-12-28 — signed copy, its corrections, both numbers (T29, ADR-0026)
+
+Added by hand, not by a `--reconcile` run. **Not merged into the live spec yet**: it lands with the code of T29.
+
+- New: `correctSignedCopy` (AC-136, AC-137) ← a `protocol_snapshots` row with `replaces_snapshot_id`; code `governance.signed_copy_changed`.
+- Changed: `SignedProtocol` returns what was printed (`association`, `board`, `chair_member_id`, `items` as plain text) and `versions`
+  instead of `meeting`, `agenda_items`, `meeting_facts`, `locked_by_member_id` and `locked_at` ← the snapshot payload. No
+  protocol was ever signed, and the SPA of this repo is the client.
+- Changed: `paper_number` in `SignedProtocol`, `RegistryDecision`, `ProtocolSummary` and `ProtocolRenumberingItem` ←
+  `protocol_snapshots.number`; `number` ← `protocols.number` (AC-139). `ProtocolRenumberingItem.signed` (AC-138).
+- `lockProtocolWithSignedCopy` also answers `governance.drive_not_connected`.
+- In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.

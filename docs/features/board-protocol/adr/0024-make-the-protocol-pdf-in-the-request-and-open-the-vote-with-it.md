@@ -74,7 +74,7 @@ Shape:
     nor the number changes, and a чернетка changes its date as before (assumption, 2026-12-28);
   - «Перенумерувати за датами»: a preview list, then the same list accepted. Numbers start at the settings' first
     number, ordered by meeting date, then by when the number was given (last transition to готовий до підпису), then id;
-    signed protocols keep theirs and are skipped (provisional for the signed ones: the owner's answer «ні, відмови не буде» is an open point of [T29](../tasks/T29-lock-with-signed-copy.md); start and order are an assumption, 2026-12-28). A list that differs from the
+    signed protocols are skipped until T29 and renumbered after it ([ADR-0026](./0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md)); start and order are an assumption, 2026-12-28. A list that differs from the
     computed one is refused (`governance.renumbering_changed`). Affected numbers are cleared first, for
     `UNIQUE (association_id, number)`.
 - **One engine for every final PDF** (finish, number, date, renumbering): read and check in a short transaction → lay out

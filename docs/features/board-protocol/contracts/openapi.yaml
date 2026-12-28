@@ -743,9 +743,9 @@ paths:
       summary: What «Перенумерувати за датами» would change (AC-117)
       description: |
         New numbers start at the first number of the settings and follow the meeting date, then the time the number
-        was given (the last transition to готовий до підпису), then the id. Only protocols готовий до підпису are
-        renumbered; a signed one keeps its number and the numbering skips it. Lists only those that would change, in
-        the new order.
+        was given (the last transition to готовий до підпису), then the id. Signed protocols are renumbered too, without
+        a new PDF: `signed` marks them, their paper keeps `paper_number` (AC-138). Lists only those that would change,
+        in the new order.
       responses:
         "200":
           description: The changes; `items` is empty when the numbers already follow the dates.
@@ -761,7 +761,7 @@ paths:
       summary: Apply the accepted renumbering (AC-117, AC-118)
       description: |
         The server computes the list again and applies it only when it equals the accepted one. Numbers, revisions and
-        final PDFs change in one transaction; the old PDFs are void. An empty list equal to an empty computed one
+        final PDFs change in one transaction; the old PDFs are void. A signed protocol gets only the number. An empty list equal to an empty computed one
         answers 200 and changes nothing.
       requestBody:
         required: true
@@ -1192,6 +1192,7 @@ paths:
                     state: ready_for_signing
                     revision: 7
                     number: 14
+                    paper_number: null
                     created_at: "2026-10-27T10:00:00Z"
                     case_titles: ["Гідроізоляція покрівлі, будинок 1"]
                     agenda_subjects: ["Гідроізоляція покрівлі, будинок 1"]
@@ -1792,9 +1793,9 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: |
-            `governance.not_ready_for_signing` — чернетка or готовий до голосування, mark готовий до підпису
-            and print first (AC-40); `governance.draft_revision_conflict` — `print_copy_id` is not the current
-            print copy; `governance.protocol_locked` (AC-17); `governance.transition_not_allowed` (знятий з розгляду).
+            `governance.not_ready_for_signing` — чернетка or готовий до голосування, finish the vote first (AC-40); `governance.draft_revision_conflict` — `print_copy_id` is not the current
+            print copy; `governance.protocol_locked` (AC-17); `governance.transition_not_allowed` (знятий з розгляду);
+            `governance.drive_not_connected`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1803,6 +1804,7 @@ paths:
                 draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
                 protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
                 transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
         "422":
           description: |
             `governance.meeting_facts_missing` — members present or a vote count per item missing, every fact
@@ -1812,6 +1814,61 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
+                meeting_facts_missing: { $ref: "#/components/examples/MeetingFactsMissing" }
+                correction_note_required: { $ref: "#/components/examples/CorrectionNoteRequired" }
+                file_invalid: { $ref: "#/components/examples/FileInvalid" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+  /governance/protocols/{protocol_id}/signed-copy/corrections:
+    parameters:
+      - $ref: "#/components/parameters/ProtocolId"
+    post:
+      operationId: correctSignedCopy
+      tags: [governance]
+      summary: Correct the scan or the meeting facts of a signed protocol, with a reason (AC-136, AC-137, AC-141)
+      description: |
+        Adds a version that replaces `version_id`; the earlier one stays in `versions` (ADR-0026). The text, the PDF, the
+        date and the number on the paper do not change. Without `scan` the scan of the replaced version stays.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: "#/components/schemas/SignedCopyCorrection" }
+            encoding:
+              scan: { contentType: "application/pdf, image/jpeg, image/png" }
+              meeting_facts: { contentType: application/json }
+      responses:
+        "201":
+          description: The signed protocol with the new version.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SignedProtocol" }
+              examples: { signed_protocol: { $ref: "#/components/examples/SignedProtocol" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/NotCurrentMember" }
+        "404":
+          description: No signed protocol with this id in the association.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "409":
+          description: |
+            `governance.signed_copy_changed` — `version_id` is not the current version: read it again;
+            `governance.drive_not_connected`, only when a scan is sent. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                signed_copy_changed: { $ref: "#/components/examples/SignedCopyChanged" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422":
+          description: |
+            `governance.reason_required`; `governance.meeting_facts_missing`, every fact named;
+            `governance.correction_note_required`; `governance.file_invalid`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                reason_required: { $ref: "#/components/examples/ReasonRequired" }
                 meeting_facts_missing: { $ref: "#/components/examples/MeetingFactsMissing" }
                 correction_note_required: { $ref: "#/components/examples/CorrectionNoteRequired" }
                 file_invalid: { $ref: "#/components/examples/FileInvalid" }
@@ -1933,6 +1990,7 @@ paths:
                   - protocol_id: 0192f6a0-0000-7000-8000-000000000e01
                     agenda_item_id: 0192f6a0-0000-7000-8000-000000001001
                     number: 14
+                    paper_number: 14
                     meeting_date: "2026-11-05"
                     subject: Про затвердження договору на гідроізоляцію покрівлі
                     counterparty: ТОВ Тест Покрівля
@@ -2159,14 +2217,16 @@ components:
         errors: [{ pointer: /signers, detail: required }]
     ProtocolNumberTaken:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_number_taken, detail: Цей номер уже має інший протокол }
+    SignedCopyChanged:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.signed_copy_changed, detail: Підписаний скан чи дані вже виправили. Оновіть сторінку }
     RenumberingChanged:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.renumbering_changed, detail: Список змінився. Перевірте його ще раз }
     ProtocolRenumbering:
       value:
         out_of_order: true
         items:
-          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, protocol_revision: 9, meeting_date: "2026-11-05", old_number: 15, new_number: 14 }
-          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e02, protocol_revision: 4, meeting_date: "2026-11-12", old_number: 14, new_number: 15 }
+          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, protocol_revision: 9, meeting_date: "2026-11-05", old_number: 15, new_number: 14, signed: true, paper_number: 15 }
+          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e02, protocol_revision: 4, meeting_date: "2026-11-12", old_number: 14, new_number: 15, signed: false, paper_number: null }
     RegisterStartLocked:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.register_start_locked, detail: "Номер, з якого продовжується реєстр, не змінюється, поки хоч один протокол має номер." }
     RosterEntryInvalid:
@@ -2497,14 +2557,17 @@ components:
     SignedProtocol:
       value:
         protocol_id: 0192f6a0-0000-7000-8000-000000000e01
-        number: 14
+        number: 15
+        paper_number: 14
         meeting_date: "2026-11-05"
-        meeting:
-          id: 0192f6a0-0000-7000-8000-000000000f01
-          held_at: "2026-11-05T16:00:00Z"
-          meeting_date: "2026-11-05"
-          chair_board_member_id: 0192f6a0-0000-7000-8000-000000000b01
-        agenda_items: []
+        association: { name: ОСББ «Тестове», code: "00000000", address: "вул. Тестова, 1", phone: null, email: board@example.test, iban: null, bank: null }
+        board:
+          - { id: 0192f6a0-0000-7000-8000-000000000b01, full_name: Test User One }
+          - { id: 0192f6a0-0000-7000-8000-000000000b02, full_name: Test User Two }
+          - { id: 0192f6a0-0000-7000-8000-000000000b03, full_name: Test User Three }
+        chair_member_id: 0192f6a0-0000-7000-8000-000000000b01
+        items:
+          - { id: 0192f6a0-0000-7000-8000-000000001001, position: 1, subject: Ремонт покрівлі, report: "", motion: "", decision: "Затвердити кошторис на 12 600,00 грн." }
         documents: []
         print_copy:
           id: 0192f6a0-0000-7000-8000-000000001301
@@ -2514,18 +2577,19 @@ components:
           requested_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
           created_at: "2026-11-01T12:00:04Z"
           voided_at: null
-        meeting_facts:
-          signed_scan: { id: 0192f6a0-0000-7000-8000-000000000704, original_name: protocol-14-signed.pdf, media_type: application/pdf, size_bytes: 1834221, sha256: fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9, uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, created_at: "2026-11-06T08:00:00Z" }
-          present_member_ids: [0192f6a0-0000-7000-8000-000000000b01, 0192f6a0-0000-7000-8000-000000000b02, 0192f6a0-0000-7000-8000-000000000b03]
-          item_votes:
-            - { agenda_item_id: 0192f6a0-0000-7000-8000-000000001001, votes_for: 3, votes_against: 0, votes_abstained: 0 }
-          has_handwritten_corrections: true
-          corrections_note: У пункті 1 виправлено номер рахунку від руки, підписано всіма присутніми
-          entered_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
-          entered_at: "2026-11-06T08:00:00Z"
+        versions:
+          - id: 0192f6a0-0000-7000-8000-000000001401
+            reason: null
+            meeting_facts:
+              signed_scan: { id: 0192f6a0-0000-7000-8000-000000000704, original_name: protocol-14-signed.pdf, media_type: application/pdf, size_bytes: 1834221, sha256: fcde2b2edba56bf408601fb721fe9b5c338d10ee429ea04fae5511b68fbf8fb9, uploaded_by_member_id: 0192f6a0-0000-7000-8000-000000000b01, created_at: "2026-11-06T08:00:00Z" }
+              present_member_ids: [0192f6a0-0000-7000-8000-000000000b01, 0192f6a0-0000-7000-8000-000000000b02, 0192f6a0-0000-7000-8000-000000000b03]
+              item_votes:
+                - { agenda_item_id: 0192f6a0-0000-7000-8000-000000001001, votes_for: 3, votes_against: 0, votes_abstained: 0 }
+              has_handwritten_corrections: true
+              corrections_note: У пункті 1 виправлено номер рахунку від руки, підписано всіма присутніми
+              entered_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
+              entered_at: "2026-11-06T08:00:00Z"
         poll_history: []
-        locked_by_member_id: 0192f6a0-0000-7000-8000-000000000b01
-        locked_at: "2026-11-06T08:00:00Z"
 
   schemas:
     # ── errors ──
@@ -3121,13 +3185,20 @@ components:
     ProtocolRenumberingItem:
       type: object
       additionalProperties: false
-      required: [protocol_id, protocol_revision, meeting_date, old_number, new_number]
+      required: [protocol_id, protocol_revision, meeting_date, old_number, new_number, signed, paper_number]
       properties:
         protocol_id: { type: string, format: uuid }
         protocol_revision: { type: integer, format: int32 }
         meeting_date: { type: string, format: date }
         old_number: { type: integer, format: int32 }
         new_number: { type: integer, format: int32 }
+        signed:
+          description: The paper is signed; it and its scan keep `paper_number` (AC-138).
+          type: boolean
+        paper_number:
+          description: The number on the signed paper, null before signing; it never changes (AC-139).
+          type: [integer, "null"]
+          format: int32
     ProtocolRenumberingInput:
       type: object
       additionalProperties: false
@@ -3756,7 +3827,7 @@ components:
     ProtocolSummary:
       type: object
       additionalProperties: false
-      required: [id, meeting_id, meeting_date, state, revision, number, created_at, case_titles, agenda_subjects]
+      required: [id, meeting_id, meeting_date, state, revision, number, paper_number, created_at, case_titles, agenda_subjects]
       properties:
         id: { type: string, format: uuid }
         meeting_id: { type: string, format: uuid }
@@ -3765,6 +3836,10 @@ components:
         revision: { type: integer, format: int32 }
         number:
           description: "Null until the vote is finished (ADR-0024), and for a знятий з розгляду protocol (AC-114)."
+          type: [integer, "null"]
+          format: int32
+        paper_number:
+          description: The number on the signed paper, null before signing; it never changes (AC-139).
           type: [integer, "null"]
           format: int32
         created_at: { type: string, format: date-time }
@@ -3802,7 +3877,7 @@ components:
       required: [present_member_ids, item_votes, has_handwritten_corrections]
       properties:
         present_member_ids:
-          description: Members present — a subset of the roster in force on the meeting date.
+          description: Members present — a non-empty subset of the board printed on the final PDF (`Protocol.roster_in_force`).
           type: array
           uniqueItems: true
           items: { type: string, format: uuid }
@@ -3845,6 +3920,20 @@ components:
           type: [string, "null"]
         entered_by_member_id: { type: string, format: uuid }
         entered_at: { type: string, format: date-time }
+    SignedCopyCorrection:
+      type: object
+      required: [version_id, reason, meeting_facts]
+      properties:
+        version_id:
+          description: The current version, which this one replaces.
+          type: string
+          format: uuid
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+        scan:
+          description: PDF, JPEG or PNG by content, ≤ 20 MB; absent keeps the current scan.
+          type: string
+          contentMediaType: application/octet-stream
+        meeting_facts: { $ref: "#/components/schemas/MeetingFactsInput" }
     WithdrawalInput:
       type: object
       additionalProperties: false
@@ -3858,40 +3947,96 @@ components:
 
     # ── реєстр протоколів ──
     SignedProtocol:
-      description: Read from the signed protocol_snapshots row (ADR-0007); nothing here changes after lock.
+      description: Read from the current signed protocol_snapshots row (ADR-0007, ADR-0026); only `number` comes from the protocol.
       type: object
       additionalProperties: false
-      required: [protocol_id, number, meeting_date, meeting, agenda_items, documents, print_copy, meeting_facts, poll_history, locked_by_member_id, locked_at]
+      required: [protocol_id, number, paper_number, meeting_date, association, board, chair_member_id, items, documents, print_copy, versions, poll_history]
       properties:
         protocol_id: { type: string, format: uuid }
         number: { type: integer, format: int32 }
+        paper_number:
+          description: The number on the signed paper; differs from `number` after a renumbering (AC-139).
+          type: integer
+          format: int32
         meeting_date: { type: string, format: date }
-        meeting: { $ref: "#/components/schemas/ProtocolMeeting" }
-        agenda_items:
-          description: Frozen text and slots with the document versions they were confirmed against.
+        association: { $ref: "#/components/schemas/SignedAssociation" }
+        board:
+          description: The board as printed.
           type: array
-          items: { $ref: "#/components/schemas/AgendaItem" }
+          items: { $ref: "#/components/schemas/SignedMember" }
+        chair_member_id: { type: string, format: uuid }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/SignedAgendaItem" }
         documents:
-          description: Cited case document versions.
+          description: Cited document versions.
           type: array
           items: { $ref: "#/components/schemas/CaseDocument" }
         print_copy: { $ref: "#/components/schemas/PrintCopy" }
-        meeting_facts: { $ref: "#/components/schemas/MeetingFacts" }
+        versions:
+          description: The scan and the facts, newest first; the first item is the current one, the others are its corrections' history (AC-136).
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/SignedVersion" }
         poll_history:
           description: The drafts' poll rounds as history, each labelled informal (AC-41).
           type: array
           items: { $ref: "#/components/schemas/PollRound" }
-        locked_by_member_id: { type: string, format: uuid }
-        locked_at: { type: string, format: date-time }
+    SignedAssociation:
+      description: The requisites as printed (AC-140).
+      type: object
+      additionalProperties: false
+      required: [name, code, address, phone, email, iban, bank]
+      properties:
+        name: { type: string }
+        code: { type: string }
+        address: { type: string }
+        phone: { type: [string, "null"] }
+        email: { type: [string, "null"] }
+        iban: { type: [string, "null"] }
+        bank: { type: [string, "null"] }
+    SignedMember:
+      type: object
+      additionalProperties: false
+      required: [id, full_name]
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+    SignedAgendaItem:
+      description: One item with its texts as printed.
+      type: object
+      additionalProperties: false
+      required: [id, position, subject, report, motion, decision]
+      properties:
+        id: { type: string, format: uuid }
+        position: { type: integer, format: int32 }
+        subject: { type: string }
+        report: { type: string }
+        motion: { type: string }
+        decision: { type: string }
+    SignedVersion:
+      type: object
+      additionalProperties: false
+      required: [id, meeting_facts, reason]
+      properties:
+        id: { type: string, format: uuid }
+        meeting_facts: { $ref: "#/components/schemas/MeetingFacts" }
+        reason:
+          description: Why it was corrected; null for the first version.
+          type: [string, "null"]
     RegistryDecision:
       description: registry_entries row — one decision (agenda item) of a signed protocol.
       type: object
       additionalProperties: false
-      required: [protocol_id, agenda_item_id, number, meeting_date, subject, counterparty, amount_kopiyky, currency]
+      required: [protocol_id, agenda_item_id, number, paper_number, meeting_date, subject, counterparty, amount_kopiyky, currency]
       properties:
         protocol_id: { type: string, format: uuid }
         agenda_item_id: { type: string, format: uuid }
         number: { type: integer, format: int32 }
+        paper_number:
+          description: The number on the signed paper (AC-139).
+          type: integer
+          format: int32
         meeting_date: { type: string, format: date }
         subject: { type: string, maxLength: 500 }
         counterparty: { type: [string, "null"], maxLength: 500 }

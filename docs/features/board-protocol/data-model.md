@@ -769,6 +769,8 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | `voided_at` | TIMESTAMPTZ | NULL | AC-14b; kept in history |
 
 #### `meeting_facts`
+Not written: since 2026-12-28 the facts live only in the snapshot (ADR-0026). The same goes for `meeting_attendees` and `meeting_item_votes`.
+
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | Written once, in the lock transaction (ADR-0018) |
@@ -789,9 +791,10 @@ Composite PK `(meeting_facts_id, agenda_item_id)`; `votes_for`, `votes_against`,
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | |
-| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)`, UNIQUE | One snapshot per protocol |
+| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | One first snapshot per protocol (`uq_protocol_snapshots_first`) |
+| `replaces_snapshot_id` | UUID | NULL, FK → `protocol_snapshots(id)`, UNIQUE | A correction names the snapshot it replaces (ADR-0026); the current one is replaced by none |
 | `kind` | VARCHAR(16) | NOT NULL | `signed` · `withdrawn` |
-| `number` | INTEGER | NULL | NULL for a withdrawn draft that never took one |
+| `number` | INTEGER | NULL | The number on the paper; the current one is `protocols.number` (ADR-0026). NULL for a withdrawn draft that never took one |
 | `meeting_date` | DATE | NOT NULL | Europe/Kyiv date of `meetings.held_at` |
 | `schema_version` | SMALLINT | NOT NULL | 1 in Stage 1 |
 | `snapshot` | JSONB | NOT NULL | Canonical document covered by the fingerprint (ADR-0007) — read and hashed whole; a withdrawn one carries the reason |
@@ -801,12 +804,14 @@ Composite PK `(meeting_facts_id, agenda_item_id)`; `votes_for`, `votes_against`,
 UPDATE, DELETE and TRUNCATE are rejected by trigger (ADR-0007).
 
 #### `registry_entries`
+Written once, with the first snapshot; a correction changes nothing in it.
+
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | One row per decision (agenda item) of a **signed** snapshot; written in the lock transaction; rebuildable from snapshots |
 | `snapshot_id` | UUID | NOT NULL, FK → `protocol_snapshots(id)` | UNIQUE with `agenda_item_id` |
 | `agenda_item_id` | UUID | NOT NULL, FK → `agenda_items(id)` | |
-| `number` | INTEGER | NOT NULL | |
+| `number` | INTEGER | NOT NULL | The number on the paper; reads take the current one from `protocols` (ADR-0026) |
 | `meeting_date` | DATE | NOT NULL | Period filter |
 | `subject` | VARCHAR(500) | NOT NULL | Subject filter |
 | `counterparty` | VARCHAR(500) | NULL | Counterparty filter |
@@ -863,7 +868,9 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_poll_votes_round_item_member_created` | `(poll_round_id, agenda_item_id, board_member_id, created_at DESC)` | Tally: latest vote per member per item (AC-31, Flow 2) |
 | `uq_print_copies_protocol_revision` | `print_copies (protocol_id, protocol_revision)` | Current copy of a protocol; `render_print_copy` idempotency (Flow 4) |
 | `uq_meeting_facts_protocol_id` | `meeting_facts (protocol_id)` | Lock writes once; registry shows facts (Flow 5, Flow 13) |
-| `uq_protocol_snapshots_protocol_id` | `protocol_snapshots (protocol_id)` | Open a signed decision (Flow 13) |
+| `idx_protocol_snapshots_protocol` | `protocol_snapshots (protocol_id)` | Open a signed decision and its corrections (Flow 13); replaces `uq_protocol_snapshots_protocol_id` |
+| `uq_protocol_snapshots_first` | `protocol_snapshots (protocol_id) WHERE replaces_snapshot_id IS NULL` | One lock per protocol (AC-137) |
+| `uq_protocol_snapshots_replaces` | `protocol_snapshots (replaces_snapshot_id)` | One correction per version (AC-137) |
 | `idx_protocol_snapshots_association_kind_number` | `(association_id, kind, number)` | Served the withdrawn numbers of the registry page; no registry read uses it since 2026-12-28 (AC-114), kept: no migration |
 | `idx_registry_entries_association_meeting_date` | `(association_id, meeting_date DESC, id DESC)` | Registry search, newest first, period filter + cursor (AC-18, Flow 13) |
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
@@ -925,6 +932,11 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 39 | `20261228100003_create_idx_agenda_item_versions_proposal` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 40 | `20261228100004_add_counterparty_code` | Nullable column on cards, readings and their parts, no backfill |
 | 41 | `20261229100000_make_print_copy_number_optional` | `print_copies.number` drops NOT NULL (the preview has none). Down keeps previews as void copies with number 0 |
+| 46 | `20261230100000_add_protocol_snapshots_replaces` | Nullable column, no backfill. 42–45 are taken by T51 |
+| 47 | `20261230100001_create_uq_protocol_snapshots_first` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 48 | `20261230100002_create_uq_protocol_snapshots_replaces` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 49 | `20261230100003_create_idx_protocol_snapshots_protocol` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 50 | `20261230100004_drop_uq_protocol_snapshots_protocol_id` | Down fails once a correction exists |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

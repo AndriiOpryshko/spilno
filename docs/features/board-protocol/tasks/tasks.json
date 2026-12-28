@@ -650,7 +650,7 @@
     },
     {
       "id": "T29",
-      "title": "Lock with the signed scan and meeting facts, and apply Drive restrictions",
+      "title": "Lock with the signed scan and meeting facts, correct them, renumber signed protocols",
       "layer": "ports",
       "deps": [
         "T19",
@@ -663,17 +663,26 @@
         "AC-40",
         "AC-16",
         "AC-17",
-        "AC-41"
+        "AC-41",
+        "AC-117",
+        "AC-136",
+        "AC-137",
+        "AC-138",
+        "AC-139",
+        "AC-140",
+        "AC-141"
       ],
-      "dod": "Handler tests show lockProtocolWithSignedCopy locks only from готовий до підпису (AC-40), refuses missing facts naming all (AC-34) or corrections without a note (AC-15), records author and time, writes one `signed` snapshot with fingerprint in the same tx and enqueues apply_drive_restrictions; any later change gets 409 `governance.protocol_locked` (AC-17). The signed snapshot holds the association's name, ЄДРПОУ, address, phone, mail and bank account as printed on the signed copy.",
+      "dod": "Every AC has a test; the lock and a correction are all or nothing and one per version under concurrent requests; the fingerprint recomputed from the row equals the stored one; an earlier version is never changed; the current number and the paper number are both right after a renumbering; the facts are never pre-filled from the poll; only a board member acts; a second association sees nothing; no name, text, reason or note in the log; e2e covers finish, sign, correct, renumber.",
       "files_hint": [
-        "services/core/internal/governance/app/signing.go",
-        "services/core/internal/governance/adapters/postgres/meeting_facts.go",
-        "services/core/internal/governance/adapters/postgres/snapshots.go",
-        "services/core/internal/governance/adapters/postgres/queries/meeting_facts.sql",
-        "services/core/internal/governance/adapters/postgres/queries/snapshots.sql",
-        "services/core/internal/governance/adapters/http/signed_copy.go",
-        "services/core/internal/governance/jobs/apply_drive_restrictions.go"
+        "services/core/migrations/",
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/",
+        "apps/web/src/features/governance/protocols/",
+        "apps/web/src/features/governance/registry/",
+        "apps/web/src/features/governance/command-search.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/",
+        "docs/privacy.md"
       ]
     },
     {

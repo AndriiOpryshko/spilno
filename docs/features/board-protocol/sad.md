@@ -415,6 +415,8 @@ sequenceDiagram
     end
 ```
 
+> **Amended 2026-12-28** by [ADR-0026](./adr/0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md): there is no worker; the API sets read-only after the commit. A correction runs the same flow from підписаний with a reason and the snapshot it replaces, and inserts a new snapshot; a stale one is refused with `governance.signed_copy_changed` (AC-136, AC-137).
+
 **Flow 6: A change after lock or after withdrawal is refused — AC-17, AC-38, AC-39, AC-32**
 
 ```mermaid

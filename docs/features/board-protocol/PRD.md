@@ -337,6 +337,8 @@ Traceability and deliberate decisions:
 **When** a член правління uploads the signed scan and enters the meeting facts written on the paper — members present, the vote count per agenda item, and whether the paper carries handwritten corrections
 **Then** the system locks the protocol and adds it to the реєстр протоколів with the signed scan and the meeting facts, who entered them and when, and the text can no longer be edited; who actually signed, quorum and majority are not checked by the system in Stage 1
 
+> **Amended 2026-12-28:** the scan is one file, PDF, JPEG or PNG, up to 20 MB. The people present are chosen from the board printed on the PDF. The form starts empty.
+
 ### AC-34 (US-06) — error
 **Given** a protocol marked готовий до підпису
 **When** a член правління uploads the signed scan without members present or without a vote count for every agenda item
@@ -362,6 +364,38 @@ Traceability and deliberate decisions:
 **Given** a locked protocol in the реєстр протоколів
 **When** any член правління tries to change its text, meeting facts or signed copy
 **Then** the system refuses and explains that a locked protocol changes only through a new board decision that references it
+
+> **Amended 2026-12-28** by AC-136 and AC-138: the scan and the meeting facts can be corrected with a reason, and renumbering changes the number spilno shows. The text, the date, the PDF and the number on the paper never change.
+
+### AC-136 (US-06) — domain invariant
+**Given** a підписаний protocol with a wrong scan or wrong meeting facts
+**When** a член правління chooses «Виправити скан чи дані», changes the scan, the facts or both, and gives a reason
+**Then** the new version is shown and the earlier one stays in «Історія виправлень» with its scan, facts, reason, author and time; the text, the number and date on the paper and the PDF do not change, and the protocol stays підписаний. The form starts from the current facts, never from the vote in spilno. Without a reason, or with facts missing (AC-34, AC-15), nothing changes
+
+### AC-137 (US-06) — error
+**Given** two people locking or correcting the same protocol, a double press, a closed page, or Drive that is not connected or does not answer
+**When** the scan is sent
+**Then** there is one lock and one correction per version: the second person is told that the signed copy has changed and what they typed stays. Either everything is saved or nothing is, no half-locked protocol appears, and pressing again works
+
+### AC-138 (US-06) — happy path
+**Given** protocols готовий до підпису and підписаний whose numbers do not follow their meeting dates
+**When** a член правління presses «Перенумерувати за датами»
+**Then** the list has both kinds, and the warning names the signed ones apart: their signed paper and scan keep the old number. After accepting, a signed protocol has the new number in spilno with no new PDF; an unsigned one gets a new PDF as before (AC-117)
+
+### AC-139 (US-06) — domain invariant
+**Given** a підписаний protocol whose current number is not the one on its paper
+**When** it is shown on «Усі», «Підписані рішення», its own page or in the command search (⌘K)
+**Then** the current number stands first with «на папері № …» beside it, and ⌘K finds it by either number. When the numbers are equal, only one is shown
+
+### AC-140 (US-06) — domain invariant
+**Given** a підписаний protocol
+**When** it is opened after a card, a document version, the requisites or the board have changed
+**Then** it shows the texts, sums, names and requisites as printed, and who was present by the name on the PDF
+
+### AC-141 (US-06) — authorization
+**Given** the ревізор, the admin who is not on the board, a former member, or a person of another association
+**When** they upload a signed copy or correct one
+**Then** the system refuses. The ревізор and the admin see the signed protocol and its corrections; for another association it does not exist
 
 ### AC-18 (US-07) — happy path
 
@@ -769,7 +803,7 @@ Traceability and deliberate decisions:
 ### AC-117 (US-18) — happy path
 **Given** protocols готовий до підпису whose numbers do not follow their meeting dates
 **When** a член правління presses «Перенумерувати за датами», sees the old and new number of each protocol that changes and accepts
-**Then** the new numbers start at the first number of the settings and follow the meeting date, then the time the number was given, then the id; only protocols готовий до підпису change, a signed one keeps its number and the numbering skips it (provisional: the owner's answer «ні, відмови не буде» about renumbering a signed one is an open point of [T29](./tasks/T29-lock-with-signed-copy.md)). Numbers and final PDFs change together and the old PDFs are void (assumption, 2026-12-28: the start and the order). The page advises it with «Номери йдуть не за датами» only when some number is smaller than that of an earlier meeting date (`out_of_order`), not for a gap alone
+**Then** the new numbers start at the first number of the settings and follow the meeting date, then the time the number was given, then the id; signed protocols are renumbered too, as AC-138 says (decided by the owner on 2026-12-28; ships with [T29](./tasks/T29-lock-with-signed-copy.md), until then they are skipped). Numbers and final PDFs change together and the old PDFs are void (assumption, 2026-12-28: the start and the order). The page advises it with «Номери йдуть не за датами» only when some number is smaller than that of an earlier meeting date (`out_of_order`), not for a gap alone
 
 ### AC-118 (US-18) — error
 **Given** a list of new numbers on the screen

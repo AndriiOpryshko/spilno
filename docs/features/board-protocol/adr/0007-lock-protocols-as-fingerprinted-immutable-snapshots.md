@@ -22,6 +22,8 @@ ticket: ""
 
 > **Amended 2026-12-28 (product owner):** the registry no longer shows a `withdrawn` row in any form, and no number is shown for a withdrawn protocol (PRD AC-114); numbering itself is specified by the work on the protocol number (US-18, PR #109). The stored snapshot is unchanged.
 
+> **Amended 2026-12-28** by [ADR-0026](./0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md): a correction of the scan or the facts adds a snapshot that replaces the earlier one, so a signed protocol may have several; the number in a snapshot is the one on the paper, the current one is `protocols.number`; Drive read-only is set in the request, there is no job.
+
 ## Context
 
 Once the signed scan and the meeting facts are uploaded, the protocol is locked (AC-14) and nothing about it may change (AC-17): not its text, its meeting facts or its signed copy. PRD §6 requires 0 changes after lock, checked by a periodic fingerprint comparison with an alert on mismatch, and requires that locked and withdrawn protocols, print copies and scans are kept ≥ 5 years and never hard-deleted. The registry and search read locked protocols; a withdrawn protocol is an internal record that must not change either (CONTEXT «знятий з розгляду»).

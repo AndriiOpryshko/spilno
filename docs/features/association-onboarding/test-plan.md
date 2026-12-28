@@ -196,7 +196,7 @@ that names it is covered inside that flow, not by a separate browser test.
 | AC-26 | a file is read through a resolver that asks once and gives up | integration (a fake Google over HTTP) | two requests of one association ask the token endpoint once and a reconnect is used by the next request; a Drive that never answers ends in 503 within the deadline and an unreadable token answers 503 `governance.storage_unavailable` on upload and on download, not 500 |
 | AC-26 | the development storage never repeats a file id across associations | unit + integration | the first uploads of two associations, and two instances of the fake, get distinct ids; the browser spec of AC-26 passes a second time on one database |
 | AC-26 | the registry and the signed protocol render under the notice | component (registry screens) | the list and the protocol with its download links, the notice above; a protocol that is not found offers a link back to the registry beside the retry |
-| AC-26 | a member downloads a signed protocol while disabled (Flow US-07) | e2e-through-UI | the member opens the реєстр and the protocol from the sidebar under the notice; the signed scan downloads byte for byte; the search answers; a document outside a signed protocol stays refused |
+| AC-26 | a member downloads a signed protocol while disabled (Flow US-07) | e2e-through-UI | the member opens «Протоколи» from the sidebar, its tab «Підписані рішення» (the реєстр) and the protocol under the notice; the signed scan downloads byte for byte; the search answers; a document outside a signed protocol stays refused |
 
 ### US-08 — connect the document storage
 

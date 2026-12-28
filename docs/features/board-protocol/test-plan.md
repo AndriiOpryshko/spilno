@@ -217,6 +217,17 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 | AC-18 | member finds and opens a past decision | e2e-through-UI | search → result → decision page with its basis |
 | AC-19 authorization | a former or never member is denied the registry and cases without revealing existence | integration + contract | denied; the same answer for an existing and a missing id |
 
+### US-19 — one page of protocols
+
+| AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
+|---|---|---|---|
+| AC-107 happy path | one menu entry and two tabs | component | no «Реєстр протоколів» in the menu or ⌘K; «Усі» and «Підписані рішення», the second at `?tab=signed` |
+| AC-108 happy path | old addresses | component | the реєстр address leads to the tab; the signed protocol's breadcrumb and «До реєстру» lead there |
+| AC-109, AC-110 domain invariant | drafts are found by the current cards, signed protocols by the signed values, the date by Kyiv (`governance/protocol_search_test.go`) | integration | one item meets all conditions; a card changed after signing moves nothing; pages keep the order |
+| AC-109 | the form survives a switch of tabs; «Новий протокол» warns with a filter on | component | typed and applied values stay; the warning is shown |
+| AC-111 error | a reversed range or period, a text too long (`protocol_search_test.go`) | integration + component | a reversed range: `governance.search_invalid` names every broken filter; a long text: the request validator, without a code; neither echoes the typed text |
+| AC-112 authorization | another association, a вимкнене ОСББ, typed text in logs | integration + component | nothing of another association; only «Підписані рішення» readable when disabled; no typed text in the log or the browser address |
+
 ### US-13 — withdrawal
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |

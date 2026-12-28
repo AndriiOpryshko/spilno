@@ -219,3 +219,11 @@ Merged into the live spec 2026-12-27, with these corrections in both: `counterpa
 `ItemProposal` example is quoted (the YAML did not parse). With the last piece of
 T48 every new operation is implemented and `counterparty_code`, `report_fragments`, `motion_fragments` and `proposal_id`
 are stored.
+
+## Addendum 2026-12-28 — search of the protocol list (US-19, T50)
+
+Added by hand, not by a `--reconcile` run. Changed: `listProtocols` takes `counterparty`, `subject`, `amount_from_kopiyky`,
+`amount_to_kopiyky`, `date_from`, `date_to`, the parameters of `searchRegistry` (AC-109, AC-110) ← `registry_entries` for a signed
+protocol, else `meetings.held_at`, `agenda_item_versions.subject` and `document_card_revisions.counterparty` / `total_kopiyky`.
+Its `422` is `governance.search_invalid` for a reversed range or period (AC-111), already in the error registry. No new
+operation, schema, code, column or migration. In the live spec the path has the association prefix and the 403 is `MemberOrDisabled`.

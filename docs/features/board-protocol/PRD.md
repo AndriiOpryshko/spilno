@@ -98,6 +98,13 @@ Traceability and deliberate decisions:
 **I want** to search the реєстр протоколів and open a decision with its signed copy, meeting facts, poll history and cited documents
 **So that** I can answer an auditor or a co-owner within a minute
 
+> **Amended 2026-12-28** by US-19: the реєстр протоколів is the tab «Підписані рішення» of the page «Протоколи».
+
+### US-19: Find any protocol on one page  _(Stage 1)_
+**As a** член правління
+**I want** one page «Протоколи» that lists every protocol and the signed decisions, with the same search
+**So that** I find a protocol in any state without knowing which of two menu entries holds it
+
 ### US-08: Export a protocol for the audit commission  _(Stage 2)_
 **As a** член правління
 **I want** to export a locked protocol with its signed copy and cited case documents as one package
@@ -326,6 +333,9 @@ Traceability and deliberate decisions:
 **Then** the system refuses and explains that a locked protocol changes only through a new board decision that references it
 
 ### AC-18 (US-07) — happy path
+
+> **Amended 2026-12-28** by AC-107 and AC-109: the search of the реєстр is on the tab «Підписані рішення»; the tab «Усі» has the same search.
+
 **Given** 30 locked protocols in the реєстр протоколів
 **When** a член правління searches by counterparty, amount (exact or a from–to range), subject or date (a period)
 **Then** the system lists the matching decisions and opens each with its signed copy, meeting facts, cited documents and poll history labelled as informal
@@ -337,6 +347,36 @@ Traceability and deliberate decisions:
 **Given** a person whose board term has ended, or who was never a член правління
 **When** they try to open the реєстр протоколів or a справа
 **Then** the system denies access and does not reveal whether any protocol or case exists
+
+### AC-107 (US-19) — happy path
+**Given** a current член правління
+**When** they open «Протоколи»
+**Then** the menu and the command search (⌘K) have «Протоколи» and no «Реєстр протоколів»; the page has the tab «Усі», every protocol newest first, and the tab «Підписані рішення», the реєстр протоколів with its decisions of signed protocols and the gaps of withdrawn numbers
+
+### AC-108 (US-19) — happy path
+**Given** an address kept from before
+**When** somebody opens the old address of the реєстр or of a signed protocol
+**Then** the реєстр address leads to the tab «Підписані рішення»; a signed protocol keeps its address, and its breadcrumb and «До реєстру» lead to that tab
+
+### AC-109 (US-19) — happy path
+**Given** the tab «Усі»
+**When** a член правління searches by counterparty, subject, sum (from–to) or meeting date (from–to)
+**Then** a protocol is listed when one of its agenda items meets all the conditions together; the form is one for both tabs, and typed and applied values stay when the tab is switched; with a filter on, «Новий протокол» still warns about an open protocol of the chosen date
+
+### AC-110 (US-19) — domain invariant
+**Given** protocols in different states
+**When** a search runs on «Усі»
+**Then** a підписаний protocol is matched by its values in the реєстр, which a later change of a card does not move. Every other state, a withdrawn one included whatever its number, is matched by the Kyiv date of the meeting, the latest wording of the item's name, and the latest card of the newest version of one document linked to that item, where the counterparty and the sum are met together. The sum is the card's «Сума до сплати» with ПДВ, confirmed or not; a card without it meets no sum bound; computed sums and shares (AC-85, AC-86) are not searched themselves, the sums of their cards are. A draft without items is found by the date alone
+
+### AC-111 (US-19) — error
+**Given** a search with a "from" above its "to", for the sum or for the date
+**When** it is sent from either tab
+**Then** it is refused as `governance.search_invalid`, every broken filter is named, and the typed values stay
+
+### AC-112 (US-19) — authorization
+**Given** the search and the two tabs
+**When** they are used
+**Then** they read what the person could read before: a current член правління, the ревізор and the installation's admin, and nothing of another association; in a вимкнене ОСББ «Усі» stays unavailable and «Підписані рішення» readable; typed text is not put into the page's address in the browser, a log, a span or a metric
 
 ### AC-35 (US-13) — happy path
 **Given** a draft in чернетка that the board decided not to pursue

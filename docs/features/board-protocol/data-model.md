@@ -873,6 +873,8 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 
 **Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
+**The search of the protocol list (AC-109, AC-110)** adds no index and no migration. A signed protocol is matched by its `registry_entries` through `protocol_snapshots`; every other state by `meetings.held_at`, the latest `agenda_item_versions.subject` of an item and `agenda_item_documents`. `MatchDocumentsByCard` runs first: it walks `case_documents.previous_version_id` from each linked document to its newest version, checks that version's latest `document_card_revisions` row (`counterparty`, `total_kopiyky`) and gives the ids to `ListProtocols`. It is a separate query because the recursive CTE inside the list made Postgres JIT-compile the whole list (500–700 ms). Measured on 3000 protocols × 4 items × 2 documents × 3 card revisions: unfiltered 2 ms, searches 30–450 ms in total.
+
 ## Migrations (staged)
 
 All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re-stamps and merges each pair into one goose file at promote time.

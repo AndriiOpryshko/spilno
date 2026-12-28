@@ -6,6 +6,8 @@
 
 Ship Stage 1 of the protocol's life (PRD §1, §2): a член правління drafts a protocol with the помічник протоколу from case documents, every proposed number stays unconfirmed until a person confirms it and links to its source, the board may run an informal попереднє голосування, the print copy takes a never-reused number, and the signed scan with the meeting facts locks the protocol into a searchable, tamper-evident реєстр протоколів.
 
+Outside the order below, since 2026-12-28: [T50](./T50-one-protocols-page.md) puts the list of protocols and the реєстр on one page with one search (US-19).
+
 ## Scope
 
 - **In:** surfaces `[backend-service, web-frontend, worker]` (sad frontmatter, ADR-0001); contexts `governance` (extended) and `identity` (new) per ADR-0014; staged migrations 02–22 plus River's schema; the contract delta merged into `services/core/api/openapi.yaml`; the River worker and its five jobs; the SPA on generated hooks; nightly backup (ADR-0016).

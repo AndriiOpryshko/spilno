@@ -191,7 +191,7 @@ services/core/
 │   └── httpapi/               + current principal in context; unauthenticated/forbidden as problem+json
 └── migrations/                00004… — identity, governance board-protocol tables with association_id, snapshot and no-delete triggers, River schema
 apps/web/src/
-├── routes/                    sign-in · settings (association, roster) · cases · protocols/$id (draft, conversation, poll, print, upload) · registry
+├── routes/                    sign-in · settings (association, roster) · cases · protocols (tabs «Усі» and «Підписані рішення») · protocols/$id (draft, conversation, poll, print, upload) · registry/$protocolId (/registry redirects to the tab)
 └── features/governance/       grows from the prototype: conversation panel, slot rows, text editor with slot chips, poll, print, signing
 ```
 
@@ -619,7 +619,7 @@ sequenceDiagram
     participant D as <data-store>
     participant X as <external-system>
 
-    Note over U,UI: Precondition: a signed-in current член правління (Flow 7), signed protocols in the реєстр
+    Note over U,UI: Precondition: a signed-in current член правління (Flow 7), signed protocols in the реєстр, the tab «Підписані рішення» of «Протоколи»
     U->>UI: Searches by counterparty, amount or amount range, subject or period
     UI->>S: Search the реєстр with filters and a cursor
     S->>D: Query signed snapshots of the association by the filters, newest first
@@ -656,6 +656,8 @@ sequenceDiagram
     Note over U,UI: Postcondition: nothing changes, the read is recorded with its author
 ```
 
+**The list search (US-19, AC-109–AC-112).** `listProtocols` takes the filters of the реєстр: a signed protocol is matched by `registry_entries`, every other one by one agenda item and the current cards of its documents. The documents whose cards fit are matched by a separate query, because a recursive CTE inside the list made Postgres JIT-compile the whole list (500–700 ms); with 3000 protocols × 4 items × 2 documents × 3 card revisions the list takes 2 ms unfiltered and a search 30–450 ms in total, so there is no new index or migration. The menu keeps one page and the decision is easy to reverse, so it has no ADR.
+
 ### Coverage: US/AC → flows
 
 | ID | Realized by (§6 heading) | How | Note |
@@ -673,6 +675,7 @@ sequenceDiagram
 | US-11 | — | N/A | Stage 2 (попередження and related чинні рішення), PRD §1, §3 |
 | US-12 | Flow 1, Flow 8 | flow | |
 | US-13 | Flow 9, Flow 6 | flow | |
+| US-19 | Flow 13 | flow | Tabs of one page; the list search is described under Flow 13 |
 | AC-42 | Flow 12, Flow 1 | flow | Saving in Flow 12, refusal in Flow 1 `alt Settings missing` |
 | AC-02 | Flow 12 | branch | `alt Term start missing or term end before term start` |
 | AC-26 | Flow 1 | flow | |
@@ -702,6 +705,10 @@ sequenceDiagram
 | AC-17 | Flow 6 | branch | `alt State підписаний` |
 | AC-18 | Flow 13 | flow | |
 | AC-19 | Flow 7 | flow | |
+| AC-107, AC-108 | — | N/A | Menu, tabs and addresses, web only |
+| AC-109, AC-110 | Flow 13 | branch | The note on the list search under Flow 13 |
+| AC-111 | Flow 13 | branch | `alt Filters invalid` |
+| AC-112 | Flow 7, Flow 13 | branch | Same access check; typed text is not recorded |
 | AC-35 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` |
 | AC-36 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` — poll round closed and kept |
 | AC-37 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` — reserved No 14 kept |

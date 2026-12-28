@@ -14,15 +14,15 @@ import (
 // The search of facts typed as plain text (AC-87). It goes by form and leans to reporting too much: a missed
 // number is worse than an extra remark.
 //
-// shortcut: a person's or a company's name without quotes or a legal form is not recognised, nor is a wrong word;
-// the screen says the text has to be read.
+// shortcut: a person's or a company's name without quotes or a legal form is not recognised, nor is a wrong word,
+// an ordinal («другого»), letters typed as digits («ЗОО»), a Roman numeral in letters or a Latin «TOB»; the screen
+// says the text has to be read.
 
 type typedFact struct {
 	at    int
 	words string
-	// beside is a number standing right beside an inserted sum, where it changes the sum; besideOnly is no fact
-	// anywhere else.
-	beside, besideOnly bool
+	// beside is a number standing right beside an inserted sum, where it changes the sum.
+	beside bool
 	// keys are the normalised forms: the first is the fact itself, the rest are looser ones a source also gives.
 	keys []string
 }
@@ -55,6 +55,7 @@ var (
 			"удвічі вдвічі", "утричі втричі", "удвоє вдвоє", "утроє втроє",
 			"сотня сотні сотню сотнею сотень сотням сотнями сотнях",
 			"десяток десятка десятку десятком десятки десятків десяткам десятками",
+			"двічі", "тричі",
 		}
 		// The numbers that decline as «п'ять» does; some have a collective form too.
 		collective := map[string]string{"п'ят": " п'ятеро", "дев'ят": " дев'ятеро", "десят": " десятеро"}
@@ -64,13 +65,26 @@ var (
 		for _, stem := range strings.Fields("п'ятдесят шістдесят сімдесят вісімдесят") {
 			words = append(words, stem+" "+stem+"и "+stem+"ьох "+stem+"ьом "+stem+"ьма "+stem+"ьома")
 		}
-		return wordValues(words...)
+		out := wordValues(words...)
+		// A model also writes them without the apostrophe.
+		for w, n := range out {
+			out[strings.ReplaceAll(w, "'", "")] = n
+		}
+		return out
 	}()
+
+	// The other words that hold a number, matched without their apostrophes: «подвоєння», «вчетверо», «п'ятиденний».
+	// The group is what two forms of one word share.
+	numberWord = regexp.MustCompile(`^(?:(подвоєн|потроєн|потрійн)\p{L}*|[ув]((?:четвер|пятер|шестер|семер|восьмер|девятер|десятер)о)|` +
+		`((?:(?:одно|дво|двох|три|трьох|чотири|чотирьох|пяти|шести|семи|восьми|девяти|десяти|одинадцяти|дванадцяти|` +
+		`тринадцяти|чотирнадцяти|пятнадцяти|шістнадцяти|сімнадцяти|вісімнадцяти|девятнадцяти|двадцяти|тридцяти|сорока|` +
+		`пятдесяти|шістдесяти|сімдесяти|вісімдесяти|девяносто|сто|двохсот|трьохсот|чотирьохсот|пятисот|шестисот|` +
+		`семисот|восьмисот|девятисот)+)(?:тисячн|мільйонн|мільярдн|відсотков|денн|тижнев|місячн|річн|кратн|разов))\p{L}{0,4})$`)
 
 	numericDate  = regexp.MustCompile(`(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})`)
 	wordedDate   = regexp.MustCompile(`[«"]?(\d{1,2})[»"]?(?:-?го)? (\p{L}+)(?: (\d{4})(?: ?(?:року|р\.))?)?`)
 	monthAlone   = regexp.MustCompile(`(\p{L}+)(?: (\d{4})(?: ?(?:року|році|рік|р\.))?)?`)
-	legalName    = regexp.MustCompile(`(ПрАТ|ТзОВ|ТОВ|ПП|ФОП|ОСББ|АТ|КП|[Тт]овариств(?:о|а|у|ом|і)) [«"]?(\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2})`)
+	legalName    = regexp.MustCompile(`(ПрАТ|ТзОВ|ТОВ|ПП|ФОП|ОСББ|ПАТ|АТ|КНП|КП|ДП|[Тт]овариств(?:о|а|у|ом|і)) [«"]?(\p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2})`)
 	noVAT        = regexp.MustCompile(`(?i)без (?:урахування )?(?:пдв|податку на додану вартість)`)
 	numberSymbol = regexp.MustCompile(`[\p{No}\p{Nl}]+`) // ½, ², Ⅳ
 	number       = regexp.MustCompile(`(?:№ ?)?(\d{1,3}(?: \d{3})+(?:[.,]\d+)?|\d+(?:[.,/–-]\d+)*)( ?%| відсотк\p{L}*| процент\p{L}*)?`)
@@ -88,8 +102,23 @@ func wordValues(lines ...string) map[string]int {
 	return out
 }
 
+// factKey is the key of a word that holds a number: a number word, half of one («півтисячі») or a numberWord.
+func factKey(w string) (string, bool) {
+	if n := numberWords[w]; n > 0 {
+		return strconv.Itoa(n), true
+	}
+	bare := strings.ReplaceAll(w, "'", "")
+	if half, ok := strings.CutPrefix(bare, "пів"); ok && numberWords[half] > 0 {
+		return "пів " + strconv.Itoa(numberWords[half]), false
+	}
+	if m := numberWord.FindStringSubmatch(bare); m != nil {
+		return m[1] + m[2] + m[3], false
+	}
+	return "", false
+}
+
 func legalForm(w string) bool {
-	return slices.ContainsFunc([]string{"прат", "тзов", "тов", "пп", "фоп", "осбб", "ат", "кп"}, func(f string) bool { return strings.EqualFold(f, w) })
+	return slices.ContainsFunc([]string{"прат", "тзов", "тов", "пп", "фоп", "осбб", "пат", "ат", "кнп", "кп", "дп"}, func(f string) bool { return strings.EqualFold(f, w) })
 }
 
 // plain makes one kind of space, apostrophe, straight quote and digit of the many.
@@ -98,7 +127,7 @@ func plain(s string) string {
 		switch {
 		case unicode.IsSpace(r):
 			return ' '
-		case strings.ContainsRune("’ʼ‘`′", r):
+		case strings.ContainsRune("’ʼ‘`′´＇", r):
 			return '\''
 		case strings.ContainsRune("“”„", r):
 			return '"'
@@ -128,10 +157,13 @@ func asciiDigit(r rune) rune {
 // sumMark stands in a text where an inserted sum is.
 const sumMark = "\uE000"
 
-// besideSum reports whether only spaces, a dash, a multiplication sign or an opening bracket part s[from:to] from a sum.
+// besideSum reports whether only spaces, a dash, an arithmetic sign or a bracket part s[from:to] from a sum, or a
+// colon after the sum, or whether s[from:to] is a fraction glued to it («,50»).
 func besideSum(s string, from, to int) bool {
-	const between = " -‐‑‒–—―−×*xXхХ([{"
-	return strings.HasSuffix(strings.TrimRight(s[:from], between), sumMark) ||
+	const between = " -‐‑‒–—―−×*xXхХ([{/÷+·•=)"
+	before := s[:from]
+	return strings.HasSuffix(strings.TrimRight(before, between+":"), sumMark) ||
+		strings.HasSuffix(before, sumMark+",") || strings.HasSuffix(before, sumMark+".") ||
 		strings.HasPrefix(strings.TrimLeft(s[to:], between), sumMark)
 }
 
@@ -266,11 +298,14 @@ func findFacts(text string, withVAT bool) []typedFact {
 	}
 	for _, m := range word.FindAllStringIndex(current, -1) {
 		w := strings.ToLower(current[m[0]:m[1]])
-		if numberWords[w] == 0 {
+		key, counts := factKey(w)
+		if !counts {
 			flush()
-			if w == "пів" && besideSum(s, m[0], m[1]) { // «пів року» is no number
+			switch {
+			case key != "":
+				amount(m[0], m[1], "w:"+key)
+			case w == "пів" && besideSum(s, m[0], m[1]): // «пів року» is no number
 				amount(m[0], m[1], "w:"+w)
-				out[len(out)-1].besideOnly = true
 			}
 			continue
 		}
@@ -280,7 +315,7 @@ func findFacts(text string, withVAT bool) []typedFact {
 		if run == nil {
 			from = m[0]
 		}
-		run, to = append(run, strconv.Itoa(numberWords[w])), m[1]
+		run, to = append(run, key), m[1]
 	}
 	flush()
 
@@ -289,42 +324,46 @@ func findFacts(text string, withVAT bool) []typedFact {
 }
 
 // quoted are the outermost spans in «» or "", as byte ranges. A « never closed is closed at the end of the first
-// quote inside it, and the rest is searched again, so that one missing » hides no company.
+// quote inside it, so that one missing » hides no company.
 func quoted(s string) [][2]int {
-	var out [][2]int
-	depth, from, straight := 0, 0, -1
-	inner := 0 // the end of the first quote inside the open one
+	ends := map[int]int{} // where the « at a byte ends
+	var open []int
 	for i, r := range s {
 		switch {
 		case r == '«':
-			if depth == 0 {
-				from, inner = i, 0
+			open = append(open, i)
+		case r == '»' && len(open) > 0:
+			ends[open[len(open)-1]] = i + len("»")
+			open = open[:len(open)-1]
+		}
+	}
+	var out [][2]int
+	// mark is how many spans stood before the unclosed «: what was between it and a quote inside it is dropped.
+	straight, unclosed, mark, done := -1, -1, 0, 0
+	for i, r := range s {
+		if i < done {
+			continue
+		}
+		switch r {
+		case '«':
+			end, ok := ends[i]
+			switch {
+			case !ok:
+				unclosed, mark, straight = i, len(out), -1
+				continue
+			case unclosed >= 0:
+				out = append(out[:mark], [2]int{unclosed, end})
+			default:
+				out = append(out, [2]int{i, end})
 			}
-			depth++
-		case r == '»' && depth > 0:
-			switch depth--; {
-			case depth == 0:
-				out, straight = append(out, [2]int{from, i + len("»")}), -1
-			case depth == 1 && inner == 0:
-				inner = i + len("»")
-			}
-		case r == '"' && depth == 0:
+			unclosed, straight, done = -1, -1, end
+		case '"':
 			if straight < 0 {
 				straight = i
 			} else {
 				out, straight = append(out, [2]int{straight, i + 1}), -1
 			}
 		}
-	}
-	if depth == 0 {
-		return out
-	}
-	next := from + len("«")
-	if inner > 0 {
-		out, next = append(out, [2]int{from, inner}), inner
-	}
-	for _, q := range quoted(s[next:]) {
-		out = append(out, [2]int{next + q[0], next + q[1]})
 	}
 	return out
 }
@@ -336,7 +375,7 @@ func factSources(src ProposalSource, used *LabelledTemplate) knownFacts {
 	known := knownFacts{map[string]bool{}, map[string]bool{}}
 	add := func(into map[string]bool, texts ...string) {
 		for _, text := range texts {
-			for _, f := range findFacts(text, true) {
+			for _, f := range findFacts(visible(text), true) {
 				for _, key := range f.keys {
 					into[key] = true
 				}

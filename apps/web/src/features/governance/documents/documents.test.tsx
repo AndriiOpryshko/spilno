@@ -1184,6 +1184,7 @@ describe('«Заповнити з документа» (US-16)', () => {
     [422, 'governance.document_unreadable', t.refusal['governance.document_unreadable']!],
     [429, 'governance.reading_limit_reached', t.refusal['governance.reading_limit_reached']!],
     [503, 'governance.reading_unavailable', t.refusal['governance.reading_unavailable']!],
+    [503, 'governance.reading_timeout', 'Модель не встигла відповісти, нічого не змінено. Натисніть ще раз або заповніть картку вручну.'],
     [503, 'governance.reading_refused', t.refusal['governance.reading_refused']!],
     [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
     [404, 'governance.not_found', t.notFound],

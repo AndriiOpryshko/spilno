@@ -90,7 +90,7 @@ No test, e2e or CI run reaches Gemini: a fake reader behind the port, and record
 | AC-71 domain invariant | replace all or only empty | unit web (table) + component | amounts move as one group; closing the window sends nothing; an equal confirmed sum stays confirmed |
 | AC-72 happy path | the mark follows the value | unit web + integration | gone after an edit; `reading_id` kept by a confirmation, absent on a new version |
 | AC-73 domain invariant | printed sums | unit (table: separators, 7 %, ПДВ off by a kopiyka, several totals, a foreign currency, `1.234`) + component | nothing guessed or recomputed; the reason is shown |
-| AC-74 error | each failure of the provider | unit (table: 400, 401, 402, 403, 429, 500, 503, timeout) + component | only 429, 500 and 503 are retried, once; the form keeps what was typed |
+| AC-74 error | each failure of the provider | unit (table: 400, 401, 402, 403, 429, 500, 503, 504, timeout) + component | only 429, 500 and 503 are retried, once; the form keeps what was typed |
 | AC-75 domain invariant | the daily limit and a second reading at once | integration (concurrent) | nothing sent; a row left by a stopped process does not block for ever |
 | AC-76 error | closed, edited, replaced and deleted while reading | integration + component | offered again without a call; nothing overwritten; no row of a deleted document |
 | AC-77 authorization | another association, a former member, a document with orders | integration | the reader is not called for the first two; the third passes the ordinary checks |
@@ -116,7 +116,7 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 |---|---|---|---|
 | AC-26 happy path | documents, a comment and a template become three texts | unit (recorded answers) + integration + component | the request holds what the (i) names and nothing else; nothing is sent without a press |
 | AC-84 domain invariant | a proposal changes nothing until taken | integration + component | same wording, cards and revision; after «Зберегти» the wording names the proposal; a name typed before stays |
-| AC-85 domain invariant | references, computed sums, invented references | unit (table: foreign document, field the card lacks, minus, one term missing, result zero or less, a document's money counted twice, the opening, the joints, a reference without a document) + integration | only allowed references survive, others are «___» and reported; one unconfirmed term marks the sum and blocks the PDF |
+| AC-85 domain invariant | references, computed sums, invented references | unit (table: foreign document, field the card lacks, minus, one term missing, result zero or less, a document's money counted twice, the opening, the joints, a reference that cannot be read) + unit of the notation (parse, write and read back, braces in the data) + integration | only allowed references survive, others are «___» and reported; one unconfirmed term marks the sum and blocks the PDF |
 | AC-86 domain invariant | the share | unit in Go and in the web over one table (percent that differs by a kopiyka, an exact half, the largest sum) | equal results; a later change of the template changes no text |
 | AC-87 domain invariant | facts typed as text | unit (table: `3 354,90`, `№ 7`, «п'ять тисяч», «5 травня», «ТОВ «Приклад»», «без ПДВ», a date from the comment, the address from the template, plain prose, multipliers, fractions, number symbols, a number beside a sum, a quote never closed, another case form of a number) + component | each found once with its origin; plain prose is not |
 | AC-88 happy path | other documents' sums | component | every document with its sum and whether it is used |
@@ -141,8 +141,9 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 ```
 
 - **Sent:** only the ten invented cases of the file, their 11 pages drawn as PNG by the test. `GEMINI_MODEL` picks the model; one case: `-run 'TestProposeByHand/05'`.
+- **Again for 02, 05 and 08**, three times each, after a change to what they failed on: `SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=3 -timeout 20m -v -run 'TestProposeByHand/(02|05|08)$' ./internal/governance/adapters/gemini`. Each of the three writes its own results file with its own total of 3 cases.
 - **Requests:** 10, at most 20 when each is retried once.
-- **Estimate:** measured on 2026-12-27, about 22,700 tokens in and 27,400 out on `gemini-3.8-flash` (the default): $0.12 until 2026-12-31, about $0.24 from 2027-01-01; $0.025 on `gemini-3.5-flash-lite` (prices of ADR-0021). With every answer at the output limit: $0.83 on flash-lite, $2.51 on 3.8-flash (2027).
+- **Estimate:** measured on 2026-12-28, about 26,000 tokens in and 2,700 out on `gemini-3.8-flash` (the default): $0.03 until 2026-12-31, about $0.06 from 2027-01-01 (prices of ADR-0021). `gemini-3.5-flash-lite` cost $0.025 on 2026-12-27, in the older format. With every answer at the output limit: $0.83 on flash-lite, $2.51 on 3.8-flash (2027).
 - **Results:** `propose-<model>-<time>.md` in that folder, the texts with the card values for a person to read. The console has pass or fail per check, tokens and times only; a failed check fails the test after all cases have run.
 
 ### US-15 — the protocol page

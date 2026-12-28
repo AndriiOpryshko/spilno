@@ -24,39 +24,42 @@ const (
 	PieceBasisDate    PieceKind = "basis_date"
 	PieceMeetingDate  PieceKind = "meeting_date"
 	PieceChair        PieceKind = "chair" // of the meeting
+	// PieceBroken is a reference that could not be read; Text is what stood there. No item can fill it, so it reads as
+	// «___»: its text reaches nothing stored or logged.
+	PieceBroken PieceKind = "broken"
 )
 
 // Piece is one piece of a text as a model writes and reads it: documents are named D1, D2, never by id.
 type Piece struct {
-	Kind     PieceKind   `json:"kind"`
-	Text     string      `json:"text,omitempty"`
-	Document string      `json:"document,omitempty"`
-	Field    string      `json:"field,omitempty"` // of a value
-	Terms    []PieceTerm `json:"terms,omitempty"`
-	Share    bool        `json:"share,omitempty"` // the sum is multiplied by the template's share
+	Kind     PieceKind
+	Text     string
+	Document string
+	Field    string // of a value
+	Terms    []PieceTerm
+	Share    bool // the sum is multiplied by the template's share
 }
 
 // PieceTerm is one card sum of a PieceSum.
 type PieceTerm struct {
-	Document string `json:"document"`
-	Field    string `json:"field"` // net, vat or total
-	Sign     string `json:"sign"`  // plus or minus
+	Document string
+	Field    string // net, vat or total
+	Sign     string // plus or minus
 }
 
 // RawQuestion is one question as a model writes it.
 type RawQuestion struct {
-	Documents []string `json:"documents"`
-	Name      string   `json:"name,omitempty"`
-	Report    []Piece  `json:"report"`
-	Motion    []Piece  `json:"motion"`
-	Decision  []Piece  `json:"decision"`
+	Documents []string
+	Name      string
+	Report    []Piece
+	Motion    []Piece
+	Decision  []Piece
 }
 
 // RawAnswer is a model's answer, not yet checked.
 type RawAnswer struct {
-	Template       string        `json:"template"` // T1, "" for none
-	Questions      []RawQuestion `json:"questions"`
-	Clarifications []string      `json:"clarifications"`
+	Template       string // T1, "" for none
+	Questions      []RawQuestion
+	Clarifications []string
 }
 
 // LabelledDocument is a document of the item under the name a model knows it by.
@@ -180,24 +183,19 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		for _, label := range q.Documents {
 			add(label)
 		}
-		sole := "" // the only document the question rests on
-		if len(docs) == 1 {
-			sole = docs[0].Label
-		}
 		text := func(part string, pieces []Piece) []Fragment {
 			var fragments []Fragment
 			bad := false
+			pieces = slices.Clone(pieces)
+			for i, p := range pieces {
+				if p.Kind == PieceText {
+					pieces[i].Text = cyrillic(visible(clean(p.Text)))
+				}
+			}
 			if part == PartReport {
-				pieces = withoutOpening(pieces, func(p Piece) bool {
-					_, ok := fragmentOf(onlyDocument(p, sole), used, src.document)
-					return !ok
-				})
+				pieces = WithoutOpening(pieces)
 			}
 			for _, p := range pieces {
-				p = onlyDocument(p, sole)
-				if p.Kind == PieceText {
-					p.Text = cyrillic(clean(p.Text))
-				}
 				f, ok := fragmentOf(p, used, add)
 				if !ok {
 					f = Fragment{Text: Unknown}
@@ -219,7 +217,11 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		}
 		var name *string
 		if i > 0 || !src.HasName {
-			line := cyrillic(strings.Join(strings.Fields(clean(q.Name)), " "))
+			line := cyrillic(strings.Join(strings.Fields(visible(clean(q.Name))), " "))
+			if braced.MatchString(line) {
+				line = unreferenced(line)
+				pq.Remarks = append(pq.Remarks, Remark{Part: PartSubject, Kind: RemarkBadReference})
+			}
 			name = &line
 		}
 		name, _, texts, err := CheckWording(name, nil, texts, pq.Documents, nil)
@@ -258,11 +260,16 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 	}
 
 	for _, c := range raw.Clarifications {
-		if c = cyrillic(strings.TrimSpace(clean(c))); c != "" && len(out.Clarifications) < maxClarifications {
+		if c = unreferenced(cyrillic(strings.TrimSpace(visible(clean(c))))); c != "" && len(out.Clarifications) < maxClarifications {
 			out.Clarifications = append(out.Clarifications, cutAtWord(c, maxClarification))
 		}
 	}
 	return out, nil
+}
+
+// unreferenced is a name or a clarification, which hold no references, with «___» for a braced one.
+func unreferenced(s string) string {
+	return underscores.ReplaceAllString(braced.ReplaceAllString(s, Unknown), Unknown)
 }
 
 // document is the document of the item with the label.
@@ -276,7 +283,6 @@ func (src ProposalSource) document(label string) (LabelledDocument, bool) {
 
 // fragmentOf is the fragment a piece stands for; false when the item or the template cannot fill it.
 func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (LabelledDocument, bool)) (Fragment, bool) {
-	sum := func(field TextField) bool { return field == FieldNet || field == FieldVAT || field == FieldTotal }
 	var share *Share
 	if used != nil {
 		share = used.share()
@@ -306,7 +312,7 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		for _, t := range p.Terms {
 			d, ok := document(t.Document)
 			field := TextField(t.Field)
-			if !ok || !sum(field) || t.Sign != "plus" && t.Sign != "minus" || CardValueMissing(d.Card, field) {
+			if !ok || !field.isSum() || t.Sign != "plus" && t.Sign != "minus" || CardValueMissing(d.Card, field) {
 				return Fragment{}, false
 			}
 			c.Terms = append(c.Terms, ComputedTerm{Document: d.Link, Field: field, Sign: t.Sign})

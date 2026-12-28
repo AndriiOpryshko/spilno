@@ -71,6 +71,8 @@ func (h *Handler) ProposeAgendaItemTexts(ctx context.Context, req gen.ProposeAge
 				"За добу вичерпано 100 запитів до моделі. Напишіть текст вручну або спробуйте пізніше")), nil
 		case domain.CodeReadingUnavailable:
 			return unavailable("Зараз запропонувати текст не вдається. Напишіть його вручну або спробуйте пізніше")
+		case domain.CodeReadingTimeout:
+			return unavailable("Модель не встигла запропонувати текст. Спробуйте ще раз або напишіть його вручну")
 		case domain.CodeReadingRefused:
 			return unavailable("Пропозиції тексту зараз не працюють, повторна спроба не допоможе. Напишіть текст вручну")
 		case domain.CodeStorageUnavailable:

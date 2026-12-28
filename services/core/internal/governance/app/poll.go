@@ -1,0 +1,410 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
+)
+
+// ErrPollRoundNotFound is returned when the protocol has no poll round with the number.
+var ErrPollRoundNotFound = errors.New("poll round not found")
+
+// PollService makes a protocol's PDF, opens the vote on it and takes the votes (ADR-0024).
+type PollService struct {
+	drafts     *DraftService
+	printer    ports.ProtocolPrinter
+	files      ports.FilesResolver         // nil until the storage is wired
+	requisites ports.AssociationRequisites // wired by SetRequisites
+}
+
+func NewPollService(drafts *DraftService, printer ports.ProtocolPrinter) *PollService {
+	return &PollService{drafts: drafts, printer: printer}
+}
+
+// SetFiles wires the storage the PDF goes to; call it before serving.
+func (s *PollService) SetFiles(files ports.FilesResolver) { s.files = files }
+
+// SetRequisites wires who knows the association's requisites; call it before serving.
+func (s *PollService) SetRequisites(requisites ports.AssociationRequisites) {
+	s.requisites = requisites
+}
+
+// Start makes the PDF of the чернетка and opens the next round on exactly its text, all or nothing (AC-102): it
+// reads and checks, lays out and uploads outside any transaction, then records everything in one transaction that
+// builds the content again. *domain.CodedFieldsError governance.draft_incomplete names every blocking line of
+// «Перед PDF»; anything that changed between the two readings is governance.draft_revision_conflict.
+func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UUID, revision int) (ProtocolView, error) {
+	var (
+		content domain.Printed
+		store   ports.Files
+	)
+	err := db.InScope(ctx, func(ctx context.Context) error {
+		d := s.drafts
+		rec, err := d.record(ctx, association, protocolID)
+		if err != nil {
+			return err
+		}
+		by, err := d.member(ctx, association)
+		if err != nil {
+			return err
+		}
+		if _, err := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, 0).
+			MarkReadyForVote(revision, by.String(), d.now()); err != nil {
+			return err
+		}
+		if rec.Number == nil {
+			// The number takeNumber will give, unless somebody else takes it first.
+			current, err := d.settings.Current(ctx, association)
+			if err != nil {
+				return err
+			}
+			largest, err := d.settings.repo.LargestNumber(ctx, association)
+			if err != nil {
+				return err
+			}
+			next := max(current.NextNumber, largest+1)
+			rec.Number = &next
+		}
+		if content, err = s.content(ctx, association, rec); err != nil {
+			return err
+		}
+		store, err = resolveFiles(ctx, s.files, association)
+		return err
+	})
+	if err != nil {
+		return ProtocolView{}, err
+	}
+
+	pdf, err := s.printer.Print(content)
+	if err != nil {
+		return ProtocolView{}, fmt.Errorf("protocol %s: %w", protocolID, err)
+	}
+	date, err := time.Parse(time.DateOnly, content.MeetingDate)
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	title := fmt.Sprintf("№ %d від %s", content.Number, date.Format("02.01.2006"))
+	folder := []ports.Folder{{Key: "protocols", Name: "Протоколи"}, {Key: protocolID.String(), Name: title}}
+	name := "Протокол " + title + ".pdf"
+	stored, err := store.Upload(ctx, folder, name, "application/pdf", bytes.NewReader(pdf))
+	if errors.Is(err, ports.ErrChecksumMismatch) {
+		return ProtocolView{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
+	}
+	if err != nil {
+		return ProtocolView{}, err
+	}
+
+	round := ports.NewPollRound{
+		ProtocolID: protocolID, Revision: revision, Number: content.Number,
+		CopyID: newID(), FileID: newID(), RoundID: newID(), Stored: stored, FileName: name,
+	}
+	out, by, err := s.open(ctx, association, round, content)
+	if err != nil {
+		removeOrphan(ctx, store, stored.ID, err)
+		return ProtocolView{}, err
+	}
+	slog.InfoContext(ctx, "protocol pdf made", "protocol_id", protocolID, "print_copy_id", round.CopyID, "member_id", by)
+	return out, nil
+}
+
+// open records the PDF and the round in one transaction, when what was printed is still what the protocol says. The
+// locks are taken in the order of every writer: the meeting, the register, the documents by id, the protocol.
+func (s *PollService) open(ctx context.Context, association uuid.UUID, round ports.NewPollRound, printed domain.Printed,
+) (out ProtocolView, by uuid.UUID, err error) {
+	d := s.drafts
+	changed := &domain.DomainError{Code: domain.CodeRevisionConflict}
+	err = db.InScope(ctx, func(ctx context.Context) error {
+		rec, err := d.record(ctx, association, round.ProtocolID)
+		if err != nil {
+			return err
+		}
+		if by, err = d.member(ctx, association); err != nil {
+			return err
+		}
+		if err := d.protocols.LockMeeting(ctx, association, rec.MeetingID); err != nil {
+			return err
+		}
+		number := rec.Number
+		if number == nil {
+			taken, err := d.takeNumber(ctx, association)
+			if err != nil {
+				return err
+			}
+			if taken != round.Number {
+				return changed
+			}
+			number = &taken
+		}
+		if err := s.lockDocuments(ctx, association, rec); err != nil {
+			return err
+		}
+		if err := d.protocols.Lock(ctx, association, rec.ID, round.Revision); err != nil {
+			return err
+		}
+		// Read again now that nothing can move: a lost race shows here.
+		if rec, err = d.record(ctx, association, round.ProtocolID); err != nil {
+			return err
+		}
+		if domain.ProtocolState(rec.State) != domain.ProtocolDraft {
+			return changed
+		}
+		rec.Number = number
+		now, err := s.content(ctx, association, rec)
+		var incomplete *domain.CodedFieldsError
+		if errors.As(err, &incomplete) {
+			return changed
+		}
+		if err != nil {
+			return err
+		}
+		frozen, err := json.Marshal(printed)
+		if err != nil {
+			return err
+		}
+		again, err := json.Marshal(now)
+		if err != nil {
+			return err
+		}
+		if !bytes.Equal(frozen, again) {
+			return changed
+		}
+
+		p := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, round.Number)
+		at := d.now().UTC()
+		if _, err := p.MarkReadyForVote(round.Revision, by.String(), at); err != nil {
+			return err
+		}
+		round.ByMemberID, round.Frozen = by, frozen
+		if err := d.protocols.AddPollRound(ctx, association, round); err != nil {
+			return err
+		}
+		from := rec.State
+		rec.State, rec.Items = string(p.State()), nil // no row under the protocol changes
+		rec.Transitions = append(rec.Transitions, ports.TransitionRecord{
+			ID: newID(), From: &from, To: rec.State, Revision: rec.Revision, ActorMemberID: &by, At: at,
+		})
+		if err := d.protocols.Save(ctx, association, rec, round.Revision); err != nil {
+			return err
+		}
+		out, err = d.Get(ctx, association, rec.ID)
+		return err
+	})
+	// A number somebody else took meanwhile is the same lost race.
+	if de, ok := errors.AsType[*domain.DomainError](err); ok && de.Code == domain.CodeProtocolNumberTaken {
+		err = changed
+	}
+	return out, by, err
+}
+
+// lockDocuments holds the newest version of every document the protocol rests on, in id order: a card is not saved
+// and a version is not added until the transaction ends.
+func (s *PollService) lockDocuments(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord) error {
+	d := s.drafts
+	meeting, err := d.meetings.Get(ctx, association, rec.MeetingID)
+	if err != nil {
+		return err
+	}
+	v, err := d.view(ctx, association, rec, meeting)
+	if err != nil {
+		return err
+	}
+	var ids []uuid.UUID
+	for _, documents := range v.ItemDocuments {
+		for _, doc := range documents {
+			ids = append(ids, doc.Document.ID)
+		}
+	}
+	slices.SortFunc(ids, func(a, b uuid.UUID) int { return strings.Compare(a.String(), b.String()) })
+	for _, id := range slices.Compact(ids) {
+		if _, err := d.documents.Lock(ctx, association, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// content is what the PDF of the чернетка rec, which has its number, says now.
+func (s *PollService) content(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord) (domain.Printed, error) {
+	d := s.drafts
+	meeting, err := d.meetings.Get(ctx, association, rec.MeetingID)
+	if err != nil {
+		return domain.Printed{}, err
+	}
+	v, err := d.view(ctx, association, rec, meeting)
+	if err != nil {
+		return domain.Printed{}, err
+	}
+	if issues := incomplete(v); len(issues) > 0 {
+		return domain.Printed{}, &domain.CodedFieldsError{Code: domain.CodeDraftIncomplete, Fields: issues}
+	}
+	settings, err := d.settings.Current(ctx, association)
+	if err != nil {
+		return domain.Printed{}, err
+	}
+	if s.requisites == nil {
+		return domain.Printed{}, errors.New("the association's requisites are not wired")
+	}
+	out := domain.Printed{
+		Number: *rec.Number, MeetingDate: v.MeetingDate.Format(time.DateOnly),
+		MeetingForm: settings.Settings.MeetingForm, Signers: settings.Settings.Signers,
+		Board: make([]domain.PrintedMember, len(v.Roster)), Items: make([]domain.PrintedItem, len(rec.Items)),
+	}
+	if out.Association, err = s.requisites(ctx, association); err != nil {
+		return domain.Printed{}, err
+	}
+	for i, e := range v.Roster {
+		out.Board[i] = domain.PrintedMember{ID: e.ID, FullName: e.Entry.FullName}
+		// «Перед PDF» has a line when the головуючий is missing or off the board.
+		if c := meeting.ChairBoardMemberID; c != nil && uuid.UUID(*c) == e.ID {
+			out.Chair = out.Board[i]
+		}
+	}
+	for i, it := range rec.Items {
+		in := v.pdfInput.Items[i]
+		item := domain.PrintedItem{ID: it.ID, Subject: *in.Subject, Cards: []domain.PrintedCard{}}
+		for _, t := range []struct {
+			name      string
+			fragments []domain.Fragment
+			to        *[]domain.PrintedPiece
+		}{{"report_fragments", in.Texts.Report, &item.Report}, {"motion_fragments", in.Texts.Motion, &item.Motion}, {"fragments", in.Texts.Decision, &item.Decision}} {
+			var ok bool
+			if *t.to, ok = in.Pieces(t.fragments, v.MeetingDate, out.Chair.FullName); !ok {
+				return domain.Printed{}, &domain.CodedFieldsError{Code: domain.CodeDraftIncomplete, Fields: []domain.FieldIssue{
+					{Pointer: fmt.Sprintf("/agenda_items/%d/%s", i, t.name), Detail: string(domain.IssueValueMissing)},
+				}}
+			}
+		}
+		fragments := in.Texts.All()
+		for _, doc := range v.ItemDocuments[it.ID] {
+			if domain.UsesDocument(fragments, doc.ID.String()) {
+				item.Cards = append(item.Cards, domain.PrintedCard{
+					ItemDocumentID: doc.ID, DocumentID: doc.Document.ID, Revision: doc.Document.Card.Revision,
+				})
+			}
+		}
+		out.Items[i] = item
+	}
+	return out, nil
+}
+
+// incomplete are the blocking lines of «Перед PDF», each at what it is about, with its kind.
+func incomplete(v ProtocolView) []domain.FieldIssue {
+	var out []domain.FieldIssue
+	for _, issue := range v.BeforePDF {
+		if !issue.Blocking {
+			continue
+		}
+		pointer := "/agenda_items"
+		if issue.Kind == domain.IssueChairMissing {
+			pointer = "/meeting/chair_board_member_id"
+		}
+		if issue.AgendaItemID != nil {
+			i := slices.IndexFunc(v.Protocol.Items, func(it ports.AgendaItemRecord) bool { return it.ID == uuid.UUID(*issue.AgendaItemID) })
+			pointer = fmt.Sprintf("/agenda_items/%d", i)
+			switch {
+			case issue.ItemDocumentID != nil:
+				pointer += "/documents/" + uuid.UUID(*issue.ItemDocumentID).String()
+			case issue.Kind == domain.IssueSubjectMissing:
+				pointer += "/subject"
+			default:
+				pointer += "/fragments"
+			}
+		}
+		out = append(out, domain.FieldIssue{Pointer: pointer, Detail: string(issue.Kind)})
+	}
+	return out
+}
+
+// Vote records the signed-in member's choice on an item in the open round and returns the protocol's items and the
+// round (AC-31, AC-32, AC-05e). It runs on the transaction in ctx; the protocol is held so that it does not leave
+// the vote meanwhile. The same choice again records nothing.
+func (s *PollService) Vote(ctx context.Context, association, protocolID uuid.UUID, number int, itemID, memberID uuid.UUID,
+	choice domain.VoteChoice,
+) (ports.ProtocolRecord, ports.PollRoundRecord, error) {
+	d := s.drafts
+	none := func(err error) (ports.ProtocolRecord, ports.PollRoundRecord, error) {
+		return ports.ProtocolRecord{}, ports.PollRoundRecord{}, err
+	}
+	by, err := d.member(ctx, association)
+	if err != nil {
+		return none(err)
+	}
+	if ok, err := d.protocols.Hold(ctx, association, protocolID); err != nil || !ok {
+		if err == nil {
+			err = ErrProtocolNotFound
+		}
+		return none(err)
+	}
+	rec, _, err := d.item(ctx, association, protocolID, itemID)
+	if err != nil {
+		return none(err)
+	}
+	i := slices.IndexFunc(rec.PollRounds, func(r ports.PollRoundRecord) bool { return r.Number == number })
+	if i < 0 {
+		return none(ErrPollRoundNotFound)
+	}
+	switch domain.ProtocolState(rec.State) {
+	case domain.ProtocolSigned:
+		return none(&domain.DomainError{Code: domain.CodeProtocolLocked})
+	case domain.ProtocolWithdrawn:
+		return none(&domain.DomainError{Code: domain.CodeTransitionDenied})
+	}
+	round := rec.PollRounds[i]
+	restored := domain.RestorePollRound(round.Number, round.Revision, round.ClosedAt != nil, round.Votes)
+	before := restored.Tally(itemID.String()).Votes
+	p := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, 0)
+	if err := restored.Cast(p, by.String(), memberID.String(), itemID.String(), choice, d.now().UTC()); err != nil {
+		return none(err)
+	}
+	if slices.ContainsFunc(before, func(v domain.PollVote) bool { return v.MemberID == by.String() && v.Choice == choice }) {
+		return rec, round, nil
+	}
+	if err := d.protocols.AddVote(ctx, association, round.ID, itemID, by, choice); err != nil {
+		return none(err)
+	}
+	if rec, err = d.record(ctx, association, protocolID); err != nil {
+		return none(err)
+	}
+	return rec, rec.PollRounds[i], nil
+}
+
+// Return takes a protocol готовий до голосування back to чернетка (AC-103): a new revision, the round closed with its
+// votes kept and no longer counted, the PDF void, the number kept. It runs on the transaction in ctx.
+func (s *PollService) Return(ctx context.Context, association, protocolID uuid.UUID, revision int) (ProtocolView, error) {
+	d := s.drafts
+	rec, err := d.record(ctx, association, protocolID)
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	by, err := d.member(ctx, association)
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	at := d.now().UTC()
+	p := domain.RestoreProtocol(domain.ProtocolState(rec.State), rec.Revision, 0)
+	eff, err := p.ReturnToDraft(revision, by.String(), at)
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	from := rec.State
+	rec.State, rec.Revision, rec.Items = string(p.State()), p.Revision(), nil // no row under the protocol changes
+	rec.Transitions = append(rec.Transitions, ports.TransitionRecord{
+		ID: newID(), From: &from, To: rec.State, Revision: rec.Revision, ActorMemberID: &by, At: at,
+	})
+	if err := d.protocols.ReturnToDraft(ctx, association, rec, revision, from, eff, by); err != nil {
+		return ProtocolView{}, err
+	}
+	return d.Get(ctx, association, protocolID)
+}

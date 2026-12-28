@@ -82,7 +82,7 @@ func (p *Protocol) guard(expectedRevision int) error {
 func (p *Protocol) effectsOfLeaving() Effects {
 	return Effects{
 		ClosePollRound: p.state == ProtocolReadyForVote,
-		VoidPrintCopy:  p.state == ProtocolReadyForSigning,
+		VoidPrintCopy:  p.state == ProtocolReadyForVote || p.state == ProtocolReadyForSigning,
 	}
 }
 

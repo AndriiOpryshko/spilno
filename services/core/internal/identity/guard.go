@@ -217,6 +217,7 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
 	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                             true, // startPollRound
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
 }
 

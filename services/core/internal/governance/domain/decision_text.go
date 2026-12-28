@@ -333,6 +333,13 @@ type PDFItem struct {
 	Subject   *string
 	Texts     Texts
 	Documents []PDFDocument
+	Slots     map[string]PDFSlot // by id
+}
+
+// PDFSlot is a слот рішення as a text shows it; Words are empty when it has no value that can be printed.
+type PDFSlot struct {
+	Confirmed bool
+	Words     string
 }
 
 // PDFDocument is a document of an item.
@@ -372,8 +379,24 @@ func BeforePDF(in PDFInput) []PDFIssue {
 				add(IssueValueMissing, &it.ID, &d.ID)
 			}
 		}
+		// A слот рішення entered earlier is confirmed on the item itself, no document is at fault.
+		var unconfirmed, empty bool
+		for _, f := range fragments {
+			if f.Slot == "" {
+				continue
+			}
+			switch slot := it.Slots[f.Slot]; {
+			case slot.Words == "":
+				empty = true
+			case !slot.Confirmed:
+				unconfirmed = true
+			}
+		}
+		if unconfirmed {
+			add(IssueAmountsUnconfirmed, &it.ID, nil)
+		}
 		// A sum whose cards hold every term but that comes to nothing is the item's, no document is at fault.
-		if slices.ContainsFunc(fragments, func(f Fragment) bool { return it.noResult(f.Computed) }) {
+		if empty || slices.ContainsFunc(fragments, func(f Fragment) bool { return it.noResult(f.Computed) }) {
 			add(IssueValueMissing, &it.ID, nil)
 		}
 		if slices.ContainsFunc([][]Fragment{it.Texts.Report, it.Texts.Motion, it.Texts.Decision}, func(t []Fragment) bool {
@@ -414,16 +437,23 @@ func (it PDFItem) noResult(c *Computed) bool {
 	if c == nil {
 		return false
 	}
-	terms := make([]SumTerm, len(c.Terms))
-	for i, t := range c.Terms {
-		for _, d := range it.Documents {
-			if strings.EqualFold(t.Document, d.linkID()) {
-				terms[i] = SumTerm{d.Card.amount(AmountName(t.Field)).Kopiyky, t.Sign}
-			}
-		}
-		if terms[i].Kopiyky == nil {
-			return false
-		}
+	terms := it.terms(c)
+	if slices.ContainsFunc(terms, func(t SumTerm) bool { return t.Kopiyky == nil }) {
+		return false
 	}
 	return ComputeSum(terms, c.Share) == nil
+}
+
+// terms are the sums the cards hold for c, nil for one no card holds.
+func (it PDFItem) terms(c *Computed) []SumTerm {
+	terms := make([]SumTerm, len(c.Terms))
+	for i, t := range c.Terms {
+		terms[i].Sign = t.Sign
+		for _, d := range it.Documents {
+			if strings.EqualFold(t.Document, d.linkID()) {
+				terms[i].Kopiyky = d.Card.amount(AmountName(t.Field)).Kopiyky
+			}
+		}
+	}
+	return terms
 }

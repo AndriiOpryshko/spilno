@@ -17,12 +17,46 @@ type ProtocolRecord struct {
 	ID, MeetingID        uuid.UUID
 	State                string
 	Revision             int
-	Number               *int // reserved at the first print copy (ADR-0017)
+	Number               *int // given at creation; nil on a draft older than that (ADR-0024)
 	CopiedFromProtocolID *uuid.UUID
 	CreatedByMemberID    uuid.UUID
 	CreatedAt            time.Time
 	Transitions          []TransitionRecord // oldest first
 	Items                []AgendaItemRecord // by position
+	PollRounds           []PollRoundRecord  // oldest first
+	PrintCopies          []PrintCopyRecord  // oldest first
+}
+
+// PollRoundRecord is one round of the vote with every cast in it, oldest first.
+type PollRoundRecord struct {
+	ID               uuid.UUID
+	Number, Revision int
+	OpenedByMemberID uuid.UUID
+	OpenedAt         time.Time
+	ClosedByMemberID *uuid.UUID
+	ClosedAt         *time.Time // nil while the round is open
+	Votes            []domain.PollVote
+}
+
+// PrintCopyRecord is one PDF made of a protocol.
+type PrintCopyRecord struct {
+	ID                  uuid.UUID
+	Revision, Number    int
+	File                StoredDocumentFile
+	RequestedByMemberID uuid.UUID
+	CreatedAt           time.Time
+	VoidedAt            *time.Time
+}
+
+// NewPollRound is a PDF just stored and the round it opens: the files, print_copies and poll_rounds rows.
+type NewPollRound struct {
+	ProtocolID              uuid.UUID
+	Revision, Number        int
+	CopyID, FileID, RoundID uuid.UUID
+	ByMemberID              uuid.UUID
+	Stored                  StoredFile
+	FileName                string
+	Frozen                  json.RawMessage // the domain.Printed the PDF was laid out from
 }
 
 // TransitionRecord is one state change of a protocol; From is nil for its creation.
@@ -125,11 +159,25 @@ type ProtocolRepository interface {
 	OpenForMeeting(ctx context.Context, association, meeting uuid.UUID) (ProtocolRecord, bool, error)
 	// LockMeeting takes the meeting's row lock of OpenForMeeting alone: a writer of both takes it first.
 	LockMeeting(ctx context.Context, association, meeting uuid.UUID) error
-	// Save writes p over the stored protocol last read at expectedRevision. When the stored revision
-	// differs it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).
+	// Save writes p over the stored чернетка last read at expectedRevision. When the stored revision
+	// differs, or the protocol left чернетка, it writes nothing and returns a domain error governance.draft_revision_conflict (ADR-0009).
 	// Otherwise it updates state, revision and number, adds the rows of p not stored yet and the
 	// current status of every slot.
 	Save(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int) error
+	// Lock takes the protocol's row lock; a revision other than the one given is a domain error
+	// governance.draft_revision_conflict.
+	Lock(ctx context.Context, association, id uuid.UUID, revision int) error
+	// Hold keeps the protocol's state until the transaction ends; false when there is no such protocol.
+	Hold(ctx context.Context, association, id uuid.UUID) (bool, error)
+	// AddPollRound stores the rows of a new round. A second PDF of one revision or a second round of one number
+	// is a domain error governance.draft_revision_conflict.
+	AddPollRound(ctx context.Context, association uuid.UUID, r NewPollRound) error
+	// AddVote appends a cast.
+	AddVote(ctx context.Context, association, round, item, member uuid.UUID, choice domain.VoteChoice) error
+	// ReturnToDraft writes p over the protocol in state from, as Save does, then closes the open round in the name
+	// of by and voids the current PDF, as eff says.
+	ReturnToDraft(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int, from string,
+		eff domain.Effects, by uuid.UUID) error
 	// HasProposal reports whether the agenda item has a proposal with the id.
 	HasProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error)
 	// ProposalRunning reports whether a proposal of the agenda item is being made.

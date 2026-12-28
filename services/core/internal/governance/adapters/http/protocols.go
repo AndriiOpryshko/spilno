@@ -177,10 +177,9 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		Documents:          make([]gen.CaseDocument, len(v.Documents)),
 		BeforePdf:          beforePDFToAPI(v.BeforePDF),
 		ProposingAvailable: v.ProposingAvailable,
-		// Poll rounds and print copies arrive with board-protocol T26 and T28.
-		PollRounds:  []gen.PollRound{},
-		PrintCopies: []gen.PrintCopy{},
-		Transitions: make([]gen.ProtocolTransition, len(r.Transitions)),
+		PollRounds:         make([]gen.PollRound, len(r.PollRounds)),
+		PrintCopies:        make([]gen.PrintCopy, len(r.PrintCopies)),
+		Transitions:        make([]gen.ProtocolTransition, len(r.Transitions)),
 	}
 	if c := v.Meeting.ChairBoardMemberID; c != nil {
 		id := openapi_types.UUID(*c)
@@ -191,6 +190,15 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	}
 	for i, d := range v.Documents {
 		out.Documents[i] = caseDocumentToAPI(d)
+	}
+	for i, round := range r.PollRounds {
+		out.PollRounds[i] = pollRoundToAPI(round, r.Items)
+	}
+	for i, c := range r.PrintCopies {
+		out.PrintCopies[i] = gen.PrintCopy{
+			Id: c.ID, ProtocolRevision: int32(c.Revision), Number: int32(c.Number), File: fileRefToAPI(c.File), //nolint:gosec
+			RequestedByMemberId: c.RequestedByMemberID, CreatedAt: c.CreatedAt, VoidedAt: c.VoidedAt,
+		}
 	}
 	for i, t := range r.Transitions {
 		out.Transitions[i] = gen.ProtocolTransition{

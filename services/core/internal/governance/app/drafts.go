@@ -52,6 +52,7 @@ type ProtocolView struct {
 	// ItemDocuments are the documents each agenda item rests on, by the item's id (ADR-0020).
 	ItemDocuments map[uuid.UUID][]ItemDocument
 	BeforePDF     []domain.PDFIssue // empty outside draft
+	pdfInput      domain.PDFInput   // what BeforePDF looked at; the PDF is built from it
 	// Proposals are those a чернетка offers, by the item's id; Outdated are the items whose proposal lost a document
 	// (AC-93). ProposingAvailable says a model is configured.
 	Proposals          map[uuid.UUID]ports.ItemProposal
@@ -154,8 +155,8 @@ func edit(rec ports.ProtocolRecord, expectedRevision int, by uuid.UUID, at time.
 	return p, eff, err
 }
 
-// errOutOfDraft refuses a change to a protocol out of draft: closing the poll round and voiding the print
-// copy it would need arrive with board-protocol T26 and T28.
+// errOutOfDraft refuses a change to a protocol out of draft: the way back is «Повернути до формування», which closes
+// the poll round and voids the PDF (AC-103).
 func errOutOfDraft() error { return &domain.DomainError{Code: domain.CodeTransitionDenied} }
 
 // Get returns the protocol with its meeting, roster in force and documents; ErrProtocolNotFound when the

@@ -55,6 +55,11 @@ func OpenPollRound(p *Protocol, number int, openedBy string, at time.Time) (*Pol
 	return &PollRound{number: number, revision: p.Revision(), openedBy: openedBy, openedAt: at}, nil
 }
 
+// RestorePollRound rebuilds a stored round with its casts, oldest first.
+func RestorePollRound(number, revision int, closed bool, votes []PollVote) *PollRound {
+	return &PollRound{number: number, revision: revision, closed: closed, votes: votes}
+}
+
 // Number returns the round number.
 func (r *PollRound) Number() int { return r.number }
 

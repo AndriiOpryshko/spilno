@@ -109,3 +109,29 @@ const CodeAssociationDisabled = identitydomain.CodeAssociationDisabled
 // CodeNotCurrentMember is the problem code of a request by a person who is not a current член
 // правління of the association in the path; other contexts answer it through this constant.
 const CodeNotCurrentMember = identitydomain.CodeNotCurrentMember
+
+// AssociationRequisites is what a protocol prints of an association; an empty value is one that is not given.
+type AssociationRequisites struct {
+	Name, Edrpou, Address        string
+	Phone, Email, IBAN, BankName string
+}
+
+// AssociationRequisites reads them on the transaction in ctx (db.InAssociation).
+func (m *Module) AssociationRequisites(ctx context.Context, association uuid.UUID) (AssociationRequisites, error) {
+	card, err := m.cards.Card(ctx, association)
+	if err != nil {
+		return AssociationRequisites{}, err
+	}
+	r, err := postgres.Requisites{}.Requisites(ctx, association)
+	if err != nil {
+		return AssociationRequisites{}, err
+	}
+	out := AssociationRequisites{Name: card.Name, Phone: r.Phone, Email: r.Email, IBAN: r.IBAN, BankName: r.BankName}
+	if card.Edrpou != nil {
+		out.Edrpou = *card.Edrpou
+	}
+	if card.Address != nil {
+		out.Address = *card.Address
+	}
+	return out, nil
+}

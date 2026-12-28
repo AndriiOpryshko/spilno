@@ -369,7 +369,7 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 		if err != nil {
 			return err
 		}
-		item := domain.PDFItem{ID: it.ID, Subject: cur.Subject, Texts: texts}
+		item := domain.PDFItem{ID: it.ID, Subject: cur.Subject, Texts: texts, Slots: pdfSlots(it.Slots, v.Roster)}
 		fragments := texts.All()
 		for _, l := range it.Links {
 			d, ok := linked[l.DocumentID]
@@ -394,7 +394,35 @@ func (s *DraftService) pageOf(ctx context.Context, association uuid.UUID, v *Pro
 	}
 	v.BeforePDF = []domain.PDFIssue{}
 	if domain.ProtocolState(v.Protocol.State) == domain.ProtocolDraft {
-		v.BeforePDF = domain.BeforePDF(in)
+		v.pdfInput, v.BeforePDF = in, domain.BeforePDF(in)
 	}
 	return nil
+}
+
+// pdfSlots are the слоти рішення of an item as its texts show them: the confirmed value, else the newest.
+func pdfSlots(slots []ports.SlotRecord, roster []ports.RosterEntry) map[string]domain.PDFSlot {
+	out := make(map[string]domain.PDFSlot, len(slots))
+	for _, s := range slots {
+		shown := domain.PDFSlot{Confirmed: s.Status == string(domain.SlotStatusConfirmed)}
+		if n := len(s.Values); n > 0 {
+			value := s.Values[n-1]
+			if c := len(s.Confirmations); c > 0 {
+				confirmed := s.Confirmations[c-1].SlotValueID
+				if i := slices.IndexFunc(s.Values, func(v ports.SlotValueRecord) bool { return v.ID == confirmed }); i >= 0 {
+					value = s.Values[i]
+				}
+			}
+			var person *string
+			if id := value.PersonMemberID; id != nil {
+				name := ""
+				if i := slices.IndexFunc(roster, func(e ports.RosterEntry) bool { return e.ID == *id }); i >= 0 {
+					name = roster[i].Entry.FullName
+				}
+				person = &name
+			}
+			shown.Words = domain.SlotWords(value.AmountKopiyky, value.Currency, value.Date, value.DateEnd, person, value.Text)
+		}
+		out[s.ID.String()] = shown
+	}
+	return out
 }

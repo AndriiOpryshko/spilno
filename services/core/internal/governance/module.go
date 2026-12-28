@@ -22,6 +22,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gemini"
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdf"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
@@ -38,6 +39,7 @@ type Module struct {
 	cases     *app.CaseService
 	documents *app.DocumentService
 	proposals *app.ProposalService
+	polls     *app.PollService
 	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
@@ -77,12 +79,14 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
 	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster())
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
+	polls := app.NewPollService(drafts, pdf.Printer{})
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
-		Templates: templates, Proposals: proposals,
+		Templates: templates, Proposals: proposals, Polls: polls,
 	}, hasStorage, access)
 	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
+	m.polls = polls
 	return m
 }
 
@@ -170,13 +174,24 @@ func NewDriveResolver(conns GoogleConnections, notConnected error, apiURL, uploa
 	}
 }
 
-// WithFiles wires the storage behind downloadFile, addCaseDocument, uploadDocument and the model operations; without it they answer 503
-// governance.storage_unavailable. Call it before Routes.
+// WithFiles wires the storage behind downloadFile, addCaseDocument, uploadDocument, startPollRound and the model
+// operations; without it they answer 503 governance.storage_unavailable. Call it before Routes.
 func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.files.SetFiles(files)
 	m.cases.SetFiles(files)
 	m.documents.SetFiles(files)
 	m.proposals.SetFiles(files)
+	m.polls.SetFiles(files)
+	return m
+}
+
+// PrintedAssociation is the requisites in the head of a protocol's PDF.
+type PrintedAssociation = domain.PrintedAssociation
+
+// WithRequisites wires who knows the association's requisites, read on the transaction in ctx; startPollRound needs
+// it. Call it before Routes.
+func (m *Module) WithRequisites(requisites func(ctx context.Context, association uuid.UUID) (PrintedAssociation, error)) *Module {
+	m.polls.SetRequisites(requisites)
 	return m
 }
 

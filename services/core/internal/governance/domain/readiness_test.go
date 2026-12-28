@@ -264,7 +264,7 @@ func TestProtocol_AC21_ConfirmedDraftPrints(t *testing.T) {
 			if err != nil {
 				t.Fatalf("err = %v, want nil", err)
 			}
-			if want := (Effects{ClosePollRound: from == stVote}); eff != want {
+			if want := (Effects{ClosePollRound: from == stVote, VoidPrintCopy: from == stVote}); eff != want {
 				t.Errorf("effects = %+v, want %+v", eff, want)
 			}
 			if p.State() != stSigning || p.Number() != 14 {

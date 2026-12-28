@@ -333,6 +333,11 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		gov.WithWriter(e.writer)
 	}
 	gov.EnableHosted()
+	gov.WithRequisites(func(ctx context.Context, association uuid.UUID) (governance.PrintedAssociation, error) {
+		r, err := idm.AssociationRequisites(ctx, association)
+		return governance.PrintedAssociation{Name: r.Name, Code: r.Edrpou, Address: r.Address,
+			Phone: r.Phone, Email: r.Email, IBAN: r.IBAN, Bank: r.BankName}, err
+	})
 	e.gov = gov
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {

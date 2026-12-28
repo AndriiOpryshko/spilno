@@ -208,7 +208,7 @@ func TestProtocol_TB_SlotEditIsAContentChange(t *testing.T) {
 		wantNumber int
 	}{
 		{stDraft, Effects{}, 0},
-		{stVote, Effects{ClosePollRound: true}, 0},
+		{stVote, Effects{ClosePollRound: true, VoidPrintCopy: true}, 0},
 		{stSigning, Effects{VoidPrintCopy: true}, 14},
 	}
 	for name, edit := range slotEdits {

@@ -55,9 +55,14 @@ func (Protocols) Save(ctx context.Context, association uuid.UUID, p ports.Protoc
 	if err != nil {
 		return err
 	}
+	return save(ctx, q, association, p, expectedRevision, string(domain.ProtocolDraft))
+}
+
+// save writes p over the protocol stored at expectedRevision in state from.
+func save(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, p ports.ProtocolRecord, expectedRevision int, from string) error {
 	n, err := q.UpdateProtocolAtRevision(ctx, sqlcgen.UpdateProtocolAtRevisionParams{
 		State: p.State, Revision: int32(p.Revision), Number: int4Of(p.Number),
-		AssociationID: uuidOf(association), ID: uuidOf(p.ID), ExpectedRevision: int32(expectedRevision),
+		AssociationID: uuidOf(association), ID: uuidOf(p.ID), ExpectedRevision: int32(expectedRevision), ExpectedState: from,
 	})
 	if err != nil {
 		return numberTaken(err)
@@ -389,7 +394,7 @@ func (Protocols) DeleteDraft(ctx context.Context, association, id uuid.UUID, exp
 const readAttempts = 5
 
 // load reads the aggregate whose root row root reads. At READ COMMITTED every statement sees its own snapshot, so
-// it starts over when the revision, which every change raises, has moved while the rows were read.
+// it starts over when the revision, which every change of content raises, or the state has moved meanwhile.
 func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, root func() (sqlcgen.GetOpenProtocolForMeetingRow, error)) (ports.ProtocolRecord, bool, error) {
 	for range readAttempts {
 		r, err := root()
@@ -410,7 +415,7 @@ func load(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, root f
 		if err != nil {
 			return ports.ProtocolRecord{}, false, err
 		}
-		if now.Revision == r.Revision {
+		if now.Revision == r.Revision && now.State == r.State {
 			return p, true, nil
 		}
 	}
@@ -484,6 +489,9 @@ func loadRows(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, r 
 	}
 
 	if err := loadSlots(ctx, q, a, pid, itemAt); err != nil {
+		return ports.ProtocolRecord{}, err
+	}
+	if err := loadPolls(ctx, q, a, pid, &p); err != nil {
 		return ports.ProtocolRecord{}, err
 	}
 	return p, nil

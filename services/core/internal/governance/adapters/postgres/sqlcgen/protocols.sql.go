@@ -382,7 +382,7 @@ const updateProtocolAtRevision = `-- name: UpdateProtocolAtRevision :execrows
 UPDATE protocols
 SET state = $1, revision = $2, number = $3
 WHERE association_id = $4 AND id = $5
-  AND revision = $6
+  AND revision = $6 AND state = $7
 `
 
 type UpdateProtocolAtRevisionParams struct {
@@ -392,9 +392,11 @@ type UpdateProtocolAtRevisionParams struct {
 	AssociationID    pgtype.UUID
 	ID               pgtype.UUID
 	ExpectedRevision int32
+	ExpectedState    string
 }
 
-// The revision guard: no row changes when the stored revision is not the one the writer read.
+// The guard: no row changes when the stored revision or state is not the one the writer read. The state is asked
+// too because opening the vote leaves the revision (ADR-0024).
 func (q *Queries) UpdateProtocolAtRevision(ctx context.Context, arg UpdateProtocolAtRevisionParams) (int64, error) {
 	result, err := q.db.Exec(ctx, updateProtocolAtRevision,
 		arg.State,
@@ -403,6 +405,7 @@ func (q *Queries) UpdateProtocolAtRevision(ctx context.Context, arg UpdateProtoc
 		arg.AssociationID,
 		arg.ID,
 		arg.ExpectedRevision,
+		arg.ExpectedState,
 	)
 	if err != nil {
 		return 0, err

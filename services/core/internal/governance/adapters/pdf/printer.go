@@ -227,7 +227,12 @@ func (d *document) head(p domain.Printed, date string) {
 
 	d.add(block{text: fmt.Sprintf("ПРОТОКОЛ № %d", p.Number), style: bold, size: 14, center: true, gap: 5, keep: true})
 	d.add(block{text: "засідання правління", style: bold, center: true})
-	d.dateAndForm("Дата засідання: "+date, "Форма засідання: "+p.MeetingForm)
+	form := strings.TrimSpace(p.MeetingForm)
+	// The setting is often a whole sentence, «Засідання правління в очній формі»: it needs no label.
+	if !strings.HasPrefix(strings.ToLower(form), "засідання") {
+		form = "Форма засідання: " + form
+	}
+	d.dateAndForm("Дата засідання: "+date, form)
 
 	d.add(block{label: "Присутні члени правління", text: "(зайвих викреслити):", gap: 3.5, keep: true})
 	for i, m := range p.Board {

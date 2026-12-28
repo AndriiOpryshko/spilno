@@ -2,14 +2,10 @@ package pdf
 
 import (
 	"bytes"
-	"compress/zlib"
 	"encoding/binary"
 	"fmt"
-	"io"
 	"os"
-	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"unicode/utf16"
@@ -17,69 +13,9 @@ import (
 	"codeberg.org/go-pdf/fpdf"
 	"github.com/google/uuid"
 
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdf/pdftext"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/domain"
 )
-
-// run is one string drawn on a page, in points from the lower left corner, and the font size it was drawn in.
-type run struct {
-	x, y, size float64
-	s          string
-}
-
-var (
-	streamRe = regexp.MustCompile(`(?s)stream\n(.*?)\nendstream`)
-	textRe   = regexp.MustCompile(`(?s)([\d.]+) Tf ET|BT ([\d.-]+) ([\d.-]+) Td \(((?:\\.|[^\\)])*)\) Tj ET`)
-)
-
-// pages reads back the strings of every page from the content streams.
-func pages(t *testing.T, pdf []byte) [][]run {
-	t.Helper()
-	unescape := strings.NewReplacer(`\\`, `\`, `\(`, `(`, `\)`, `)`, `\r`, "\r")
-	var out [][]run
-	for _, m := range streamRe.FindAllSubmatch(pdf, -1) {
-		r, err := zlib.NewReader(bytes.NewReader(m[1]))
-		if err != nil {
-			continue
-		}
-		content, err := io.ReadAll(r)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var page []run
-		size := 0.0
-		for _, tm := range textRe.FindAllSubmatch(content, -1) {
-			if len(tm[1]) > 0 {
-				size, _ = strconv.ParseFloat(string(tm[1]), 64)
-				continue
-			}
-			raw := []byte(unescape.Replace(string(tm[4])))
-			units := make([]uint16, len(raw)/2)
-			for i := range units {
-				units[i] = binary.BigEndian.Uint16(raw[2*i:])
-			}
-			x, _ := strconv.ParseFloat(string(tm[2]), 64)
-			y, _ := strconv.ParseFloat(string(tm[3]), 64)
-			page = append(page, run{x, y, size, string(utf16.Decode(units))})
-		}
-		if page != nil {
-			out = append(out, page)
-		}
-	}
-	return out
-}
-
-// lines joins what is drawn at one height, in drawing order; spaces are collapsed, no-break spaces kept.
-func lines(page []run) []string {
-	var out []string
-	last := -1.0
-	for _, r := range page {
-		if r.y != last {
-			out, last = append(out, ""), r.y
-		}
-		out[len(out)-1] = strings.Join(strings.FieldsFunc(out[len(out)-1]+" "+r.s, func(c rune) bool { return c == ' ' }), " ")
-	}
-	return out
-}
 
 func printed(t *testing.T, p domain.Printed) (all string, byPage [][]string) {
 	t.Helper()
@@ -88,9 +24,9 @@ func printed(t *testing.T, p domain.Printed) (all string, byPage [][]string) {
 		t.Fatal(err)
 	}
 	var joined []string
-	for _, page := range pages(t, b) {
-		byPage = append(byPage, lines(page))
-		joined = append(joined, lines(page)...)
+	for _, page := range pdftext.Pages(t, b) {
+		byPage = append(byPage, pdftext.Lines(page))
+		joined = append(joined, pdftext.Lines(page)...)
 	}
 	return strings.Join(joined, "\n"), byPage
 }
@@ -157,7 +93,7 @@ func TestLayoutHoldsEveryPartInOrder(t *testing.T) {
 		"Код ЄДРПОУ 00000000 · м. Київ, вул. Зразкова, 1",
 		"тел. +380 00 000 00 00 · osbb@example.test · IBAN UA00 0000 0000 0000 0000 0000 0000 0, АТ «Тест", "Банк»",
 		"ПРОТОКОЛ № 34", "засідання правління",
-		"Дата засідання: 28.12.2026 Форма засідання: Засідання правління в очній формі",
+		"Дата засідання: 28.12.2026 Засідання правління в очній формі",
 		"Присутні члени правління (зайвих викреслити):", "1. Тестенко Іван Петрович", "4. Умовна Марія Сергіївна",
 		"Головуючий: Тестенко Іван Петрович", "Секретар: ______",
 		"Порядок денний:", "1. Про оплату матеріалів для ремонту вхідної групи.", "2. Про укладення договору",
@@ -325,14 +261,14 @@ func TestLongWordsStayInside(t *testing.T) {
 	d := newDocument(t)
 	const pt = 72 / 25.4
 	letters := 0
-	for _, page := range pages(t, b) {
+	for _, page := range pdftext.Pages(t, b) {
 		for _, r := range page {
-			letters += strings.Count(r.s, "Ш")
+			letters += strings.Count(r.S, "Ш")
 			// The regular face is never wider than the bold one, so this cannot fail on text that fits.
-			w := d.measure(regular, r.size)(r.s)
-			footer := strings.HasPrefix(r.s, "Протокол № ")
-			if r.x < left*pt-0.1 || r.x+w*pt > (left+width)*pt+0.1 || !footer && r.y < (297-bottom)*pt {
-				t.Fatalf("outside the page: %.1f %.1f %q", r.x, r.y, r.s[:min(len(r.s), 20)])
+			w := d.measure(regular, r.Size)(r.S)
+			footer := strings.HasPrefix(r.S, "Протокол № ")
+			if r.X < left*pt-0.1 || r.X+w*pt > (left+width)*pt+0.1 || !footer && r.Y < (297-bottom)*pt {
+				t.Fatalf("outside the page: %.1f %.1f %q", r.X, r.Y, r.S[:min(len(r.S), 20)])
 			}
 		}
 	}
@@ -379,4 +315,19 @@ func newDocument(t *testing.T) *document {
 		t.Fatal(err)
 	}
 	return &document{pdf: f, fonts: fonts}
+}
+
+// The label is printed only before a form that does not name the sitting itself.
+func TestPrintLabelsTheMeetingForm(t *testing.T) {
+	for form, want := range map[string]string{
+		"в очній формі":                "Дата засідання: 28.12.2026 Форма засідання: в очній формі",
+		"ЗАСІДАННЯ в очній формі":      "Дата засідання: 28.12.2026 ЗАСІДАННЯ в очній формі",
+		"  засідання в режимі онлайн ": "Дата засідання: 28.12.2026 засідання в режимі онлайн",
+	} {
+		p := sample()
+		p.MeetingForm = form
+		if text, _ := printed(t, p); !strings.Contains(text, want) {
+			t.Errorf("%q: no line %q in\n%s", form, want, text)
+		}
+	}
 }

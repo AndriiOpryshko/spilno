@@ -25,7 +25,6 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
   return { text, documentId: linked?.document.id };
 }
 
-// «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
 // The answer to «Сформувати PDF» is lost: nobody knows whether the server made it.
 export const isUnknownOutcome = (error: unknown) => {
   if (!error) return false;
@@ -50,6 +49,7 @@ interface ReadinessCardProps {
   pdf: { pending: boolean; error: unknown; start: () => void; reset: () => void };
 }
 
+// «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
 export function ReadinessCard({ associationId, protocol, canPrepare = true, unsaved, pdf }: ReadinessCardProps) {
   const id = useId();
   const blocked = protocol.before_pdf.some((i) => i.blocking);

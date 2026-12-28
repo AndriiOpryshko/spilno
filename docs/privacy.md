@@ -22,17 +22,21 @@ When you press «Запропонувати текст» on an item of a protoco
 - the files of all documents linked to that item, whole, and the values on their cards, including the ЄДРПОУ;
 - the name of the item, «Ваш опис» and the texts already written in it;
 - the date of the meeting;
-- the template you picked, or all templates of your association when you leave the choice to the model, each with its
-  name, text, areas, and the number and date of the document the areas come from (not that document's file);
+- the sample you picked, or all samples of your association when you leave the choice to the model, each with its
+  name, texts, note, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
-Proposals and readings share one limit of 100 requests in 24 hours.
+When you make a sample or a layout from an example, spilno reads the `.docx` itself, does not keep it and replaces the names, sums,
+dates, numbers and companies it finds by variables. It shows you the text, and sends exactly that text only when you press
+«Скласти зразок із цього тексту». It may miss an unusual name, so read the text before you press.
+
+These requests, proposals and readings share one limit of 100 in 24 hours.
 
 The names of the board, other items and other documents are not sent, unless they stand in one of the above; of a
-template's basis document only its number and date go. Do not link
+sample's basis document only its number and date go. Do not link
 a document with data of co-owners, such as a bank statement, to an item you ask a text for.
 
-Nothing is sent without the press, and with no Gemini key set both buttons are off:
+Nothing is sent without the press, and with no Gemini key set these buttons are off:
 the admin of an installation turns this off by leaving `GEMINI_API_KEY` empty and deploying again.
 spilno has to run with a key of a paid project, and it cannot check that itself: ask the admin of your installation.
 On the paid tier Google does not use what is sent or the answer to improve its products, and
@@ -50,7 +54,7 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 
 - Documents: in the folder `spilno` on the connected Google Drive.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
-- What Gemini read in a document or proposed for a protocol, the card and texts you saved, and your templates: in the same database.
+- What Gemini read in a document or proposed for a protocol, the card and texts you saved, your samples and layouts: in the same database.
 - The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its
   code and monthly fee: in the same database. These entries are not sent to Google or Gemini and are not written to
   logs. The contract and addendum they point to are documents like any other: files on the Drive.

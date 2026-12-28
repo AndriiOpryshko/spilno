@@ -61,6 +61,7 @@ erDiagram
     agenda_items ||--o{ agenda_item_documents : "rests on"
     agenda_items ||--o{ decision_proposals : "proposed for"
     decision_templates |o--o{ decision_proposals : "guided"
+    protocol_layouts |o--o{ protocols : "shapes"
     decision_proposals |o--o{ agenda_item_versions : "started from"
     case_documents |o--o{ decision_templates : "basis of"
     case_documents ||--o{ agenda_item_documents : "used by"
@@ -230,10 +231,29 @@ erDiagram
         int revision
         varchar name
         varchar context
+        varchar report
+        varchar motion
+        varchar decision
         bigint share_part
         bigint share_whole
         uuid basis_document_id FK
         uuid changed_by_member_id FK
+        timestamptz created_at
+    }
+    protocol_layouts {
+        uuid id PK
+        int revision
+        varchar name
+        varchar body
+        boolean is_default
+        uuid changed_by_member_id FK
+        timestamptz created_at
+    }
+    sample_compositions {
+        uuid id PK
+        varchar state
+        varchar model
+        uuid created_by_member_id FK
         timestamptz created_at
     }
     decision_proposals {
@@ -637,7 +657,7 @@ DELETE and TRUNCATE are rejected by trigger (ADR-0007, PRD §6 Retention).
 | `author_member_id` | UUID | NULL, FK → `board_members(id)` | NULL = помічник протоколу |
 
 #### `decision_templates`
-Saved context for a proposal ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md), AC-90). Aggregate root; edited in place under `revision`, hard-deleted. At most 20 per association, counted in `app`.
+A зразок питання: texts and context for a proposal ([ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md), [ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md), AC-90). Aggregate root; edited in place under `revision`, hard-deleted. At most 20 per association, counted in `app`.
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
@@ -645,10 +665,40 @@ Saved context for a proposal ([ADR-0023](./adr/0023-propose-the-item-texts-from-
 | `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
 | `revision` | INTEGER | NOT NULL | Guards a concurrent change |
 | `name` | VARCHAR(100) | NOT NULL | |
-| `context` | VARCHAR(2000) | NOT NULL | Goes to Google with a request |
+| `context` | VARCHAR(2000) | NOT NULL | The note; may be empty when `decision` is not (ADR-0025). Goes to Google with a request |
+| `report`, `motion`, `decision` | VARCHAR(5000) | NULL | The texts of the sample with named variables (AC-122); NULL = none, as in rows older than ADR-0025. Go to Google with a request |
 | `share_part`, `share_whole` | BIGINT | NULL | Areas in hundredths of m², both or none, 0 < part ≤ whole; copied into a text that uses them (AC-86) |
 | `basis_document_id` | UUID | NULL, FK → `case_documents(id)` | The document of the areas; while named it cannot be deleted |
 | `changed_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+#### `protocol_layouts`
+A вигляд протоколу ([ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md), AC-127). Aggregate root; edited in place under `revision`, hard-deleted. At most 10 per association, counted in `app`. The standard layout is in the program and has no row; no row with `is_default` means the standard one.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `revision` | INTEGER | NOT NULL | Guards a concurrent change |
+| `name` | VARCHAR(100) | NOT NULL | |
+| `body` | VARCHAR(10000) | NOT NULL | Text with variables and markup, checked in `domain` (AC-128) |
+| `is_default` | BOOLEAN | NOT NULL | At most one per association |
+| `changed_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
+
+`protocols.layout_id` (UUID, NULL, FK → `protocol_layouts(id)` ON DELETE SET NULL): the layout picked for a чернетка; NULL follows the default (AC-129). `poll_rounds.frozen` gains `layout`, the text the vote started with (AC-130); absent in rounds opened before, which print with the standard layout of that time.
+
+#### `sample_compositions`
+One request to compose a sample from an example (AC-125). Counts towards the 24-hour limit shared with readings and proposals; holds no text.
+
+| Column | Type | Constraints | Notes |
+|---|---|---|---|
+| `id` | UUID | PK | |
+| `association_id` | UUID | NOT NULL | RLS `association_isolation`, forced |
+| `state` | VARCHAR(16) | NOT NULL | As in `decision_proposals` |
+| `model` | VARCHAR(100) | NOT NULL | |
+| `error_class` | VARCHAR(32) | NULL | A fixed word, never the provider's text |
+| `input_tokens`, `output_tokens`, `duration_ms` | INTEGER | NULL | |
+| `finished_at` | TIMESTAMPTZ | NULL | |
+| `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `decision_proposals`
 One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; a wording of another item that points at it keeps its text and loses the pointer. A deleted row no longer counts towards the 24-hour limit shared with readings, as a deleted document's readings do not.
@@ -851,6 +901,9 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `uq_agenda_item_documents_item_document` | `agenda_item_documents (agenda_item_id, document_id)` | Documents of an item (AC-58); refuses the same version twice |
 | `idx_agenda_item_documents_document_id` | `agenda_item_documents (document_id)` | Protocols that use a document (AC-58, AC-62) |
 | `idx_decision_templates_association` | `decision_templates (association_id, created_at, id)` | Templates of an association (AC-90, AC-91) |
+| `idx_protocol_layouts_association` | `protocol_layouts (association_id, created_at, id)` | Layouts of an association (AC-127) |
+| `uq_protocol_layouts_default` | `protocol_layouts (association_id) WHERE is_default` UNIQUE | One default; the layout of a чернетка without its own (AC-129) |
+| `idx_sample_compositions_association_created` | `sample_compositions (association_id, created_at)` | Requests of the last 24 hours, together with readings and proposals |
 | `idx_decision_proposals_item_created` | `decision_proposals (agenda_item_id, created_at DESC, id DESC)` | Latest proposal of an item, one still running (AC-93) |
 | `idx_decision_proposals_association_created` | `decision_proposals (association_id, created_at)` | Requests of the last 24 hours, together with readings (AC-92) |
 | `idx_decision_slots_agenda_item_id` | `decision_slots (agenda_item_id)` | Slots of a draft; AC-21 gate (Flow 4) |
@@ -869,7 +922,7 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |
 
-**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_document_card_revisions_reading`, `idx_decision_templates_basis_document`, `idx_decision_templates_changed_by`, `idx_decision_proposals_template`, `idx_decision_proposals_created_by`, `idx_agenda_item_versions_proposal`, `idx_document_readings_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
+**Plain FK indexes** (self-check: every `REFERENCES` has an index; no other query): `idx_accounts_association_id`, `idx_google_connections_authorized_by`, `idx_board_members_created_by`, `idx_board_member_revisions_created_by`, `idx_association_settings_created_by`, `idx_files_uploaded_by`, `idx_cases_created_by`, `idx_case_documents_created_by`, `idx_document_card_revisions_created_by`, `idx_document_card_revisions_net_confirmed_by`, `idx_document_card_revisions_vat_confirmed_by`, `idx_document_card_revisions_total_confirmed_by`, `idx_document_card_revisions_reading`, `idx_decision_templates_basis_document`, `idx_decision_templates_changed_by`, `idx_protocol_layouts_changed_by`, `idx_protocols_layout`, `idx_sample_compositions_created_by`, `idx_decision_proposals_template`, `idx_decision_proposals_created_by`, `idx_agenda_item_versions_proposal`, `idx_document_readings_created_by`, `idx_protocols_copied_from`, `idx_protocols_created_by`, `idx_protocol_transitions_actor`, `idx_agenda_items_created_by`, `idx_agenda_item_versions_author`, `idx_agenda_item_documents_created_by`, `idx_slot_values_person`, `idx_slot_values_assistant_turn`, `idx_slot_values_author`, `idx_slot_confirmations_value`, `idx_slot_confirmations_confirmed_by`, `idx_assistant_turns_author`, `idx_assistant_turn_documents_case_document`, `idx_poll_rounds_opened_by`, `idx_poll_rounds_closed_by`, `idx_poll_votes_agenda_item`, `idx_poll_votes_board_member`, `idx_print_copies_requested_by`, `idx_meeting_facts_print_copy`, `idx_meeting_facts_entered_by`, `idx_meeting_attendees_board_member`, `idx_meeting_item_votes_agenda_item`, `idx_protocol_snapshots_created_by`, `idx_registry_entries_agenda_item`, `idx_integrity_findings_protocol`, `idx_integrity_findings_file`.
 
 **Deliberately not indexed:** counterparty and subject text search in `registry_entries` (AC-18 "contains" match — a btree does not help, `pg_trgm` is not worth it at 15-20 protocols a year; the same goes for the library search of AC-53, a few hundred documents; the date index bounds the scan); amount range (same volume argument). Revisit if QG-4 read p95 for registry search passes 200 ms.
 
@@ -924,6 +977,11 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 38 | `20261228100002_add_agenda_item_versions_report_motion` | `report_fragments`, `motion_fragments`, `proposal_id`: nullable, no backfill |
 | 39 | `20261228100003_create_idx_agenda_item_versions_proposal` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 40 | `20261228100004_add_counterparty_code` | Nullable column on cards, readings and their parts, no backfill |
+| 41 | PR #109 | `00072`, see T49 |
+| 42 | `20261228120000_create_protocol_layouts` | + RLS policy, + nullable `protocols.layout_id` |
+| 43 | `20261228120001_create_idx_protocols_layout` | CONCURRENTLY, own file, `NO TRANSACTION` |
+| 44 | `20261228120002_create_sample_compositions` | + RLS policy |
+| 45 | `20261228120003_add_decision_template_texts` | Three nullable columns, no backfill |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

@@ -20,6 +20,8 @@ target_surfaces: [backend-service, web-frontend, worker]  # filled in §4 — su
 <!-- Realigned 2026-10-25 to the Stage 1 rescope of PRD.md (draft → informal poll → print → signed scan). -->
 <!-- Cross-checked 2026-10-25 with sad.ao-architecture.md: withdrawn snapshots, Drive read-only + untrash, typed facts only highlighted, register start locked after the first number, registry lists signed protocols only. -->
 
+> **Amendment 2026-12-28** ([ADR-0025](./adr/0025-keep-samples-and-the-layout-as-text-with-named-variables.md)): the layout of the PDF is a text with named variables the association may change; templates become samples with texts; a preview is the PDF of the vote made on request and stored nowhere; a sample can be composed by Gemini from an example whose facts spilno has replaced.
+
 > **Amendment 2026-12-27, task D** ([ADR-0023](./adr/0023-propose-the-item-texts-from-documents-comment-and-template.md)): texts of an item are proposed in the request from its documents, a comment and a template, and a person takes them. The conversation, its turns and the `propose_draft` job of Flows 1 and 8 are not built.
 
 > **Amendment 2026-12-27** ([ADR-0021](./adr/0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md)):

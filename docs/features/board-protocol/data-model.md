@@ -803,6 +803,9 @@ Composite PK `(meeting_facts_id, agenda_item_id)`; `votes_for`, `votes_against`,
 
 UPDATE, DELETE and TRUNCATE are rejected by trigger (ADR-0007).
 
+#### `signed_copy_checks`
+One request to a model to check a signed scan (AC-142): `protocol_id`, `model`, `error_class`, tokens, `duration_ms`, `finished_at`, who and when. Never the answer. Counted in the shared limit through `idx_signed_copy_checks_association_created`.
+
 #### `registry_entries`
 Written once, with the first snapshot; a correction changes nothing in it.
 
@@ -937,6 +940,7 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 48 | `20261230100002_create_uq_protocol_snapshots_replaces` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 49 | `20261230100003_create_idx_protocol_snapshots_protocol` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 50 | `20261230100004_drop_uq_protocol_snapshots_protocol_id` | Down fails once a correction exists |
+| 51 | `20261230100005_create_signed_copy_checks` | + RLS policy |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

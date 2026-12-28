@@ -49,6 +49,8 @@ flash-lite, $0.017 on 3.8-flash at the 2027 price. A hundred such readings a day
 
 Where the values go: **(a)** a reading of its own, copied into the card by a person's save; **(b)** straight into a card revision.
 
+> **Amended 2026-12-28** by [ADR-0026](./0026-correct-the-signed-copy-by-a-new-snapshot-and-keep-the-paper-number.md): the same reader checks a signed scan when it is chosen; those requests count in the shared limit.
+
 ## Decision outcome
 
 **Chosen:** 1 and (a). One person waits for one document for seconds. A worker adds a process, River's tables and polling

@@ -221,7 +221,7 @@ See [tracker.md](./tracker.md) for status. Total 44 tasks, ~31.25 person-days.
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | T04, T18, T22 | AC-30, AC-31, AC-41, AC-05d, AC-05e, AC-32 | L |
 | [T27](./T27-gdocs-renderer-adapter.md) | Render the print copy from a pinned Google Docs template, with a fake Renderer | infra | T12 | AC-14c, AC-41, AC-42 | M |
 | [T28](./T28-ready-for-signing-print.md) | Mark ready for signing: reserve the number and render the print copy in a job | ports | T05, T14, T23, T26, T27 | AC-04, AC-21, AC-14c, AC-33, AC-14b, AC-41, AC-42 | L |
-| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, correct them, renumber signed protocols | ports | T19, T49 | AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41, AC-117, AC-136, AC-137, AC-138, AC-139, AC-140, AC-141 | L |
+| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, correct them, renumber signed protocols | ports | T19, T49 | AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41, AC-117, AC-136, AC-137, AC-138, AC-139, AC-140, AC-141, AC-142, AC-143, AC-144 | L |
 | [T30](./T30-withdraw-and-copy.md) | Withdraw a protocol with a reason and copy a withdrawn draft | ports | T29 | AC-35, AC-36, AC-37, AC-38, AC-39 | M |
 | [T31](./T31-registry-search.md) | Search the реєстр протоколів and open a signed protocol | ports | T29 | AC-18, AC-41, AC-15, AC-19 | L |
 | [T32](./T32-nightly-integrity-check.md) | Run the nightly integrity check of snapshots and clean up orphan files | app | T14, T29, T30 | AC-17 | M |

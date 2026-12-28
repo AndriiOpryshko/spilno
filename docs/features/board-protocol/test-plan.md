@@ -223,6 +223,9 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 | AC-139 domain invariant | both numbers in the list, the реєстр, the signed page and ⌘K | integration + component | «на папері №» only when they differ; found by either |
 | AC-140 domain invariant | card, requisites and roster change after the lock | integration | the signed page is unchanged; the fingerprint recomputed from the row equals the stored one |
 | AC-141 authorization | ревізор, admin, former member, another association | integration | refused; the first two can read |
+| AC-142 happy path | the number, date, code, an item, the draft mark or the signatures differ; everything fits; names read with small mistakes | unit (table) + integration (fake reader) + component | every difference with both values; the expected values are not in the request |
+| AC-143 domain invariant | a difference, then «Це той протокол, завантажити»; a value not read | component + integration | locked; no fact filled in; no answer in the database or a log |
+| AC-144 error | no key, limit, time-out, outage, another file chosen while checking | integration + component | says that it was not checked; the lock works |
 | AC-14, AC-136, AC-138 | finish, sign, correct, renumber | e2e-through-UI | the реєстр shows the new number and the paper one |
 | AC-17 | stored locked rows reject update and delete at the database | integration | the database itself refuses (append-only rule of ADR-0007) |
 

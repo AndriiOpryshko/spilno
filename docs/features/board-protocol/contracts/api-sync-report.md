@@ -263,5 +263,6 @@ Added by hand, not by a `--reconcile` run. **Not merged into the live spec yet**
   protocol was ever signed, and the SPA of this repo is the client.
 - Changed: `paper_number` in `SignedProtocol`, `RegistryDecision`, `ProtocolSummary` and `ProtocolRenumberingItem` ←
   `protocol_snapshots.number`; `number` ← `protocols.number` (AC-139). `ProtocolRenumberingItem.signed` (AC-138).
+- New: `checkSignedCopy` (AC-142–AC-144) ← the model's answer compared with the snapshot source; nothing of it is stored but a `signed_copy_checks` row.
 - `lockProtocolWithSignedCopy` also answers `governance.drive_not_connected`.
 - In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.

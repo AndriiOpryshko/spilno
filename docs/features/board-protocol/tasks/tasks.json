@@ -670,9 +670,12 @@
         "AC-138",
         "AC-139",
         "AC-140",
-        "AC-141"
+        "AC-141",
+        "AC-142",
+        "AC-143",
+        "AC-144"
       ],
-      "dod": "Every AC has a test; the lock and a correction are all or nothing and one per version under concurrent requests; the fingerprint recomputed from the row equals the stored one; an earlier version is never changed; the current number and the paper number are both right after a renumbering; the facts are never pre-filled from the poll; only a board member acts; a second association sees nothing; no name, text, reason or note in the log; e2e covers finish, sign, correct, renumber.",
+      "dod": "Every AC has a test; the lock and a correction are all or nothing and one per version under concurrent requests; the fingerprint recomputed from the row equals the stored one; an earlier version is never changed; the current number and the paper number are both right after a renumbering; the facts are never pre-filled from the poll; the check of the scan warns about a wrong protocol, never blocks and stores no answer; only a board member acts; a second association sees nothing; no name, text, reason or note in the log; e2e covers finish, sign, correct, renumber.",
       "files_hint": [
         "services/core/migrations/",
         "services/core/api/openapi.yaml",

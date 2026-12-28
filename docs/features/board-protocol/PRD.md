@@ -56,7 +56,7 @@ Traceability and deliberate decisions:
   - Blocking checks and overrides — quorum and majority (AC-05, AC-05b, AC-05c, AC-06), attendance and non-voting rules (AC-07, AC-08), competence limit (AC-11), override with a reason (AC-12, AC-12b, AC-13) — why: they need the charter answers in §8 and would stop the first protocols on missing data.
   - Source of truth as a blocking rule — a number without a confirmed source document (AC-10, AC-27) — why: in Stage 1 every number shows its source document as a visible link and only the system's proposals need a person's confirmation (AC-21).
   - Charter rules and roster with effective dates and rule-change references (AC-01, AC-02b, AC-02c), and snapshots of rules and documents on a locked protocol (AC-17b) — why: Stage 1 stores only the current rules in the association settings (AC-42).
-  - Reading the signed scan (AC-14d) — why: the uploader enters the facts from the paper.
+  - Reading the votes and the people present from the signed scan — why: the uploader enters the facts from the paper. Since 2026-12-28 the scan is checked against the protocol (AC-142).
   - The export package for the ревізійна комісія (US-08, AC-20) — why: comes together with the commission's own access.
   - Revoking or replacing a чинне рішення through a reference (AC-17c), required wording, warnings and related decisions (US-10, US-11, AC-23, AC-23b, AC-24, AC-25, AC-25b) — why: Stage 2 as before.
   - Dropped, not deferred: only the головуючий edits a draft (AC-03b) — product owner: any current член правління edits (AC-29).
@@ -396,6 +396,21 @@ Traceability and deliberate decisions:
 **Given** the ревізор, the admin who is not on the board, a former member, or a person of another association
 **When** they upload a signed copy or correct one
 **Then** the system refuses. The ревізор and the admin see the signed protocol and its corrections; for another association it does not exist
+
+### AC-142 (US-06) — happy path
+**Given** a protocol готовий до підпису, or a підписаний one being corrected, and a Gemini key set
+**When** a член правління chooses the scan
+**Then** its check starts at once while they fill in the facts, and the form says that Gemini reads the scan. spilno compares what is printed on it with the PDF: the number, the meeting date, the association's code and the names of the items; it also notices the mark «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ» and a paper with no signatures. What fits is one line «Скан схожий на цей протокол»; what differs is named with both values side by side
+
+### AC-143 (US-06) — domain invariant
+**Given** a check that found a difference
+**When** the person still wants this scan
+**Then** they confirm «Це той протокол, завантажити» and the lock goes on: the check warns and never refuses. A value the model could not read is named as not read, not as a difference. The model changes nothing, fills in no fact, and its answer is not kept
+
+### AC-144 (US-06) — error
+**Given** no key, a refusal, a limit, a time-out or an outage of Google
+**When** a scan is chosen
+**Then** the form says that the scan was not checked and why, and the protocol can be locked as without the check. While a check runs, the button waits for it, at most 60 seconds. Another file chosen meanwhile is checked anew and the earlier answer is dropped
 
 ### AC-18 (US-07) — happy path
 
@@ -890,6 +905,8 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
 **Then** the system refuses and explains that an override needs a written reason
 
 #### AC-14d (US-06) — domain invariant  _(Stage 2: reading the signed scan)_
+> **Replaced 2026-12-28** by AC-142–AC-144, now in Stage 1.
+
 **Given** a signed scan being uploaded for a draft marked готовий до підпису
 **When** the protocol number or meeting date the system reads from the scan differs from the draft's, or cannot be read
 **Then** the system shows a попередження with both values side by side and still lets the член правління lock the protocol: an uploaded signed scan counts as the adopted protocol
@@ -963,7 +980,7 @@ These keep their ids and text as approved on 2026-10-24, so traceability survive
   - Former member access: a person whose term ended opens the registry → access denied, existence of records hidden (AC-19).
   - Rewriting history: someone edits a locked protocol to cover a decision → refused; corrections only through a new referencing decision; integrity check alerts on any mismatch (AC-17, §6).
   - The poll passed off as the meeting's vote: a poll tally is presented as an absentee board decision → the poll is labelled informal everywhere, never printed and never pre-fills the meeting facts (AC-41).
-  - Wrong signed copy: a scan of a different protocol is uploaded → the scan, the meeting facts, the uploader and the time are kept for audit (AC-14); reading the scan is Stage 2 (AC-14d).
+  - Wrong signed copy: a scan of a different protocol is uploaded → the scan, the meeting facts, the uploader and the time are kept for audit (AC-14); the check of the scan warns before that (AC-142), and it can be corrected with a reason (AC-136).
   - Instructions hidden in a document: a case document contains text meant to steer the proposed protocol → the system only proposes; every number stays unconfirmed until a person confirms it, and generated text holds no fact outside the slots (AC-21, AC-28). The same holds for a card filled by a model: a person saves it and confirms the sum (AC-70, AC-77). A proposed text puts sums only through references to cards, reports every other number, and waits for a person's press (AC-84, AC-85, AC-87, AC-94).
   - Malicious upload: an uploaded file carries active content → only document and image formats are accepted by content, files are served for download, and the preview shows them only as a PDF or an image, never as a page (AC-54).
 - **Security review:** Required — new authorization boundary and new personal data.

@@ -65,6 +65,15 @@ The snapshot row is append-only and its fingerprint covers the number, so neithe
   failure is logged by id and code and does not undo the lock. It is not retried; T32 will look for files that are not
   read-only. spilno finds a changed file by its sha256 in any case.
 
+- **Check of the scan** (added by the product owner on 2026-12-28, AC-142–AC-144). The reader of
+  [ADR-0021](./0021-read-a-document-in-the-request-and-save-only-what-a-person-accepts.md) with its key, model, time limit and
+  error codes gets the file before it is stored and returns only what is printed: number, date, code, item names, the
+  draft mark, whether there are signatures. The expected values are not sent to it, so it cannot simply agree with them.
+  Go compares; item names by their words, since a scan is read with mistakes. The check starts when the file is chosen,
+  which the form says, and is a separate request, so a slow model does not hold the lock. It never refuses: a
+  wrong reading must not stop a right scan. Only the fact of the request is stored (`signed_copy_checks`), for the shared
+  limit of 100 requests in 24 hours.
+
 ## Consequences
 
 **Positive**
@@ -73,11 +82,13 @@ The snapshot row is append-only and its fingerprint covers the number, so neithe
 
 **Negative**
 - A signed protocol can have a different number in spilno and on paper. Both are shown wherever they differ.
+- The whole signed scan, with names and signatures, goes to Google when a key is set.
+- The scan travels twice: for the check and for the lock.
 - One protocol's current number can be another one's paper number. The label «на папері № …» tells them apart.
 - Readers of snapshots must take the current one of the chain.
 - Rolling back the migration that drops `UNIQUE (protocol_id)` fails once a correction exists.
 
 ## Links
 
-- PRD: [PRD.md](../PRD.md) AC-14, AC-15, AC-16, AC-17, AC-34, AC-40, AC-117, AC-136–AC-141
+- PRD: [PRD.md](../PRD.md) AC-14, AC-15, AC-16, AC-17, AC-34, AC-40, AC-117, AC-136–AC-144
 - Task: [T29](../tasks/T29-lock-with-signed-copy.md)

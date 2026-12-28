@@ -56,6 +56,7 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
         <form noValidate onSubmit={submit} className="grid gap-4">
           {stale && <InlineAlert title={t.number.stale(protocol.number)} />}
           {!stale && !fieldError && <Refused error={update.error} onRetry={update.reset} />}
+          <RequiredNote />
           <div className="grid gap-1.5">
             <Label htmlFor={id} required>
               {t.number.title}
@@ -79,7 +80,6 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
               </p>
             )}
           </div>
-          <RequiredNote />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t.cancel}

@@ -7,6 +7,7 @@ import { getDownloadFileUrl, getGetProtocolQueryKey } from '@/api/gen/endpoints/
 import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, PollChoice, PollRound, PrintCopy, Protocol, TextFragment } from '@/api/gen/model';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
+import { starsIn } from '@/test/required-marks';
 
 import { documentTitle } from '../documents/shared';
 
@@ -794,6 +795,8 @@ describe('the number (AC-101)', () => {
     expect(d).toHaveTextContent(t.number.hint);
     expect(field(d)).toHaveValue('34');
     expect(field(d)).toHaveAttribute('aria-required', 'true');
+    expect(starsIn(d)).toBe(1);
+    expect(within(d).getByText(uk.requiredNote).compareDocumentPosition(field(d))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.change(field(d), { target: { value: '35' } });
     press(t.save, d);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -898,6 +901,7 @@ describe('«Сформувати PDF і почати голосування» (A
     [409, 'governance.draft_incomplete', p.refusal['governance.draft_incomplete']!],
     [409, 'governance.draft_revision_conflict', p.refusal['governance.draft_revision_conflict']!],
     [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [409, 'governance.settings_missing', p.refusal['governance.settings_missing']!],
     [503, 'governance.storage_unavailable', p.refusal['governance.storage_unavailable']!],
   ])('words the refusal %i %s', async (status, code, text) => {
     refusals = { '/poll-rounds': problem(status, code) };

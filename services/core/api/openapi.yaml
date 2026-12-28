@@ -2543,7 +2543,8 @@ paths:
             `governance.draft_incomplete` — «Перед PDF» has a blocking line, every one named in `errors`;
             `governance.draft_revision_conflict` — the protocol, a card or a printed fact changed meanwhile;
             `governance.drive_not_connected`; `governance.transition_not_allowed` (not a чернетка);
-            `governance.protocol_locked`. Nothing is stored.
+            `governance.protocol_locked`; `governance.settings_missing` — settings not saved, every missing one
+            named. Nothing is stored.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -2553,6 +2554,7 @@ paths:
                 drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
                 transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
                 protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                settings_missing: { $ref: "#/components/examples/SettingsMissing" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
         "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/votes:

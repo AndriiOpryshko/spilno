@@ -61,13 +61,17 @@ type splitPart struct {
 func (s *DocumentService) Split(ctx context.Context, association, id uuid.UUID, in Split) ([]DocumentDetail, error) {
 	began := time.Now()
 	var (
-		plan   splitPlan
-		record ports.FileRecord
-		store  ports.Files
-		folder = []ports.Folder{{Key: "documents", Name: "Документи"}}
+		plan    splitPlan
+		record  ports.FileRecord
+		store   ports.Files
+		folder  = []ports.Folder{{Key: "documents", Name: "Документи"}}
+		account string
 	)
 	// Everything is checked before the download, so a refusal stores nothing.
 	err := db.InScope(ctx, func(ctx context.Context) (err error) {
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
+			return err
+		}
 		if plan, err = s.splittable(ctx, association, id, in); err != nil {
 			return err
 		}
@@ -106,7 +110,7 @@ func (s *DocumentService) Split(ctx context.Context, association, id uuid.UUID, 
 
 	rows, cancelRows := context.WithTimeout(detached, splitRecordTimeout)
 	defer cancelRows()
-	out, original, err := s.recordSplit(rows, association, id, in, parts)
+	out, original, err := s.recordSplit(rows, association, account, id, in, parts)
 	if err != nil {
 		if errors.Is(err, db.ErrCommitUnknown) {
 			slog.ErrorContext(ctx, "keep the files of a document: its deletion may be committed", "document_id", id, "storage_file_ids", original)
@@ -249,9 +253,12 @@ func partName(original string, r domain.PageRange) string {
 
 // recordSplit writes the new documents, moves the links to them and deletes the original in one transaction. It returns
 // them in the order of the parts, with the storage ids of the original's file.
-func (s *DocumentService) recordSplit(ctx context.Context, association, id uuid.UUID, in Split, parts []splitPart,
+func (s *DocumentService) recordSplit(ctx context.Context, association uuid.UUID, account string, id uuid.UUID, in Split, parts []splitPart,
 ) (out []DocumentDetail, original []string, err error) {
 	err = db.InScope(ctx, func(ctx context.Context) error {
+		if err := holdSame(ctx, s.hold, association, account); err != nil {
+			return err
+		}
 		plan, err := s.splittable(ctx, association, id, in)
 		if err != nil {
 			return err

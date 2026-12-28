@@ -43,6 +43,8 @@ var liveRelations = []string{
 	"idx_decision_proposals_created_by", "idx_agenda_item_versions_proposal",
 	"association_requisites", "association_funds", "idx_association_funds_contract_id",
 	"change_records", "idx_change_records_association_created",
+	"storage_moves", "idx_storage_moves_authorized_by", "idx_storage_moves_started_by",
+	"file_moves", "idx_file_moves_association_id",
 }
 
 // liveColumns are columns the migrations add to tables that existed before them.
@@ -56,7 +58,7 @@ var liveColumns = [][2]string{
 	{"agenda_item_versions", "report_fragments"}, {"agenda_item_versions", "motion_fragments"},
 	{"agenda_item_versions", "proposal_id"}, {"document_card_revisions", "counterparty_code"},
 	{"document_readings", "counterparty_code"}, {"document_reading_parts", "counterparty_code"},
-	{"contracts", "amount_period"},
+	{"contracts", "amount_period"}, {"google_connections", "moved_from_account_email"},
 }
 
 // goneColumns are columns a later migration drops; they must be absent after Up (AC-04d, AC-05).

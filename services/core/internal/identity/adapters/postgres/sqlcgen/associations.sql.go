@@ -165,6 +165,19 @@ func (q *Queries) LockOpening(ctx context.Context, key int64) error {
 	return err
 }
 
+const shareLockAssociation = `-- name: ShareLockAssociation :one
+SELECT id FROM associations WHERE id = $1 FOR SHARE
+`
+
+// Held to the end of the transaction by whoever uses the storage: a change of the connection or of a move takes
+// LockAssociation and so waits for them, and they for it.
+func (q *Queries) ShareLockAssociation(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, shareLockAssociation, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const soleAssociationCandidates = `-- name: SoleAssociationCandidates :many
 SELECT a.id
 FROM associations a

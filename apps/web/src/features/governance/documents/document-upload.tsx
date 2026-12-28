@@ -9,6 +9,7 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { Label, RequiredNote } from '@/components/ui/label';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
+import { useStorageMoving } from '@/features/identity/storage/storage-move';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -21,7 +22,7 @@ const t = uk.documents;
 export function DocumentUpload({
   associationId,
   previousVersionId,
-  blocked,
+  blocked: blockedByPage,
   onUploaded,
   onSuperseded,
   onCancel,
@@ -37,6 +38,8 @@ export function DocumentUpload({
   onCancel?: () => void;
 }) {
   const id = useId();
+  const moving = useStorageMoving(associationId);
+  const blocked = blockedByPage ?? (moving ? uk.storage.moving : undefined);
   const queryClient = useQueryClient();
   const [file, setFile] = useState<File>();
   const [refusal, setRefusal] = useState<Refusal>();

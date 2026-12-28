@@ -17,6 +17,7 @@ import (
 var pdfConflicts = map[string]string{
 	domain.CodeProtocolLocked:   "Протокол уже підписано.",
 	domain.CodeTransitionDenied: "PDF формують лише для чернетки.",
+	domain.CodeStorageMoving:    storageMovingDetail,
 	domain.CodeRevisionConflict: "Протокол, картку документа або реквізити щойно змінили: відкрийте протокол знову і повторіть.",
 }
 

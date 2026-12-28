@@ -61,6 +61,7 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 	var (
 		planned []finalPDF
 		store   ports.Files
+		account string
 	)
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
@@ -69,6 +70,9 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 		}
 		if !connected {
 			return &domain.DomainError{Code: domain.CodeDriveNotConnected}
+		}
+		if account, err = holdWritable(ctx, s.hold, association); err != nil {
+			return err
 		}
 		store, err = resolveFiles(ctx, s.files, association)
 		return err
@@ -123,7 +127,7 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 	if err = g.Wait(); err == nil {
 		rows, cancelRows := context.WithTimeout(detached, pdfRecordTimeout)
 		defer cancelRows()
-		err = s.commit(rows, association, planned, copies, moved, read)
+		err = s.commit(rows, association, account, planned, copies, moved, read)
 	}
 	if err != nil {
 		cleanup, cancelCleanup := context.WithTimeout(detached, storageCleanupTimeout)
@@ -139,13 +143,16 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 
 // commit writes the planned PDFs in one transaction. The locks are taken in the order of every writer: the meeting,
 // the register, the protocols by id.
-func (s *PollService) commit(ctx context.Context, association uuid.UUID, planned []finalPDF, copies []ports.NewPrintCopy,
-	moved error, read plan,
+func (s *PollService) commit(ctx context.Context, association uuid.UUID, account string, planned []finalPDF,
+	copies []ports.NewPrintCopy, moved error, read plan,
 ) error {
 	d := s.drafts
 	var by uuid.UUID
 	err := db.InScope(ctx, func(ctx context.Context) error {
 		var err error
+		if err = holdSame(ctx, s.hold, association, account); err != nil {
+			return err
+		}
 		if by, err = d.member(ctx, association); err != nil {
 			return err
 		}

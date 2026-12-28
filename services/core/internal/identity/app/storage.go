@@ -13,6 +13,7 @@ import (
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/domain"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity/ports"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/drivemove"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/kyivday"
 )
 
@@ -27,6 +28,13 @@ type StorageMembers interface {
 	CurrentMemberID(ctx context.Context, association uuid.UUID, email string, date time.Time) (uuid.UUID, bool, error)
 	// HasFiles reports whether the association has at least one stored file.
 	HasFiles(ctx context.Context, association uuid.UUID) (bool, error)
+
+	// The files of a move to another account (governance), all on the transaction in ctx.
+	StoredFiles(ctx context.Context, association uuid.UUID) (files int, bytes int64, err error)
+	MoveProgress(ctx context.Context, association uuid.UUID) (drivemove.Progress, error)
+	LeftFiles(ctx context.Context, association uuid.UUID) ([]drivemove.File, error)
+	ClearMove(ctx context.Context, association uuid.UUID, problemsOnly bool) error
+	SwitchFiles(ctx context.Context, association uuid.UUID, accepted []uuid.UUID, from, to string) error
 }
 
 type storageState struct {
@@ -41,7 +49,10 @@ type StorageConnections struct {
 	members     StorageMembers
 	connections *GoogleConnections
 	repo        ports.GoogleConnectionRepository
+	moves       ports.StorageMoveRepository
 	personal    string // the one member address that may hold the storage; empty: none
+	accountFree bool   // the files do not depend on the account: another one replaces the connection at once
+	wake        chan struct{}
 
 	lock   func(ctx context.Context, association uuid.UUID) error
 	record func(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error
@@ -52,8 +63,10 @@ type StorageConnections struct {
 	states map[uuid.UUID]storageState // account -> its one pending consent
 }
 
-func NewStorageConnections(consent ports.StorageConsent, members StorageMembers, connections *GoogleConnections, repo ports.GoogleConnectionRepository) *StorageConnections {
-	return &StorageConnections{consent: consent, members: members, connections: connections, repo: repo, states: map[uuid.UUID]storageState{}, now: time.Now,
+func NewStorageConnections(consent ports.StorageConsent, members StorageMembers, connections *GoogleConnections,
+	repo ports.GoogleConnectionRepository, moves ports.StorageMoveRepository) *StorageConnections {
+	return &StorageConnections{consent: consent, members: members, connections: connections, repo: repo, moves: moves,
+		wake: make(chan struct{}, 1), states: map[uuid.UUID]storageState{}, now: time.Now,
 		inTx: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
 		lock: func(context.Context, uuid.UUID) error { return nil },
 		record: func(context.Context, uuid.UUID, string, string, map[string]any, map[string]any) error {
@@ -78,6 +91,9 @@ func (s *StorageConnections) SetHistory(lock func(context.Context, uuid.UUID) er
 
 // AllowPersonal lets the member with this address keep the association's files on their own account.
 func (s *StorageConnections) AllowPersonal(email string) { s.personal = strings.TrimSpace(email) }
+
+// ReplaceAtOnce is for a storage whose files do not depend on the account (development's in-memory one).
+func (s *StorageConnections) ReplaceAtOnce() { s.accountFree = true }
 
 // Start returns the consent link; its single-use state is bound to the account and the association.
 func (s *StorageConnections) Start(account, association uuid.UUID) (string, error) {
@@ -107,8 +123,9 @@ func (s *StorageConnections) take(state string, account, association uuid.UUID) 
 	return st.association == association && time.Now().Before(st.expires)
 }
 
-// Complete finishes the consent and stores the connection. It returns ErrBadStorageState,
-// ports.ErrStorageCodeRefused or a *domain.CodedError for a personal account.
+// Complete finishes the consent. It replaces the connection at once, or, for another account while the association
+// has files, keeps the new one as a proposed move (repo ADR 0011). It returns the connection in use,
+// ErrBadStorageState, ports.ErrStorageCodeRefused or a *domain.CodedError.
 func (s *StorageConnections) Complete(ctx context.Context, account, association uuid.UUID, code, state string) (ports.GoogleConnection, error) {
 	if !s.take(state, account, association) {
 		return ports.GoogleConnection{}, ErrBadStorageState
@@ -130,70 +147,91 @@ func (s *StorageConnections) Complete(ctx context.Context, account, association 
 	}
 	var conn ports.GoogleConnection
 	err = s.inTx(ctx, func(ctx context.Context) error {
-		if err := s.lock(ctx, association); err != nil {
-			return err
-		}
-		previous, err := s.refuseAnotherAccountWithFiles(ctx, association, grant.AccountEmail)
-		if err != nil {
-			return err
-		}
-		if err := s.connections.Connect(ctx, NewGoogleConnection{
+		if err := s.store(ctx, NewGoogleConnection{
 			AssociationID: association, AccountEmail: grant.AccountEmail, RefreshToken: grant.RefreshToken,
 			Scopes: grant.Scopes, DriveRootFolderID: grant.DriveRootFolderID, AuthorizedBy: account,
 		}); err != nil {
 			return err
 		}
-		if err := s.recordConnection(ctx, association, previous, grant.AccountEmail); err != nil {
-			return err
-		}
 		conn, err = s.repo.Get(ctx, association)
 		return err
 	})
+	if err == nil {
+		s.Wake() // a renewed access lets a stuck move go on
+	}
 	return conn, err
+}
+
+// store puts a consent where it belongs, on the transaction in ctx.
+func (s *StorageConnections) store(ctx context.Context, c NewGoogleConnection) error {
+	association := c.AssociationID
+	if err := s.lock(ctx, association); err != nil {
+		return err
+	}
+	current, err := s.repo.Get(ctx, association)
+	connected := err == nil
+	if err != nil && !errors.Is(err, ports.ErrGoogleConnectionNotFound) {
+		return err
+	}
+	move, err := s.moves.Get(ctx, association)
+	if err != nil && !errors.Is(err, ports.ErrStorageMoveNotFound) {
+		return err
+	}
+	moving := err == nil && move.State != ports.MoveProposed
+	same := connected && sameAccount(current.AccountEmail, c.AccountEmail)
+
+	if moving && !same {
+		if !sameAccount(move.Connection.AccountEmail, c.AccountEmail) {
+			return &domain.CodedError{Code: domain.CodeStorageMoveRunning}
+		}
+		// The new account again: its token and folder are renewed, the move goes on.
+		row, err := s.connections.seal(c)
+		if err != nil {
+			return err
+		}
+		row.ID = move.Connection.ID // the move is the same one for whoever is copying
+		move.Connection, move.Problem = row, ""
+		return s.moves.Replace(ctx, move)
+	}
+	if !moving && connected && !same && !s.accountFree {
+		has, err := s.members.HasFiles(ctx, association)
+		if err != nil {
+			return err
+		}
+		if has {
+			row, err := s.connections.seal(c)
+			if err != nil {
+				return err
+			}
+			return s.moves.Replace(ctx, ports.StorageMove{Connection: row, State: ports.MoveProposed})
+		}
+	}
+	if same {
+		c.MovedFrom = current.MovedFrom
+	}
+	if !moving {
+		if err := s.moves.Delete(ctx, association); err != nil { // a proposal is dropped
+			return err
+		}
+	}
+	if err := s.connections.Connect(ctx, c); err != nil {
+		return err
+	}
+	return s.recordConnection(ctx, association, current.AccountEmail, c.AccountEmail)
+}
+
+func sameAccount(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }
 
 // recordConnection records the account alone, never anything of the token or the folder. The same account again is
 // an event of its own, who connected and when, so it has no old value to be dropped as unchanged.
 func (s *StorageConnections) recordConnection(ctx context.Context, association uuid.UUID, previous, account string) error {
 	action, before := "created", map[string]any(nil)
-	if previous != "" && !strings.EqualFold(strings.TrimSpace(previous), strings.TrimSpace(account)) {
+	if previous != "" && !sameAccount(previous, account) {
 		action, before = "changed", map[string]any{"storage_account": previous}
 	}
 	return s.record(ctx, association, "storage", action, before, map[string]any{"storage_account": account})
-}
-
-// refuseAnotherAccountWithFiles returns the account of the current connection, empty without one, and answers
-// domain.CodeStorageHasFiles when email is not the account of the current connection and the association has a file:
-// the files stay on the old account and would answer 404. It runs in the transaction of the write, before it.
-func (s *StorageConnections) refuseAnotherAccountWithFiles(ctx context.Context, association uuid.UUID, email string) (string, error) {
-	current, err := s.repo.Get(ctx, association)
-	if errors.Is(err, ports.ErrGoogleConnectionNotFound) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if strings.EqualFold(strings.TrimSpace(current.AccountEmail), strings.TrimSpace(email)) {
-		return current.AccountEmail, nil
-	}
-	has, err := s.members.HasFiles(ctx, association)
-	if err != nil {
-		return "", err
-	}
-	if has {
-		return "", &domain.CodedError{Code: domain.CodeStorageHasFiles}
-	}
-	return current.AccountEmail, nil
-}
-
-// Get returns the stored connection or ports.ErrGoogleConnectionNotFound.
-func (s *StorageConnections) Get(ctx context.Context, association uuid.UUID) (ports.GoogleConnection, error) {
-	return s.repo.Get(ctx, association)
-}
-
-// HasFiles reports whether the association has a stored file, which ties it to the connected account.
-func (s *StorageConnections) HasFiles(ctx context.Context, association uuid.UUID) (bool, error) {
-	return s.members.HasFiles(ctx, association)
 }
 
 // ConnectedBy returns the board member who connected the storage, or nil when that person

@@ -438,7 +438,7 @@ func TestRunRefusesSeveralAssociations(t *testing.T) {
 }
 
 // Every association-scoped operation of the contract: a ревізор passes the reads and gets identity.board_only on
-// the rest; the admin off the board the same, but for eight.
+// the rest; the admin off the board the same, but for eleven.
 func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
 	if err != nil {
@@ -452,6 +452,7 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 		"createBoardMember": true, "updateBoardMember": true, "startStorageConnection": true, "completeStorageConnection": true,
 		"saveAssociationSettings": true, "updateAssociation": true,
 		"updateAssociationRequisites": true, "updateAssociationFund": true,
+		"startStorageMove": true, "cancelStorageMove": true, "completeStorageMove": true,
 	}
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	seen, allowed := 0, 0
@@ -480,7 +481,7 @@ func TestInstallationRefusesEveryWriteOfAnAuditorAndTheAdmin(t *testing.T) {
 		}
 	}
 	if seen < 30 || allowed != len(adminMay) {
-		t.Fatalf("walked %d operations and %d of the admin's eight; the walk is broken", seen, allowed)
+		t.Fatalf("walked %d operations and %d of the admin's writes; the walk is broken", seen, allowed)
 	}
 }
 

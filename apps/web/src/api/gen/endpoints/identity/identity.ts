@@ -41,6 +41,7 @@ import type {
   AssociationStateChange,
   CompleteSignInParams,
   CompleteStorageConnectionRequest,
+  CompleteStorageMoveRequest,
   DisableAssociationRequest,
   ExtractCheck,
   ExtractFileResponse,
@@ -63,6 +64,7 @@ import type {
   RejectApplicationRequest,
   SessionRequiredResponse,
   StartSignInParams,
+  StartStorageMoveRequest,
   StorageConnection,
   ValidationFailedResponse
 } from '../../model';
@@ -3872,10 +3874,12 @@ export const getCompleteStorageConnectionUrl = (associationId: string,) => {
 
 /**
  * The SPA's callback route posts the authorization code and state; the state is bound to the session and
- * the association. When a storage is already connected, the new account replaces the stored one under the
- * same rules and no file is moved; the replacement is refused with `identity.storage_has_files` while the
- * association has a file and the new account is not the connected one (same address, any letter case), so no
- * file is left on an account the app no longer reads (ADR-0008 amendment, PRD §8).
+ * the association. With no stored file, or with the connected account again (same address, any letter case),
+ * the consent replaces the connection at once. Another account while the association has a file replaces
+ * nothing: it is kept as a proposed move (`move.state` `proposed`), which `startStorageMove` begins; the
+ * connected account stays the only one in use until the move is complete (repo ADR 0011). While a move is
+ * `running` or `attention`, consent for the connected account or for the move's one renews that token, and
+ * any other account is refused with `identity.storage_move_running`.
  * @summary Finish the storage consent the SPA received back from Google (ADR-0008, AC-27, AC-28b)
  */
 export const completeStorageConnection = async (associationId: string,
@@ -3968,6 +3972,406 @@ export const useCompleteStorageConnection = <TError = globalThis.Error & { info?
         TContext
       > => {
       return useMutation(getCompleteStorageConnectionMutationOptions(options), queryClient);
+    }
+    export type startStorageMoveResponse200 = {
+  data: StorageConnection
+  status: 200
+}
+
+export type startStorageMoveResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type startStorageMoveResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type startStorageMoveResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type startStorageMoveResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type startStorageMoveResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type startStorageMoveResponseSuccess = (startStorageMoveResponse200) & {
+  headers: Headers;
+};
+export type startStorageMoveResponseError = (startStorageMoveResponse401 | startStorageMoveResponse403 | startStorageMoveResponse404 | startStorageMoveResponse409 | startStorageMoveResponse422) & {
+  headers: Headers;
+};
+
+export const getStartStorageMoveUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}/storage-connection/move`
+}
+
+/**
+ * `google_account_email` must be the move's account. From `proposed` the files are copied one at a time in the
+ * background; from `attention` the unreadable ones are tried again; on `running` it changes nothing. While
+ * the move is `running` or `attention`, uploads, new versions, splits and deletions of stored files answer
+ * `409 governance.storage_moving`. The same people as `completeStorageConnection`.
+ * @summary Start moving the files to the proposed account, or check the unreadable ones again
+ */
+export const startStorageMove = async (associationId: string,
+    startStorageMoveRequest: StartStorageMoveRequest, options?: RequestInit): Promise<startStorageMoveResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getStartStorageMoveUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(startStorageMoveRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: startStorageMoveResponseError['data'], status?: number} = new globalThis.Error();
+    const data : startStorageMoveResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: startStorageMoveResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as startStorageMoveResponseSuccess
+}
+
+
+
+
+
+export const getStartStorageMoveMutationKey = () => ['startStorageMove'] as const;
+
+export const getStartStorageMoveMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startStorageMove>>, TError,StartStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof startStorageMove>>, TError,StartStorageMoveMutationVariables, TContext> => {
+
+const mutationKey = getStartStorageMoveMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startStorageMove>>, StartStorageMoveMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  startStorageMove(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StartStorageMoveMutationResult = NonNullable<Awaited<ReturnType<typeof startStorageMove>>>
+    export type StartStorageMoveMutationBody = StartStorageMoveRequest
+    export type StartStorageMoveMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }
+    export type StartStorageMoveMutationVariables = {associationId: string;data: StartStorageMoveRequest}
+
+    /**
+ * @summary Start moving the files to the proposed account, or check the unreadable ones again
+ */
+export const useStartStorageMove = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startStorageMove>>, TError,StartStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof startStorageMove>>,
+        TError,
+        StartStorageMoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getStartStorageMoveMutationOptions(options), queryClient);
+    }
+    export type cancelStorageMoveResponse200 = {
+  data: StorageConnection
+  status: 200
+}
+
+export type cancelStorageMoveResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type cancelStorageMoveResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type cancelStorageMoveResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type cancelStorageMoveResponseSuccess = (cancelStorageMoveResponse200) & {
+  headers: Headers;
+};
+export type cancelStorageMoveResponseError = (cancelStorageMoveResponse401 | cancelStorageMoveResponse403 | cancelStorageMoveResponse404) & {
+  headers: Headers;
+};
+
+export const getCancelStorageMoveUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}/storage-connection/move`
+}
+
+/**
+ * The new account's token and the record of the copies are deleted; the connected account stays in use.
+ * Nothing is deleted on any Drive: the copies already made stay in the new account.
+ * @summary Cancel the move and forget the new account
+ */
+export const cancelStorageMove = async (associationId: string, options?: RequestInit): Promise<cancelStorageMoveResponseSuccess> => {
+
+  const res = await fetch(getCancelStorageMoveUrl(associationId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: cancelStorageMoveResponseError['data'], status?: number} = new globalThis.Error();
+    const data : cancelStorageMoveResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: cancelStorageMoveResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as cancelStorageMoveResponseSuccess
+}
+
+
+
+
+
+export const getCancelStorageMoveMutationKey = () => ['cancelStorageMove'] as const;
+
+export const getCancelStorageMoveMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelStorageMove>>, TError,CancelStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof cancelStorageMove>>, TError,CancelStorageMoveMutationVariables, TContext> => {
+
+const mutationKey = getCancelStorageMoveMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof cancelStorageMove>>, CancelStorageMoveMutationVariables> = (props) => {
+          const {associationId} = props ?? {};
+
+          return  cancelStorageMove(associationId,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CancelStorageMoveMutationResult = NonNullable<Awaited<ReturnType<typeof cancelStorageMove>>>
+
+    export type CancelStorageMoveMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number }
+    export type CancelStorageMoveMutationVariables = {associationId: string}
+
+    /**
+ * @summary Cancel the move and forget the new account
+ */
+export const useCancelStorageMove = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof cancelStorageMove>>, TError,CancelStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof cancelStorageMove>>,
+        TError,
+        CancelStorageMoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCancelStorageMoveMutationOptions(options), queryClient);
+    }
+    export type completeStorageMoveResponse200 = {
+  data: StorageConnection
+  status: 200
+}
+
+export type completeStorageMoveResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type completeStorageMoveResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type completeStorageMoveResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type completeStorageMoveResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type completeStorageMoveResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type completeStorageMoveResponseSuccess = (completeStorageMoveResponse200) & {
+  headers: Headers;
+};
+export type completeStorageMoveResponseError = (completeStorageMoveResponse401 | completeStorageMoveResponse403 | completeStorageMoveResponse404 | completeStorageMoveResponse409 | completeStorageMoveResponse422) & {
+  headers: Headers;
+};
+
+export const getCompleteStorageMoveUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/identity/associations/${associationId}/storage-connection/move/completion`
+}
+
+/**
+ * `file_ids` are the unreadable files the person saw. The new account becomes the connected one; those files
+ * stay listed in `left_files`.
+ * @summary Finish a move although some files could not be read
+ */
+export const completeStorageMove = async (associationId: string,
+    completeStorageMoveRequest: CompleteStorageMoveRequest, options?: RequestInit): Promise<completeStorageMoveResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getCompleteStorageMoveUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(completeStorageMoveRequest)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: completeStorageMoveResponseError['data'], status?: number} = new globalThis.Error();
+    const data : completeStorageMoveResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: completeStorageMoveResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as completeStorageMoveResponseSuccess
+}
+
+
+
+
+
+export const getCompleteStorageMoveMutationKey = () => ['completeStorageMove'] as const;
+
+export const getCompleteStorageMoveMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeStorageMove>>, TError,CompleteStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof completeStorageMove>>, TError,CompleteStorageMoveMutationVariables, TContext> => {
+
+const mutationKey = getCompleteStorageMoveMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof completeStorageMove>>, CompleteStorageMoveMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  completeStorageMove(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CompleteStorageMoveMutationResult = NonNullable<Awaited<ReturnType<typeof completeStorageMove>>>
+    export type CompleteStorageMoveMutationBody = CompleteStorageMoveRequest
+    export type CompleteStorageMoveMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }
+    export type CompleteStorageMoveMutationVariables = {associationId: string;data: CompleteStorageMoveRequest}
+
+    /**
+ * @summary Finish a move although some files could not be read
+ */
+export const useCompleteStorageMove = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof completeStorageMove>>, TError,CompleteStorageMoveMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof completeStorageMove>>,
+        TError,
+        CompleteStorageMoveMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCompleteStorageMoveMutationOptions(options), queryClient);
     }
     export type startStorageConnectionResponse302 = {
   data: void

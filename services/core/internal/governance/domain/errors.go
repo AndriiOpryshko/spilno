@@ -115,6 +115,9 @@ const CodeRenumberingChanged = "governance.renumbering_changed"
 // CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
 const CodeDocumentInText = "governance.document_in_text"
 
+// CodeStorageMoving refuses to add or delete a stored file while the files are moved to another account.
+const CodeStorageMoving = "governance.storage_moving"
+
 // ErrAgendaItemVoted refuses to delete an agenda item a poll vote is on; the votes are kept.
 var ErrAgendaItemVoted = errors.New("agenda item has poll votes")
 
@@ -173,6 +176,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeTransitionDenied, http.StatusConflict},
 	{CodeStorageUnavailable, http.StatusServiceUnavailable},
 	{CodeDriveNotConnected, http.StatusConflict},
+	{CodeStorageMoving, http.StatusConflict},
 	{CodeCaseInUse, http.StatusConflict},
 	{CodeDocumentSuperseded, http.StatusConflict},
 	{CodeDocumentCardConflict, http.StatusConflict},

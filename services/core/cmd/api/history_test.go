@@ -277,7 +277,8 @@ func TestHistoryOfTheStorage(t *testing.T) {
 	connect(201, admin, "osbb@example.test", "secret-token-2")
 	connect(201, head, "other@example.test", "secret-token-3")
 	e.upload(head, "")
-	connect(409, head, "third@example.test", "secret-token-4")
+	// With a file another account is only proposed, and a proposal is not recorded (repo ADR 0011).
+	connect(201, head, "third@example.test", "secret-token-4")
 
 	wantHistory(t, e.history(head, "storage"),
 		"changed"+byHead+"{storage_account osbb@example.test>other@example.test}",

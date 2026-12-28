@@ -6,10 +6,12 @@
  *
  * OpenAPI spec version: 0.1.0
  */
+import type { LeftFile } from './leftFile';
+import type { StorageMove } from './storageMove';
 
 export interface StorageConnection {
   connected: boolean;
-  /** The association has a stored file, so only the connected account may be connected again; false when not connected. */
+  /** The association has a stored file, so another account is connected only by moving the files; false when not connected. */
   has_files: boolean;
   /**
      * @maxLength 320
@@ -20,4 +22,14 @@ export interface StorageConnection {
   connected_by_member_id: string | null;
   /** @nullable */
   connected_at: string | null;
+  /** The change of account under way or proposed; null without one. */
+  move: StorageMove | null;
+  /** The files a move left behind in an earlier account; empty when there are none. Kept until the files move back to that account. */
+  left_files: LeftFile[];
+  /**
+     * The account the files were last moved from, until the account changes again; null otherwise.
+     * @maxLength 320
+     * @nullable
+     */
+  moved_from_account_email: string | null;
 }

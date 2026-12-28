@@ -3,6 +3,10 @@
 
 import type { ChangeHistoryEntryAction, ChangeHistoryEntrySection, ChangeHistoryField } from '@/api/gen/model';
 
+// governance.storage_moving: the same words wherever a file cannot be added or removed.
+const storageMoving = 'Триває перенесення файлів на інший акаунт Google Drive. Додавати й видаляти файли можна буде після його завершення.';
+const times = (n: number, one: string, many: string) => `${n} ${n % 10 === 1 && n % 100 !== 11 ? one : many}`;
+
 export const uk = {
   hint: 'Підказка',
   confirmDelete: { confirm: 'Видалити', deleting: 'Видаляємо…', cancel: 'Скасувати' },
@@ -330,13 +334,12 @@ export const uk = {
     notConnected: 'Спершу підключіть сховище документів ОСББ',
     anyMemberCanConnect: 'Підключити сховище може будь-який член правління',
     boardOrAdminCanConnect: 'Підключити сховище може будь-який член правління або адміністратор',
-    hint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий. Після першого файлу змінити акаунт не можна.',
+    hint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий.',
     // Where one association is served: the settings page and the reconnect link of the line.
     title: 'Сховище',
     unavailable: 'Сховище недоступне: Google на сервері не налаштовано',
-    reconnectHint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий. Після першого файлу інший акаунт підключити не можна, той самий можна завжди.',
+    reconnectHint: 'Файли зберігаються на підключеному Google Drive. Краще окремий акаунт ОСББ, ніж чийсь особистий. Якщо файли вже є, інший акаунт почне працювати лише після того, як spilno перенесе їх на нього.',
     reconnectOrChange: 'Підключити знову або змінити акаунт',
-    reconnectSame: 'Підключити той самий акаунт знову',
     line: (email: string) => `Сховище документів: ${email}`,
     lineNotConnected: 'сховище не підключене',
     connect: 'Підключити сховище',
@@ -344,7 +347,61 @@ export const uk = {
     callbackBack: 'Повернутися',
     callbackPickCard: 'Відкрийте картку ОСББ і почніть підключення спочатку:',
     callbackNotCompleted: 'Підключення сховища не завершено: запит відхилено. Почніть підключення спочатку з картки ОСББ.',
-    hasFiles: (email: string) => `У сховищі ОСББ уже є файли — підключіть той самий акаунт, з яким вони були збережені. ${email ? `Підключено ${email}: файли залишаються на ньому.` : 'Файли залишаються на підключеному акаунті.'}`,
+    moving: storageMoving,
+    move: {
+      proposedTitle: 'Перенести файли на інший акаунт?',
+      runningTitle: 'Файли переносяться',
+      attentionTitle: 'Перенесення чекає на ваше рішення',
+      from: 'Зараз файли на',
+      to: 'Новий акаунт',
+      size: 'Переносити',
+      sizeOf: (files: number, megabytes: string) => `${times(files, 'файл', 'файлів')}, ${megabytes}`,
+      plan: (from: string) =>
+        `spilno скопіює файли по одному. Поки триває перенесення, файли можна лише переглядати. Файли в акаунті ${from} залишаться: spilno там нічого не видаляє, теку spilno потім можна видалити вручну.`,
+      start: 'Почати перенесення',
+      starting: 'Починаємо…',
+      otherAccount: 'Обрати інший акаунт',
+      progress: (files: number, ofFiles: number, megabytes: string, ofMegabytes: string) => `${files} з ${ofFiles} файлів, ${megabytes} з ${ofMegabytes}`,
+      progressLabel: 'Скопійовано',
+      canClose: 'Сторінку можна закрити: перенесення триває на сервері.',
+      problem: {
+        source_access_lost: (from: string) => `Немає доступу до старого акаунта ${from}. Підключіть його знову, і перенесення продовжиться.`,
+        target_access_lost: (_from: string, to: string) => `Немає доступу до нового акаунта ${to}. Підключіть його знову, і перенесення продовжиться.`,
+        target_full: (_from: string, to: string) => `На Google Drive акаунта ${to} немає місця. Звільніть місце, і перенесення продовжиться саме.`,
+        storage_unavailable: () => 'Google Drive не відповідає. spilno спробує ще раз сам.',
+      },
+      reconnect: (email: string) => `Підключити ${email}`,
+      cancel: 'Скасувати перенесення',
+      cancelling: 'Скасовуємо…',
+      keep: 'Не скасовувати',
+      cancelTitle: 'Скасувати перенесення?',
+      cancelText: (from: string, to: string) => `Файли залишаться в акаунті ${from}, і їх знову можна буде додавати й видаляти. Уже створені копії залишаться в акаунті ${to}.`,
+      unreadable: 'Решту файлів скопійовано, а ці прочитати не вдалося:',
+      unreadableLabel: 'Файли, які не вдалося прочитати',
+      reason: { missing: 'немає в старому акаунті', changed: 'змінено' },
+      openDocument: 'Відкрити документ',
+      openDocumentLabel: (name: string) => `Відкрити документ «${name}»`,
+      recheck: 'Перевірити ще раз',
+      finish: 'Завершити без цих файлів',
+      finishing: 'Завершуємо…',
+      finishTitle: 'Завершити без цих файлів?',
+      finishText: (files: number, from: string, to: string) =>
+        `Сховищем стане ${to}. Без копії там залишиться ${times(files, 'файл', 'файлів')}: відкрити їх у spilno не вийде. Те, що є в акаунті ${from}, spilno не видаляє.`,
+      changed: 'Стан перенесення змінився. Перевірте й натисніть ще раз.',
+      failed: 'Не вдалося. Спробуйте ще раз.',
+      refusal: { 'identity.storage_move_changed': 'Стан перенесення змінився. Перевірте й натисніть ще раз.' } as Record<string, string>,
+      running: 'Триває перенесення файлів — підключити можна лише старий або новий акаунт',
+      moved: (from: string) => `Файли перенесено з ${from}. spilno там нічого не видаляє: теку spilno можна видалити вручну.`,
+      movedKeep: (from: string) => `Файли перенесено з ${from}, крім названих нижче. Не видаляйте теку spilno в цьому акаунті: у ній залишилися файли.`,
+      leftTitle: 'Файли, що залишилися в старих акаунтах',
+      leftText: 'Не видаляйте теку spilno в названих тут акаунтах.',
+      bannerRunning: (files: number, total: number) => `Файли переносяться на інший акаунт: ${files} з ${total}`,
+      bannerAttention: (files: number, total: number) => `Перенесення файлів чекає на рішення: ${files} з ${total}`,
+      viewOnly: 'Поки що файли можна лише переглядати.',
+      details: 'Подробиці перенесення',
+      proposedLink: (to: string) => `Запропоновано перенести файли на ${to}`,
+      historyLink: 'Про перенесені файли',
+    },
     callbackToCard: 'До картки ОСББ',
     callbackNotCompletedSettings: 'Підключення сховища не завершено: запит відхилено. Почніть підключення спочатку в налаштуваннях.',
     callbackToSettings: 'До налаштувань',
@@ -459,6 +516,7 @@ export const uk = {
       cannotCut: 'Цей файл не можна розрізати, наприклад, це фото. Завантажте документи окремо.',
       hasVersions: 'У документа є попередні версії, тому його не можна розділити. Завантажте документи окремо.',
       refusal: {
+        'governance.storage_moving': storageMoving,
         'governance.document_not_splittable': 'Цей документ не можна розділити. Завантажте документи окремо.',
         'governance.document_superseded': 'Цю версію вже замінено новішою, тому розділити її не можна.',
         'governance.document_in_text': 'Спершу приберіть значення цього документа з тексту протоколу.',
@@ -513,6 +571,7 @@ export const uk = {
       total_kopiyky: 'Сума від 0 до 999 999 999 999,99.',
     } as Record<string, string>,
     refusal: {
+      'governance.storage_moving': storageMoving,
       'governance.document_card_conflict': 'Картку щойно змінили. Ваш текст лишився на екрані. Завантажте поточну картку і внесіть зміни ще раз.',
       'governance.document_superseded': 'Цю версію вже замінено новішою, тому зміни не прийнято.',
       'governance.storage_unavailable': 'Сховище файлів зараз не відповідає. Спробуйте трохи згодом.',
@@ -540,6 +599,7 @@ export const uk = {
     historyKeeps: 'Назва файлу й значення картки лишаться в «Історії» на 3 роки.',
     deleteUsed: (dates: string) => `Документ використовують протоколи від ${dates}. Спершу приберіть його звідти.`,
     deleteRefusal: {
+      'governance.storage_moving': storageMoving,
       'governance.document_in_use': 'Документ використовує протокол, раніше записане рішення, шаблон рішень у «Налаштуваннях» або договір з управляючою компанією, тому видалити його не можна.',
       failed: 'Не вдалося видалити документ. Спробуйте ще раз.',
     },
@@ -938,6 +998,7 @@ export const uk = {
     } as Record<string, string>,
     goneValue: 'У тексті є значення документа, якого вже немає в пункті. Приберіть це значення.',
     refusal: {
+      'governance.storage_moving': 'Триває перенесення файлів на інший акаунт Google Drive. PDF протоколу можна буде зробити після його завершення.',
       'governance.draft_revision_conflict': 'Протокол щойно змінили. Введене лишилося на екрані. Спробуйте ще раз.',
       'governance.protocol_locked': 'Протокол підписано, його вже не можна змінити.',
       'governance.transition_not_allowed': 'Протокол уже не у формуванні, змінити його не можна.',
@@ -1203,6 +1264,8 @@ export const historyFieldLabels: Record<ChangeHistoryField, string> = {
   fund_bank_name: fund.bank,
   contribution_kopiyky: fund.contribution,
   storage_account: uk.operator.storageAccount,
+  storage_move_to: 'Перенесення файлів на акаунт',
+  files_left_behind: 'Файлів залишилося в старому акаунті',
   meeting_form: settings.meetingForm,
   signers: settings.signers,
   register_start_number: settings.registerStart,
@@ -1258,3 +1321,7 @@ const uahParts = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maxi
 
 export const formatUah = (amount: number) => `${uahParts.format(amount)} грн`;
 
+
+const megabytes = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 1 });
+// A file smaller than 0,1 МБ is not shown as nothing.
+export const formatMegabytes = (bytes: number) => `${megabytes.format(bytes && Math.max(bytes / 1024 / 1024, 0.1))} МБ`;

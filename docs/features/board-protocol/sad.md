@@ -210,7 +210,7 @@ apps/web/src/
 - **Lifecycle with explicit states, poll rounds and a revision number** → [ADR-0009](./adr/0009-track-draft-lifecycle-with-states-and-revision-numbers.md). `чернетка` ⇄ `готовий до голосування` (round N frozen) → `готовий до підпису` (print copy rendered) → `підписаний`; `знятий з розгляду` from any non-final state with a reason. Any edit, or «повернути в чернетку», bumps `revision`, returns the draft to чернетка, closes the open poll round and voids the current print copy; stale writes get 409 `governance.draft_revision_conflict`; proposals never overwrite confirmed slots (AC-05d, AC-14b, AC-28b).
 - **Decision text as fragments with slot placeholders, edited in spilno** → [ADR-0011](./adr/0011-store-decision-text-as-fragments-with-slot-placeholders.md). Text is plain fragments plus references to slots and meeting facts; a deterministic validator turns any fact the помічник протоколу writes into plain text into a proposed, unconfirmed slot (AC-28); a fact a person types into plain text is only highlighted in Stage 1, with an offer to make it a slot — it never stops printing (blocking: Stage 2).
 - **Print copy rendered from a Google Docs layout template** → [ADR-0013](./adr/0013-render-signing-copies-from-google-docs-templates.md). The worker fills a pinned template with the frozen text, the settings (meeting form, signers) and the reserved number, leaves blank fields for members present and the vote count per item, exports PDF to Drive and records its sha256 (AC-14c). Docs only renders; it is never an editing surface.
-- **Protocol number reserved at the first print, never reused** → [ADR-0017](./adr/0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md). Taken from a per-association counter that starts at the settings value, kept on return to чернетка and on withdrawal, gaps allowed (AC-14c, AC-14b, AC-37, AC-42). The start value may be changed only until the first number is issued, then 409 `governance.register_start_locked`. The реєстр протоколів lists signed protocols only; a withdrawn protocol's number shows as a gap marked «знято з розгляду».
+- **Protocol number reserved at the first print, never reused** → [ADR-0017](./adr/0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md). Taken from a per-association counter that starts at the settings value, kept on return to чернетка and on withdrawal, gaps allowed (AC-14c, AC-14b, AC-37, AC-42). Since 2026-12-28 no number is shown for a withdrawn protocol (AC-114). The start value may be changed only until the first number is issued, then 409 `governance.register_start_locked`. The реєстр протоколів lists signed protocols only; a withdrawn protocol's number shows as a gap marked «знято з розгляду».
 - **Meeting facts entered with the signed scan; no lock without them** → [ADR-0018](./adr/0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md). Members present, the vote count per agenda item and the handwritten-corrections note are entered in the same request as the scan, never pre-filled from the poll (AC-14, AC-34, AC-15, AC-41).
 - **слот рішення** (inline): typed value (amount in kopiyky, counterparty, джерело коштів, document reference, date or term, person), origin (`ai` · `document` · `human`), status (`unconfirmed` · `confirmed` · `needs_review`), source document version id and quoted fragment; confirmation records person and time; an alternative value proposed later is stored beside the confirmed one (AC-21, AC-22, AC-28b, AC-09). Meeting facts for the text: the meeting date and головуючий are filled from the meeting record; members present and the vote counts are not filled by the system — they are entered from the signed paper with the scan (ADR-0018).
 - **Protocol snapshot, signed or withdrawn** → [ADR-0007](./adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md), [ADR-0005](./adr/0005-store-files-in-association-owned-google-drive-folder.md). Lock and withdrawal each insert one `protocol_snapshots` row with its fingerprint in their transaction and enqueue `apply_drive_restrictions`, which sets `contentRestrictions.readOnly` on the pinned files; the nightly `verify_protocol_snapshots` covers both kinds.
@@ -513,7 +513,7 @@ sequenceDiagram
         API-->>SPA: governance.protocol_locked, offer a new decision that revokes or corrects it
     else чернетка, готовий до голосування or готовий до підпису
         API->>DB: One transaction - record reason and author, close an open poll round, keep справи, versions, rounds and print copies as never signed, keep a reserved number, insert the withdrawn snapshot and fingerprint, set знятий з розгляду, enqueue apply_drive_restrictions
-        API-->>SPA: Withdrawn, never-printed drafts take no number, No 14 stays with its protocol and shows in the реєстр протоколів as a gap marked знято з розгляду
+        API-->>SPA: Withdrawn, never-printed drafts take no number, the protocol is shown without a number and is not in the реєстр протоколів (AC-114)
         W->>DB: Take apply_drive_restrictions by protocol id
         W->>Drive: Set contentRestrictions.readOnly on its print copies and cited document versions
     end
@@ -624,7 +624,7 @@ sequenceDiagram
     UI->>S: Search the реєстр with filters and a cursor
     S->>D: Query signed snapshots of the association by the filters, newest first
     Note over S,D: reads protocol_snapshots of kind signed by counterparty, amount, subject and meeting date (index hints)
-    D-->>S: Matching decisions and withdrawn numbers in the range
+    D-->>S: Matching decisions
     alt Filters invalid (range from above to, unknown period)
         S-->>UI: governance.search_invalid naming every broken filter
         UI-->>U: Broken filters marked
@@ -633,7 +633,7 @@ sequenceDiagram
         UI-->>U: Nothing found, filters kept
     else Matches
         S-->>UI: Page of decisions with number, date, subject, amount, counterparty, next cursor
-        UI-->>U: List, a withdrawn number shown as a gap marked знято з розгляду
+        UI-->>U: List
     end
     U->>UI: Opens decision No 14
     UI->>S: Get the signed protocol
@@ -709,6 +709,8 @@ sequenceDiagram
 | AC-109, AC-110 | Flow 13 | branch | The note on the list search under Flow 13 |
 | AC-111 | Flow 13 | branch | `alt Filters invalid` |
 | AC-112 | Flow 7, Flow 13 | branch | Same access check; typed text is not recorded |
+| AC-113 | Flow 13 | branch | The `state` filter of `listProtocols` |
+| AC-114 | Flow 9, Flow 13 | branch | No number in the answers, no row in the реєстр |
 | AC-35 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` |
 | AC-36 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` — poll round closed and kept |
 | AC-37 | Flow 9 | branch | `else чернетка, готовий до голосування or готовий до підпису` — reserved No 14 kept |
@@ -791,7 +793,7 @@ One small virtual machine in the EU runs the whole system with docker compose, t
 | Money | Integer kopiyky (`bigint`) plus currency, matching `finance.contracts.amount_cents`; formatting (digits and words) in one renderer | ADR-0011; here |
 | Dates and time | Roster terms are calendar `date`s; `meetings.held_at` is `timestamptz` and is converted to the Europe/Kyiv calendar date wherever a date is meant — "roster in force on the meeting date" (AC-03), the date printed on the copy (AC-14c) and "term covers today" (AC-19); event times are `timestamptz` | here |
 | Audit trail | Slot confirmations, wording changes, poll votes, prints, meeting facts, uploads, withdrawals and lock are append-only rows with author and time; history is never updated in place | PRD AC-29, AC-14, AC-16 |
-| Immutability and retention | `protocol_snapshots` (kinds `signed` and `withdrawn`): trigger rejects UPDATE and DELETE; `protocols`: trigger rejects DELETE in any state; signed and withdrawn protocols refuse changes in `app/`; triggers wrapped in `-- +goose StatementBegin/End`; the nightly check verifies both kinds; the реєстр протоколів reads only `signed`, a withdrawn number shows as a gap «знято з розгляду» | ADR-0007; ADR-0017; PRD §6 Retention |
+| Immutability and retention | `protocol_snapshots` (kinds `signed` and `withdrawn`): trigger rejects UPDATE and DELETE; `protocols`: trigger rejects DELETE in any state; signed and withdrawn protocols refuse changes in `app/`; triggers wrapped in `-- +goose StatementBegin/End`; the nightly check verifies both kinds; the реєстр протоколів reads only `signed`, and no number is shown for a withdrawn protocol (AC-114) | ADR-0007; ADR-0017; PRD §6 Retention |
 | Concurrency | Optimistic: each mutation carries the protocol revision it was built on | ADR-0009 |
 | Files | Allow-list PDF, JPEG, PNG checked by content sniffing, not by extension; ≤ 20 MB; sha256 computed while streaming and compared with Drive's; stored in the association's Drive under `drive.file`; on lock and withdrawal set `contentRestrictions.readOnly`; a trashed pinned file is restored with `untrash` by the nightly check and alerted; a new document version is a new file and marks citing slots of open drafts `needs_review`; served only through the API as `Content-Disposition: attachment` with `X-Content-Type-Options: nosniff`, never inline | ADR-0005; PRD §6, §6.1 |
 | Secrets | Env file on the VM; the association Google account's refresh token stored in `identity.google_connections` encrypted with AES-GCM (random nonce per write, key from the environment, key id kept for rotation) | ADR-0003, ADR-0005 |
@@ -925,7 +927,7 @@ Domain terms are canonical in [CONTEXT.md](./CONTEXT.md) `## Glossary`; the shor
 | готовий до голосування | State with wording frozen as one poll round so members vote on exactly that version; any edit returns it to чернетка |
 | готовий до підпису | State with text frozen and a PDF print copy rendered with a reserved number; reached only with every proposed value confirmed; any edit returns it to чернетка |
 | джерело коштів | Fund or income line of the approved budget that pays for a decision |
-| знятий з розгляду | Final state of a never-signed draft, with a reason; keeps its справи, versions, poll rounds, print copies and any reserved number in an immutable `withdrawn` snapshot; an internal record, not listed in the реєстр протоколів |
+| знятий з розгляду | Final state of a never-signed draft, with a reason; keeps its справи, versions, poll rounds, print copies and any reserved number in an immutable `withdrawn` snapshot; shown without a number (AC-114); an internal record, not listed in the реєстр протоколів |
 | кворум | Minimum number of board members present for valid decisions, per the charter; not computed in Stage 1 |
 | кошторис робіт | The management company's priced estimate for one job |
 | обхід блокування | A recorded choice, with a reason, to proceed despite a блокуюча перевірка — **Stage 2** |
@@ -934,7 +936,7 @@ Domain terms are canonical in [CONTEXT.md](./CONTEXT.md) `## Glossary`; the shor
 | підписаний | Final state after the signed scan and meeting facts are uploaded; locked and immutable |
 | правило статуту | One charter parameter kept as data; Stage 1 keeps only the current settings (meeting form, signers, start number) |
 | протокол правління | The signed record of one board meeting |
-| реєстр протоколів | The association's searchable record of signed (locked) protocols with signed copies, meeting facts, cited documents and poll history; a number taken by a withdrawn protocol shows as a gap marked «знято з розгляду» |
+| реєстр протоколів | The association's searchable record of signed (locked) protocols with signed copies, meeting facts, cited documents and poll history |
 | ревізійна комісія | The association's audit body; receives export packages in Stage 2, has no access. **Amended 2026-12-27:** reads the system without changing anything ([repo ADR 0007](../../adr/0007-one-association-per-installation-by-default.md)). |
 | слот рішення | One typed field of a decision holding a value, its origin and the case document it is confirmed against |
 | справа | The bundle of source documents a decision is based on and cites |

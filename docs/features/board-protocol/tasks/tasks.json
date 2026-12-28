@@ -1192,9 +1192,11 @@
         "AC-109",
         "AC-110",
         "AC-111",
-        "AC-112"
+        "AC-112",
+        "AC-113",
+        "AC-114"
       ],
-      "dod": "AC-107..AC-112 each have a test; the menu and ⌘K have no «Реєстр протоколів»; old addresses still work; a protocol is found only when one item meets all conditions; no typed text in the browser address, logs, spans or metrics; no migration.",
+      "dod": "AC-107..AC-114 each have a test; the menu and ⌘K have no «Реєстр протоколів»; old addresses still work; a protocol is found only when one item meets all conditions; no typed text in the browser address, logs, spans or metrics; no migration.",
       "files_hint": [
         "services/core/api/openapi.yaml",
         "services/core/internal/governance/",

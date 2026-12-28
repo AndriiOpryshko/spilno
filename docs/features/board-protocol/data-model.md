@@ -864,7 +864,7 @@ FK columns whose index is already the leading column of a UNIQUE or composite PK
 | `uq_print_copies_protocol_revision` | `print_copies (protocol_id, protocol_revision)` | Current copy of a protocol; `render_print_copy` idempotency (Flow 4) |
 | `uq_meeting_facts_protocol_id` | `meeting_facts (protocol_id)` | Lock writes once; registry shows facts (Flow 5, Flow 13) |
 | `uq_protocol_snapshots_protocol_id` | `protocol_snapshots (protocol_id)` | Open a signed decision (Flow 13) |
-| `idx_protocol_snapshots_association_kind_number` | `(association_id, kind, number)` | Withdrawn numbers shown as gaps in the registry page's number range (Flow 13, ADR-0017) |
+| `idx_protocol_snapshots_association_kind_number` | `(association_id, kind, number)` | Served the withdrawn numbers of the registry page; no registry read uses it since 2026-12-28 (AC-114), kept: no migration |
 | `idx_registry_entries_association_meeting_date` | `(association_id, meeting_date DESC, id DESC)` | Registry search, newest first, period filter + cursor (AC-18, Flow 13) |
 | `idx_integrity_runs_association_created` | `(association_id, created_at DESC)` | "No successful run in 26 h" alert, last run shown (§7) |
 | `idx_integrity_findings_run` | `integrity_findings (integrity_run_id)` | Findings of a run |

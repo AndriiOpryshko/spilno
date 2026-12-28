@@ -16,6 +16,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (cross-check with the ao-architecture SAD):** the register start value may be changed only until the first number is issued; after that a change is refused with 409 `governance.register_start_locked` (the earlier "only upward" rule is dropped). The реєстр протоколів lists signed protocols only; a number taken by a знятий з розгляду protocol shows there as a gap marked «знято з розгляду», and the withdrawn protocol itself stays an internal record ([ADR-0007](./0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)). The decision is unchanged.
 
+> **Amended 2026-12-28 (product owner):** the реєстр протоколів no longer shows gap rows «знято з розгляду», and no screen or API answer shows a number for a withdrawn protocol (PRD AC-114). Only the showing is amended here; numbering itself is specified by the work on the protocol number (US-18).
+
 ## Context
 
 The number is printed on the paper copy that the board signs, so it becomes part of a legal record the moment it is printed. PRD: a protocol without a number takes the next number of the реєстр протоколів at готовий до підпису (one sequence, no duplicates — AC-14c, AC-33); on return to чернетка it keeps its number for the next print copy, and a number once taken is never given to another protocol, so the register may have gaps (AC-14b); a printed but unsigned protocol withdrawn keeps its number (AC-37); a draft withdrawn before printing takes none (AC-35, AC-36). The register continues the association's paper numbering from a start value in the settings (AC-42).

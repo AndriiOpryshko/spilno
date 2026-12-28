@@ -117,7 +117,6 @@ Schemas are shared through `$ref`, so origins are listed **per schema field**; t
 | `copyWithdrawnProtocol` result `copied_from_protocol_id` | protocols.copied_from_protocol_id | high |
 | `SignedProtocol.*` (getSignedProtocol, lockProtocolWithSignedCopy) | protocol_snapshots (kind `signed`): .protocol_id, .number, .meeting_date, .snapshot (frozen items + slots + document versions, meeting facts, print copy, scan, poll rounds — ADR-0007), .created_by_member_id→`locked_by_member_id`, .created_at→`locked_at` | high |
 | `RegistryDecision.*` (searchRegistry) | registry_entries.agenda_item_id, .number, .meeting_date, .subject VARCHAR(500), .counterparty VARCHAR(500) NULL, .amount_kopiyky BIGINT NULL, .currency; `protocol_id` via snapshot_id → protocol_snapshots.protocol_id | high |
-| `RegistryDecisionPage.withdrawn_numbers` | protocol_snapshots kind `withdrawn` .number in the page's range (`idx_protocol_snapshots_association_kind_number`, ADR-0017) | high |
 | `searchRegistry` filters `counterparty`, `subject`, `amount_kopiyky`, `amount_from_kopiyky`, `amount_to_kopiyky`, `date_from`, `date_to` | registry_entries.counterparty / .subject (≤500) / .amount_kopiyky / .meeting_date (AC-18) | high |
 | `*Page.next_cursor`, `limit`, `cursor` | derived (repo cursor convention) | high |
 | `Problem.code` | SAD §8 / §6 `<context>.<error_name>` catalogue | high |
@@ -227,3 +226,11 @@ Added by hand, not by a `--reconcile` run. Changed: `listProtocols` takes `count
 protocol, else `meetings.held_at`, `agenda_item_versions.subject` and `document_card_revisions.counterparty` / `total_kopiyky`.
 Its `422` is `governance.search_invalid` for a reversed range or period (AC-111), already in the error registry. No new
 operation, schema, code, column or migration. In the live spec the path has the association prefix and the 403 is `MemberOrDisabled`.
+
+## Addendum 2026-12-28 — status filter, no number for a withdrawn protocol (AC-113, AC-114, T50)
+
+Added by hand, not by a `--reconcile` run. Removed: `RegistryDecisionPage.withdrawn_numbers` and its row above; `searchRegistry`
+answers only `items` and `next_cursor`. A field leaves a response in place, with no new operation: the product owner asked
+for it, and the SPA of this repo is the client. `ProtocolSummary.number` and `Protocol.number` are `null` for state
+`withdrawn` in `listProtocols` and `getProtocol`; `protocols.number` is not changed. The «Статус» filter uses the existing
+`state` parameter of `listProtocols`. No new operation, schema, code, column or migration.

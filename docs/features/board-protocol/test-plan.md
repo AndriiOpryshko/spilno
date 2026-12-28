@@ -227,6 +227,8 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 | AC-109 | the form survives a switch of tabs; «Новий протокол» warns with a filter on | component | typed and applied values stay; the warning is shown |
 | AC-111 error | a reversed range or period, a text too long (`protocol_search_test.go`) | integration + component | a reversed range: `governance.search_invalid` names every broken filter; a long text: the request validator, without a code; neither echoes the typed text |
 | AC-112 authorization | another association, a вимкнене ОСББ, typed text in logs | integration + component | nothing of another association; only «Підписані рішення» readable when disabled; no typed text in the log or the browser address |
+| AC-113 happy path | the status filter on «Усі» | component + integration | only the chosen state, together with the search filters; the choice survives a switch of tabs; «Підписані рішення» and the warning of «Новий протокол» do not depend on it; готовий до підпису is not offered |
+| AC-114 domain invariant | a withdrawn protocol shows no number | integration + component | `number` null in `listProtocols` and `getProtocol`; no number on «Усі», in ⌘K or on its page; no row in «Підписані рішення»; the stored number unchanged |
 
 ### US-13 — withdrawal
 
@@ -234,7 +236,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 |---|---|---|---|
 | AC-35 happy path | a чернетка is withdrawn with a reason and takes no number | unit + integration | знятий з розгляду; cases and versions kept; no number |
 | AC-36 happy path | a draft готовий до голосування is withdrawn with its poll rounds | integration | знятий з розгляду; rounds kept; never printed; no number |
-| AC-37 happy path | a printed unsigned No 14 is withdrawn and keeps its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 never reused |
+| AC-37 happy path | a printed unsigned No 14 is withdrawn and keeps its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 never reused, and shown nowhere (AC-114) |
 | AC-38 domain invariant | a locked protocol cannot be withdrawn | unit | refused; a new revoking or correcting decision is offered |
 | AC-39 domain invariant | a withdrawn draft cannot be edited or polled | unit | refused; a new draft copied from it is offered |
 

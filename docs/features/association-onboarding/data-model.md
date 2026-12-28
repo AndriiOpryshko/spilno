@@ -208,7 +208,7 @@ The history of changes that are not kept as versions of their own rows ([repo AD
 | Column | Type | Constraints | Origin | Notes |
 |---|---|---|---|---|
 | `id` | `UUID` | PK | - | UUID v7 from Go; a copied card or upload keeps its own id |
-| `association_id` | `UUID` | NOT NULL | AC-58 | RLS policy `association_isolation`, `FORCE` |
+| `association_id` | `UUID` | NOT NULL | AC-58 | RLS policy `association_isolation`, `FORCE`; the restrictive policy `only_expired_deleted` lets a `DELETE` reach only rows older than 3 years |
 | `section` | `VARCHAR(16)` | NOT NULL | AC-50 | the contract's `section` enum |
 | `action` | `VARCHAR(16)` | NOT NULL | AC-50 | `created` / `changed` / `deleted` |
 | `subject` | `VARCHAR(255)` | NULL | AC-55 | file or template name |

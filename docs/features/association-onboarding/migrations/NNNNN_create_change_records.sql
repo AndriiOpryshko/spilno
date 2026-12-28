@@ -1,4 +1,4 @@
--- Staged record of live `00073` (promote number chosen by hand: 00072 is taken by another open branch).
+-- Staged record of live `00073` (promote number chosen by hand: 00072 stays unused, repo ADR 0010).
 -- Owner: governance. The history of changes that are not kept as revisions of their own rows: what identity and
 -- finance overwrite, decision templates, and deleted documents. Append-only; rows older than 3 years are deleted.
 

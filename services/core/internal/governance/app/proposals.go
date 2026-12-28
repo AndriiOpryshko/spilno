@@ -472,8 +472,13 @@ func (s *ProposalService) Reject(ctx context.Context, association, protocolID, i
 	if _, err := s.drafts.member(ctx, association); err != nil {
 		return err
 	}
-	if _, _, err := s.drafts.item(ctx, association, protocolID, itemID); err != nil {
+	rec, _, err := s.drafts.item(ctx, association, protocolID, itemID)
+	if err != nil {
 		return err
+	}
+	// Only a чернетка offers proposals: out of it there is none to reject, and nothing changes (AC-103).
+	if domain.ProtocolState(rec.State) != domain.ProtocolDraft {
+		return ErrProposalNotFound
 	}
 	ok, err := s.drafts.protocols.RejectProposal(ctx, association, itemID, proposalID)
 	if err == nil && !ok {

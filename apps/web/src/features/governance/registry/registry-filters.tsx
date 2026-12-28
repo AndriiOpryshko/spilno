@@ -11,8 +11,7 @@ import { cn } from 'cn';
 
 import type { FilterField, FilterValues } from './filters';
 
-// ready_for_signing is not offered: nothing sets it.
-const states = [ProtocolState.draft, ProtocolState.ready_for_vote, ProtocolState.signed, ProtocolState.withdrawn];
+const states = Object.values(ProtocolState);
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 interface RegistryFiltersProps {

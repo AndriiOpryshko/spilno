@@ -28,11 +28,11 @@ implement-tasks promotes them. -->
 
 | Column(s) | Why it changes | Where the history lives |
 |---|---|---|
-| `protocols.state`, `.revision`, `.number` | Lifecycle (ADR-0009), number reserved once (ADR-0017) | `protocol_transitions` (who, when, from → to, revision) |
+| `protocols.state`, `.revision`, `.number` | Lifecycle (ADR-0009), number given when the vote is finished (ADR-0024) | `protocol_transitions` (who, when, from → to, revision) |
 | `decision_slots.status` | unconfirmed → confirmed → needs_review (AC-21, AC-28b, AC-09) | `slot_values` + `slot_confirmations` |
-| `protocol_registers.next_number` | Counter taken under the row lock at the first print | the numbers on `print_copies` / `protocols` |
+| `protocol_registers.next_number` | The row lock of numbering, kept equal to max(first number, largest held + 1) (ADR-0024) | `protocols.number` |
 | `poll_rounds.closed_at`, `.closed_by_member_id` | Set once when the round closes (AC-05d, AC-33) | itself |
-| `print_copies.voided_at` | Set once when an edit voids the copy (AC-14b) | itself |
+| `print_copies.voided_at` | Set once when the copy is replaced or voided (AC-103, AC-115) | itself |
 | `sessions.last_seen_at` | Session bookkeeping (ADR-0003) | not needed |
 | `accounts.email` | Provider-verified email can change | not needed |
 
@@ -478,7 +478,7 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 | `id` | UUID | PK | One row per save; latest per association is current (AC-42) |
 | `meeting_form` | VARCHAR(500) | NOT NULL | The meeting form the charter allows for the board |
 | `signers` | VARCHAR(500) | NOT NULL | Who signs the protocol, as printed on the copy <!-- TBD: free text vs a list of roles — PRD §8 «Which meeting forms … and who signs» is open; free text until it is answered --> |
-| `register_start_number` | INTEGER | NOT NULL | The number the register continues from |
+| `register_start_number` | INTEGER | NOT NULL | The first number of the register, 1–999999 (domain); it changes only while no protocol holds a number (ADR-0024) |
 | `created_by_member_id` | UUID | NULL, FK → `board_members(id)` | NULL: saved by the installation's admin off the board (AC-83) |
 
 #### `protocol_registers`
@@ -486,9 +486,9 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 |---|---|---|---|
 | `id` | UUID | PK | |
 | `association_id` | UUID | NOT NULL, UNIQUE | One counter per association |
-| `next_number` | INTEGER | NOT NULL | Inserted with the first settings save as `register_start_number`; while `next_number` equals the latest start value a start change rewrites it, after the first issue a change gets 409 `governance.register_start_locked` (ADR-0017) |
+| `next_number` | INTEGER | NOT NULL | `max(register_start_number, largest protocols.number + 1)`, set again after every change of a held number (ADR-0024) |
 
-At готовий до підпису: `UPDATE protocol_registers SET next_number = next_number + 1 WHERE association_id = $1 RETURNING next_number - 1` under the row lock, written to `protocols.number` (ADR-0017, moved from `association_settings.next_protocol_number`).
+Under this row lock: every change of a held number (finishing a vote, a number or date of a numbered protocol, renumbering, a return from готовий до підпису, the first number of the settings) sets `next_number = max(register_start_number, largest protocols.number + 1)`; the number taken at finishing is that value, written to `protocols.number`; a start change while any protocol holds a number gets 409 `governance.register_start_locked`.
 
 ### governance — meetings (existing, altered)
 
@@ -597,7 +597,7 @@ The documents a model found in one file when there are two or more ([ADR-0022](.
 | `meeting_id` | UUID | NOT NULL, FK → `meetings(id)` | Partial UNIQUE where `state <> 'withdrawn'`: one draft per meeting, more items are added to it (AC-03c); a withdrawn draft does not block a new one (AC-39) |
 | `state` | VARCHAR(32) | NOT NULL | `draft` · `ready_for_vote` · `ready_for_signing` · `signed` · `withdrawn` (ADR-0009; UI labels from CONTEXT.md) |
 | `revision` | INTEGER | NOT NULL | Bumped by every change; optimistic concurrency (ADR-0009) |
-| `number` | INTEGER | NULL, UNIQUE `(association_id, number)` | Reserved at the first print copy, never cleared (ADR-0017) |
+| `number` | INTEGER | NULL, UNIQUE `(association_id, number)` | Set when the vote is finished, changeable in готовий до підпису, NULL again after a return to чернетка (ADR-0024) |
 | `copied_from_protocol_id` | UUID | NULL, FK → `protocols(id)` | "Start a new draft copied from it" (AC-39) |
 | `drive_folder_id` | VARCHAR(128) | NULL | `spilno/protocols/<protocol-id>/` |
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
@@ -743,9 +743,9 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, round_number)` |
 | `round_number` | INTEGER | NOT NULL | 1, 2, 3 … (AC-30, AC-05d) |
 | `protocol_revision` | INTEGER | NOT NULL | |
-| `frozen` | JSONB | NOT NULL | Immutable copy of items, fragments and slot values at that revision — read whole |
+| `frozen` | JSONB | NOT NULL | Everything printed on the PDF of that revision: requisites, date, form, signers, board, головуючий, texts with their values and card revisions (ADR-0024) — read whole |
 | `opened_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
-| `closed_at` | TIMESTAMPTZ | NULL | Set once on return to чернетка, print or withdrawal |
+| `closed_at` | TIMESTAMPTZ | NULL | Set once on return to чернетка, the end of the vote or withdrawal |
 | `closed_by_member_id` | UUID | NULL, FK → `board_members(id)` | |
 
 #### `poll_votes`
@@ -761,11 +761,11 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
 | `id` | UUID | PK | |
-| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, protocol_revision)` — `render_print_copy` idempotency key |
+| `protocol_id` | UUID | NOT NULL, FK → `protocols(id)` | UNIQUE `(protocol_id, protocol_revision)`: a second press makes no second copy |
 | `protocol_revision` | INTEGER | NOT NULL | |
-| `number` | INTEGER | NOT NULL | The number printed on this copy |
+| `number` | INTEGER | NULL | The number printed on this copy; NULL is the preview the board votes on. Holds no number for the register |
 | `file_id` | UUID | NOT NULL, FK → `files(id)`, UNIQUE | Rendered PDF |
-| `requested_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who marked готовий до підпису |
+| `requested_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | Who made the PDF |
 | `voided_at` | TIMESTAMPTZ | NULL | AC-14b; kept in history |
 
 #### `meeting_facts`
@@ -924,6 +924,7 @@ All in [`migrations/`](./migrations/), feature-local order; `implement-tasks` re
 | 38 | `20261228100002_add_agenda_item_versions_report_motion` | `report_fragments`, `motion_fragments`, `proposal_id`: nullable, no backfill |
 | 39 | `20261228100003_create_idx_agenda_item_versions_proposal` | CONCURRENTLY, own file, `NO TRANSACTION` |
 | 40 | `20261228100004_add_counterparty_code` | Nullable column on cards, readings and their parts, no backfill |
+| 41 | `20261229100000_make_print_copy_number_optional` | `print_copies.number` drops NOT NULL (the preview has none). Down keeps previews as void copies with number 0 |
 | — | River schema | **Not staged** — generated at promote time from the pinned River version (`river migrate-get --all --up` / `--down`) into its own goose file (ADR-0006) <!-- TBD: River version is picked in implement-tasks --> |
 
 ## Test fixtures

@@ -24,22 +24,6 @@ func (h *Handler) CopyWithdrawnProtocol(_ context.Context, _ gen.CopyWithdrawnPr
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) StartPollRound(_ context.Context, _ gen.StartPollRoundRequestObject) (gen.StartPollRoundResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) CastPollVote(_ context.Context, _ gen.CastPollVoteRequestObject) (gen.CastPollVoteResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) MarkProtocolReadyForSigning(_ context.Context, _ gen.MarkProtocolReadyForSigningRequestObject) (gen.MarkProtocolReadyForSigningResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
-func (h *Handler) ReturnProtocolToDraft(_ context.Context, _ gen.ReturnProtocolToDraftRequestObject) (gen.ReturnProtocolToDraftResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) LockProtocolWithSignedCopy(_ context.Context, _ gen.LockProtocolWithSignedCopyRequestObject) (gen.LockProtocolWithSignedCopyResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

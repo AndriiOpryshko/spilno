@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import type { AgendaItem, AgendaItemDocument, TextFragment } from '@/api/gen/model';
@@ -166,6 +169,20 @@ describe('typed sums (AC-65)', () => {
   });
 });
 
+describe('sums in words (AC-105)', () => {
+  it('keeps the plain sum and the sum in words apart, and reads the flag back', () => {
+    const tokens: Tokens = new Map();
+    const both: TextFragment[] = [
+      { document: 'a', field: 'total' },
+      { document: 'a', field: 'total', in_words: true },
+      { computed: { terms: [{ document: 'a', field: 'total', sign: 'plus' }], share: null }, in_words: true },
+    ];
+    const text = toText(both, tokens, item(linked('a', '14')));
+    expect(text).toBe('[Кошторис № 14: Сума до сплати][Кошторис № 14: Сума до сплати, словами][Сума: Кошторис № 14, словами]');
+    expect(toFragments(text, tokens)).toEqual(both);
+  });
+});
+
 describe('a full stop typed after a value that ends with one', () => {
   // The values stand as the words they are shown as.
   const shown = (chair: string, after: string, next?: string) =>
@@ -191,5 +208,17 @@ describe('a full stop typed after a value that ends with one', () => {
 
   it('leaves two typed pieces as they are', () => {
     expect(shownWords([{ text: 'див.' }, { text: '.' }], (f) => ('text' in f ? f.text : ''))).toEqual(['див.', '.']);
+  });
+});
+
+describe('a typed full stop after a value', () => {
+  // The same table holds the PDF's words (Pieces in the core API).
+  const table = JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, '../../../../../../services/core/internal/governance/domain/testdata/full_stops.json'), 'utf8'),
+  ) as { name: string; fragments: { text?: string; value?: string }[]; shown: string[] }[];
+
+  it.each(table)('$name', ({ fragments: written, shown }) => {
+    const read: TextFragment[] = written.map((f, i) => (f.text === undefined ? { slot: String(i) } : { text: f.text }));
+    expect(shownWords(read, (f) => ('text' in f ? f.text : written[Number('slot' in f && f.slot)]!.value!))).toEqual(shown);
   });
 });

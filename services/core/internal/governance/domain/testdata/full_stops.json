@@ -1,0 +1,12 @@
+[
+  { "name": "the stop after a value ending in one is not shown", "fragments": [{ "value": "Приклад П. П." }, { "text": ". Далі" }], "shown": ["Приклад П. П.", " Далі"] },
+  { "name": "a lone stop", "fragments": [{ "value": "П." }, { "text": "." }], "shown": ["П.", ""] },
+  { "name": "an ellipsis stays", "fragments": [{ "value": "П." }, { "text": "... і так" }], "shown": ["П.", "... і так"] },
+  { "name": "two stops stay", "fragments": [{ "value": "П." }, { "text": ".." }], "shown": ["П.", ".."] },
+  { "name": "a value without a stop", "fragments": [{ "value": "Приклад" }, { "text": "." }], "shown": ["Приклад", "."] },
+  { "name": "a stop after a space stays", "fragments": [{ "value": "П." }, { "text": " ." }], "shown": ["П.", " ."] },
+  { "name": "typed text before is left alone", "fragments": [{ "text": "Див." }, { "text": "." }], "shown": ["Див.", "."] },
+  { "name": "a value after a value keeps its own", "fragments": [{ "value": "П." }, { "value": ".env" }], "shown": ["П.", ".env"] },
+  { "name": "only the first text after the value", "fragments": [{ "value": "П." }, { "text": ", " }, { "text": "." }], "shown": ["П.", ", ", "."] },
+  { "name": "first fragment", "fragments": [{ "text": ".5" }], "shown": [".5"] }
+]

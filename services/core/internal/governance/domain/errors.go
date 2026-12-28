@@ -18,7 +18,7 @@ const (
 	CodeRosterEntryInvalid = "governance.roster_entry_invalid"
 	CodeSettingsInvalid    = "governance.settings_invalid"
 	CodeSettingsMissing    = "governance.settings_missing"
-	// CodeRegisterStartLocked refuses a new start number once the first protocol number was issued (ADR-0017).
+	// CodeRegisterStartLocked refuses a new start number while a protocol holds a number (ADR-0024).
 	CodeRegisterStartLocked = "governance.register_start_locked"
 )
 
@@ -103,8 +103,14 @@ const (
 	CodeTemplateLimitReached = "governance.template_limit_reached"
 )
 
-// CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or has a number or a poll round (AC-44).
+// CodeProtocolNotDeletable refuses to delete a protocol that is not a чернетка, or ever had a PDF or a poll round (AC-44).
 const CodeProtocolNotDeletable = "governance.protocol_not_deletable"
+
+// CodeProtocolNumberTaken refuses a number another protocol holds (AC-101).
+const CodeProtocolNumberTaken = "governance.protocol_number_taken"
+
+// CodeRenumberingChanged refuses a renumbering that is no longer the computed one (AC-118).
+const CodeRenumberingChanged = "governance.renumbering_changed"
 
 // CodeDocumentInText refuses to unlink a document while the item's text holds a value of it (AC-63).
 const CodeDocumentInText = "governance.document_in_text"
@@ -180,6 +186,8 @@ var ErrorRegistry = []ErrorDef{
 	{CodeDocumentNotSplittable, http.StatusConflict},
 	{CodeProtocolNotDeletable, http.StatusConflict},
 	{CodeDocumentInText, http.StatusConflict},
+	{CodeProtocolNumberTaken, http.StatusConflict},
+	{CodeRenumberingChanged, http.StatusConflict},
 	{CodeProposalInProgress, http.StatusConflict},
 	{CodeProposalOutdated, http.StatusConflict},
 	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},

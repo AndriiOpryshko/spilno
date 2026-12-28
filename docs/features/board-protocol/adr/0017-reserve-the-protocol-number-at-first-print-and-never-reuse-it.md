@@ -18,6 +18,8 @@ ticket: ""
 
 > **Amended 2026-12-28 (product owner):** the реєстр протоколів no longer shows gap rows «знято з розгляду», and no screen or API answer shows a number for a withdrawn protocol (PRD AC-114). Only the showing is amended here; numbering itself is specified by the work on the protocol number (US-18, PR #109).
 
+> **Amended 2026-12-28** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) (product owner): a number is given when the vote is finished, only a protocol holds it, and it is released on return to чернетка and on withdrawal, so «never reused» no longer holds. It may be changed in готовий до підпису. The start value is locked while any protocol holds a number.
+
 ## Context
 
 The number is printed on the paper copy that the board signs, so it becomes part of a legal record the moment it is printed. PRD: a protocol without a number takes the next number of the реєстр протоколів at готовий до підпису (one sequence, no duplicates — AC-14c, AC-33); on return to чернетка it keeps its number for the next print copy, and a number once taken is never given to another protocol, so the register may have gaps (AC-14b); a printed but unsigned protocol withdrawn keeps its number (AC-37); a draft withdrawn before printing takes none (AC-35, AC-36). The register continues the association's paper numbering from a start value in the settings (AC-42).

@@ -30,7 +30,8 @@ export interface Protocol {
   /** @minimum 1 */
   revision: number;
   /**
-     * Reserved at the first print copy (ADR-0017); null before that and for a withdrawn protocol.
+     * Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in готовий до підпису,
+     * released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
      * @nullable
      */
   number: number | null;
@@ -38,12 +39,12 @@ export interface Protocol {
   copied_from_protocol_id: string | null;
   created_by_member_id: string;
   created_at: string;
-  /** Board members whose term covers the meeting date (AC-03). */
+  /** Board members whose term covers the meeting date (AC-03); in готовий до голосування and готовий до підпису the board as voted, with the names it had then (AC-116). */
   roster_in_force: BoardMember[];
   agenda_items: AgendaItem[];
   /** Document versions of the справи behind older agenda items; it only names the sources of their слоти рішення. The documents of an item are `AgendaItem.documents`. */
   documents: CaseDocument[];
-  /** Every round, newest first; closed rounds are history and not counted (AC-05d). */
+  /** Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest one in готовий до підпису and підписаний, whose votes the finish counted (AC-115). */
   poll_rounds: PollRound[];
   /** Every rendered copy, newest first; only a copy with voided_at null may be signed. */
   print_copies: PrintCopy[];

@@ -5,6 +5,9 @@ import (
 	"unicode/utf8"
 )
 
+// maxRegisterStartNumber keeps the numbers that follow it far from the column's int32.
+const maxRegisterStartNumber = 999_999
+
 // AssociationSettings are the association-level facts a protocol needs.
 type AssociationSettings struct {
 	MeetingForm         string
@@ -54,6 +57,9 @@ func (s AssociationSettings) Validate() error {
 	}
 	if s.RegisterStartNumber < 0 {
 		issues = append(issues, FieldIssue{"/register_start_number", "must not be negative"})
+	}
+	if s.RegisterStartNumber > maxRegisterStartNumber {
+		issues = append(issues, FieldIssue{"/register_start_number", "must be at most 999999"})
 	}
 	if len(issues) == 0 {
 		return nil

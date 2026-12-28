@@ -165,7 +165,7 @@ func datePtr(v *time.Time) *openapi_types.Date {
 var draftConflicts = map[string]string{
 	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
 	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб змінити.",
-	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
+	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку, для якої ще не було PDF і голосувань.",
 	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 	domain.CodeDocumentInText:       "Спершу приберіть значення цього документа з тексту рішення.",
 	domain.CodeProposalOutdated:     "Пункт змінився після пропозиції: попросіть текст ще раз.",
@@ -190,10 +190,9 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		Documents:          make([]gen.CaseDocument, len(v.Documents)),
 		BeforePdf:          beforePDFToAPI(v.BeforePDF),
 		ProposingAvailable: v.ProposingAvailable,
-		// Poll rounds and print copies arrive with board-protocol T26 and T28.
-		PollRounds:  []gen.PollRound{},
-		PrintCopies: []gen.PrintCopy{},
-		Transitions: make([]gen.ProtocolTransition, len(r.Transitions)),
+		PollRounds:         make([]gen.PollRound, len(r.PollRounds)),
+		PrintCopies:        make([]gen.PrintCopy, len(r.PrintCopies)),
+		Transitions:        make([]gen.ProtocolTransition, len(r.Transitions)),
 	}
 	if c := v.Meeting.ChairBoardMemberID; c != nil {
 		id := openapi_types.UUID(*c)
@@ -205,6 +204,21 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 	for i, d := range v.Documents {
 		out.Documents[i] = caseDocumentToAPI(d)
 	}
+	// The latest round of a finished vote stays counted; rounds are oldest first.
+	state := domain.ProtocolState(r.State)
+	finished := state == domain.ProtocolReadyForSigning || state == domain.ProtocolSigned
+	for i, round := range r.PollRounds {
+		out.PollRounds[i] = pollRoundToAPI(round, r.Items, v.MembersNotVoted, finished && i == len(r.PollRounds)-1)
+	}
+	for i, c := range r.PrintCopies {
+		out.PrintCopies[i] = gen.PrintCopy{
+			Id: c.ID, ProtocolRevision: int32(c.Revision), Number: int32Ptr(c.Number), File: fileRefToAPI(c.File), //nolint:gosec
+			RequestedByMemberId: c.RequestedByMemberID, CreatedAt: c.CreatedAt, VoidedAt: c.VoidedAt,
+		}
+	}
+	// The contract lists both newest first.
+	slices.Reverse(out.PollRounds)
+	slices.Reverse(out.PrintCopies)
 	for i, t := range r.Transitions {
 		out.Transitions[i] = gen.ProtocolTransition{
 			ToState: gen.ProtocolState(t.To), Revision: int32(t.Revision), ActorMemberId: t.ActorMemberID, CreatedAt: t.At.UTC(),

@@ -218,7 +218,12 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
 	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                             true, // startPollRound
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish":       true, // finishPollRound
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                                   true, // setProtocolNumber
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                                     true, // setProtocolDate
+	"POST /governance/associations/{association_id}/protocols/renumbering":                                           true, // renumberProtocols
 }
 
 func routePattern(r *http.Request) string {

@@ -16,6 +16,8 @@ ticket: ""
 
 > **Amended 2026-10-25 (Stage 1 rescope):** states follow the PRD §1 Stage 1 lifecycle — `знятий з розгляду` is in scope (AC-35 … AC-37); frozen poll wording is a numbered **round**; printing needs every proposed slot confirmed instead of resolved блокуючі перевірки (AC-21, AC-14c); the number is reserved at the first print and kept on return ([ADR-0017](./0017-reserve-the-protocol-number-at-first-print-and-never-reuse-it.md)); any current член правління edits (AC-29, AC-03b dropped). The decision — explicit states plus an optimistic revision — is unchanged.
 
+> **Amended 2026-12-28** by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): `чернетка` → `готовий до голосування` makes the preview and opens the round; finishing the vote leads to `готовий до підпису`. Outside `чернетка` the text is not edited; «Повернути до формування» leads back from both states.
+
 ## Context
 
 A protocol moves through чернетка, готовий до голосування (wording frozen so members cast the informal poll on exactly that version), готовий до підпису (text frozen, print copy rendered) and підписаний (signed scan and meeting facts uploaded); a draft that will not be signed becomes знятий з розгляду. Any edit, or «повернути в чернетку», returns it to чернетка: the open round closes with its votes kept and no longer counted (AC-05d), and a print copy is voided (AC-14b). Several writers touch a draft: any current член правління (AC-29) and the помічник протоколу, whose proposal arrives from a worker job seconds later (AC-26, AC-28b). Adding agenda items while it is a draft is never blocked (AC-03c).

@@ -37,6 +37,7 @@ type Piece struct {
 	Field    string // of a value
 	Terms    []PieceTerm
 	Share    bool // the sum is multiplied by the template's share
+	InWords  bool // of a value or a sum: the sum also in words
 }
 
 // PieceTerm is one card sum of a PieceSum.
@@ -298,7 +299,8 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		if !ok || CardValueMissing(d.Card, TextField(p.Field)) {
 			return Fragment{}, false
 		}
-		return Fragment{Document: d.Link, Field: TextField(p.Field)}, true
+		field := TextField(p.Field)
+		return Fragment{Document: d.Link, Field: field, InWords: p.InWords && field.isSum()}, true
 	case PieceSum:
 		if len(p.Terms) < 1 || len(p.Terms) > maxComputedTerms || p.Share && share == nil {
 			return Fragment{}, false
@@ -322,9 +324,9 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 			return Fragment{}, false
 		}
 		if len(c.Terms) == 1 && c.Share == nil && c.Terms[0].Sign == "plus" {
-			return Fragment{Document: c.Terms[0].Document, Field: c.Terms[0].Field}, true
+			return Fragment{Document: c.Terms[0].Document, Field: c.Terms[0].Field, InWords: p.InWords}, true
 		}
-		return Fragment{Computed: &c}, true
+		return Fragment{Computed: &c, InWords: p.InWords}, true
 	case PieceSharePercent:
 		if share == nil {
 			return Fragment{}, false
@@ -427,6 +429,7 @@ func PiecesOf(fragments []Fragment, labels map[string]string) []Piece {
 		case labels[strings.ToLower(f.Document)] != "":
 			p = Piece{Kind: PieceValue, Document: labels[strings.ToLower(f.Document)], Field: string(f.Field)}
 		}
+		p.InWords = f.InWords && (p.Kind == PieceValue || p.Kind == PieceSum)
 		out = append(out, p)
 	}
 	return out

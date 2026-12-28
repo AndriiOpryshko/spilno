@@ -16,6 +16,7 @@ A text is one string: your own words, with a reference in braces wherever a valu
 - {basis_number} or {basis_date}: of the document the used template's areas come from.
 - {meeting_date} or {chair}: the date of the meeting, the chair of the meeting.
 Braces are for these references only: write them exactly so and put no other braces in a text.
+A value of net, vat or total and a sum may end with " in_words" inside its braces: {D1.total in_words}, {D1.total + D2.total in_words}, {share(D1.total) in_words}. spilno then adds the sum in words itself. Write it only when the used template or the person (item.comment, rounds) asks for the sum in words, and keep it where a given text has it. Never write a sum in words yourself.
 
 A sum counts each document's money once: of one document take its net, its VAT or both (the total is both, so total minus vat is the net), never the total added to its own net or vat and never a value twice.
 

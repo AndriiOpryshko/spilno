@@ -13,7 +13,7 @@ import (
 type SettingsRecord struct {
 	ID                uuid.UUID
 	Settings          domain.AssociationSettings
-	NextNumber        int // the number the next first print takes (ADR-0017)
+	NextNumber        int // the number the next finished vote gives (AC-100)
 	CreatedByMemberID uuid.UUID
 	CreatedAt         time.Time
 }
@@ -25,9 +25,13 @@ type SettingsRepository interface {
 	Current(ctx context.Context, association uuid.UUID) (SettingsRecord, bool, error)
 	// Insert stores a new revision authored by the member; call it under the register lock.
 	Insert(ctx context.Context, association, id uuid.UUID, s domain.AssociationSettings, by uuid.UUID) error
-	// LockRegister takes the register's row lock until the transaction ends and returns its next number,
-	// creating the register at start when the association has none.
-	LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error)
+	// LockRegister takes the register's row lock until the transaction ends, creating the register at start when
+	// the association has none.
+	LockRegister(ctx context.Context, association uuid.UUID, start int) error
 	// SetRegister sets the register's next number, creating the register when missing.
 	SetRegister(ctx context.Context, association uuid.UUID, next int) error
+	// LargestNumber is the largest number a protocol of the association holds, 0 when none.
+	LargestNumber(ctx context.Context, association uuid.UUID) (int, error)
+	// NumberTaken reports whether another protocol holds the number (AC-101).
+	NumberTaken(ctx context.Context, association, protocol uuid.UUID, number int) (bool, error)
 }

@@ -2,7 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { expect, userEvent, within } from 'storybook/test';
 
-import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, ProposedQuestion, Protocol } from '@/api/gen/model';
+import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Membership, PrintCopy, ProposedQuestion, Protocol, ProtocolRenumbering } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
 
@@ -101,15 +101,21 @@ const filled: Protocol = {
 };
 
 // Replaces the global fetch for one story: the reads answer like the contract, or the protocol read fails.
-const stubApi = (protocol: Protocol | 'fail') => () => {
+const stubApi = (protocol: Protocol | 'fail', position: Membership['position'] = 'head', renumbering: ProtocolRenumbering = { items: [], out_of_order: false }) => () => {
   const original = globalThis.fetch;
   globalThis.fetch = (input: RequestInfo | URL) => {
     const path = new URL(String(input), 'http://localhost').pathname;
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-    if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId));
+    if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId, position));
     if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
     if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
+    if (path.includes('/files/')) return Promise.resolve(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+    if (path.endsWith('/protocols/renumbering')) return ok(renumbering);
+    if (path.endsWith('/date-change')) return ok({ board_differs: true, date_in_texts: true, typed_date_in_texts: true });
+    if (path.endsWith('/number')) {
+      return Promise.resolve(new Response('{"code":"governance.protocol_number_taken"}', { status: 409, headers: { 'Content-Type': 'application/problem+json' } }));
+    }
     return protocol === 'fail' ? Promise.resolve(new Response('boom', { status: 500 })) : ok(protocol);
   };
   return () => {
@@ -143,7 +149,9 @@ export const FilledDraft: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('complementary', { name: t.beforePdf.title })).toBeVisible();
-    await expect(canvas.getByRole('button', { name: t.beforePdf.prepare })).toBeDisabled();
+    const button = canvas.getByRole('button', { name: t.beforePdf.prepare });
+    await expect(button).toBeDisabled();
+    await expect(button).toHaveAccessibleDescription(t.beforePdf.blocked);
   },
 };
 
@@ -304,5 +312,127 @@ export const ModelUnavailable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect((await canvas.findAllByRole('button', { name: t.proposal.ask }))[0]).toBeDisabled();
+  },
+};
+
+// The PDF and the vote on it (AC-102, AC-103, AC-41).
+const pdf: PrintCopy = {
+  id: '00000000-0000-7000-8000-000000001301',
+  protocol_revision: 3,
+  number: null,
+  file: { id: '00000000-0000-7000-8000-000000000703', original_name: 'Проєкт протоколу від 12.01.2027.pdf', media_type: 'application/pdf', size_bytes: 8, sha256: 'x', uploaded_by_member_id: memberId, created_at: '2027-01-10T10:00:00Z' },
+  requested_by_member_id: memberId,
+  created_at: '2027-01-10T10:00:00Z',
+  voided_at: null,
+};
+const openRound = {
+  id: '00000000-0000-7000-8000-000000001401',
+  round_number: 1,
+  protocol_revision: 3,
+  label: 'Попереднє внутрішнє опитування правління — не є голосуванням засідання і не замінює його' as const,
+  opened_by_member_id: memberId,
+  created_at: '2027-01-10T10:00:00Z',
+  closed_at: null,
+  closed_by_member_id: null,
+  members_not_voted: 0,
+  items: [{ agenda_item_id: item.id, tally: { for: 1, against: 1, abstain: 0 }, votes: [{ board_member_id: memberId, choice: 'for' as const, created_at: '2027-01-10T11:00:00Z' }, { board_member_id: 'gone', choice: 'against' as const, created_at: '2027-01-10T11:00:00Z' }] }],
+};
+const voting: Protocol = { ...filled, state: 'ready_for_vote', before_pdf: [], print_copies: [pdf], poll_rounds: [openRound] };
+
+export const VotingAsMember: Story = {
+  beforeEach: stubApi(voting),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('button', { name: t.poll.choice.for, pressed: true })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: t.toDraft.action })).toBeVisible();
+  },
+};
+
+export const VotingAsAuditor: Story = {
+  beforeEach: stubApi(voting, 'auditor'),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(t.poll.readOnly)).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: t.poll.choice.for })).not.toBeInTheDocument();
+  },
+};
+
+export const ReturnedWithVoidPdf: Story = {
+  beforeEach: stubApi({ ...filled, before_pdf: [], print_copies: [{ ...pdf, voided_at: '2027-01-10T12:00:00Z' }], poll_rounds: [{ ...openRound, closed_at: '2027-01-10T12:00:00Z', closed_by_member_id: memberId, members_not_voted: null }] }),
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(t.earlier.voided)).toBeVisible();
+  },
+};
+
+// Готовий до підпису (AC-115, AC-116, AC-117): the number, the final PDF and the closed vote.
+const signing: Protocol = {
+  ...voting,
+  state: 'ready_for_signing',
+  number: 34,
+  print_copies: [{ ...pdf, voided_at: '2027-01-10T12:00:00Z' }, { ...pdf, id: '00000000-0000-7000-8000-000000001302', number: 34, file: { ...pdf.file, original_name: 'Протокол № 34.pdf' } }],
+  poll_rounds: [{ ...openRound, closed_at: '2027-01-10T12:00:00Z', closed_by_member_id: memberId, members_not_voted: null }],
+};
+const outOfOrder: ProtocolRenumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33 }], out_of_order: true };
+
+export const ReadyForSigning: Story = {
+  beforeEach: stubApi(signing, 'head', outOfOrder),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText(t.renumber.advice)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: t.date.change })).toBeVisible();
+  },
+};
+
+export const ReadyForSigningPhone: Story = {
+  beforeEach: stubApi(signing, 'head', outOfOrder),
+  parameters: { viewport: { options: { phone: { name: 'Phone 375', styles: { width: '375px', height: '740px' } } } } },
+  globals: { viewport: { value: 'phone' } },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText(t.renumber.advice)).toBeVisible();
+    await expect(window.document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    await userEvent.click(within(canvasElement).getByRole('button', { name: t.date.change }));
+    const dialog = await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.date.title });
+    await expect(dialog.scrollWidth).toBeLessThanOrEqual(dialog.clientWidth);
+  },
+};
+
+export const ReadyForSigningAsAuditor: Story = {
+  beforeEach: stubApi(signing, 'auditor'),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole('region', { name: t.signing.pdf })).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: t.number.change })).not.toBeInTheDocument();
+  },
+};
+
+export const FinishDialog: Story = {
+  beforeEach: stubApi({ ...voting, poll_rounds: [{ ...openRound, members_not_voted: 2 }] }),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: t.finish.action }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.finish.title }));
+    await expect(dialog.getByText(t.finish.notVoted(2))).toBeVisible();
+  },
+};
+
+export const DateDialogWithWarnings: Story = {
+  beforeEach: stubApi(signing),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: t.date.change }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.date.title }));
+    const field = dialog.getByLabelText(uk.protocols.dialog.date);
+    await userEvent.clear(field);
+    await userEvent.type(field, '2027-01-14');
+    await expect(await dialog.findByText(t.date.board)).toBeVisible();
+    await expect(dialog.getByRole('button', { name: t.save })).toBeEnabled();
+  },
+};
+
+export const NumberTaken: Story = {
+  beforeEach: stubApi(signing),
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole('button', { name: t.number.change }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: t.number.title }));
+    await userEvent.click(dialog.getByRole('button', { name: t.save }));
+    await expect(await dialog.findByText(t.number.taken(34))).toBeVisible();
   },
 };

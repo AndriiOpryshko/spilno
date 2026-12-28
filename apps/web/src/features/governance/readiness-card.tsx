@@ -7,6 +7,8 @@ import { InfoHint } from '@/components/ui/info-hint';
 import { uk } from '@/i18n/uk';
 
 import { documentTitle } from './documents/shared';
+import { InlineAlert } from './inline-alert';
+import { FinalRefused, isUnknownOutcome } from './protocols/writes';
 import { StatusGlyph } from './status-glyph';
 
 const t = uk.protocolPage.beforePdf;
@@ -22,10 +24,25 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
   return { text, documentId: linked?.document.id };
 }
 
+function PdfRefused({ associationId, error, onRetry }: { associationId: string; error: unknown; onRetry: () => void }) {
+  if (isUnknownOutcome(error)) return <InlineAlert title={t.cutDraft} />;
+  return <FinalRefused associationId={associationId} error={error} onRetry={onRetry} words={t.refusal} />;
+}
+
+interface ReadinessCardProps {
+  associationId: string;
+  protocol: Protocol;
+  canPrepare?: boolean;
+  /** Text typed on the page and not saved yet would be missing from the PDF. */
+  unsaved: boolean;
+  pdf: { pending: boolean; error: unknown; start: () => void; reset: () => void };
+}
+
 // «Перед PDF» (AC-64, AC-65): what the server found missing. It never stops editing or saving.
-export function ReadinessCard({ associationId, protocol, canPrepare = true }: { associationId: string; protocol: Protocol; canPrepare?: boolean }) {
+export function ReadinessCard({ associationId, protocol, canPrepare = true, unsaved, pdf }: ReadinessCardProps) {
   const id = useId();
   const blocked = protocol.before_pdf.some((i) => i.blocking);
+  const why = blocked ? t.blocked : unsaved ? t.unsaved : undefined;
 
   return (
     <aside aria-labelledby={id} className="space-y-3 rounded-lg border bg-card p-4 shadow-[0_1px_3px_rgba(22,22,40,0.06),0_8px_24px_-4px_rgba(22,22,40,0.05)]">
@@ -60,12 +77,21 @@ export function ReadinessCard({ associationId, protocol, canPrepare = true }: { 
         </ul>
       )}
       {canPrepare && (
-        <div className="flex items-center gap-1">
-          <Button disabled aria-describedby={`${id}-why`}>
-            {t.prepare}
-          </Button>
-          <InfoHint id={`${id}-why`}>{t.notYet}</InfoHint>
-        </div>
+        <>
+          <PdfRefused associationId={associationId} error={pdf.error} onRetry={pdf.reset} />
+          <div className="flex items-center gap-1">
+            <Button
+              className="h-auto min-h-9 min-w-0 shrink whitespace-normal"
+              disabled={!!why || pdf.pending}
+              aria-busy={pdf.pending || undefined}
+              aria-describedby={why ? `${id}-why` : undefined}
+              onClick={pdf.start}
+            >
+              {pdf.pending ? t.preparing : t.prepare}
+            </Button>
+            {why && <InfoHint id={`${id}-why`}>{why}</InfoHint>}
+          </div>
+        </>
       )}
     </aside>
   );

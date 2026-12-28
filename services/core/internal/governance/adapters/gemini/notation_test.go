@@ -21,6 +21,11 @@ func sumOf(share bool, terms ...domain.PieceTerm) domain.Piece {
 func broken(s string) domain.Piece         { return domain.Piece{Kind: domain.PieceBroken, Text: s} }
 func kind(k domain.PieceKind) domain.Piece { return domain.Piece{Kind: k} }
 
+func inWordsOf(p domain.Piece) domain.Piece {
+	p.InWords = true
+	return p
+}
+
 var (
 	d1 = domain.PieceTerm{Document: "D1", Field: "total", Sign: "plus"}
 	d2 = domain.PieceTerm{Document: "D2", Field: "total", Sign: "plus"}
@@ -39,15 +44,23 @@ func TestParseText(t *testing.T) {
 		"{ share ( D1.total + D2.total ) }":       {sumOf(true, d1, d2)},
 		"{share_percent}{basis_number}{basis_date}{meeting_date}{chair}": {kind(domain.PieceSharePercent), kind(domain.PieceBasisNumber),
 			kind(domain.PieceBasisDate), kind(domain.PieceMeetingDate), kind(domain.PieceChair)},
-		"№ {214} від { від }":    {words("№ "), broken("{214}"), words(" від "), broken("{ від }")},
-		"{D1} {number} {}":       {broken("{D1}"), words(" "), broken("{number}"), words(" "), broken("{}")},
-		"{d1.total}{D1.Total}":   {broken("{d1.total}"), broken("{D1.Total}")},
-		"{Chair}{D1.subject}":    {broken("{Chair}"), broken("{D1.subject}")},
-		"{-D1.total}{+D1.total}": {broken("{-D1.total}"), broken("{+D1.total}")},
-		"{D1.number + D2.total}": {broken("{D1.number + D2.total}")},
-		"{D1.total +}{share()}":  {broken("{D1.total +}"), broken("{share()}")},
-		"{share(D1.number)}":     {broken("{share(D1.number)}")},
-		"{D1.total D2.total}":    {broken("{D1.total D2.total}")},
+		"№ {214} від { від }":                    {words("№ "), broken("{214}"), words(" від "), broken("{ від }")},
+		"{D1} {number} {}":                       {broken("{D1}"), words(" "), broken("{number}"), words(" "), broken("{}")},
+		"{d1.total}{D1.Total}":                   {broken("{d1.total}"), broken("{D1.Total}")},
+		"{Chair}{D1.subject}":                    {broken("{Chair}"), broken("{D1.subject}")},
+		"{-D1.total}{+D1.total}":                 {broken("{-D1.total}"), broken("{+D1.total}")},
+		"{D1.number + D2.total}":                 {broken("{D1.number + D2.total}")},
+		"{D1.total +}{share()}":                  {broken("{D1.total +}"), broken("{share()}")},
+		"{share(D1.number)}":                     {broken("{share(D1.number)}")},
+		"{D1.total D2.total}":                    {broken("{D1.total D2.total}")},
+		"{D1.total in_words}":                    {inWordsOf(ref("D1", "total"))},
+		"{ D1.net   in_words }{D1.vat in_words}": {inWordsOf(ref("D1", "net")), inWordsOf(ref("D1", "vat"))},
+		"{D1.total + D2.total in_words}":         {inWordsOf(sumOf(false, d1, d2))},
+		"{share(D1.total) in_words}":             {inWordsOf(sumOf(true, d1))},
+		"{D1.number in_words}{chair in_words}":   {broken("{D1.number in_words}"), broken("{chair in_words}")},
+		"{share_percent in_words}{in_words}":     {broken("{share_percent in_words}"), broken("{in_words}")},
+		"{share(D1.total in_words)}":             {broken("{share(D1.total in_words)}")},
+		"{D1.totalin_words}":                     {broken("{D1.totalin_words}")},
 		// A reference runs to the next brace: nothing nests, and an unclosed one takes only what looks like a reference.
 		"a {{D1.total}} b":         {words("a "), broken("{"), ref("D1", "total"), broken("}"), words(" b")},
 		"{D1.number від {D1.date}": {broken("{D1.number"), words(" від "), ref("D1", "date")},
@@ -67,6 +80,9 @@ func TestFormatText(t *testing.T) {
 		words("№ "), ref("D1", "number"), words(" на "), sumOf(false, d1, d2), words(" і "), sumOf(true, d1), words(" ("),
 		kind(domain.PieceSharePercent), words(") "), kind(domain.PieceBasisNumber), words(" "), kind(domain.PieceBasisDate), words(" "),
 		kind(domain.PieceMeetingDate), words(" "), kind(domain.PieceChair), words(" "), broken("{214}"), words(" "), ref("D2", "total"),
+	}
+	for _, p := range []domain.Piece{ref("D1", "total"), sumOf(false, d1, d2), sumOf(true, d1)} {
+		pieces = append(pieces, words(" "), inWordsOf(p))
 	}
 	if got := parseText(formatText(pieces)); !reflect.DeepEqual(got, pieces) {
 		t.Errorf("read back %+v from %q", got, formatText(pieces))

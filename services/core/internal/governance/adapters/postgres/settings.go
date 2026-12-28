@@ -52,22 +52,22 @@ func (Settings) Insert(ctx context.Context, association, id uuid.UUID, s domain.
 	})
 }
 
-func (Settings) LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error) {
+func (Settings) LockRegister(ctx context.Context, association uuid.UUID, start int) error {
 	q, err := queries(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := q.EnsureProtocolRegister(ctx, sqlcgen.EnsureProtocolRegisterParams{
 		ID: uuidOf(id), AssociationID: uuidOf(association), NextNumber: int32(start),
 	}); err != nil {
-		return 0, err
+		return err
 	}
-	n, err := q.LockProtocolRegister(ctx, uuidOf(association))
-	return int(n), err
+	_, err = q.LockProtocolRegister(ctx, uuidOf(association))
+	return err
 }
 
 func (Settings) SetRegister(ctx context.Context, association uuid.UUID, next int) error {
@@ -82,4 +82,24 @@ func (Settings) SetRegister(ctx context.Context, association uuid.UUID, next int
 	return q.SetProtocolRegister(ctx, sqlcgen.SetProtocolRegisterParams{
 		ID: uuidOf(id), AssociationID: uuidOf(association), NextNumber: int32(next),
 	})
+}
+
+func (Settings) LargestNumber(ctx context.Context, association uuid.UUID) (int, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := q.LargestProtocolNumber(ctx, uuidOf(association))
+	return int(n), err
+}
+
+func (Settings) NumberTaken(ctx context.Context, association, protocol uuid.UUID, number int) (bool, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return false, err
+	}
+	taken, err := q.ProtocolNumberTaken(ctx, sqlcgen.ProtocolNumberTakenParams{
+		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol), Number: int32(number), //nolint:gosec // the contract caps it
+	})
+	return taken, err
 }

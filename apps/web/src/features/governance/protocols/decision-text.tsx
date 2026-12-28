@@ -11,13 +11,15 @@ import { formatDate, formatUah, uk } from '@/i18n/uk';
 
 import { documentTitle } from '../documents/shared';
 import { ComputedSum } from './computed-sum';
-import { computedSum, documentsOf, percentText } from './computed';
+import { amountInWords, computedSum, documentsOf, percentText } from './computed';
 import { SumDialog } from './sum-dialog';
 import { editText, labelOf, outsideToken, shownWords, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
 
 const t = uk.protocolPage;
 
 export const isSum = (field: string): field is 'net' | 'vat' | 'total' => field === 'net' || field === 'vat' || field === 'total';
+
+const sumText = (kopiyky: number, inWords?: boolean) => `${formatUah(kopiyky / 100)}${inWords ? ` (${amountInWords(kopiyky)})` : ''}`;
 
 // The words of one fragment with the values of today: a slot shows its confirmed value, else the newest; a document
 // shows the current card of its newest version.
@@ -42,7 +44,7 @@ export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol:
     const { field } = fragment;
     if (isSum(field)) {
       const kopiyky = card[field].amount_kopiyky;
-      return kopiyky === null ? t.missingValue : formatUah(kopiyky / 100);
+      return kopiyky === null ? t.missingValue : sumText(kopiyky, fragment.in_words);
     }
     if (field === 'date') return card.document_date ? formatDate(card.document_date) : t.missingValue;
     return card[field] ?? t.missingValue;
@@ -53,7 +55,7 @@ export function fragmentText(fragment: TextFragment, item: AgendaItem, protocol:
       sign,
     }));
     const kopiyky = computedSum(terms, fragment.computed.share);
-    return kopiyky === null ? t.missingValue : formatUah(kopiyky / 100);
+    return kopiyky === null ? t.missingValue : sumText(kopiyky, fragment.in_words);
   }
   if ('share' in fragment) return percentText(fragment.share);
   if ('meeting' in fragment) {
@@ -238,6 +240,7 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
   const cursor = useRef<number>(null);
   const [chosen, setChosen] = useState('');
   const [sumOf, setSumOf] = useState<string>();
+  const [words, setWords] = useState(false);
   // The tokens of the text being typed: a rename or a new link meanwhile only adds to them.
   const [kept, setKept] = useState<Tokens>(() => new Map());
 
@@ -248,6 +251,7 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
   const options = offered(item, protocol).map((fragment) => ({ fragment, token: tokenFor(tokens, fragment, item) }));
   const text = toText(value, tokens, item);
   const picked = options.find((o) => o.token === chosen);
+  const pickedSum = picked && 'document' in picked.fragment && isSum(picked.fragment.field) ? picked.fragment : undefined;
 
   useLayoutEffect(() => {
     if (cursor.current === null) return;
@@ -265,9 +269,11 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
     const element = field.current!;
     const start = outsideToken(text, focused.current ? element.selectionStart : text.length, tokens);
     const end = outsideToken(text, focused.current ? element.selectionEnd : text.length, tokens);
-    cursor.current = start + picked.token.length;
+    const token = words && pickedSum ? tokenFor(tokens, { ...pickedSum, in_words: true }, item) : picked.token;
+    cursor.current = start + token.length;
     setChosen('');
-    write(text.slice(0, start) + picked.token + text.slice(end));
+    setWords(false);
+    write(text.slice(0, start) + token + text.slice(end));
   };
 
   const empty = item.documents.filter((d) => !options.some((o) => 'document' in o.fragment && o.fragment.document === d.id));
@@ -321,6 +327,12 @@ export function DecisionText({ associationId, protocol, item, label, hint, place
                 ))}
               </select>
             </div>
+            {pickedSum && (
+              <label className="flex h-9 items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4 accent-primary" disabled={disabled} checked={words} onChange={(e) => setWords(e.target.checked)} />
+                {t.insertWords}
+              </label>
+            )}
             <div className="flex items-center gap-1">
               <Button type="button" variant="outline" disabled={disabled || !picked} aria-label={main ? undefined : t.insertDoInto(label)} aria-describedby={picked ? undefined : `${id}-choose`} onClick={insert}>
                 {t.insertDo}

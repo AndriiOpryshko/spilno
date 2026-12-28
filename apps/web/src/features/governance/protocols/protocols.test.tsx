@@ -30,11 +30,16 @@ const problem = (status: number, code?: string, pointers: string[] = []) =>
   json(status, { type: 'about:blank', title: 'SERVER TITLE', status, code, detail: 'SERVER DETAIL', errors: pointers.map((pointer) => ({ pointer, detail: 'SERVER FIELD' })) });
 
 let pages: (cursor: string | null, params: URLSearchParams) => Response | Promise<Response>;
-let position: 'member' | 'auditor';
 // The signed-in person belongs to a second ОСББ too.
 let second: boolean;
 let createAnswer: () => Response | Promise<Response>;
 let disabled: boolean;
+let position: string | null;
+// The renumbering as the server computes it now, and its answer to the acceptance.
+let changes: unknown[];
+let outOfOrder: boolean;
+let readFails: boolean;
+let applyAnswer: () => Response | Promise<Response>;
 let calls: string[];
 let bodies: unknown[];
 
@@ -45,7 +50,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   calls.push(`${method} ${path}${url.search}`);
   if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: chairId, email: 'user-1@example.test', is_operator: false }));
   if (path.endsWith('/identity/memberships')) {
-    return Promise.resolve(json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: chairId, position }, ...(second ? [{ association_id: other, association_name: 'ОСББ «Друге»', association_state: 'connected', board_member_id: chairId, position }] : [])], next_cursor: null }));
+    return Promise.resolve(json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: position && chairId, position }, ...(second ? [{ association_id: other, association_name: 'ОСББ «Друге»', association_state: 'connected', board_member_id: chairId, position }] : [])], next_cursor: null }));
   }
   if (path.includes('/identity/associations/')) return Promise.resolve(disabled ? problem(403, 'identity.association_disabled') : json(404, {}));
   if (disabled) return Promise.resolve(problem(403, 'identity.association_disabled'));
@@ -54,6 +59,12 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     bodies.push(JSON.parse(String(init?.body)));
     return Promise.resolve(createAnswer());
   }
+  if (path === `${base}/protocols/renumbering` && method === 'POST') {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Promise.resolve(applyAnswer());
+  }
+  if (path === `${base}/protocols/renumbering` && readFails) return Promise.resolve(problem(500, 'system.internal'));
+  if (path === `${base}/protocols/renumbering`) return Promise.resolve(json(200, { items: changes, out_of_order: outOfOrder }));
   if (path === `${base}/protocols`) return Promise.resolve(pages(url.searchParams.get('cursor'), url.searchParams));
   if (path === `${base}/registry/decisions`) return Promise.resolve(json(200, { items: [], next_cursor: null }));
   return Promise.resolve(problem(404, 'governance.not_found'));
@@ -77,6 +88,10 @@ beforeEach(() => {
   createAnswer = () => json(201, { id: createdId });
   disabled = false;
   position = 'member';
+  changes = [];
+  outOfOrder = false;
+  readFails = false;
+  applyAnswer = () => json(200, { items: changes, out_of_order: false });
   second = false;
   calls = [];
   bodies = [];
@@ -136,6 +151,159 @@ describe('the list of protocols (AC-66)', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Доступ призупинено'));
     expect(screen.queryByText(uk.association.requestFailed)).toBeNull();
     expect(screen.queryByRole('button', { name: t.new })).toBeNull();
+  });
+});
+
+describe('«Перенумерувати за датами» (AC-117, AC-118)', () => {
+  const r = uk.protocolPage.renumber;
+  const change = (n: number, old_number: number, new_number: number) => ({ protocol_id: id(n), protocol_revision: n + 4, meeting_date: `2027-01-1${n}`, old_number, new_number });
+  const button = () => screen.findByRole('button', { name: r.action });
+  const openDialog = async () => {
+    await waitFor(async () => expect(await button()).toBeEnabled());
+    fireEvent.click(await button());
+    return screen.findByRole('dialog', { name: r.title });
+  };
+  const rows = (d: HTMLElement) => within(within(d).getByRole('list', { name: r.list })).getAllByRole('listitem').map((li) => li.textContent);
+
+  beforeEach(() => {
+    pages = items([summary(1, 'ready_for_signing', ['Ліфт'], { number: 5 })]);
+    changes = [change(2, 5, 4), change(1, 4, 5)];
+  });
+
+  it('is off with the reason when nothing would change', async () => {
+    changes = [];
+    open();
+    await waitFor(async () => expect(await button()).toHaveAccessibleDescription(r.nothing));
+    expect(await button()).toBeDisabled();
+  });
+
+  it('stays when a filter finds nothing, and is not on «Підписані рішення»', async () => {
+    pages = (_, params) => items(params.has('state') ? [] : [summary(1, 'ready_for_signing', ['Ліфт'], { number: 5 })])();
+    open();
+    await waitFor(async () => expect(await button()).toBeEnabled());
+    fireEvent.change(screen.getByLabelText(uk.registry.filters.state), { target: { value: 'signed' } });
+    fireEvent.click(screen.getByRole('button', { name: uk.registry.filters.submit }));
+    expect(await screen.findByText(uk.registry.noMatch)).toBeInTheDocument();
+    expect(await button()).toBeEnabled();
+    fireEvent.mouseDown(screen.getByRole('tab', { name: t.tabs.signed }));
+    fireEvent.click(screen.getByRole('tab', { name: t.tabs.signed }));
+    await screen.findByText(uk.registry.empty);
+    expect(screen.queryByRole('button', { name: r.action })).toBeNull();
+  });
+
+  it('stays on for a gap alone', async () => {
+    changes = [change(1, 34, 31)];
+    open();
+    await waitFor(async () => expect(await button()).toBeEnabled());
+  });
+
+  it.each(['auditor', null])('has no button for %s', async (who) => {
+    position = who;
+    open();
+    await list();
+    await waitFor(() => expect(screen.queryByRole('button', { name: t.new })).toBeNull());
+    expect(screen.queryByRole('button', { name: r.action })).toBeNull();
+  });
+
+  it('shows old and new numbers and accepts exactly that list', async () => {
+    open();
+    const d = await openDialog();
+    expect(d).toHaveTextContent(r.warning);
+    expect(rows(d)).toEqual([`${r.row(5, 4)}${t.meeting('12.01.2027')}`, `${r.row(4, 5)}${t.meeting('11.01.2027')}`]);
+    applyAnswer = () => {
+      const applied = changes;
+      changes = [];
+      return json(200, { items: applied, out_of_order: false });
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies).toEqual([{ items: [{ protocol_id: id(2), protocol_revision: 6, new_number: 4 }, { protocol_id: id(1), protocol_revision: 5, new_number: 5 }] }]);
+    await waitFor(async () => expect(await button()).toHaveAccessibleDescription(r.nothing));
+  });
+
+  it('shows the new list when it changed, and accepts that one', async () => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [change(3, 7, 6)];
+      return problem(409, 'governance.renumbering_changed');
+    };
+    calls = [];
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(r.changed);
+    expect(calls.filter((c) => c === `GET ${base}/protocols/renumbering`)).toHaveLength(1);
+    expect(rows(d)).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
+    applyAnswer = () => json(200, { items: changes, out_of_order: false });
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies[1]).toEqual({ items: [{ protocol_id: id(3), protocol_revision: 7, new_number: 6 }] });
+  });
+
+  it.each([
+    ['the list changed', () => problem(409, 'governance.renumbering_changed')],
+    ['the connection was lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('never offers the old list again when %s and the new one cannot be read', async (_, answer) => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [change(3, 7, 6)];
+      readFails = true;
+      return answer();
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(r.loadError);
+    expect(within(d).queryByRole('list', { name: r.list })).toBeNull();
+    expect(within(d).queryByRole('button', { name: r.confirm })).toBeNull();
+    expect(within(d).queryByText(r.nothingLeft)).toBeNull();
+    fireEvent.click(within(d).getByRole('button', { name: r.close }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await button()).toBeDisabled();
+    expect(await button()).toHaveAccessibleDescription(r.loadError);
+    readFails = false;
+    fireEvent.click(screen.getByRole('button', { name: uk.association.retry }));
+    expect(rows(await openDialog())).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
+  });
+
+  it('reads the list again from inside the window', async () => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [change(3, 7, 6)];
+      readFails = true;
+      return problem(409, 'governance.renumbering_changed');
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    const retry = await within(d).findByRole('button', { name: uk.association.retry });
+    readFails = false;
+    fireEvent.click(retry);
+    expect(await within(d).findByRole('button', { name: r.confirm })).toBeEnabled();
+    expect(rows(d)).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
+  });
+
+  it('says that there is nothing left to change', async () => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [];
+      return problem(409, 'governance.renumbering_changed');
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByText(r.nothingLeft)).toBeInTheDocument();
+    expect(within(d).queryByRole('button', { name: r.confirm })).toBeNull();
+    expect(within(d).getByRole('button', { name: r.close })).toBeInTheDocument();
+  });
+
+  it.each([
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [503, 'governance.storage_unavailable', uk.protocolPage.refusal['governance.storage_unavailable']!],
+    [422, undefined, r.refusal.failed!],
+  ])('words the refusal %i %s', async (status, code, text) => {
+    applyAnswer = () => problem(status, code);
+    open();
+    const d = await openDialog();
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent('SERVER');
   });
 });
 
@@ -424,8 +592,9 @@ describe('the tabs and the search of «Протоколи»', () => {
     await screen.findByText(t.empty);
     expect(offered()).toEqual([
       ['', f.anyState],
-      ['draft', 'Чернетка'],
-      ['ready_for_vote', 'Готовий до голосування'],
+      ['draft', 'Формування'],
+      ['ready_for_vote', 'Голосування'],
+      ['ready_for_signing', 'Готовий до підпису'],
       ['signed', 'Підписаний'],
       ['withdrawn', 'Знятий з розгляду'],
     ]);

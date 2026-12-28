@@ -540,7 +540,7 @@ type PrintCopy struct {
 	AssociationID       pgtype.UUID
 	ProtocolID          pgtype.UUID
 	ProtocolRevision    int32
-	Number              int32
+	Number              pgtype.Int4
 	FileID              pgtype.UUID
 	RequestedByMemberID pgtype.UUID
 	VoidedAt            pgtype.Timestamptz

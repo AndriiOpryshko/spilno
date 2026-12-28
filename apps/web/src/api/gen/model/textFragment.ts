@@ -20,6 +20,8 @@ export type TextFragment = {
   /** An `AgendaItemDocument.id` of the same item. */
   document: string;
   field: DocumentTextField;
+  /** Print the sum in words after the digits; only for `net`, `vat` and `total` (AC-105). Left out means false. */
+  in_words?: boolean;
 } | {
   slot: string;
 } | {
@@ -34,6 +36,8 @@ export type TextFragment = {
   terms: ComputedTerm[];
   share: AreaShare | null;
 };
+  /** Print the sum in words after the digits (AC-105). Left out means false. */
+  in_words?: boolean;
 } | {
   share: AreaShare;
 };

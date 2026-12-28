@@ -319,6 +319,11 @@ func run() error {
 		return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
 			NotMemberCode: identity.CodeNotCurrentMember, DisabledCode: identity.CodeAssociationDisabled}
 	})
+	gov.WithRequisites(func(ctx context.Context, association uuid.UUID) (governance.PrintedAssociation, error) {
+		r, err := idm.AssociationRequisites(ctx, association)
+		return governance.PrintedAssociation{Name: r.Name, Code: r.Edrpou, Address: r.Address,
+			Phone: r.Phone, Email: r.Email, IBAN: r.IBAN, Bank: r.BankName}, err
+	})
 	if cfg.Hosted {
 		gov.EnableHosted()
 	}

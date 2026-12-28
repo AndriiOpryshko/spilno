@@ -196,8 +196,8 @@ func TestProtocol_EditAndReturnBumpRevisionAndReportEffects(t *testing.T) {
 		want Effects
 	}{
 		{"edit in draft", stDraft, func(p *Protocol) (Effects, error) { return p.Edit(p.Revision(), actor, t1) }, Effects{}},
-		{"edit in ready_for_vote closes round (AC-05d)", stVote, func(p *Protocol) (Effects, error) { return p.Edit(p.Revision(), actor, t1) }, Effects{ClosePollRound: true}},
-		{"return from ready_for_vote closes round (AC-05d)", stVote, func(p *Protocol) (Effects, error) { return p.ReturnToDraft(p.Revision(), actor, t1) }, Effects{ClosePollRound: true}},
+		{"edit in ready_for_vote closes round (AC-05d)", stVote, func(p *Protocol) (Effects, error) { return p.Edit(p.Revision(), actor, t1) }, Effects{ClosePollRound: true, VoidPrintCopy: true}},
+		{"return from ready_for_vote closes round and voids the PDF (AC-05d, AC-103)", stVote, func(p *Protocol) (Effects, error) { return p.ReturnToDraft(p.Revision(), actor, t1) }, Effects{ClosePollRound: true, VoidPrintCopy: true}},
 		{"edit in ready_for_signing voids print copy (AC-14b)", stSigning, func(p *Protocol) (Effects, error) { return p.Edit(p.Revision(), actor, t1) }, Effects{VoidPrintCopy: true}},
 		{"return from ready_for_signing voids print copy (AC-14b)", stSigning, func(p *Protocol) (Effects, error) { return p.ReturnToDraft(p.Revision(), actor, t1) }, Effects{VoidPrintCopy: true}},
 	}
@@ -239,8 +239,8 @@ func TestProtocol_MarkReadyForSigningClosesOpenRound(t *testing.T) { // AC-33
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !eff.ClosePollRound || eff.VoidPrintCopy {
-		t.Errorf("effects = %+v, want ClosePollRound only", eff)
+	if !eff.ClosePollRound || !eff.VoidPrintCopy {
+		t.Errorf("effects = %+v, want the round closed and the vote's PDF voided", eff)
 	}
 }
 

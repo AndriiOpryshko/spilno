@@ -82,7 +82,7 @@ func (p *Protocol) guard(expectedRevision int) error {
 func (p *Protocol) effectsOfLeaving() Effects {
 	return Effects{
 		ClosePollRound: p.state == ProtocolReadyForVote,
-		VoidPrintCopy:  p.state == ProtocolReadyForSigning,
+		VoidPrintCopy:  p.state == ProtocolReadyForVote || p.state == ProtocolReadyForSigning,
 	}
 }
 
@@ -156,6 +156,31 @@ func (p *Protocol) MarkReadyForSigning(expectedRevision int, actorID string, at 
 	}
 	p.move(ProtocolReadyForSigning, actorID, at)
 	return eff, nil
+}
+
+// FinishVote ends the vote: a new revision, ready for signing (AC-115).
+func (p *Protocol) FinishVote(expectedRevision int, actorID string, at time.Time) error {
+	if err := p.guard(expectedRevision); err != nil {
+		return err
+	}
+	if p.state != ProtocolReadyForVote {
+		return &DomainError{Code: CodePollNotOpen}
+	}
+	p.revision++
+	p.move(ProtocolReadyForSigning, actorID, at)
+	return nil
+}
+
+// Amend gives a protocol ready for signing a new revision for another number or meeting date (AC-101, AC-116).
+func (p *Protocol) Amend(expectedRevision int) error {
+	if err := p.guard(expectedRevision); err != nil {
+		return err
+	}
+	if p.state != ProtocolReadyForSigning {
+		return &DomainError{Code: CodeTransitionDenied}
+	}
+	p.revision++
+	return nil
 }
 
 // Sign locks a printed protocol.

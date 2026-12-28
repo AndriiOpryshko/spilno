@@ -42,3 +42,32 @@ func TestEveryAssociationMultipartOperationIsOutsideIO(t *testing.T) {
 		t.Errorf("multipart operations missing from the outside-I/O list: %s", strings.Join(missing, ", "))
 	}
 }
+
+// board-protocol ADR-0024: every operation that makes a final PDF uploads to the storage between its own
+// transactions. The reads beside them do not leave the database.
+func TestFinalPDFOperationsAreOutsideIO(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromFile("../../api/openapi.yaml")
+	if err != nil {
+		t.Fatalf("load live contract: %v", err)
+	}
+	want := map[string]bool{
+		"startPollRound": true, "finishPollRound": true, "setProtocolNumber": true, "setProtocolDate": true, "renumberProtocols": true,
+		"getProtocolDateChange": false, "getProtocolRenumbering": false, "returnProtocolToDraft": false,
+	}
+	seen := 0
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			outside, ok := want[op.OperationID]
+			if !ok {
+				continue
+			}
+			seen++
+			if identity.OutsideIOOperations[method+" "+path] != outside {
+				t.Errorf("%s: outside I/O = %t, want %t", op.OperationID, !outside, outside)
+			}
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("found %d of %d operations in the contract", seen, len(want))
+	}
+}

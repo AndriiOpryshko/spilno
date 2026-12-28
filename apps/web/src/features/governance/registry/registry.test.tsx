@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getDownloadFileUrl } from '@/api/gen/endpoints/governance/governance';
@@ -20,6 +20,8 @@ import { routeTree } from '@/routeTree.gen';
 // - a «показати ще / далі / наступна» button while next_cursor is set;
 // - the signed view links every file through the generated getDownloadFileUrl.
 
+// The first render also loads the route modules, which under load takes more than the default second.
+configure({ asyncUtilTimeout: 5000 });
 const lypky = '00000000-0000-7000-8000-000000000001';
 const protocolId = '00000000-0000-7000-8000-000000000e01';
 const principal = { account_id: '00000000-0000-7000-8000-00000000a001', email: 'user-1@example.test', is_operator: false };

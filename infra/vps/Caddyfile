@@ -1,3 +1,13 @@
+{
+	# A proxy error logs the request: its query holds typed search text and the OAuth `code` (board-protocol AC-112).
+	log default {
+		format filter {
+			request>uri regexp \?.* ?REDACTED
+			request>headers>Referer delete
+		}
+	}
+}
+
 # SITE_ADDRESS is a domain (caddy gets the certificate itself) or ":80" for a run without TLS.
 {$SITE_ADDRESS::80} {
 	encode zstd gzip

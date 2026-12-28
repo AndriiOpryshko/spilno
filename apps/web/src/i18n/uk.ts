@@ -938,6 +938,8 @@ export const uk = {
       amountTo: 'Сума до, грн',
       dateFrom: 'Дата від',
       dateTo: 'Дата до',
+      state: 'Статус',
+      anyState: 'Усі статуси',
       submit: 'Знайти',
       invalid: {
         counterparty: 'Перевірте текст: від 1 до 500 символів.',

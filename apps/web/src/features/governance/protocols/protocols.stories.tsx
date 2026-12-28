@@ -42,9 +42,10 @@ function App({ items }: { items: ReturnType<typeof protocol>[] }) {
       if (init?.method === 'POST') {
         return json(409, { status: 409, code: 'governance.settings_missing', errors: [{ pointer: '/meeting_form', detail: 'not set' }] });
       }
-      if (url.endsWith('/registry/decisions')) return json(200, { items: [], withdrawn_numbers: [], next_cursor: null });
+      if (url.endsWith('/registry/decisions')) return json(200, { items: [], next_cursor: null });
       // A searched list finds nothing.
-      const searched = new URL(String(input), 'http://localhost').searchParams.has('subject');
+      const params = new URL(String(input), 'http://localhost').searchParams;
+      const searched = params.has('subject') || params.has('state');
       return json(200, { items: searched ? [] : items, next_cursor: null });
     };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -71,7 +72,7 @@ const meta = {
 export default meta;
 type Story = StoryObj;
 
-const items = [protocol(3, 'draft', ['Заміна насоса', 'Ремонт під’їзду']), protocol(2, 'ready_for_signing', ['Ліфт']), protocol(1, 'signed', [])];
+const items = [protocol(3, 'draft', ['Заміна насоса', 'Ремонт під’їзду']), protocol(2, 'withdrawn', ['Ліфт']), protocol(1, 'signed', [])];
 
 export const List: Story = {
   parameters: { items },
@@ -98,6 +99,20 @@ export const SearchAndTabs: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: t.tabs.signed }));
     await expect(await canvas.findByText(uk.registry.noMatch, undefined, coldStart)).toBeVisible();
     await expect(canvas.getByLabelText(uk.registry.filters.subject)).toHaveValue('покрівля');
+  },
+};
+
+export const Status: Story = {
+  parameters: { items },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('link', { name: /Заміна насоса/ }, coldStart);
+    await userEvent.selectOptions(canvas.getByLabelText(uk.registry.filters.state), 'signed');
+    await userEvent.click(canvas.getByRole('button', { name: uk.registry.filters.submit }));
+    await expect(await canvas.findByText(uk.registry.noMatch)).toBeVisible();
+    await userEvent.click(canvas.getByRole('tab', { name: t.tabs.signed }));
+    await expect(await canvas.findByText(uk.registry.empty, undefined, coldStart)).toBeVisible();
+    await expect(canvas.queryByLabelText(uk.registry.filters.state)).not.toBeInTheDocument();
   },
 };
 

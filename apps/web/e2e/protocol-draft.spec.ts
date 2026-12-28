@@ -175,6 +175,12 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await head.getByRole('tab', { name: 'Усі', exact: true }).click();
     await expect(search.getByLabel('Контрагент')).toHaveValue('тест покрівля');
     await expect(found).toHaveCount(2);
+    await search.getByLabel('Статус').selectOption({ label: 'Підписаний' });
+    await search.getByRole('button', { name: 'Знайти' }).click();
+    await expect(head.getByText('Нічого не знайдено')).toBeVisible();
+    await search.getByLabel('Статус').selectOption({ label: 'Чернетка' });
+    await search.getByRole('button', { name: 'Знайти' }).click();
+    await expect(found).toHaveCount(2);
   });
 
   await head.context().close();

@@ -76,7 +76,7 @@ function AllProtocols({ associationId, search: { form, setForm, applied, apply }
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const { canEdit } = useRights(associationId);
-  const params = useMemo(() => toSearchParams(applied), [applied]);
+  const params = useMemo(() => ({ ...toSearchParams(applied), state: applied.state || undefined }), [applied]);
   const query = useInfiniteQuery({
     queryKey: [...getListProtocolsQueryKey(associationId), 'pages', params],
     queryFn: ({ pageParam, signal }) => listProtocols(associationId, { limit: 100, ...params, ...(pageParam && { cursor: pageParam }) }, { signal }),
@@ -86,7 +86,7 @@ function AllProtocols({ associationId, search: { form, setForm, applied, apply }
   });
   const items = useMemo(() => (query.data?.pages ?? []).flatMap((page) => page.data.items), [query.data]);
   const refused = invalidFields(query.error);
-  const filtered = isFiltered(applied);
+  const filtered = isFiltered(applied) || applied.state !== '';
 
   // A вимкнене ОСББ refuses this list; the layout's notice says why.
   if (isDisabledProblem(query.error)) return null;
@@ -110,7 +110,7 @@ function AllProtocols({ associationId, search: { form, setForm, applied, apply }
         />
       )}
 
-      <RegistryFilters values={form} onChange={setForm} onSubmit={apply} invalid={refused.fields} pending={query.isFetching && !query.isFetchingNextPage} />
+      <RegistryFilters withState values={form} onChange={setForm} onSubmit={apply} invalid={refused.fields} pending={query.isFetching && !query.isFetchingNextPage} />
 
       {query.isPending && (
         <div className="space-y-2" aria-busy>

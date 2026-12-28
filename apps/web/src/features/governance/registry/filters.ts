@@ -1,4 +1,4 @@
-import type { SearchRegistryParams } from '@/api/gen/model';
+import type { ProtocolState, SearchRegistryParams } from '@/api/gen/model';
 
 // The registry filter form as typed: amounts in hryvnias, dates as YYYY-MM-DD.
 export interface FilterValues {
@@ -8,9 +8,11 @@ export interface FilterValues {
   amountTo: string;
   dateFrom: string;
   dateTo: string;
+  // Only the list of all protocols has it: toSearchParams leaves it out.
+  state: ProtocolState | '';
 }
 
-export const emptyFilters: FilterValues = { counterparty: '', subject: '', amountFrom: '', amountTo: '', dateFrom: '', dateTo: '' };
+export const emptyFilters: FilterValues = { counterparty: '', subject: '', amountFrom: '', amountTo: '', dateFrom: '', dateTo: '', state: '' };
 
 export type FilterField = keyof FilterValues;
 

@@ -55,7 +55,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     return Promise.resolve(createAnswer());
   }
   if (path === `${base}/protocols`) return Promise.resolve(pages(url.searchParams.get('cursor'), url.searchParams));
-  if (path === `${base}/registry/decisions`) return Promise.resolve(json(200, { items: [], withdrawn_numbers: [], next_cursor: null }));
+  if (path === `${base}/registry/decisions`) return Promise.resolve(json(200, { items: [], next_cursor: null }));
   return Promise.resolve(problem(404, 'governance.not_found'));
 }
 
@@ -104,6 +104,14 @@ describe('the list of protocols (AC-66)', () => {
     expect(calls.some((c) => c.includes('state='))).toBe(false);
     // Only a protocol that is not finished can be asked to be deleted.
     expect(screen.getAllByRole('button', { name: new RegExp(uk.protocolPage.remove.action) })).toHaveLength(2);
+  });
+
+  it('shows a withdrawn protocol with its meeting alone, no number and no separator', async () => {
+    pages = items([summary(1, 'withdrawn', ['Знятий'])]);
+    open();
+    const link = within(await list()).getByRole('link');
+    expect(link).toHaveTextContent(uk.protocols.meeting('11.01.2027'));
+    expect(link.textContent).not.toMatch(/[№·]/);
   });
 
   it('invites to «Новий протокол» when there is none', async () => {
@@ -360,11 +368,66 @@ describe('the tabs and the search of «Протоколи»', () => {
     expect(lastParams()).toEqual({ limit: '100', subject: 'ремонт', cursor: 'c2' });
   });
 
+  const offered = () => within(field(f.state)).getAllByRole('option').map((o) => [(o as HTMLOptionElement).value, o.textContent]);
+
+  it('offers every status that a protocol can have, all of them first', async () => {
+    open();
+    await screen.findByText(t.empty);
+    expect(offered()).toEqual([
+      ['', f.anyState],
+      ['draft', 'Чернетка'],
+      ['ready_for_vote', 'Готовий до голосування'],
+      ['signed', 'Підписаний'],
+      ['withdrawn', 'Знятий з розгляду'],
+    ]);
+  });
+
+  it('sends the status on «Знайти», with the text and to the next page; alone it counts as a filter', async () => {
+    pages = (cursor, params) => {
+      if (!params.has('state')) return none();
+      if (!params.has('subject')) return none();
+      return cursor ? items([summary(1, 'draft', ['Друга'])])() : items([summary(2, 'draft', ['Перша'])], 'c2')();
+    };
+    open();
+    await screen.findByText(t.empty);
+    type(f.state, 'draft');
+    expect(listCalls()).toHaveLength(1);
+    find();
+    expect(await screen.findByText(uk.registry.noMatch)).toBeInTheDocument();
+    expect(lastParams()).toEqual({ limit: '100', state: 'draft' });
+    type(f.subject, 'ремонт');
+    find();
+    fireEvent.click(await screen.findByRole('button', { name: t.more }));
+    await screen.findByRole('link', { name: /Друга/ });
+    expect(lastParams()).toEqual({ limit: '100', state: 'draft', subject: 'ремонт', cursor: 'c2' });
+  });
+
+  it('keeps the status across a switch of tabs; the signed decisions neither show, send nor count it', async () => {
+    open();
+    await screen.findByText(t.empty);
+    type(f.state, 'withdrawn');
+    find();
+    await screen.findByText(uk.registry.noMatch);
+    pick(t.tabs.signed);
+    expect(await screen.findByText(uk.registry.empty)).toBeInTheDocument();
+    expect(screen.queryByLabelText(f.state)).toBeNull();
+    // A search from this tab keeps the status for the other one.
+    type(f.subject, 'ремонт');
+    find();
+    await screen.findByText(uk.registry.noMatch);
+    expect(registryCalls().join()).not.toContain('state=');
+    pick(t.tabs.all);
+    await screen.findByText(uk.registry.noMatch);
+    expect(field(f.state)).toHaveValue('withdrawn');
+    expect(lastParams()).toEqual({ limit: '100', state: 'withdrawn', subject: 'ремонт' });
+  });
+
   it('still warns about the date of an open protocol that the filter hides', async () => {
     pages = (_, params) => (params.has('subject') ? none() : items([summary(1, 'draft', [], { meeting_date: '2027-02-01' })])());
     open();
     await screen.findByRole('list', { name: t.list });
     type(f.subject, 'немає');
+    type(f.state, 'signed');
     find();
     await screen.findByText(uk.registry.noMatch);
     fireEvent.click(screen.getByRole('button', { name: t.new }));
@@ -376,7 +439,7 @@ describe('the tabs and the search of «Протоколи»', () => {
     disabled = true;
     vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) =>
       new URL(String(input), 'http://localhost').pathname === `${base}/registry/decisions`
-        ? Promise.resolve(json(200, { items: [], withdrawn_numbers: [], next_cursor: null }))
+        ? Promise.resolve(json(200, { items: [], next_cursor: null }))
         : fakeApi(input, init),
     ));
     const router = open();

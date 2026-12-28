@@ -1,6 +1,8 @@
 // Ukrainian UI copy. The product is Ukrainian-first; add a sibling locale file with the
 // same shape when another language is needed.
 
+import type { ChangeHistoryEntryAction, ChangeHistoryEntrySection, ChangeHistoryField } from '@/api/gen/model';
+
 export const uk = {
   hint: 'Підказка',
   confirmDelete: { confirm: 'Видалити', deleting: 'Видаляємо…', cancel: 'Скасувати' },
@@ -534,6 +536,8 @@ export const uk = {
     deleteLabel: (title: string) => `Видалити «${title}»`,
     deleteTitle: (title: string) => `Видалити «${title}»?`,
     deleteText: 'Документ зникне зі spilno разом з усіма версіями. Файли можна відновити з кошика Google Drive протягом 30 днів.',
+    // Only a self-hosted installation has «Історія».
+    historyKeeps: 'Назва файлу й значення картки лишаться в «Історії» на 3 роки.',
     deleteUsed: (dates: string) => `Документ використовують протоколи від ${dates}. Спершу приберіть його звідти.`,
     deleteRefusal: {
       'governance.document_in_use': 'Документ використовує протокол, раніше записане рішення, шаблон рішень у «Налаштуваннях» або договір з управляючою компанією, тому видалити його не можна.',
@@ -542,7 +546,32 @@ export const uk = {
   },
   requiredNote: '* обов’язкове поле',
   partialDate: 'Введіть дату повністю',
-  settingsTabs: { association: 'ОСББ', company: 'Компанія і фонд', protocols: 'Протоколи', storage: 'Сховище' },
+  settingsTabs: { association: 'ОСББ', company: 'Компанія і фонд', protocols: 'Протоколи', storage: 'Сховище', history: 'Історія' },
+  history: {
+    title: 'Історія змін',
+    hint: 'Тут видно зміни за останні 3 роки. Історію можна лише читати.',
+    empty: 'За останні 3 роки змін немає',
+    more: 'Показати ще',
+    loadingMore: 'Завантаження…',
+    admin: 'Адміністратор',
+    old: 'Було',
+    new: 'Стало',
+    yes: 'Так',
+    no: 'Ні',
+    newVersion: 'Завантажено нову версію документа',
+    split: 'Документ розділено',
+    headings: {
+      association: { created: 'Дані ОСББ внесено', changed: 'Дані ОСББ змінено', deleted: 'Дані ОСББ видалено' },
+      requisites: { created: 'Реквізити внесено', changed: 'Реквізити змінено', deleted: 'Реквізити видалено' },
+      fund: { created: 'Дані фонду й компанії внесено', changed: 'Дані фонду й компанії змінено', deleted: 'Дані фонду й компанії видалено' },
+      storage: { created: 'Сховище підключено', changed: 'Сховище змінено', deleted: 'Сховище відключено' },
+      settings: { created: 'Налаштування протоколу внесено', changed: 'Налаштування протоколу змінено', deleted: 'Налаштування протоколу видалено' },
+      // The entry may be about the ревізор, so no «член правління».
+      board: { created: 'Склад правління: запис додано', changed: 'Склад правління: запис змінено', deleted: 'Склад правління: запис видалено' },
+      document: { created: 'Документ завантажено', changed: 'Картку документа змінено', deleted: 'Документ видалено' },
+      template: { created: 'Шаблон рішення додано', changed: 'Шаблон рішення змінено', deleted: 'Шаблон рішення видалено' },
+    } satisfies Record<ChangeHistoryEntrySection, Record<ChangeHistoryEntryAction, string>>,
+  },
   settings: {
     title: 'Налаштування протоколу',
     intro: 'Ці дані потрібні для протоколів правління.',
@@ -1147,6 +1176,62 @@ export const uk = {
       tally: (f: number, a: number, ab: number) => `за ${f} · проти ${a} · утрим. ${ab}`,
     },
   },
+};
+
+// The labels of the history of changes: the words of the forms where a form has the field.
+const roster = uk.association.roster;
+const { associationData: data, requisites, fund, settings, documents, decisionTemplates: templates } = uk;
+
+export const historyFieldLabels: Record<ChangeHistoryField, string> = {
+  association_name: data.name,
+  edrpou: data.edrpou,
+  address: data.address,
+  phone: requisites.phone,
+  email: requisites.email,
+  iban: requisites.iban,
+  bank_name: requisites.bank,
+  has_managing_company: fund.hasCompany,
+  managing_company_name: fund.companyName,
+  managing_company_edrpou: fund.edrpou,
+  contract_document: fund.contractDocument,
+  company_manages_fund: fund.companyManagesFund,
+  agreement_document: fund.agreementDocument,
+  agreement_signed_on: fund.signedOn,
+  service_fee_kopiyky: fund.serviceFee,
+  fund_name: fund.name,
+  fund_iban: fund.iban,
+  fund_bank_name: fund.bank,
+  contribution_kopiyky: fund.contribution,
+  storage_account: uk.operator.storageAccount,
+  meeting_form: settings.meetingForm,
+  signers: settings.signers,
+  register_start_number: settings.registerStart,
+  full_name: roster.fullName,
+  sign_in_email: roster.email,
+  position: roster.people.position,
+  term_start: roster.termStart,
+  term_end: roster.termEnd,
+  file_name: 'Назва файлу',
+  split_into: 'Розділено на файли',
+  kind: documents.type,
+  number: documents.fields.number,
+  document_date: documents.fields.document_date,
+  counterparty: documents.fields.counterparty,
+  counterparty_code: documents.fields.counterparty_code,
+  subject: documents.fields.subject,
+  due_text: documents.fields.due_text,
+  description: documents.fields.description,
+  net_kopiyky: documents.amount.net,
+  net_confirmed: `${documents.amount.net}: підтверджено`,
+  vat_kopiyky: documents.amount.vat,
+  vat_confirmed: `${documents.amount.vat}: підтверджено`,
+  total_kopiyky: documents.amount.total,
+  total_confirmed: `${documents.amount.total}: підтверджено`,
+  template_name: templates.name,
+  template_context: templates.context,
+  share_part: templates.part,
+  share_whole: templates.whole,
+  basis_document: templates.basisTitle,
 };
 
 const kyivDay = new Intl.DateTimeFormat('en-GB', {

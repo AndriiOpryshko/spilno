@@ -91,3 +91,26 @@ func (s *Associations) Change(ctx context.Context, id uuid.UUID, byEmail string,
 	})
 	return out, err
 }
+
+// Lock holds the association's row until the transaction in ctx ends and returns its values.
+func (s *Associations) Lock(ctx context.Context, id uuid.UUID) (name, edrpou, address string, err error) {
+	tx, err := db.From(ctx)
+	if err != nil {
+		return "", "", "", err
+	}
+	r, err := sqlcgen.New(tx).LockAssociation(ctx, pgtype.UUID{Bytes: id, Valid: true})
+	return r.Name, r.Edrpou.String, r.Address.String, err
+}
+
+// IDs lists every association.
+func (s *Associations) IDs(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := sqlcgen.New(s.pool).ListAssociationIDs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		out[i] = r.Bytes
+	}
+	return out, nil
+}

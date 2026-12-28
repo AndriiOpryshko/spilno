@@ -36,6 +36,10 @@ operations answer `404 identity.self_hosted_only`.
 - Good: an admin who does not sit on the board can finish the setup alone.
 - Bad: nothing records who changed the association's name, code or address, or what they were before. A signed
   protocol's snapshot does not hold these values.
+
+  > **Amended 2026-12-28** by [ADR 0010](0010-keep-the-history-of-changes-in-governance.md): the history of changes
+  > now keeps both, and «No history is kept» above no longer holds; the last save still wins.
+
 - Bad: of two people editing at once, the later save silently wins.
 - Bad: a settings revision by the admin does not say who saved it.
 - Bad: another account connected while the very first file is uploading is accepted, because the file is not recorded

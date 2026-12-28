@@ -119,7 +119,7 @@ Hexagonal per context, as the repo already does. The feature extends `identity` 
 | Context | New? | Owns (aggregates, tables) | Provides to others via module.go | Uses from others |
 |---|---|---|---|---|
 | identity | existing, extended | association (+ ЄДРПОУ, address, state, state changes); requisites (phone, mail, IBAN, bank; repo ADR 0009); account (no association); session; заявка на підключення / запит на передачу with filings, stored extract, оператор's check and decision; storage connection | `ActorFrom(ctx)` (account, email, association, member, read-only flag); storage token source | governance: memberships by email, current member in an association, seat a голова, end a term, members' sign-in addresses |
-| governance | existing, extended | roster entry + revisions (+ position голова правління / член правління, + decision reference); everything of board-protocol | `CurrentMember(ctx, association, email, date)`, `MembershipsOf(ctx, email, date)`, `SeatHead(ctx, association, person, term, decision)`, `EndTerm(ctx, association, member, date, decision)`, `MemberSignInAddresses(ctx, association)`; `HoldDocument(ctx, association, id)` (repo ADR 0009) | identity: actor, storage token source; finance: is a document linked, before it is deleted or split |
+| governance | existing, extended | roster entry + revisions (+ position голова правління / член правління, + decision reference); everything of board-protocol | `CurrentMember(ctx, association, email, date)`, `MembershipsOf(ctx, email, date)`, `SeatHead(ctx, association, person, term, decision)`, `EndTerm(ctx, association, member, date, decision)`, `MemberSignInAddresses(ctx, association)`; `HoldDocument(ctx, association, id)` (repo ADR 0009); `RecordChange`, `PurgeHistory` (history of changes, `change_records`, repo ADR 0010) | identity: actor, storage token source; finance: is a document linked, before it is deleted or split |
 | finance | existing | contracts (+ `association_id`, `amount_period`); the fund, its managing company and agreement (repo ADR 0009) | `LinksDocument(ctx, association, documents)` | identity: actor; governance: hold a library document |
 | platform | existing | `platform/db`: `InAssociation(ctx, id, fn)` transaction helper; `testdb` seeds two associations | helpers only | — |
 
@@ -176,6 +176,8 @@ C4Container
 Dropped recommended containers: `files` (case files stay in the association's Drive, board-protocol ADR-0005; extracts live in `db`, ADR-0005), `ai` and `qes` (no AI; the КЕП is checked by hand).
 
 > **Amended 2026-12-27** ([repo ADR 0009](../../adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md)): finance and governance call each other through ports that `cmd/api` wires (`financeOf`); neither imports the other, and no foreign key crosses the contexts. The diagram above does not draw the two calls.
+
+> **Amended 2026-12-28** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md); AC-50..AC-59, Flow 14): governance owns the history of changes. `cmd/api` hands its `RecordChange` to identity and finance (`serveContexts`) and purges expired records at start. The diagram above does not draw these calls either.
 
 **Roster change on approval** → [ADR-0006](./adr/0006-apply-approvals-to-the-roster-through-a-governance-facade-in-one-transaction.md): identity's approval use case calls `governance.SeatHead` / `EndTerm` inside one transaction carried in `ctx`. `SeatHead` creates the entry of a person who is not on the roster; for a person with a current entry it appends a revision of that entry with the position голова правління and the decision reference, never a second entry (AC-19, AC-19c) — the entry keeps its own term, the term typed in the запит stays with the filing. `EndTerm` ends the whole entry of the голова recorded by the previous approval and no other member's; it is not called when no голова is recorded (AC-19c) or when that голова is the applicant.
 
@@ -598,6 +600,30 @@ sequenceDiagram
     end
 ```
 
+**Flow 14: a change and its history — covers AC-50, AC-52, AC-53, AC-55, AC-56, AC-57** ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md))
+
+```mermaid
+sequenceDiagram
+    actor B as член правління or адміністратор
+    actor R as ревізор
+    participant W as web
+    participant C as identity / finance
+    participant G as governance
+    participant D as db
+    B->>W: save or delete
+    W->>C: identity, finance (a template or a document: governance itself)
+    Note over C,D: one association transaction
+    C->>D: lock and read the old values, write the new ones
+    C->>G: record the change (old, new)
+    opt something differs
+        G->>D: insert the record with the author, delete records older than 3 years
+    end
+    R->>W: open «Історія»
+    W->>G: list, by cursor
+    G->>D: records and the stored versions and uploads, newest first, none older than 3 years
+    G-->>W: a page of entries
+```
+
 ### Coverage: US/AC → flows
 
 | ID | Realized by (§6 heading) | How | Note |
@@ -658,6 +684,8 @@ sequenceDiagram
 | AC-34, AC-35, AC-40..AC-43 | no flow | - | added 2026-12-27: one read or upsert behind the identity guard and RLS |
 | AC-45..AC-47 | `Flow 13: saving the fund` | flow | added 2026-12-27; a flag switched off clears by the same save |
 | AC-44, AC-48, AC-49 | no flow | - | added 2026-12-27: web only; the open tab is in the address, the required marks are on the forms |
+| AC-50, AC-52, AC-53, AC-55..AC-57 | `Flow 14: a change and its history` | flow | added 2026-12-28 |
+| AC-51, AC-54, AC-58, AC-59 | no flow | - | added 2026-12-28: the same list query, over versions that already exist and behind RLS |
 
 Coverage: 9/9 user stories · 43/43 ACs — 0 non-runtime N/A. Counted before US-10 and US-11.
 

@@ -42,6 +42,7 @@ var liveRelations = []string{
 	"idx_decision_proposals_association_created", "idx_decision_proposals_template",
 	"idx_decision_proposals_created_by", "idx_agenda_item_versions_proposal",
 	"association_requisites", "association_funds", "idx_association_funds_contract_id",
+	"change_records", "idx_change_records_association_created",
 }
 
 // liveColumns are columns the migrations add to tables that existed before them.
@@ -177,13 +178,16 @@ func assertAppRole(t *testing.T, pool *pgxpool.Pool) {
 			t.Errorf("spilno_app on %s: insert=%v update=%v delete=%v, want insert only", table, ins, upd, del)
 		}
 	}
-	// Card revisions are append-only, but go with a deleted справа (AC-43, ADR-0019).
-	var ins, upd, del bool
-	if err := pool.QueryRow(ctx, `SELECT has_table_privilege('spilno_app', 'public.document_card_revisions', 'INSERT'),
-		has_table_privilege('spilno_app', 'public.document_card_revisions', 'UPDATE'),
-		has_table_privilege('spilno_app', 'public.document_card_revisions', 'DELETE')`).Scan(&ins, &upd, &del); err != nil {
-		t.Errorf("privileges on document_card_revisions: %v", err)
-	} else if !ins || upd || !del {
-		t.Errorf("spilno_app on document_card_revisions: insert=%v update=%v delete=%v, want insert and delete", ins, upd, del)
+	// Card revisions are append-only, but go with a deleted справа (AC-43, ADR-0019); change records are
+	// append-only, but go after 3 years.
+	for _, table := range []string{"document_card_revisions", "change_records"} {
+		var ins, upd, del bool
+		if err := pool.QueryRow(ctx, `SELECT has_table_privilege('spilno_app', $1, 'INSERT'),
+			has_table_privilege('spilno_app', $1, 'UPDATE'), has_table_privilege('spilno_app', $1, 'DELETE')`,
+			"public."+table).Scan(&ins, &upd, &del); err != nil {
+			t.Errorf("privileges on %s: %v", table, err)
+		} else if !ins || upd || !del {
+			t.Errorf("spilno_app on %s: insert=%v update=%v delete=%v, want insert and delete", table, ins, upd, del)
+		}
 	}
 }

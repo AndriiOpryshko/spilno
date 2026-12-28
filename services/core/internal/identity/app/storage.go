@@ -43,6 +43,9 @@ type StorageConnections struct {
 	repo        ports.GoogleConnectionRepository
 	personal    string // the one member address that may hold the storage; empty: none
 
+	lock   func(ctx context.Context, association uuid.UUID) error
+	record func(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error
+
 	now    func() time.Time
 	inTx   func(ctx context.Context, fn func(ctx context.Context) error) error
 	mu     sync.Mutex
@@ -51,7 +54,11 @@ type StorageConnections struct {
 
 func NewStorageConnections(consent ports.StorageConsent, members StorageMembers, connections *GoogleConnections, repo ports.GoogleConnectionRepository) *StorageConnections {
 	return &StorageConnections{consent: consent, members: members, connections: connections, repo: repo, states: map[uuid.UUID]storageState{}, now: time.Now,
-		inTx: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }}
+		inTx: func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) },
+		lock: func(context.Context, uuid.UUID) error { return nil },
+		record: func(context.Context, uuid.UUID, string, string, map[string]any, map[string]any) error {
+			return nil
+		}}
 }
 
 // SetClock replaces the clock «today» is taken from.
@@ -60,6 +67,13 @@ func (s *StorageConnections) SetClock(now func() time.Time) { s.now = now }
 // SetTransactor replaces how the write of a completed connection is wrapped in one transaction.
 func (s *StorageConnections) SetTransactor(inTx func(ctx context.Context, fn func(ctx context.Context) error) error) {
 	s.inTx = inTx
+}
+
+// SetHistory wires the history of changes: lock holds the association until the write commits, so that two consents
+// completed at once record truthfully, and record writes the entry.
+func (s *StorageConnections) SetHistory(lock func(context.Context, uuid.UUID) error,
+	record func(context.Context, uuid.UUID, string, string, map[string]any, map[string]any) error) {
+	s.lock, s.record = lock, record
 }
 
 // AllowPersonal lets the member with this address keep the association's files on their own account.
@@ -116,7 +130,11 @@ func (s *StorageConnections) Complete(ctx context.Context, account, association 
 	}
 	var conn ports.GoogleConnection
 	err = s.inTx(ctx, func(ctx context.Context) error {
-		if err := s.refuseAnotherAccountWithFiles(ctx, association, grant.AccountEmail); err != nil {
+		if err := s.lock(ctx, association); err != nil {
+			return err
+		}
+		previous, err := s.refuseAnotherAccountWithFiles(ctx, association, grant.AccountEmail)
+		if err != nil {
 			return err
 		}
 		if err := s.connections.Connect(ctx, NewGoogleConnection{
@@ -125,35 +143,47 @@ func (s *StorageConnections) Complete(ctx context.Context, account, association 
 		}); err != nil {
 			return err
 		}
-		var e error
-		conn, e = s.repo.Get(ctx, association)
-		return e
+		if err := s.recordConnection(ctx, association, previous, grant.AccountEmail); err != nil {
+			return err
+		}
+		conn, err = s.repo.Get(ctx, association)
+		return err
 	})
 	return conn, err
 }
 
-// refuseAnotherAccountWithFiles answers domain.CodeStorageHasFiles when email is not the account of the current
-// connection and the association has a file: the files stay on the old account and would answer 404. It runs
-// in the transaction of the write, before it.
-func (s *StorageConnections) refuseAnotherAccountWithFiles(ctx context.Context, association uuid.UUID, email string) error {
+// recordConnection records the account alone, never anything of the token or the folder. The same account again is
+// an event of its own, who connected and when, so it has no old value to be dropped as unchanged.
+func (s *StorageConnections) recordConnection(ctx context.Context, association uuid.UUID, previous, account string) error {
+	action, before := "created", map[string]any(nil)
+	if previous != "" && !strings.EqualFold(strings.TrimSpace(previous), strings.TrimSpace(account)) {
+		action, before = "changed", map[string]any{"storage_account": previous}
+	}
+	return s.record(ctx, association, "storage", action, before, map[string]any{"storage_account": account})
+}
+
+// refuseAnotherAccountWithFiles returns the account of the current connection, empty without one, and answers
+// domain.CodeStorageHasFiles when email is not the account of the current connection and the association has a file:
+// the files stay on the old account and would answer 404. It runs in the transaction of the write, before it.
+func (s *StorageConnections) refuseAnotherAccountWithFiles(ctx context.Context, association uuid.UUID, email string) (string, error) {
 	current, err := s.repo.Get(ctx, association)
 	if errors.Is(err, ports.ErrGoogleConnectionNotFound) {
-		return nil
+		return "", nil
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	if strings.EqualFold(strings.TrimSpace(current.AccountEmail), strings.TrimSpace(email)) {
-		return nil
+		return current.AccountEmail, nil
 	}
 	has, err := s.members.HasFiles(ctx, association)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if has {
-		return &domain.CodedError{Code: domain.CodeStorageHasFiles}
+		return "", &domain.CodedError{Code: domain.CodeStorageHasFiles}
 	}
-	return nil
+	return current.AccountEmail, nil
 }
 
 // Get returns the stored connection or ports.ErrGoogleConnectionNotFound.

@@ -621,7 +621,8 @@ paths:
       summary: Correct the name, code and address of the installation's association (repo ADR 0008)
       description: |
         Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
-        `404 identity.self_hosted_only`. The three values are trimmed; no history, the last save wins.
+        `404 identity.self_hosted_only`. The three values are trimmed; the last save wins, and the history of changes
+        keeps what it replaced.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -690,8 +691,8 @@ paths:
       tags: [identity]
       summary: Save the association's phone, mail and bank account
       description: |
-        Board members and the admin. Replaces all four: one left out or blank is cleared. No history, the last save
-        wins. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
+        Board members and the admin. Replaces all four: one left out or blank is cleared. The last save wins, and the
+        history of changes keeps what it replaced. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -754,14 +755,14 @@ paths:
       tags: [finance]
       summary: Save the association's fund, managing company and agreement
       description: |
-        Board members and the admin. Replaces every value: one left out or blank is cleared. No history, the last save
-        wins. Two flags say what may be filled; a value they rule out is refused, and saving with a flag off and those
-        values empty drops them. Without `has_managing_company`: `managing_company_name`, `managing_company_edrpou`,
-        `contract_document_id` and the values below are empty and `company_manages_fund` is false; with it the name is
-        required. Without `company_manages_fund`: `agreement_document_id`, `agreement_signed_on` and
-        `service_fee_kopiyky` are empty. The fee and date come together: they are kept as a monthly UAH contract
-        (`contract_id`), which an edit updates and clearing both deletes. A document id must be in the association's
-        library; a linked document cannot be deleted or split.
+        Board members and the admin. Replaces every value: one left out or blank is cleared. The last save wins, and the
+        history of changes keeps what it replaced. Two flags say what may be filled; a value they rule out is refused,
+        and saving with a flag off and those values empty drops them. Without `has_managing_company`:
+        `managing_company_name`, `managing_company_edrpou`, `contract_document_id` and the values below are empty and
+        `company_manages_fund` is false; with it the name is required. Without `company_manages_fund`:
+        `agreement_document_id`, `agreement_signed_on` and `service_fee_kopiyky` are empty. The fee and date come
+        together: they are kept as a monthly UAH contract (`contract_id`), which an edit updates and clearing both
+        deletes. A document id must be in the association's library; a linked document cannot be deleted or split.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -892,6 +893,43 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
 
   # ─────────────────────── governance (changed operation) ───────────────────────
+  /governance/associations/{association_id}/history:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    get:
+      operationId: listChangeHistory
+      tags: [governance]
+      summary: Who changed what in the association, newest first
+      description: |
+        Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and their
+        cards, and decision templates, with the old and the new value of each field in full. Every member of the
+        roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+        `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was made by
+        the admin off the board. Entries older than 3 years are not listed.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeHistoryPage" }
+              example:
+                items: [{"id": "0192f6a0-0000-7000-8000-000000000c01", "changed_at": "2026-11-05T09:05:00Z", "section": "template", "action": "changed", "subject": "Test template", "changed_by_name": "Test User", "changed_by_email": "user-1@example.test", "changes": [{"field": "template_context", "old": "Test context", "new": "Another test context"}]}]
+                next_cursor: null
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/files/{file_id}:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -1213,6 +1251,46 @@ components:
       value: { connected: true, google_account_email: osbb-1@example.test, connected_by_member_id: 00000000-0000-7000-8000-00000000b001, connected_at: "2026-11-11T09:00:00Z", has_files: false }
 
   schemas:
+    ChangeHistoryField:
+      type: string
+      description: The fields an entry may name, in the order they are listed in `changes`.
+      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, share_part, share_whole, basis_document]
+    ChangeHistoryValue:
+      type: object
+      description: |
+        Values are strings: text as is, dates as YYYY-MM-DD, `true`, whole numbers in digits (money in kopiyky, areas
+        in hundredths of a square metre, never a float). null means «not given».
+      required: [field, old, new]
+      properties:
+        field: { $ref: "#/components/schemas/ChangeHistoryField" }
+        old: { type: [string, "null"] }
+        new: { type: [string, "null"] }
+    ChangeHistoryEntry:
+      type: object
+      required: [id, changed_at, section, action, subject, changed_by_name, changed_by_email, changes]
+      properties:
+        id: { type: string, format: uuid }
+        changed_at: { type: string, format: date-time }
+        section: { type: string, enum: [association, requisites, fund, storage, settings, board, document, template] }
+        action: { type: string, enum: [created, changed, deleted] }
+        subject:
+          type: [string, "null"]
+          description: The person, file or template the entry is about.
+        changed_by_name:
+          type: [string, "null"]
+          description: With `changed_by_email` null, the admin off the board.
+        changed_by_email: { type: [string, "null"] }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeHistoryValue" }
+    ChangeHistoryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeHistoryEntry" }
+        next_cursor: { type: [string, "null"] }
     # copies of repo components (same shape)
     Problem:
       description: |

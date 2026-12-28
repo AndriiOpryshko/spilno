@@ -46,4 +46,4 @@ search of the реєстр on the list of all protocols.
 ## Definition of Done
 
 - [ ] Each of AC-107–AC-114 has a test that fails without the change
-- [ ] `mise run lint`, `mise run test`, `mise run e2e` green
+- [x] `mise run lint`, `mise run test`, `mise run e2e` green

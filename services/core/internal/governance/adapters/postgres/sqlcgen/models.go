@@ -275,6 +275,19 @@ type CaseDocument struct {
 	CreatedAt         pgtype.Timestamptz
 }
 
+type ChangeRecord struct {
+	ID             pgtype.UUID
+	AssociationID  pgtype.UUID
+	Section        string
+	Action         string
+	Subject        pgtype.Text
+	Before         []byte
+	After          []byte
+	ChangedByName  pgtype.Text
+	ChangedByEmail pgtype.Text
+	CreatedAt      pgtype.Timestamptz
+}
+
 type Contract struct {
 	ID               pgtype.UUID
 	Counterparty     string

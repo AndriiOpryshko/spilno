@@ -35,6 +35,8 @@ type Module struct {
 	storage      *app.StorageConnections // nil until EnableStorage
 	now          func() time.Time
 
+	record RecordChange // nil until RecordChanges
+
 	hosted bool   // many associations (SPILNO_HOSTED); false: one, run by admin
 	admin  string // SignInConfig.OperatorEmail
 }
@@ -69,19 +71,20 @@ func New(pool *pgxpool.Pool) *Module {
 	h.EnableReviews(app.NewReviews(postgres.NewReviews(pool)))
 	h.EnableRejections(app.NewRejections(postgres.NewRejections(pool)))
 	cards := app.NewCards(postgres.NewCards(pool))
+	m := &Module{handler: h, pool: pool, applications: applications, pgApps: pgApps, cards: cards, now: time.Now}
 	h.EnableCards(cards)
-	h.EnableRequisites(postgres.Requisites{})
+	h.EnableRequisites(recordedRequisites{m: m})
 	// The browser's opening seats no голова. Where many associations are served the guard answers 404 first.
 	h.EnableInstallation(func(ctx context.Context, name, edrpou, address, email string) (uuid.UUID, error) {
 		id, err := OpenAssociation(ctx, pool, NewAssociation{Name: name, Edrpou: edrpou, Address: address}, email, false,
-			func(context.Context, uuid.UUID) error { return nil })
+			func(context.Context, uuid.UUID) error { return nil }, m.recordChange)
 		// Several associations are an association already; the command keeps the error that says what to set.
 		if errors.Is(err, ErrManyAssociations) {
 			err = ErrAssociationExists
 		}
 		return id, err
-	}, postgres.NewAssociations(pool).Update)
-	return &Module{handler: h, pool: pool, applications: applications, pgApps: pgApps, cards: cards, now: time.Now}
+	}, m.updateAssociation)
+	return m
 }
 
 // Routes attaches the context's routes to r inside their own group, validated

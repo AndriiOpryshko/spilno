@@ -40,6 +40,7 @@ import type {
   CaseDocumentUpload,
   CaseInput,
   CasePage,
+  ChangeHistoryPage,
   DecisionSlotInput,
   DecisionTemplate,
   DecisionTemplateInput,
@@ -60,6 +61,7 @@ import type {
   LibraryDocumentUpload,
   ListBoardMembersParams,
   ListCasesParams,
+  ListChangeHistoryParams,
   ListDocumentsParams,
   ListMeetingsParams,
   ListProtocolsParams,
@@ -533,6 +535,172 @@ export function useGetMeeting<TData = Awaited<ReturnType<typeof getMeeting>>, TE
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMeetingQueryOptions(associationId,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listChangeHistoryResponse200 = {
+  data: ChangeHistoryPage
+  status: 200
+}
+
+export type listChangeHistoryResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type listChangeHistoryResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type listChangeHistoryResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type listChangeHistoryResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type listChangeHistoryResponseSuccess = (listChangeHistoryResponse200) & {
+  headers: Headers;
+};
+export type listChangeHistoryResponseError = (listChangeHistoryResponse401 | listChangeHistoryResponse403 | listChangeHistoryResponse404 | listChangeHistoryResponse422) & {
+  headers: Headers;
+};
+
+export const getListChangeHistoryUrl = (associationId: string,
+    params?: ListChangeHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/history?${stringifiedParams}` : `/api/governance/associations/${associationId}/history`
+}
+
+/**
+ * Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and their
+ * cards, and decision templates, with the old and the new value of each field in full. Every member of the
+ * roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+ * `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was made by
+ * the admin off the board. Entries older than 3 years are not listed.
+ * @summary Who changed what in the association, newest first
+ */
+export const listChangeHistory = async (associationId: string,
+    params?: ListChangeHistoryParams, options?: RequestInit): Promise<listChangeHistoryResponseSuccess> => {
+
+  const res = await fetch(getListChangeHistoryUrl(associationId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listChangeHistoryResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listChangeHistoryResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: listChangeHistoryResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listChangeHistoryResponseSuccess
+}
+
+
+
+
+
+export const getListChangeHistoryQueryKey = (associationId: string,
+    params?: ListChangeHistoryParams,) => {
+    return [
+    `/api/governance/associations/${associationId}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChangeHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChangeHistoryQueryKey(associationId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChangeHistory>>> = ({ signal }) => listChangeHistory(associationId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChangeHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listChangeHistory>>>
+export type ListChangeHistoryQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }
+
+
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params: undefined |  ListChangeHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChangeHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listChangeHistory>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChangeHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listChangeHistory>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Who changed what in the association, newest first
+ */
+
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChangeHistoryQueryOptions(associationId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

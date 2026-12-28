@@ -18,6 +18,7 @@ import {
 } from '@/api/gen/endpoints/governance/governance';
 import type { DocumentCard, DocumentReading, DocumentReadingPart, LibraryDocumentDetail } from '@/api/gen/model';
 import { formatDateTime, uk } from '@/i18n/uk';
+import { markedIn, starsIn } from '@/test/required-marks';
 import { routeTree } from '@/routeTree.gen';
 
 // The document library and the card (US-14) through the real route tree, on the generated client.
@@ -84,6 +85,8 @@ let uploadAnswer: () => Response;
 let fileAnswer: () => Response;
 let disabled: boolean;
 let position: 'member' | 'auditor';
+// Unset: the session is a self-hosted one only when it says so.
+let hosted: boolean | undefined;
 let created: string[];
 let revoked: string[];
 let queryClient: QueryClient;
@@ -98,7 +101,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   const path = url.pathname;
   const method = init?.method ?? 'GET';
   calls.push(`${method} ${path}${url.search}`);
-  if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: member, email: 'user-1@example.test', is_operator: false }));
+  if (path.endsWith('/identity/session')) return Promise.resolve(json(200, { account_id: member, email: 'user-1@example.test', is_operator: false, hosted }));
   if (path.endsWith('/identity/memberships')) {
     return Promise.resolve(
       json(200, { items: [{ association_id: association, association_name: 'ОСББ «Липки»', association_state: disabled ? 'disabled' : 'connected', board_member_id: member, position }], next_cursor: null }),
@@ -155,6 +158,7 @@ beforeEach(() => {
   revoked = [];
   disabled = false;
   position = 'member';
+  hosted = undefined;
   documents = { [v2]: document(v2) };
   listAnswer = () => json(200, { items: Object.values(documents), next_cursor: null });
   writeAnswer = () => json(200, documents[v2]);
@@ -837,6 +841,21 @@ describe('deleting a document', () => {
     expect(calls.slice(calls.indexOf(deletions()[0]!)).filter((c) => c === `GET ${getGetDocumentUrl(association, v2)}`)).toEqual([]);
   });
 
+  it.each([
+    ['says in a self-hosted installation that the history keeps the file name', false, true],
+    ['says nothing of a history in the hosted one', true, false],
+  ])('%s', async (_, isHosted, kept) => {
+    hosted = isHosted;
+    await openCard();
+    const shown = await dialog();
+    await waitFor(() => expect(calls.some((c) => c.endsWith('/identity/session'))).toBe(true));
+    if (kept) await waitFor(() => expect(shown).toHaveTextContent(`${t.deleteText} ${t.historyKeeps}`));
+    else {
+      expect(shown).toHaveTextContent(t.deleteText);
+      expect(shown).not.toHaveTextContent(t.historyKeeps);
+    }
+  });
+
   it('says why the server refused', async () => {
     await openCard();
     vi.stubGlobal('fetch', vi.fn((url: RequestInfo | URL, init?: RequestInit) =>
@@ -1290,6 +1309,21 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     await waitFor(() => expect(bodies[0]).toMatchObject({ number: '5', reading_id: null }));
   });
 
+  it('says in a self-hosted installation that the history keeps the original', async () => {
+    hosted = false;
+    setup();
+    await openCard();
+    await waitFor(() => expect(offer()).toHaveTextContent(t.historyKeeps));
+  });
+
+  it('marks both page numbers of every part, with one note', async () => {
+    setup();
+    await openCard();
+    expect(markedIn(offer())).toEqual([1, 2].flatMap((n) => [s.from, s.to].map((label) => `${s.document(n)}, ${label}`)));
+    expect(starsIn(offer())).toBe(4);
+    expect(within(offer()).getAllByText(uk.requiredNote)).toHaveLength(1);
+  });
+
   it('stays after a saved card, and closes and opens again without a request', async () => {
     setup({ card: card(), reading: several({ unsaved: false }) });
     await openCard();
@@ -1343,6 +1377,8 @@ describe('a file with several documents (AC-78–AC-81)', () => {
     expect(offer().textContent).toContain(s.pages(2, 3));
     expect(screen.queryByRole('button', { name: s.split })).toBeNull();
     expect(screen.queryByLabelText(`${s.document(1)}, ${s.from}`)).toBeNull();
+    expect(starsIn(offer())).toBe(0);
+    expect(within(offer()).queryByText(uk.requiredNote)).toBeNull();
   });
 
   it('splits and opens one window with every new document, without reading the original again (AC-79, AC-82)', async () => {

@@ -3171,7 +3171,8 @@ export const getUpdateAssociationUrl = (associationId: string,) => {
 
 /**
  * Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
- * `404 identity.self_hosted_only`. The three values are trimmed; no history, the last save wins.
+ * `404 identity.self_hosted_only`. The three values are trimmed; the last save wins, and the history of changes
+ * keeps what it replaced.
  * @summary Correct the name, code and address of the installation's association (repo ADR 0008)
  */
 export const updateAssociation = async (associationId: string,
@@ -3449,8 +3450,8 @@ export const getUpdateAssociationRequisitesUrl = (associationId: string,) => {
 }
 
 /**
- * Board members and the admin. Replaces all four: one left out or blank is cleared. No history, the last save
- * wins. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
+ * Board members and the admin. Replaces all four: one left out or blank is cleared. The last save wins, and the
+ * history of changes keeps what it replaced. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
  * @summary Save the association's phone, mail and bank account
  */
 export const updateAssociationRequisites = async (associationId: string,

@@ -272,16 +272,17 @@ WHERE p.association_id = $1
         SELECT 1 FROM protocol_snapshots s
         JOIN registry_entries r ON r.snapshot_id = s.id AND r.association_id = s.association_id
         WHERE s.protocol_id = p.id AND s.association_id = p.association_id
-          AND ($6::text IS NULL OR strpos(lower(r.counterparty), lower($6::text)) > 0)
-          AND ($7::text IS NULL OR strpos(lower(r.subject), lower($7::text)) > 0)
+          AND ($6::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize($6::text, NFC))) > 0)
+          AND ($7::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize($7::text, NFC))) > 0)
           AND ($8::bigint IS NULL OR r.amount_kopiyky >= $8::bigint)
           AND ($9::bigint IS NULL OR r.amount_kopiyky <= $9::bigint)
           AND ($10::date IS NULL OR r.meeting_date >= $10::date)
           AND ($11::date IS NULL OR r.meeting_date <= $11::date))
     ELSE ($12::timestamptz IS NULL OR m.held_at >= $12::timestamptz)
       AND ($13::timestamptz IS NULL OR m.held_at < $13::timestamptz)
-      AND (($6::text IS NULL AND $7::text IS NULL
-            AND $8::bigint IS NULL AND $9::bigint IS NULL)
+      AND ((NOT $14::bool AND $7::text IS NULL)
         OR EXISTS (
           SELECT 1 FROM agenda_items i
           WHERE i.protocol_id = p.id AND i.association_id = p.association_id

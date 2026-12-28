@@ -1,12 +1,15 @@
 -- name: SearchRegistryDecisions :many
 -- Decisions of signed protocols, newest meeting first by the (meeting_date, id) keyset. A NULL filter is
--- off; counterparty and subject match as case-insensitive "contains" (strpos, so % and _ stay literal).
+-- off; counterparty and subject match as case-insensitive "contains" on the NFC form of both sides (strpos, so % and _
+-- stay literal).
 SELECT r.id, r.agenda_item_id, s.protocol_id, r.number, r.meeting_date, r.subject, r.counterparty, r.amount_kopiyky, r.currency
 FROM registry_entries r
 JOIN protocol_snapshots s ON s.id = r.snapshot_id
 WHERE r.association_id = sqlc.arg(association_id)
-  AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(r.counterparty), lower(sqlc.narg(counterparty)::text)) > 0)
-  AND (sqlc.narg(subject)::text IS NULL OR strpos(lower(r.subject), lower(sqlc.narg(subject)::text)) > 0)
+  AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize(sqlc.narg(counterparty)::text, NFC))) > 0)
+  AND (sqlc.narg(subject)::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize(sqlc.narg(subject)::text, NFC))) > 0)
   AND (sqlc.narg(amount)::bigint IS NULL OR r.amount_kopiyky = sqlc.narg(amount)::bigint)
   AND (sqlc.narg(amount_from)::bigint IS NULL OR r.amount_kopiyky >= sqlc.narg(amount_from)::bigint)
   AND (sqlc.narg(amount_to)::bigint IS NULL OR r.amount_kopiyky <= sqlc.narg(amount_to)::bigint)

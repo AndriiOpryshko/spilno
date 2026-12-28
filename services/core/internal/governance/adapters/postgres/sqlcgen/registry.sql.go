@@ -49,8 +49,10 @@ SELECT r.id, r.agenda_item_id, s.protocol_id, r.number, r.meeting_date, r.subjec
 FROM registry_entries r
 JOIN protocol_snapshots s ON s.id = r.snapshot_id
 WHERE r.association_id = $1
-  AND ($2::text IS NULL OR strpos(lower(r.counterparty), lower($2::text)) > 0)
-  AND ($3::text IS NULL OR strpos(lower(r.subject), lower($3::text)) > 0)
+  AND ($2::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize($2::text, NFC))) > 0)
+  AND ($3::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize($3::text, NFC))) > 0)
   AND ($4::bigint IS NULL OR r.amount_kopiyky = $4::bigint)
   AND ($5::bigint IS NULL OR r.amount_kopiyky >= $5::bigint)
   AND ($6::bigint IS NULL OR r.amount_kopiyky <= $6::bigint)
@@ -88,7 +90,8 @@ type SearchRegistryDecisionsRow struct {
 }
 
 // Decisions of signed protocols, newest meeting first by the (meeting_date, id) keyset. A NULL filter is
-// off; counterparty and subject match as case-insensitive "contains" (strpos, so % and _ stay literal).
+// off; counterparty and subject match as case-insensitive "contains" on the NFC form of both sides (strpos, so % and _
+// stay literal).
 func (q *Queries) SearchRegistryDecisions(ctx context.Context, arg SearchRegistryDecisionsParams) ([]SearchRegistryDecisionsRow, error) {
 	rows, err := q.db.Query(ctx, searchRegistryDecisions,
 		arg.AssociationID,

@@ -71,16 +71,17 @@ WHERE p.association_id = sqlc.arg(association_id)
         SELECT 1 FROM protocol_snapshots s
         JOIN registry_entries r ON r.snapshot_id = s.id AND r.association_id = s.association_id
         WHERE s.protocol_id = p.id AND s.association_id = p.association_id
-          AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(r.counterparty), lower(sqlc.narg(counterparty)::text)) > 0)
-          AND (sqlc.narg(subject)::text IS NULL OR strpos(lower(r.subject), lower(sqlc.narg(subject)::text)) > 0)
+          AND (sqlc.narg(counterparty)::text IS NULL OR strpos(lower(normalize(r.counterparty, NFC)),
+            lower(normalize(sqlc.narg(counterparty)::text, NFC))) > 0)
+          AND (sqlc.narg(subject)::text IS NULL OR strpos(lower(normalize(r.subject, NFC)),
+            lower(normalize(sqlc.narg(subject)::text, NFC))) > 0)
           AND (sqlc.narg(amount_from)::bigint IS NULL OR r.amount_kopiyky >= sqlc.narg(amount_from)::bigint)
           AND (sqlc.narg(amount_to)::bigint IS NULL OR r.amount_kopiyky <= sqlc.narg(amount_to)::bigint)
           AND (sqlc.narg(date_from)::date IS NULL OR r.meeting_date >= sqlc.narg(date_from)::date)
           AND (sqlc.narg(date_to)::date IS NULL OR r.meeting_date <= sqlc.narg(date_to)::date))
     ELSE (sqlc.narg(held_from)::timestamptz IS NULL OR m.held_at >= sqlc.narg(held_from)::timestamptz)
       AND (sqlc.narg(held_before)::timestamptz IS NULL OR m.held_at < sqlc.narg(held_before)::timestamptz)
-      AND ((sqlc.narg(counterparty)::text IS NULL AND sqlc.narg(subject)::text IS NULL
-            AND sqlc.narg(amount_from)::bigint IS NULL AND sqlc.narg(amount_to)::bigint IS NULL)
+      AND ((NOT sqlc.arg(by_card)::bool AND sqlc.narg(subject)::text IS NULL)
         OR EXISTS (
           SELECT 1 FROM agenda_items i
           WHERE i.protocol_id = p.id AND i.association_id = p.association_id

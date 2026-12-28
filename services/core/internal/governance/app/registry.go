@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -82,9 +83,18 @@ func (s *RegistryService) SignedProtocol(ctx context.Context, association, proto
 	return snap, err
 }
 
-// validateFilter names every broken filter at once: an amount range or a period that runs backwards.
+// validateFilter names every broken filter at once: an amount range or a period that runs backwards, and text
+// Postgres would refuse as a 500.
 func validateFilter(f ports.RegistryFilter) error {
 	var issues []domain.FieldIssue
+	for _, t := range []struct {
+		pointer string
+		text    *string
+	}{{"/query/counterparty", f.Counterparty}, {"/query/subject", f.Subject}} {
+		if t.text != nil && (!utf8.ValidString(*t.text) || strings.ContainsRune(*t.text, 0)) {
+			issues = append(issues, domain.FieldIssue{Pointer: t.pointer, Detail: "must be text without the NUL character"})
+		}
+	}
 	if f.AmountFrom != nil && f.AmountTo != nil && *f.AmountFrom > *f.AmountTo {
 		issues = append(issues, domain.FieldIssue{Pointer: "/query/amount_from_kopiyky", Detail: "above amount_to_kopiyky"})
 	}

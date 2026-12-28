@@ -3,20 +3,32 @@ package governance_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/exaring/otelpgx"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/governancetest"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 )
 
 // The search of listProtocols, on the environment of the protocol page tests.
+
+func registryDecisionsPath(assoc string) string {
+	return "/governance/associations/" + assoc + "/registry/decisions"
+}
 
 // searchDraft is a protocol of A on pageDay(month, day) whose first item has the subject and the documents.
 func (e *caseEnv) searchDraft(t *testing.T, month time.Month, day int, subject string, docs ...string) pageProtocol {
@@ -191,6 +203,32 @@ func TestSearchProtocolsBySignedValues(t *testing.T) {
 	e.found(t, "after it", q("date_from", "2026-02-11"))
 	e.found(t, "the changed counterparty", q("counterparty", "Змінений"))
 	e.found(t, "the changed sum", q("amount_from_kopiyky", "9000"))
+
+	// A second decision of the same protocol: the filters meet on one decision, never across two. Its text is
+	// stored decomposed, as macOS gives it.
+	item := uuid.Must(uuid.NewV7())
+	e.sql(t, `INSERT INTO agenda_items (id, association_id, protocol_id, case_id, position, created_by_member_id)
+		SELECT $1, association_id, protocol_id, case_id, 2, created_by_member_id FROM agenda_items WHERE id = $2`, item, s.AgendaItemID)
+	e.sql(t, `INSERT INTO registry_entries (id, association_id, snapshot_id, agenda_item_id, number, meeting_date, subject, counterparty)
+		VALUES ($1, $2, $3, $4, 31, '2026-02-10', $5, $6)`, uuid.Must(uuid.NewV7()), e.a, s.SnapshotID, item,
+		"Про подві\u0438\u0306р\u2019я", "ФОП Андрі\u0438\u0306ко")
+	e.found(t, "the first pair", q("subject", "ремонт", "counterparty", "Підписаний"), p)
+	e.found(t, "the second pair, composed text", q("subject", "подвійр", "counterparty", "андрійко"), p)
+	e.found(t, "one subject, the other counterparty", q("subject", "ремонт", "counterparty", "андрійко"))
+	e.found(t, "the other way round", q("subject", "подвійр", "counterparty", "Підписаний"))
+
+	for what, query := range map[string]url.Values{
+		"composed counterparty":   q("counterparty", "андрійко"),
+		"composed subject":        q("subject", "подвійр"),
+		"decomposed counterparty": q("counterparty", "Андрі\u0438\u0306ко"),
+		"decomposed subject":      q("subject", "подві\u0438\u0306р"),
+	} {
+		got := e.call(t, "head", "GET", registryDecisionsPath(e.a)+"?"+query.Encode(), nil)
+		if n := len(decodeCase[regPage](t, got).Items); got.status != http.StatusOK || n != 1 {
+			t.Errorf("registry, %s: %d with %d decisions, want the second one; %s", what, got.status, n, got.body)
+		}
+		e.found(t, "list, "+what, query, p)
+	}
 }
 
 // The period holds Europe/Kyiv dates: 00:30 and 23:30 in Kyiv belong to that day, whatever the UTC date.
@@ -260,10 +298,20 @@ func TestSearchProtocolsPagesAndRefusals(t *testing.T) {
 		"/query/amount_from_kopiyky", "/query/date_from")
 	refused("too long", q("counterparty", "SECRET"+strings.Repeat("x", 500)), "/query/counterparty")
 
-	// A NUL byte makes the database refuse the query: whatever is answered and logged carries none of the text.
-	resp := e.call(t, "head", "GET", protocolsPath(e.a)+"?counterparty=SECRETPARTY%00&subject=SECRETSUBJECT&amount_to_kopiyky=987654321", nil)
-	if strings.Contains(string(resp.body), "SECRET") {
-		t.Errorf("the problem echoes the typed text: %s", resp.body)
+	// Text the database would refuse is refused first, by both searches, without being echoed.
+	for what, c := range map[string]struct{ query, pointer string }{
+		"NUL in counterparty":       {"counterparty=SECRETPARTY%00&subject=SECRETSUBJECT&amount_to_kopiyky=987654321", "/query/counterparty"},
+		"NUL in subject":            {"subject=SECRETSUBJECT%00", "/query/subject"},
+		"not UTF-8 in counterparty": {"counterparty=SECRETPARTY%FF", "/query/counterparty"},
+		"not UTF-8 in subject":      {"subject=SECRETSUBJECT%FF", "/query/subject"},
+	} {
+		for _, path := range []string{protocolsPath(e.a), registryDecisionsPath(e.a)} {
+			resp := e.call(t, "head", "GET", path+"?"+c.query, nil)
+			wantProblem(t, what+" on "+path, resp, http.StatusUnprocessableEntity, "governance.search_invalid", c.pointer)
+			if strings.Contains(string(resp.body), "SECRET") {
+				t.Errorf("%s: the problem echoes the typed text: %s", what, resp.body)
+			}
+		}
 	}
 	e.found(t, "a counterparty nobody has", q("counterparty", "SECRETPARTY"))
 	// The search itself writes nothing; a deletion does, which shows the capture works.
@@ -314,7 +362,58 @@ func TestSearchProtocolsIsolatesAssociations(t *testing.T) {
 			t.Fatalf("B does not find its own %s: %d %s", id, got.status, got.body)
 		}
 	}
-	e.found(t, "A", query)
-	e.found(t, "A by date", q("date_from", "2026-01-01"))
+	// A's own draft links B's document: no foreign key forbids it, so only the scoping keeps B's card out.
+	own := e.searchDraft(t, 3, 10, "Про спільне", e.cardDoc(t, "ТОВ Власний", 0))
+	e.sql(t, `INSERT INTO agenda_item_documents (id, association_id, agenda_item_id, document_id, created_by_member_id)
+		VALUES ($1, $2, $3, $4, $5)`, uuid.Must(uuid.NewV7()), e.a, own.Items[0].ID, e.foreignDoc, e.headA)
+	e.found(t, "A by its own card", q("counterparty", "власний", "subject", "спільне"), own)
+	e.found(t, "A by B's counterparty", query)
+	e.found(t, "A by date", q("date_from", "2026-01-01"), own)
 	wantProblem(t, "A's head searching B", e.call(t, "head", "GET", protocolsPath(e.b)+"?"+query.Encode(), nil), 403, "identity.not_current_member")
+}
+
+// The typed text of a search reaches no span, with the HTTP and database instrumentation cmd/api uses.
+func TestSearchTextStaysOutOfSpans(t *testing.T) {
+	spans := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+	e := newCaseEnv(t, func(c *pgxpool.Config) { c.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithTracerProvider(tp)) })
+	srv := httptest.NewServer(otelhttp.NewHandler(e.srv.Config.Handler, "http.server", otelhttp.WithTracerProvider(tp)))
+	t.Cleanup(srv.Close)
+	e.srv = srv
+
+	for _, path := range []string{protocolsPath(e.a), registryDecisionsPath(e.a)} {
+		for _, c := range []struct {
+			query  string
+			status int
+		}{
+			{"counterparty=SECRETPARTY&subject=SECRETSUBJECT", http.StatusOK},
+			{"counterparty=SECRETPARTY&subject=SECRETSUBJECT&date_from=2026-05-02&date_to=2026-05-01", http.StatusUnprocessableEntity},
+			{"subject=SECRETSUBJECT%00", http.StatusUnprocessableEntity},
+			{"counterparty=SECRET" + strings.Repeat("x", 500), http.StatusUnprocessableEntity},
+		} {
+			if got := e.call(t, "head", "GET", path+"?"+c.query, nil); got.status != c.status {
+				t.Fatalf("%s?%s: %d, want %d; %s", path, c.query, got.status, c.status, got.body)
+			}
+		}
+	}
+	srv.Close() // waits for the handlers, so every span has ended
+
+	var server, queries int
+	for _, s := range spans.Ended() {
+		if s.SpanKind() == trace.SpanKindServer {
+			server++
+		} else {
+			queries++
+		}
+		text := fmt.Sprint(s.Name(), s.Attributes(), s.Status())
+		for _, ev := range s.Events() {
+			text += fmt.Sprint(ev.Name, ev.Attributes)
+		}
+		if strings.Contains(text, "SECRET") {
+			t.Errorf("span %q carries the typed text: %s", s.Name(), text)
+		}
+	}
+	if server != 8 || queries == 0 {
+		t.Fatalf("recorded %d server and %d other spans, want 8 and some", server, queries)
+	}
 }

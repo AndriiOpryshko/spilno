@@ -3838,6 +3838,7 @@ export const getListProtocolsUrl = (associationId: string,
  * inclusive). Every other state, withdrawn included: the meeting's Europe/Kyiv date is inside the period;
  * `subject` is in the latest wording of one agenda item; `counterparty` and the amount range are met together
  * by the latest card of the newest version of one document linked to that same item (confirmed or not).
+ * `state` combines with them by AND.
  * @summary List protocol drafts and protocols, newest first, optionally by state
  */
 export const listProtocols = async (associationId: string,

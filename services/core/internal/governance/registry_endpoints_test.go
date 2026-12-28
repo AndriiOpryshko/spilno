@@ -135,7 +135,6 @@ type registryEnv struct {
 	headID           string // board_members.id of A's голова
 	signedA, signedB map[int]governancetest.Signed
 	withdrawnA       map[int]uuid.UUID
-	withdrawnB       map[int]uuid.UUID
 }
 
 func date(s string) time.Time {
@@ -153,7 +152,7 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 	e := &registryEnv{
 		rosterEnv: newRosterEnv(t),
 		signedA:   map[int]governancetest.Signed{}, signedB: map[int]governancetest.Signed{},
-		withdrawnA: map[int]uuid.UUID{}, withdrawnB: map[int]uuid.UUID{},
+		withdrawnA: map[int]uuid.UUID{},
 	}
 	e.headID = mustEntry(t, e.list(t, "head", e.a, ""), rosterHeadEmail).ID
 	operatorB := mustEntry(t, e.list(t, "operator", e.b, ""), rosterOperatorEmail).ID
@@ -195,7 +194,7 @@ func newRegistryEnv(t *testing.T) *registryEnv {
 		e.signedB[1] = governancetest.SeedSigned(t, tx, b, governancetest.SignedSpec{
 			Number: 1, MeetingDate: date("2026-05-05"), Subject: "Про ремонт покрівлі", Counterparty: cpRoof, AmountKopiyky: kop(18450000), LockedBy: bm,
 		})
-		e.withdrawnB[3] = governancetest.SeedWithdrawn(t, tx, b, 3, date("2026-05-20"), bm)
+		governancetest.SeedWithdrawn(t, tx, b, 3, date("2026-05-20"), bm)
 	})
 	return e
 }

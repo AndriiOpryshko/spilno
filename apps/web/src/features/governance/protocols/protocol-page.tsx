@@ -1,11 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import { useAddAgendaItem, useCastPollVote, useFinishPollRound, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, Protocol } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -21,6 +22,7 @@ import { DateDialog } from './date-dialog';
 import { MeetingDialog } from './meeting-dialog';
 import { NumberDialog } from './number-dialog';
 import { EarlierPdfs, FinishVoting, ReturnToDraft, returnRefusals, Signing, useReturnToDraft, Voting } from './poll';
+import { ProtocolPreview } from './preview';
 import { OutOfOrder } from './renumber';
 import { FinalRefused, isUnknownOutcome, Refused, useProtocolWrites } from './writes';
 
@@ -59,7 +61,8 @@ export function ProtocolPage({ associationId, protocolId }: { associationId: str
         ]}
         associationName={membership?.association_name}
       />
-      <div className="max-w-6xl space-y-6 px-4 py-6 lg:px-8 lg:py-8">
+      {/* A чернетка is wider: its preview stands beside the texts. */}
+      <div className={`${protocol?.state === 'draft' ? 'max-w-[96rem]' : 'max-w-6xl'} space-y-6 px-4 py-6 lg:px-8 lg:py-8`}>
         {query.isPending && (
           <div className="space-y-2" aria-busy>
             <Skeleton className="h-8 w-64" />
@@ -105,6 +108,19 @@ function useLeaveGuard() {
   return { held, setUnsaved, forget: () => unsaved.current.clear(), blocker };
 }
 
+// Tailwind's `lg`: the preview stands beside the texts from here on.
+const wideQuery = '(min-width: 64rem)';
+function useWide() {
+  return useSyncExternalStore(
+    (changed) => {
+      const media = window.matchMedia?.(wideQuery);
+      media?.addEventListener('change', changed);
+      return () => media?.removeEventListener('change', changed);
+    },
+    () => window.matchMedia?.(wideQuery).matches ?? false,
+  );
+}
+
 function Page({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
   const boardId = useId();
   const navigate = useNavigate();
@@ -113,6 +129,9 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const [changingDate, setChangingDate] = useState(false);
   // What the number or the date window was refused with, told here once the protocol has left the window behind.
   const [refused, setRefused] = useState<{ error: unknown; words: Record<string, string> }>();
+  // Below `lg` the texts and the preview are tabs; both stay in the page, so nothing typed is lost.
+  const [tab, setTab] = useState('text');
+  const wide = useWide();
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
@@ -257,47 +276,66 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
       {polled && isUnknownOutcome(finish.error) && <InlineAlert title={voting ? t.finish.cutOpen : t.finish.cutDone} />}
       {signing && <OutOfOrder associationId={associationId} />}
 
-      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : polled ? 'empty:hidden' : 'max-w-3xl'}>
-        {/* The same place in every state, so that what was typed survives the start of a vote. */}
-        <div className="space-y-4 empty:hidden">
-          {items.length === 0 && !polled && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
-          {shown.filter(({ item }) => !polled || held[item.id]).map(({ item, number, gone }) => (
-            <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />
-          ))}
-          {editable && (
-            <>
-              <Refused error={add.error} onRetry={add.reset} />
-              <Button
-                variant="outline"
-                disabled={add.isPending}
-                onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } })}
-              >
-                {t.addItem}
-              </Button>
-            </>
+      <Tabs value={draft ? tab : 'text'} onValueChange={setTab} className={polled ? 'empty:hidden' : undefined}>
+        {draft && (
+          <TabsList aria-label={t.preview.tabs} className="mb-4 lg:hidden">
+            <TabsTrigger value="text">{t.preview.text}</TabsTrigger>
+            <TabsTrigger value="preview">{t.preview.title}</TabsTrigger>
+          </TabsList>
+        )}
+        <div className={draft ? 'grid items-start gap-6 lg:grid-cols-2' : polled ? 'empty:hidden' : 'max-w-3xl'}>
+          {/* The same place in every state, so that what was typed survives the start of a vote. */}
+          <TabsContent
+            value="text"
+            forceMount
+            className="min-w-0 space-y-4 empty:hidden max-lg:data-[state=inactive]:hidden"
+            // Outside чернетка there are no tabs for it to belong to.
+            {...(draft ? {} : { role: undefined, 'aria-labelledby': undefined, tabIndex: undefined })}
+          >
+            {items.length === 0 && !polled && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
+            {shown.filter(({ item }) => !polled || held[item.id]).map(({ item, number, gone }) => (
+              <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />
+            ))}
+            {editable && (
+              <>
+                <Refused error={add.error} onRetry={add.reset} />
+                <Button
+                  variant="outline"
+                  disabled={add.isPending}
+                  onClick={() => add.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } })}
+                >
+                  {t.addItem}
+                </Button>
+              </>
+            )}
+            {draft && (
+              <ReadinessCard
+                associationId={associationId}
+                protocol={protocol}
+                canPrepare={editable}
+                unsaved={Object.keys(held).length > 0}
+                pdf={{
+                  pending: pdf.isPending,
+                  error: pdf.error,
+                  reset: pdf.reset,
+                  start: () => {
+                    vote.reset();
+                    finish.reset();
+                    back.reset();
+                    setRefused(undefined);
+                    pdf.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } });
+                  },
+                }}
+              />
+            )}
+          </TabsContent>
+          {draft && (
+            <TabsContent value="preview" forceMount className="min-w-0 max-lg:data-[state=inactive]:hidden lg:sticky lg:top-4">
+              <ProtocolPreview associationId={associationId} protocol={protocol} enabled={wide || tab === 'preview'} />
+            </TabsContent>
           )}
         </div>
-        {draft && (
-          <ReadinessCard
-            associationId={associationId}
-            protocol={protocol}
-            canPrepare={editable}
-            unsaved={Object.keys(held).length > 0}
-            pdf={{
-              pending: pdf.isPending,
-              error: pdf.error,
-              reset: pdf.reset,
-              start: () => {
-                vote.reset();
-                finish.reset();
-                back.reset();
-                setRefused(undefined);
-                pdf.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } });
-              },
-            }}
-          />
-        )}
-      </div>
+      </Tabs>
 
       {voting && <Voting associationId={associationId} protocol={protocol} vote={vote} />}
       {signing && <Signing associationId={associationId} protocol={protocol} />}

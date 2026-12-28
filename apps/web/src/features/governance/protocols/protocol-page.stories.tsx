@@ -5,6 +5,7 @@ import { expect, userEvent, within } from 'storybook/test';
 import type { AgendaItem, BoardMember, DocumentCard, LibraryDocument, Membership, PrintCopy, ProposedQuestion, Protocol, ProtocolRenumbering } from '@/api/gen/model';
 import { uk } from '@/i18n/uk';
 import { membershipsOf } from '@/test/memberships';
+import { tinyPdf } from '@/test/tiny-pdf';
 
 import { ProtocolPage } from './protocol-page';
 
@@ -111,6 +112,7 @@ const stubApi = (protocol: Protocol | 'fail', position: Membership['position'] =
     if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     if (path.includes('/files/')) return Promise.resolve(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+    if (path.endsWith('/preview')) return Promise.resolve(new Response(tinyPdf('Draft preview'), { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
     if (path.endsWith('/protocols/renumbering')) return ok(renumbering);
     if (path.endsWith('/date-change')) return ok({ board_differs: true, date_in_texts: true, typed_date_in_texts: true });
     if (path.endsWith('/number')) {

@@ -712,6 +712,12 @@ export const uk = {
       } as Record<string, string>,
     },
   },
+  pdfPages: {
+    loading: 'Готуємо сторінки…',
+    updating: 'Оновлюємо…',
+    failed: 'Не вдалося показати сторінки',
+    page: (n: number, of: number) => `Сторінка ${n} з ${of}`,
+  },
   protocolPage: {
     title: 'Протокол засідання правління',
     crumb: 'Протокол',
@@ -719,6 +725,25 @@ export const uk = {
     back: 'До протоколів',
     loadError: 'Не вдалося відкрити протокол',
     notFound: 'Протокол не знайдено',
+    preview: {
+      tabs: 'Текст і перегляд',
+      text: 'Текст',
+      title: 'Перегляд',
+      pages: 'Сторінки протоколу',
+      unsaved: 'Незбереженого тут ще немає.',
+      withProposals: 'Показати пропозиції',
+      legend: 'Позначки кольором',
+      marks: {
+        proposal: 'Синє: пропозиція, ще не в протоколі',
+        unsure: 'Жовте: не підтверджено або не заповнено',
+        fact: 'Червоне: набране в тексті, може бути старим',
+      },
+      refusal: {
+        'governance.transition_not_allowed': 'Перегляд є лише для чернетки.',
+        'governance.settings_missing': 'Заповніть налаштування протоколу, тоді з’явиться перегляд.',
+        'governance.not_found': 'Цього вже немає: його могли видалити. Перевірте протокол.',
+      } as Record<string, string>,
+    },
     meeting: (date: string) => `Засідання ${date}`,
     presides: (name: string) => `Головує ${name}`,
     noChair: 'Головуючого ще немає',

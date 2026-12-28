@@ -1,0 +1,307 @@
+{
+  "slug": "protocols-page",
+  "generated_by": "ao-break-tasks",
+  "retrospective": true,
+  "sources": [
+    "PR #110"
+  ],
+  "updated_at": "2026-12-28",
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "PG1",
+      "title": "Search the protocol list like the реєстр",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-07",
+        "AC-08"
+      ],
+      "adrs": [
+        "board-protocol 0007",
+        "board-protocol 0015"
+      ],
+      "errors": [
+        "governance.search_invalid",
+        "identity.not_current_member"
+      ],
+      "dod": "mise run test: TestSearchProtocolsByCardsOfDrafts, TestSearchProtocolsBySignedValues, TestSearchProtocolsByKyivDate, TestSearchProtocolsPagesAndRefusals and TestSearchProtocolsIsolatesAssociations pass; every query filters association_id.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/adapters/http/protocols.go",
+        "services/core/internal/governance/adapters/postgres/protocols.go",
+        "services/core/internal/governance/adapters/postgres/queries/protocols.sql",
+        "services/core/internal/governance/app/drafts.go",
+        "services/core/internal/governance/ports/protocols.go",
+        "services/core/internal/governance/protocol_search_test.go"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "a88d0a1"
+      ]
+    },
+    {
+      "id": "PG2",
+      "title": "Keep protocols and their registry on one page",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PG1"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-08",
+        "AC-09"
+      ],
+      "adrs": [
+        "association-onboarding 0007"
+      ],
+      "errors": [
+        "identity.association_disabled",
+        "identity.session_required"
+      ],
+      "dod": "mise run test: the tab, old-address and disabled-association tests in protocols.test.tsx and registry.test.tsx pass; mise run e2e covers the search across the tabs.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/protocols-screen.tsx",
+        "apps/web/src/features/governance/registry/registry-screen.tsx",
+        "apps/web/src/features/governance/registry/signed-protocol-screen.tsx",
+        "apps/web/src/features/governance/command-search.tsx",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/routes/o.$associationId.protocols.index.tsx",
+        "apps/web/src/routes/o.$associationId.registry.index.tsx",
+        "apps/web/src/i18n/uk.ts",
+        "apps/web/e2e/protocol-draft.spec.ts"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "640d3cf"
+      ]
+    },
+    {
+      "id": "PG3",
+      "title": "Show no number for a withdrawn protocol",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PG1"
+      ],
+      "acs": [
+        "AC-12"
+      ],
+      "adrs": [
+        "board-protocol 0007",
+        "board-protocol 0017"
+      ],
+      "errors": [],
+      "dod": "mise run test: TestWithdrawnProtocolIsAnsweredWithoutItsNumber and TestSearchRegistryListsSignedDecisionsNewestFirst pass.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/governance/adapters/http/protocols.go",
+        "services/core/internal/governance/adapters/http/registry.go",
+        "services/core/internal/governance/adapters/postgres/queries/registry.sql",
+        "services/core/internal/governance/app/registry.go",
+        "services/core/internal/governance/ports/registry.go",
+        "apps/web/src/features/governance/registry/registry-results.tsx",
+        "apps/web/src/features/governance/protocols/protocol-page.tsx"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "5f0695a"
+      ]
+    },
+    {
+      "id": "PG4",
+      "title": "Filter the protocol list by status",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PG2"
+      ],
+      "acs": [
+        "AC-11"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "mise run test: the three status tests in protocols.test.tsx pass.",
+      "files_hint": [
+        "apps/web/src/features/governance/registry/filters.ts",
+        "apps/web/src/features/governance/registry/registry-filters.tsx",
+        "apps/web/src/features/governance/protocols/protocols-screen.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "918863b"
+      ]
+    },
+    {
+      "id": "PG5",
+      "title": "Compare text in one form and refuse broken text",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "governance",
+      "deps": [
+        "PG1",
+        "PG3"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-07",
+        "AC-08",
+        "AC-10"
+      ],
+      "adrs": [
+        "board-protocol 0015"
+      ],
+      "errors": [
+        "governance.search_invalid"
+      ],
+      "dod": "mise run test: TestSearchProtocolsBySignedValues, TestSearchProtocolsPagesAndRefusals, TestSearchProtocolsIsolatesAssociations and TestSearchTextStaysOutOfSpans pass.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/queries/protocols.sql",
+        "services/core/internal/governance/adapters/postgres/queries/registry.sql",
+        "services/core/internal/governance/app/registry.go",
+        "services/core/internal/governance/protocol_search_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "c96a0e6"
+      ]
+    },
+    {
+      "id": "PG6",
+      "title": "Check the date of a new protocol on the server",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "governance",
+      "deps": [
+        "PG2",
+        "PG4"
+      ],
+      "acs": [
+        "AC-06"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "mise run test: the date tests in protocols.test.tsx pass.",
+      "files_hint": [
+        "apps/web/src/features/governance/protocols/new-protocol-dialog.tsx",
+        "apps/web/src/features/governance/protocols/protocols-screen.tsx",
+        "apps/web/src/features/governance/registry/registry-filters.tsx",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/i18n/uk.ts"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "2a514a1"
+      ]
+    },
+    {
+      "id": "PG7",
+      "title": "Keep search text out of the proxy error log",
+      "layer": "wiring",
+      "ao_layer": "wiring",
+      "context": "infra",
+      "deps": [],
+      "acs": [
+        "AC-10"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "caddy validate, and a proxy run with the API down shows no search text in the log; no mise run task covers it.",
+      "files_hint": [
+        "infra/vps/Caddyfile"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "2dfe4b4"
+      ]
+    },
+    {
+      "id": "PG8",
+      "title": "Let web tests end after the last load",
+      "layer": "tests",
+      "context": "web",
+      "deps": [],
+      "acs": [],
+      "adrs": [],
+      "errors": [],
+      "dod": "mise run test ends without \"window is not defined\".",
+      "files_hint": [
+        "apps/web/src/features/identity/shell/entry-page.test.tsx",
+        "apps/web/src/test/setup.ts",
+        "apps/web/src/features/governance/registry/registry.test.tsx"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "b27a739",
+        "2a2c695"
+      ]
+    },
+    {
+      "id": "PG9",
+      "title": "Specify the page in the parent documents",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "governance",
+      "deps": [
+        "PG1",
+        "PG2",
+        "PG3",
+        "PG4",
+        "PG5",
+        "PG6",
+        "PG7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-12"
+      ],
+      "adrs": [
+        "board-protocol 0007",
+        "board-protocol 0017"
+      ],
+      "errors": [],
+      "dod": "The parent documents describe US-19; mise run lint green.",
+      "files_hint": [
+        "docs/features/board-protocol/",
+        "docs/features/association-onboarding/PRD.md",
+        "docs/design/stage1-screens-spec.md",
+        "docs/privacy.md"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "26f863c",
+        "edd40c4",
+        "a0dae17"
+      ]
+    }
+  ]
+}

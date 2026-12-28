@@ -1,0 +1,388 @@
+{
+  "slug": "association-requisites",
+  "generated_by": "ao-break-tasks",
+  "retrospective": true,
+  "prd": "PRD.md",
+  "tasks": [
+    {
+      "id": "AR1",
+      "title": "Add the requisites and fund tables and the period of a contract amount",
+      "layer": "migration",
+      "ao_layer": "migration",
+      "context": "finance",
+      "deps": [],
+      "acs": [
+        "AC-03"
+      ],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [],
+      "dod": "go test proves TestFundMigrationsKeepContracts: migrations 00064-00066 keep the existing contracts up and down.",
+      "files_hint": [
+        "services/core/migrations/00064_create_association_requisites.sql",
+        "services/core/migrations/00065_create_association_funds.sql",
+        "services/core/migrations/00066_add_contracts_amount_period.sql",
+        "services/core/internal/platform/postgres/fund_migration_test.go"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "4c55e57"
+      ]
+    },
+    {
+      "id": "AR2",
+      "title": "Check the fund, its flags and its money in the domain",
+      "layer": "domain",
+      "ao_layer": "domain",
+      "context": "finance",
+      "deps": [],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-14"
+      ],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [],
+      "dod": "go test proves TestFundNormalize and TestFundNormalizeByFlags.",
+      "files_hint": [
+        "services/core/internal/finance/domain/fund.go",
+        "services/core/internal/finance/domain/contract.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "1102e4e",
+        "4c55e57"
+      ]
+    },
+    {
+      "id": "AR3",
+      "title": "Keep the association's requisites and decide who may save",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "identity",
+      "deps": [
+        "AR1"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-11",
+        "AC-12",
+        "AC-13"
+      ],
+      "adrs": [
+        "0009",
+        "0008"
+      ],
+      "errors": [
+        "identity.application_invalid",
+        "identity.session_required",
+        "identity.not_current_member",
+        "identity.board_only",
+        "identity.association_disabled",
+        "identity.self_hosted_only"
+      ],
+      "dod": "go test proves TestAssociationRequisites, TestRequisitesNormalize and TestRequisitesAreScopedToTheirAssociation (every query filters association_id).",
+      "files_hint": [
+        "services/core/internal/identity/domain/requisites.go",
+        "services/core/internal/identity/adapters/postgres/requisites.go",
+        "services/core/internal/identity/adapters/http/requisites.go",
+        "services/core/internal/identity/guard.go",
+        "services/core/internal/identity/domain/access.go",
+        "services/core/api/openapi.yaml"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "1102e4e"
+      ]
+    },
+    {
+      "id": "AR4",
+      "title": "Save the fund and keep its fee as one contract",
+      "layer": "app",
+      "ao_layer": "app",
+      "context": "finance",
+      "deps": [
+        "AR1",
+        "AR2"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-08",
+        "AC-13"
+      ],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [],
+      "dod": "go test proves TestConcurrentFundSavesMakeOneContract, TestFundSaveHoldsDocumentsInIDOrder and TestFundIsScopedToItsAssociation (every query filters association_id).",
+      "files_hint": [
+        "services/core/internal/finance/app/funds.go",
+        "services/core/internal/finance/ports/ports.go",
+        "services/core/internal/finance/adapters/postgres/funds.go",
+        "services/core/internal/finance/adapters/postgres/queries/funds.sql",
+        "services/core/internal/finance/adapters/postgres/queries/finance.sql"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "1102e4e"
+      ]
+    },
+    {
+      "id": "AR5",
+      "title": "Refuse to delete or split a document the fund links",
+      "layer": "infra",
+      "ao_layer": "sqlc",
+      "context": "governance",
+      "deps": [
+        "AR1"
+      ],
+      "acs": [
+        "AC-10",
+        "AC-13"
+      ],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [
+        "governance.document_in_use",
+        "governance.case_in_use"
+      ],
+      "dod": "go test proves TestLinkedDocumentIsNeitherDeletedNorSplit and TestHoldDocumentIsScopedToItsAssociation; HoldDocument filters association_id.",
+      "files_hint": [
+        "services/core/internal/governance/adapters/postgres/documents.go",
+        "services/core/internal/governance/adapters/postgres/cases.go",
+        "services/core/internal/governance/adapters/postgres/queries/documents.sql",
+        "services/core/internal/governance/adapters/postgres/queries/cases.sql",
+        "services/core/internal/governance/module.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "1c2f434",
+        "1102e4e"
+      ]
+    },
+    {
+      "id": "AR6",
+      "title": "Serve the fund and the amount period, wire the contexts",
+      "layer": "ports",
+      "ao_layer": "http",
+      "context": "finance",
+      "deps": [
+        "AR4",
+        "AR5"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-08",
+        "AC-10",
+        "AC-11",
+        "AC-12",
+        "AC-14"
+      ],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [
+        "identity.board_only",
+        "identity.self_hosted_only",
+        "governance.document_in_use"
+      ],
+      "dod": "go test proves TestAssociationFund, TestContractWithoutAPeriodIsOneOff and TestContractAmountPeriod.",
+      "files_hint": [
+        "services/core/api/openapi.yaml",
+        "services/core/internal/finance/adapters/http/fund.go",
+        "services/core/internal/finance/adapters/http/handler.go",
+        "services/core/internal/finance/module.go",
+        "services/core/cmd/api/main.go",
+        "services/core/cmd/api/requisites_fund_test.go"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "f539f36",
+        "4c55e57",
+        "05d4aac"
+      ]
+    },
+    {
+      "id": "AR7",
+      "title": "Edit the requisites and the fund in the tabs of the settings",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "finance",
+      "deps": [
+        "AR3",
+        "AR6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-04",
+        "AC-06",
+        "AC-07",
+        "AC-09",
+        "AC-11",
+        "AC-12",
+        "AC-15",
+        "AC-19"
+      ],
+      "adrs": [
+        "0009",
+        "0008"
+      ],
+      "errors": [],
+      "dod": "pnpm --filter @spilno/web test: the settings suites of self-hosted.test.tsx and storage-line.test.tsx cover the forms, tabs and flags.",
+      "files_hint": [
+        "apps/web/src/features/finance/fund-form.tsx",
+        "apps/web/src/features/finance/document-field.tsx",
+        "apps/web/src/features/identity/association/requisites-form.tsx",
+        "apps/web/src/features/identity/association/record-form.tsx",
+        "apps/web/src/routes/o.$associationId.settings.tsx",
+        "apps/web/src/components/ui/tabs.tsx",
+        "apps/web/src/features/identity/storage/storage-line.tsx"
+      ],
+      "est": "L",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0d7be7a",
+        "d740135",
+        "4c55e57",
+        "0447892",
+        "2632a70",
+        "9c9ca04"
+      ]
+    },
+    {
+      "id": "AR8",
+      "title": "Mark required fields and refuse a partly typed date",
+      "layer": "ui",
+      "ao_layer": "web",
+      "context": "identity",
+      "deps": [
+        "AR7"
+      ],
+      "acs": [
+        "AC-16",
+        "AC-17",
+        "AC-18"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "pnpm --filter @spilno/web test: the required-mark and partly typed date tests of the filing, operator, roster, protocol and upload forms.",
+      "files_hint": [
+        "apps/web/src/components/ui/label.tsx",
+        "apps/web/src/features/finance/fund-form.tsx",
+        "apps/web/src/features/identity/applications/filing-form.tsx",
+        "apps/web/src/features/identity/operator/",
+        "apps/web/src/features/governance/roster/roster-form.tsx",
+        "apps/web/src/features/governance/protocols/meeting-dialog.tsx",
+        "apps/web/src/features/governance/protocols/new-protocol-dialog.tsx",
+        "apps/web/src/features/governance/documents/document-upload.tsx",
+        "apps/web/src/test/required-marks.ts"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "4c55e57",
+        "4edabd4",
+        "9adbfb3",
+        "21ecced",
+        "a403740"
+      ]
+    },
+    {
+      "id": "AR9",
+      "title": "Walk the requisites and the fund end to end",
+      "layer": "tests",
+      "ao_layer": "e2e",
+      "context": "finance",
+      "deps": [
+        "AR7"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-04",
+        "AC-09",
+        "AC-11"
+      ],
+      "adrs": [],
+      "errors": [],
+      "dod": "mise run e2e with E2E_SELF_HOSTED=1 walks fillRequisitesAndFund in self-hosted.spec.ts.",
+      "files_hint": [
+        "apps/web/e2e/self-hosted.spec.ts"
+      ],
+      "est": "S",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "0d7be7a",
+        "4c55e57"
+      ]
+    },
+    {
+      "id": "AR10",
+      "title": "Record the decision and update the docs",
+      "layer": "docs",
+      "ao_layer": "docs",
+      "context": "identity",
+      "deps": [
+        "AR8",
+        "AR9"
+      ],
+      "acs": [],
+      "adrs": [
+        "0009"
+      ],
+      "errors": [],
+      "dod": "The parent documents, ADR 0009, privacy and self-hosting pages are on main; mise run lint is ticked in PR #106 and #107.",
+      "files_hint": [
+        "docs/adr/0009-keep-the-associations-requisites-in-identity-and-its-fund-in-finance.md",
+        "docs/features/association-onboarding/",
+        "docs/features/contract-uah-equivalent/",
+        "docs/features/board-protocol/",
+        "docs/privacy.md",
+        "docs/self-hosting.md"
+      ],
+      "est": "M",
+      "owner": "Andrii Opryshko",
+      "status": "done",
+      "commits": [
+        "5203fa1",
+        "0d23ba6",
+        "a9edbc8",
+        "f6bb358",
+        "41fc2aa",
+        "1c84c06"
+      ]
+    }
+  ]
+}

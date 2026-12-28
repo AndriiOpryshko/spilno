@@ -74,22 +74,3 @@ func (p *Protocol) Readiness() []Blocker {
 	}
 	return out
 }
-
-// EnsureReadyForSigning returns every blocker of Readiness as one error, nil
-// when the draft may be marked готовий до підпису. Its code is
-// draft_incomplete when an agenda part is missing, else slot_unconfirmed.
-func (p *Protocol) EnsureReadyForSigning() error {
-	blockers := p.Readiness()
-	if len(blockers) == 0 {
-		return nil
-	}
-	code := CodeSlotUnconfirmed
-	fields := make([]FieldIssue, len(blockers))
-	for i, b := range blockers {
-		if b.Code == CodeDraftIncomplete {
-			code = CodeDraftIncomplete
-		}
-		fields[i] = FieldIssue{Pointer: b.Pointer, Detail: b.Detail}
-	}
-	return &CodedFieldsError{Code: code, Fields: fields}
-}

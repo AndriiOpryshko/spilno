@@ -20,7 +20,7 @@ import (
 //	func (p *Protocol) Edit(expectedRevision int, actorID string, at time.Time) (Effects, error)
 //	func (p *Protocol) ReturnToDraft(expectedRevision int, actorID string, at time.Time) (Effects, error)
 //	func (p *Protocol) MarkReadyForVote(expectedRevision int, actorID string, at time.Time) (Effects, error)
-//	func (p *Protocol) MarkReadyForSigning(expectedRevision int, actorID string, at time.Time, number int) (Effects, error)
+//	func (p *Protocol) FinishVote(expectedRevision int, actorID string, at time.Time) error
 //	func (p *Protocol) Sign(expectedRevision int, actorID string, at time.Time) (Effects, error)
 //	func (p *Protocol) Withdraw(expectedRevision int, actorID string, at time.Time, reason string) (Effects, error)
 //	func (p *Protocol) EnsurePollOpen() error                          // poll_not_open unless ready_for_vote
@@ -66,8 +66,19 @@ func readyDraft(t *testing.T) *Protocol {
 	return p
 }
 
+// toSigning takes a draft through its vote to готовий до підпису.
+func toSigning(t *testing.T, p *Protocol) {
+	t.Helper()
+	if _, err := p.MarkReadyForVote(p.Revision(), actor, t0); err != nil {
+		t.Fatalf("ready for vote: %v", err)
+	}
+	if err := p.FinishVote(p.Revision(), actor, t0); err != nil {
+		t.Fatalf("finish the vote: %v", err)
+	}
+}
+
 // protocolIn builds a protocol in the given state through the public API,
-// starting from a ready draft. ready_for_signing and later states carry number 14.
+// starting from a ready draft.
 func protocolIn(t *testing.T, s ProtocolState) *Protocol {
 	t.Helper()
 	p := readyDraft(t)
@@ -82,9 +93,9 @@ func protocolIn(t *testing.T, s ProtocolState) *Protocol {
 	case stVote:
 		must(p.MarkReadyForVote(p.Revision(), actor, t0))
 	case stSigning:
-		must(p.MarkReadyForSigning(p.Revision(), actor, t0, 14))
+		toSigning(t, p)
 	case stSigned:
-		must(p.MarkReadyForSigning(p.Revision(), actor, t0, 14))
+		toSigning(t, p)
 		must(p.Sign(p.Revision(), actor, t0))
 	case stWithdr:
 		must(p.Withdraw(p.Revision(), actor, t0, "не підписано"))
@@ -102,7 +113,7 @@ func TestProtocol_StateActionMatrix(t *testing.T) {
 		{"edit", func(p *Protocol) (Effects, error) { return p.Edit(rev(p), actor, t1) }},
 		{"return_to_draft", func(p *Protocol) (Effects, error) { return p.ReturnToDraft(rev(p), actor, t1) }},
 		{"ready_for_vote", func(p *Protocol) (Effects, error) { return p.MarkReadyForVote(rev(p), actor, t1) }},
-		{"ready_for_signing", func(p *Protocol) (Effects, error) { return p.MarkReadyForSigning(rev(p), actor, t1, 15) }},
+		{"finish_vote", func(p *Protocol) (Effects, error) { return Effects{}, p.FinishVote(rev(p), actor, t1) }},
 		{"sign", func(p *Protocol) (Effects, error) { return p.Sign(rev(p), actor, t1) }},
 		{"withdraw", func(p *Protocol) (Effects, error) { return p.Withdraw(rev(p), actor, t1, "причина") }},
 	}
@@ -114,44 +125,44 @@ func TestProtocol_StateActionMatrix(t *testing.T) {
 	}
 	matrix := map[ProtocolState]map[string]outcome{
 		stDraft: {
-			"edit":              {next: stDraft},
-			"return_to_draft":   {code: codeNotAllowed},
-			"ready_for_vote":    {next: stVote},
-			"ready_for_signing": {next: stSigning},
-			"sign":              {code: codeNotReady}, // AC-40
-			"withdraw":          {next: stWithdr},     // AC-35
+			"edit":            {next: stDraft},
+			"return_to_draft": {code: codeNotAllowed},
+			"ready_for_vote":  {next: stVote},
+			"finish_vote":     {code: codePollClosed},
+			"sign":            {code: codeNotReady}, // AC-40
+			"withdraw":        {next: stWithdr},     // AC-35
 		},
 		stVote: {
-			"edit":              {next: stDraft}, // AC-05d
-			"return_to_draft":   {next: stDraft}, // AC-05d
-			"ready_for_vote":    {code: codeNotAllowed},
-			"ready_for_signing": {next: stSigning}, // AC-33
-			"sign":              {code: codeNotReady},
-			"withdraw":          {next: stWithdr}, // AC-36
+			"edit":            {next: stDraft}, // AC-05d
+			"return_to_draft": {next: stDraft}, // AC-05d
+			"ready_for_vote":  {code: codeNotAllowed},
+			"finish_vote":     {next: stSigning}, // AC-115
+			"sign":            {code: codeNotReady},
+			"withdraw":        {next: stWithdr}, // AC-36
 		},
 		stSigning: {
-			"edit":              {next: stDraft}, // AC-14b
-			"return_to_draft":   {next: stDraft}, // AC-14b
-			"ready_for_vote":    {code: codeNotAllowed},
-			"ready_for_signing": {code: codeNotAllowed},
-			"sign":              {next: stSigned}, // AC-14
-			"withdraw":          {next: stWithdr}, // AC-37
+			"edit":            {next: stDraft}, // AC-14b
+			"return_to_draft": {next: stDraft}, // AC-14b
+			"ready_for_vote":  {code: codeNotAllowed},
+			"finish_vote":     {code: codePollClosed},
+			"sign":            {next: stSigned}, // AC-14
+			"withdraw":        {next: stWithdr}, // AC-37
 		},
 		stSigned: { // AC-17, AC-38
-			"edit":              {code: codeLocked},
-			"return_to_draft":   {code: codeLocked},
-			"ready_for_vote":    {code: codeLocked},
-			"ready_for_signing": {code: codeLocked},
-			"sign":              {code: codeLocked},
-			"withdraw":          {code: codeLocked},
+			"edit":            {code: codeLocked},
+			"return_to_draft": {code: codeLocked},
+			"ready_for_vote":  {code: codeLocked},
+			"finish_vote":     {code: codeLocked},
+			"sign":            {code: codeLocked},
+			"withdraw":        {code: codeLocked},
 		},
 		stWithdr: { // AC-39
-			"edit":              {code: codeNotAllowed},
-			"return_to_draft":   {code: codeNotAllowed},
-			"ready_for_vote":    {code: codeNotAllowed},
-			"ready_for_signing": {code: codeNotAllowed},
-			"sign":              {code: codeNotAllowed},
-			"withdraw":          {code: codeNotAllowed},
+			"edit":            {code: codeNotAllowed},
+			"return_to_draft": {code: codeNotAllowed},
+			"ready_for_vote":  {code: codeNotAllowed},
+			"finish_vote":     {code: codeNotAllowed},
+			"sign":            {code: codeNotAllowed},
+			"withdraw":        {code: codeNotAllowed},
 		},
 	}
 
@@ -233,29 +244,18 @@ func TestProtocol_StateChangesWithoutContentChangeKeepRevision(t *testing.T) {
 	}
 }
 
-func TestProtocol_MarkReadyForSigningClosesOpenRound(t *testing.T) { // AC-33
-	p := protocolIn(t, stVote)
-	eff, err := p.MarkReadyForSigning(p.Revision(), actor, t1, 14)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !eff.ClosePollRound || !eff.VoidPrintCopy {
-		t.Errorf("effects = %+v, want the round closed and the vote's PDF voided", eff)
-	}
-}
-
 func TestProtocol_StaleRevisionIsAConflict(t *testing.T) {
 	stale := func(p *Protocol) int { return p.Revision() - 1 }
 	mutations := map[string]struct {
 		from ProtocolState
 		do   func(p *Protocol) (Effects, error)
 	}{
-		"edit":              {stDraft, func(p *Protocol) (Effects, error) { return p.Edit(stale(p), actor, t1) }},
-		"return_to_draft":   {stVote, func(p *Protocol) (Effects, error) { return p.ReturnToDraft(stale(p), actor, t1) }},
-		"ready_for_vote":    {stDraft, func(p *Protocol) (Effects, error) { return p.MarkReadyForVote(stale(p), actor, t1) }},
-		"ready_for_signing": {stDraft, func(p *Protocol) (Effects, error) { return p.MarkReadyForSigning(stale(p), actor, t1, 14) }},
-		"sign":              {stSigning, func(p *Protocol) (Effects, error) { return p.Sign(stale(p), actor, t1) }},
-		"withdraw":          {stDraft, func(p *Protocol) (Effects, error) { return p.Withdraw(stale(p), actor, t1, "причина") }},
+		"edit":            {stDraft, func(p *Protocol) (Effects, error) { return p.Edit(stale(p), actor, t1) }},
+		"return_to_draft": {stVote, func(p *Protocol) (Effects, error) { return p.ReturnToDraft(stale(p), actor, t1) }},
+		"ready_for_vote":  {stDraft, func(p *Protocol) (Effects, error) { return p.MarkReadyForVote(stale(p), actor, t1) }},
+		"finish_vote":     {stVote, func(p *Protocol) (Effects, error) { return Effects{}, p.FinishVote(stale(p), actor, t1) }},
+		"sign":            {stSigning, func(p *Protocol) (Effects, error) { return p.Sign(stale(p), actor, t1) }},
+		"withdraw":        {stDraft, func(p *Protocol) (Effects, error) { return p.Withdraw(stale(p), actor, t1, "причина") }},
 	}
 	for name, m := range mutations {
 		t.Run(name, func(t *testing.T) {
@@ -270,9 +270,7 @@ func TestProtocol_StaleRevisionIsAConflict(t *testing.T) {
 					t.Fatal(err)
 				}
 			case stSigning:
-				if _, err := p.MarkReadyForSigning(p.Revision(), actor, t0, 14); err != nil {
-					t.Fatal(err)
-				}
+				toSigning(t, p)
 			}
 			state, rev, n := p.State(), p.Revision(), len(p.Transitions())
 			_, err := m.do(p)
@@ -336,84 +334,6 @@ func TestProtocol_WithdrawKeepsPrintCopy(t *testing.T) { // AC-37
 	}
 }
 
-func TestProtocol_NumberIsReservedOnceAndSurvives(t *testing.T) {
-	t.Run("none before first print", func(t *testing.T) {
-		p := NewProtocol(actor, t0)
-		if p.Number() != 0 {
-			t.Errorf("Number = %d, want 0", p.Number())
-		}
-		if _, err := p.MarkReadyForVote(p.Revision(), actor, t0); err != nil {
-			t.Fatal(err)
-		}
-		if p.Number() != 0 {
-			t.Errorf("Number after ready_for_vote = %d, want 0", p.Number())
-		}
-	})
-	t.Run("taken at ready_for_signing", func(t *testing.T) {
-		p := protocolIn(t, stSigning)
-		if p.Number() != 14 {
-			t.Errorf("Number = %d, want 14", p.Number())
-		}
-	})
-	t.Run("survives return to draft and is not replaced on re-print (AC-14b)", func(t *testing.T) {
-		p := protocolIn(t, stSigning)
-		if _, err := p.ReturnToDraft(p.Revision(), actor, t1); err != nil {
-			t.Fatal(err)
-		}
-		if p.Number() != 14 {
-			t.Errorf("Number after return = %d, want 14", p.Number())
-		}
-		if _, err := p.MarkReadyForSigning(p.Revision(), actor, t1, 99); err != nil {
-			t.Fatal(err)
-		}
-		if p.Number() != 14 {
-			t.Errorf("Number after re-print = %d, want 14 (a new number must not be taken)", p.Number())
-		}
-	})
-	t.Run("survives edit", func(t *testing.T) {
-		p := protocolIn(t, stSigning)
-		if _, err := p.Edit(p.Revision(), actor, t1); err != nil {
-			t.Fatal(err)
-		}
-		if p.Number() != 14 {
-			t.Errorf("Number = %d, want 14", p.Number())
-		}
-	})
-	t.Run("survives withdrawal after print (AC-37)", func(t *testing.T) {
-		p := protocolIn(t, stSigning)
-		if _, err := p.Withdraw(p.Revision(), actor, t1, "не підписано"); err != nil {
-			t.Fatal(err)
-		}
-		if p.Number() != 14 {
-			t.Errorf("Number = %d, want 14", p.Number())
-		}
-	})
-	t.Run("withdrawn draft takes none (AC-35, AC-36)", func(t *testing.T) {
-		for _, from := range []ProtocolState{stDraft, stVote} {
-			p := protocolIn(t, from)
-			if _, err := p.Withdraw(p.Revision(), actor, t1, "причина"); err != nil {
-				t.Fatal(err)
-			}
-			if p.Number() != 0 {
-				t.Errorf("%s: Number = %d, want 0", from, p.Number())
-			}
-		}
-	})
-	t.Run("signing without a number is refused", func(t *testing.T) {
-		p := readyDraft(t)
-		_, err := p.MarkReadyForSigning(p.Revision(), actor, t0, 0)
-		if err == nil {
-			t.Fatal("err = nil, want an error for number 0 on first print")
-		}
-		if got := domainCode(t, err); got != CodeDraftIncomplete {
-			t.Errorf("code = %q, want %q", got, CodeDraftIncomplete)
-		}
-		if p.State() != stDraft || p.Number() != 0 {
-			t.Errorf("refused print changed the protocol: state=%s number=%d", p.State(), p.Number())
-		}
-	})
-}
-
 func TestProtocol_TransitionsRecordActorTimeAndRevision(t *testing.T) {
 	other := "member-2"
 	p := readyDraft(t) // revision 2, no transition yet
@@ -425,10 +345,12 @@ func TestProtocol_TransitionsRecordActorTimeAndRevision(t *testing.T) {
 			ProtocolTransition{From: stDraft, To: stVote, Revision: 2, ActorID: actor, At: t0}},
 		{func() error { _, e := p.Edit(2, other, t1); return e },
 			ProtocolTransition{From: stVote, To: stDraft, Revision: 3, ActorID: other, At: t1}},
-		{func() error { _, e := p.MarkReadyForSigning(3, actor, t1, 14); return e },
-			ProtocolTransition{From: stDraft, To: stSigning, Revision: 3, ActorID: actor, At: t1}},
-		{func() error { _, e := p.Sign(3, other, t1.Add(time.Hour)); return e },
-			ProtocolTransition{From: stSigning, To: stSigned, Revision: 3, ActorID: other, At: t1.Add(time.Hour)}},
+		{func() error { _, e := p.MarkReadyForVote(3, actor, t1); return e },
+			ProtocolTransition{From: stDraft, To: stVote, Revision: 3, ActorID: actor, At: t1}},
+		{func() error { return p.FinishVote(3, actor, t1) },
+			ProtocolTransition{From: stVote, To: stSigning, Revision: 4, ActorID: actor, At: t1}},
+		{func() error { _, e := p.Sign(4, other, t1.Add(time.Hour)); return e },
+			ProtocolTransition{From: stSigning, To: stSigned, Revision: 4, ActorID: other, At: t1.Add(time.Hour)}},
 	}
 	for i, s := range steps {
 		if err := s.do(); err != nil {

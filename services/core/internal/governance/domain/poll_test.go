@@ -189,13 +189,10 @@ func TestPollRound_MemberChangesOwnVote(t *testing.T) {
 // AC-32: voting is refused unless the draft is готовий до голосування.
 func TestPollRound_RefusesVotesOutsideReadyForVote(t *testing.T) {
 	leave := map[string]func(p *Protocol) error{
-		"draft": func(p *Protocol) error { _, err := p.ReturnToDraft(p.Revision(), actor, t1); return err },
-		"ready_for_signing": func(p *Protocol) error {
-			_, err := p.MarkReadyForSigning(p.Revision(), actor, t1, 14)
-			return err
-		},
+		"draft":             func(p *Protocol) error { _, err := p.ReturnToDraft(p.Revision(), actor, t1); return err },
+		"ready_for_signing": func(p *Protocol) error { return p.FinishVote(p.Revision(), actor, t1) },
 		"signed": func(p *Protocol) error {
-			if _, err := p.MarkReadyForSigning(p.Revision(), actor, t1, 14); err != nil {
+			if err := p.FinishVote(p.Revision(), actor, t1); err != nil {
 				return err
 			}
 			_, err := p.Sign(p.Revision(), actor, t1)

@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, useRouterState } from '@tanstack/react-router';
 import { cn } from 'cn';
 import { Settings } from 'lucide-react';
 import { useState } from 'react';
@@ -24,10 +24,14 @@ interface NavProps {
   onSearch?: () => void;
 }
 
+const activeNav = 'bg-sidebar-accent font-medium !opacity-100';
+
 function NavLinks({ associationId }: NavProps) {
+  // A signed protocol keeps its own address, and belongs to «Протоколи».
+  const signed = useRouterState({ select: (state) => state.location.pathname.startsWith(`/o/${associationId}/registry/`) });
   return (
     <>
-      <Link to="/o/$associationId/protocols" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
+      <Link to="/o/$associationId/protocols" params={{ associationId }} className={cn('flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent', signed && activeNav)} activeProps={{ className: activeNav }}>
         {uk.nav.protocols}
       </Link>
       <Link to="/o/$associationId/documents" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
@@ -38,9 +42,6 @@ function NavLinks({ associationId }: NavProps) {
       </Link>
       <Link to="/o/$associationId/roster" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
         {uk.nav.roster}
-      </Link>
-      <Link to="/o/$associationId/registry" params={{ associationId }} className="flex items-center justify-between rounded-md px-3 py-2 opacity-75 hover:bg-sidebar-accent" activeProps={{ className: 'bg-sidebar-accent font-medium !opacity-100' }}>
-        {uk.nav.registry}
       </Link>
     </>
   );
@@ -134,7 +135,7 @@ export function AssociationShell({ notice, children, ...sidebar }: React.Compone
   );
 }
 
-export function TopBar({ crumbs, end, associationName }: { crumbs: { label: string; to?: string }[]; end?: React.ReactNode; associationName?: string }) {
+export function TopBar({ crumbs, end, associationName }: { crumbs: { label: string; to?: string; search?: Record<string, string> }[]; end?: React.ReactNode; associationName?: string }) {
   return (
     <div className="flex items-center gap-2 border-b bg-card px-4 py-3 text-[13px] lg:px-8">
       <BrandMark className="lg:hidden" />
@@ -147,7 +148,7 @@ export function TopBar({ crumbs, end, associationName }: { crumbs: { label: stri
             <span key={c.label} className={cn('flex min-w-0 items-center gap-2', middle && 'max-lg:hidden')}>
               {i > 0 && <span className="text-muted-foreground">/</span>}
               {c.to && !last ? (
-                <Link to={c.to} className="truncate text-muted-foreground hover:text-foreground">
+                <Link to={c.to} search={c.search} className="truncate text-muted-foreground hover:text-foreground">
                   {c.label}
                 </Link>
               ) : (

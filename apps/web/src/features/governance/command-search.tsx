@@ -20,12 +20,8 @@ const pages = [
   { to: '/o/$associationId/documents', label: uk.nav.documents },
   { to: '/o/$associationId/association', label: uk.nav.association },
   { to: '/o/$associationId/roster', label: uk.nav.roster },
-  { to: '/o/$associationId/registry', label: uk.nav.registry },
   { to: '/o/$associationId/settings', label: uk.nav.settings },
 ] as const;
-
-// shortcut: finds among the 100 newest protocols; add `q` to listProtocols when an association has more.
-const useNewestProtocols = (associationId: string, enabled = true) => useListProtocols(associationId, { limit: 100 }, { query: { enabled, retry: false } });
 
 // «Пошук і команди»: opened by its button in the menu or ⌘K / Ctrl+K.
 export function CommandSearch({ associationId, open, onOpenChange }: { associationId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -44,8 +40,6 @@ export function CommandSearch({ associationId, open, onOpenChange }: { associati
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onOpenChange]);
 
-  const protocols = useNewestProtocols(associationId, creating);
-
   return (
     <>
       {open && (
@@ -54,7 +48,6 @@ export function CommandSearch({ associationId, open, onOpenChange }: { associati
       {creating && (
         <NewProtocolDialog
           associationId={associationId}
-          protocols={protocols.data?.data.items ?? []}
           onCreated={(protocolId) => {
             setCreating(false);
             void navigate({ to: '/o/$associationId/protocols/$protocolId', params: { associationId, protocolId } });
@@ -77,7 +70,8 @@ function SearchWindow({
   onClose: () => void;
 }) {
   const { canEdit } = useRights(associationId);
-  const protocols = useNewestProtocols(associationId);
+  // shortcut: finds among the 100 newest protocols; add `q` to listProtocols when an association has more.
+  const protocols = useListProtocols(associationId, { limit: 100 }, { query: { retry: false } });
   const [text, setText] = useState('');
   const results = useRef<HTMLDivElement>(null);
   const typed = text.trim();

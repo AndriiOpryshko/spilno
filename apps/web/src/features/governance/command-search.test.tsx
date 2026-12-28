@@ -50,7 +50,7 @@ function fakeApi(input: RequestInfo | URL): Response {
 
 async function open() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [at('/registry')] }) });
+  const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [at('/roster')] }) });
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
@@ -84,6 +84,8 @@ it('opens from the menu and by the shortcut on any layout, and closes by it', as
   expect(screen.queryByRole('dialog')).toBeNull();
   pressK();
   expect(dialog().getByRole('link', { name: uk.nav.roster })).toBeInTheDocument();
+  // The реєстр is a tab of «Протоколи», not a page of its own.
+  expect(dialog().queryByRole('link', { name: /реєстр/i })).toBeNull();
 });
 
 it('finds a protocol by its subject and Enter opens it', async () => {

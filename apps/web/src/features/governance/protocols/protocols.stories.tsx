@@ -42,7 +42,10 @@ function App({ items }: { items: ReturnType<typeof protocol>[] }) {
       if (init?.method === 'POST') {
         return json(409, { status: 409, code: 'governance.settings_missing', errors: [{ pointer: '/meeting_form', detail: 'not set' }] });
       }
-      return json(200, { items, next_cursor: null });
+      if (url.endsWith('/registry/decisions')) return json(200, { items: [], withdrawn_numbers: [], next_cursor: null });
+      // A searched list finds nothing.
+      const searched = new URL(String(input), 'http://localhost').searchParams.has('subject');
+      return json(200, { items: searched ? [] : items, next_cursor: null });
     };
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const router = createRouter({ routeTree, context: { queryClient }, history: createMemoryHistory({ initialEntries: [`/o/${association}/protocols`] }) });
@@ -81,6 +84,20 @@ export const Empty: Story = {
   parameters: { items: [] },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(t.empty, undefined, coldStart)).toBeVisible();
+  },
+};
+
+export const SearchAndTabs: Story = {
+  parameters: { items },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('link', { name: /Заміна насоса/ }, coldStart);
+    await userEvent.type(canvas.getByLabelText(uk.registry.filters.subject), 'покрівля');
+    await userEvent.click(canvas.getByRole('button', { name: uk.registry.filters.submit }));
+    await expect(await canvas.findByText(uk.registry.noMatch)).toBeVisible();
+    await userEvent.click(canvas.getByRole('tab', { name: t.tabs.signed }));
+    await expect(await canvas.findByText(uk.registry.noMatch, undefined, coldStart)).toBeVisible();
+    await expect(canvas.getByLabelText(uk.registry.filters.subject)).toHaveValue('покрівля');
   },
 };
 

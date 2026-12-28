@@ -31,6 +31,7 @@ export const WithAssociationCard: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('link', { name: 'ОСББ' })).toHaveAttribute('href', `/o/${associationId}/association`);
     await expect(canvas.getByRole('link', { name: 'Протоколи' })).toBeInTheDocument();
+    await expect(canvas.queryByRole('link', { name: /реєстр/i })).toBeNull();
   },
 };
 

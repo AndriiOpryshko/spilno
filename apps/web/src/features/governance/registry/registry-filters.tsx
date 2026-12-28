@@ -17,7 +17,7 @@ interface RegistryFiltersProps {
   pending?: boolean;
 }
 
-// The search form of the реєстр: every field optional, combined with AND on the server.
+// The search form of «Протоколи», both tabs: every field optional, combined with AND on the server.
 export function RegistryFilters({ values, onChange, onSubmit, invalid = new Set(), pending = false }: RegistryFiltersProps) {
   const id = useId();
   const t = uk.registry.filters;

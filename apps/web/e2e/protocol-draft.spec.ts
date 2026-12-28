@@ -104,6 +104,7 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await expect(item.getByRole('note').filter({ hasText: /було 48\s600,00/ })).toBeVisible();
 
     await openCardOfItem(head);
+    await head.getByLabel('Контрагент', { exact: true }).fill('ТОВ Тест Покрівля');
     await confirmSums(head, '51 300,00');
     await backToProtocol(head);
     await expect(shown).toContainText(/51\s300,00/);
@@ -160,6 +161,20 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await expect(row).toContainText(/У протоколах:/);
     await expect(row.getByRole('link', { name: '15.01.2027' })).toBeVisible();
     await expect(row.getByRole('link', { name: '05.02.2027' })).toBeVisible();
+  });
+
+  await test.step('«Протоколи» find both by the counterparty of the card, and the search stays across the tabs', async () => {
+    await openSection(head, 'Протоколи');
+    const search = head.getByRole('form', { name: 'Пошук протоколів' });
+    await search.getByLabel('Контрагент').fill('тест покрівля');
+    await search.getByRole('button', { name: 'Знайти' }).click();
+    const found = head.getByRole('list', { name: 'Усі протоколи' }).getByRole('listitem');
+    await expect(found).toHaveCount(2);
+    await head.getByRole('tab', { name: 'Підписані рішення' }).click();
+    await expect(head.getByText('Нічого не знайдено')).toBeVisible();
+    await head.getByRole('tab', { name: 'Усі', exact: true }).click();
+    await expect(search.getByLabel('Контрагент')).toHaveValue('тест покрівля');
+    await expect(found).toHaveCount(2);
   });
 
   await head.context().close();

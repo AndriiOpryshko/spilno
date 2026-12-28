@@ -1,7 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
-import { RegistryScreen } from '@/features/governance/registry/registry-screen';
-
+// The old address of the реєстр leads to its tab of «Протоколи».
 export const Route = createFileRoute('/o/$associationId/registry/')({
-  component: RegistryScreen,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/o/$associationId/protocols', params: { associationId: params.associationId }, search: { tab: 'signed' } });
+  },
 });

@@ -183,7 +183,7 @@ function open(initial: string) {
   return router;
 }
 
-const listPath = `/o/${lypky}/registry`;
+const listPath = `/o/${lypky}/protocols?tab=signed`;
 const signedPath = `/o/${lypky}/registry/${protocolId}`;
 const registryCalls = () => calls.filter((c) => c.includes('/registry/decisions'));
 const lastRegistryParams = () => new URL(registryCalls().at(-1) ?? '', 'http://localhost').searchParams;
@@ -206,7 +206,7 @@ afterEach(() => {
 describe('searching the реєстр протоколів (AC-18, AC-26)', () => {
   it('lists the signed decisions with number, date, subject, counterparty and amount, each opening its protocol', async () => {
     open(listPath);
-    expect(await screen.findByRole('heading', { level: 1, name: /Реєстр протоколів/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: uk.protocols.title })).toBeInTheDocument();
 
     const first = await screen.findByRole('link', { name: /гідроізоляці/ });
     expect(first.getAttribute('href')).toBe(signedPath);
@@ -438,7 +438,7 @@ describe('the registry of a вимкнене ОСББ stays readable (AC-26)', (
     open(listPath);
     await notice();
     expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: /Реєстр протоколів/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: uk.protocols.title })).toBeInTheDocument();
   });
 
   it('opens the signed protocol with its download links under the suspended notice', async () => {
@@ -451,22 +451,34 @@ describe('the registry of a вимкнене ОСББ stays readable (AC-26)', (
 });
 
 describe('the registry in the navigation (AC-09)', () => {
-  it('links «Реєстр протоколів» in the sidebar to the registry of its own association', async () => {
+  it('has no menu item of its own: the sidebar leads to «Протоколи»', async () => {
     const router = createRouter({
       routeTree: createRootRoute({ component: () => <Sidebar associationId={lypky} associationName="ОСББ «Липки»" /> }),
       history: createMemoryHistory({ initialEntries: ['/'] }),
     });
     render(<RouterProvider router={router} />);
     const nav = await screen.findByRole('complementary');
-    expect(within(nav).getByRole('link', { name: /Реєстр протоколів/ }).getAttribute('href')).toBe(listPath);
+    expect(within(nav).queryByRole('link', { name: /реєстр/i })).toBeNull();
   });
 
-  it('opens the registry from the sidebar of the association layout', async () => {
-    const router = open(`/o/${lypky}/association`);
-    const nav = await screen.findByRole('complementary');
-    fireEvent.click(await within(nav).findByRole('link', { name: /Реєстр протоколів/ }));
-    await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
+  it('keeps «Протоколи» marked on a signed protocol, and its crumb opens the tab without the redirect', async () => {
+    const router = open(signedPath);
+    await screen.findByRole('heading', { level: 1, name: /14/ });
+    const menu = within(screen.getByRole('complementary')).getByRole('link', { name: uk.nav.protocols });
+    expect(menu.className).toContain('bg-sidebar-accent font-medium');
+    const crumbs = screen.getByRole('navigation', { name: 'Breadcrumbs' });
+    const crumb = within(crumbs).getByRole('link', { name: uk.nav.protocols });
+    expect(crumb).toHaveAttribute('href', listPath);
+    fireEvent.click(crumb);
     expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: uk.protocols.tabs.signed })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(listPath));
+  });
+
+  it('leads the old address of the реєстр to the tab', async () => {
+    const router = open(`/o/${lypky}/registry`);
+    expect(await screen.findByRole('link', { name: /гідроізоляці/ })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.resolvedLocation?.href).toBe(listPath));
   });
 });
 

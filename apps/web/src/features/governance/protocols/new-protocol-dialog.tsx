@@ -2,8 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 
-import { getListProtocolsQueryKey, useCreateProtocol, useListBoardMembers } from '@/api/gen/endpoints/governance/governance';
-import type { ProtocolSummary } from '@/api/gen/model';
+import { getListProtocolsQueryKey, useCreateProtocol, useListBoardMembers, useListProtocols } from '@/api/gen/endpoints/governance/governance';
 import { Button } from '@/components/ui/button';
 import { DateField } from '@/components/ui/date-field';
 import { Dialog, DialogContent, DialogFooter, DialogTitleWithHint } from '@/components/ui/dialog';
@@ -30,13 +29,10 @@ const gone = (error: ProblemError) => error?.status === 401 || isNoAccessProblem
 // A new protocol from a meeting date (AC-55). Mounted only while open, so typed values live as long as the window.
 export function NewProtocolDialog({
   associationId,
-  protocols,
   onCreated,
   onClose,
 }: {
   associationId: string;
-  // The protocols already listed: another open one on the date is told about, not refused.
-  protocols: ProtocolSummary[];
   onCreated: (protocolId: string) => void;
   onClose: () => void;
 }) {
@@ -46,6 +42,9 @@ export function NewProtocolDialog({
   const [chair, setChair] = useState('');
   const [dateMissing, setDateMissing] = useState(false);
   const board = useListBoardMembers(associationId, { on: date, limit: 100 }, { query: { retry: false, enabled: date !== '' } });
+  // Another open protocol on the date is told about, not refused. Read here, without the filters of the page.
+  // shortcut: looks at the 100 newest protocols; ask by date when an association has more.
+  const protocols = useListProtocols(associationId, { limit: 100 }, { query: { retry: false } }).data?.data.items ?? [];
   // On the hook, not on mutate(): the list is read again even when the window was closed before the answer.
   const create = useCreateProtocol({
     mutation: { onSuccess: () => void queryClient.invalidateQueries({ queryKey: getListProtocolsQueryKey(associationId) }) },

@@ -151,6 +151,13 @@ func (d *driveFiles) Upload(context.Context, []ports.Folder, string, string, io.
 }
 func (d *driveFiles) SetReadOnly(context.Context, string) error { return nil }
 func (d *driveFiles) Untrash(context.Context, string) error     { return nil }
+func (d *driveFiles) ReserveID(context.Context) (string, error) { panic("unused") }
+func (d *driveFiles) Locate(context.Context, string) (string, []ports.Folder, error) {
+	panic("unused")
+}
+func (d *driveFiles) UploadAs(context.Context, string, []ports.Folder, string, string, io.Reader) (ports.StoredFile, error) {
+	panic("unused")
+}
 
 type downloadEnv struct {
 	srv                   *httptest.Server

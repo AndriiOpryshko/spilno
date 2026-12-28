@@ -21,12 +21,15 @@ When you press «Запропонувати текст» on an item of a protoco
 
 - the files of all documents linked to that item, whole, and the values on their cards, including the ЄДРПОУ;
 - the name of the item, «Ваш опис» and the texts already written in it;
-- the template you picked, or all templates of your association when you leave the choice to the model;
+- the date of the meeting;
+- the template you picked, or all templates of your association when you leave the choice to the model, each with its
+  name, text, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
 Proposals and readings share one limit of 100 requests in 24 hours.
 
-The names of the board, other items and other documents are not sent, unless they stand in one of the above. Do not link
+The names of the board, other items and other documents are not sent, unless they stand in one of the above; of a
+template's basis document only its number and date go. Do not link
 a document with data of co-owners, such as a bank statement, to an item you ask a text for.
 
 Nothing is sent without the press, and with no Gemini key set both buttons are off:

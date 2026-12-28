@@ -137,6 +137,16 @@ export function outsideToken(text: string, position: number, tokens: Tokens) {
 // with its digit groups and decimals.
 const typedSum = /(\d+(?:[ \u00A0\u202F.,'’]\d+)*[\t\n\f\r \u00A0\u202F]*(?:грн|гривень|гривні|₴))/iu;
 
+// The words of each fragment as the text reads: after a value that ends with a full stop («Приклад П. П.») a typed one is
+// not shown. Only where a text is shown: the stored fragments and the field keep it, the value may change later.
+export const shownWords = (fragments: TextFragment[], words: (fragment: TextFragment) => string) => {
+  const all = fragments.map(words);
+  return all.map((w, i) => {
+    const before = fragments[i - 1];
+    return 'text' in fragments[i]! && before && !('text' in before) && all[i - 1]!.endsWith('.') && /^\.(?!\.)/.test(w) ? w.slice(1) : w;
+  });
+};
+
 export const splitTypedAmounts = (text: string) =>
   text
     .split(typedSum)

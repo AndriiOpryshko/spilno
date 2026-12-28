@@ -62,7 +62,9 @@ Shape:
   never more than stubs, leave the contract. The tables stay with their data.
 - **Template** (`decision_templates`): a name, a text of context (who pays, from which money, usual wording), and optionally the two areas
   with the document they come from. At most 20 of 2,000 characters per association. The form offers three beginnings to fill in.
-  With «Підібрати автоматично» all of them go into the request and the answer names the one used. spilno writes the number and date of the
+  With «Підібрати автоматично» all of them go into the request and the answer names the one used. A refinement with no
+  template picked sends only the one of the refined proposal, and none when that one was deleted and the texts hold its share, so that another
+  building's areas never replace it unnoticed. spilno writes the number and date of the
   basis document into the text as text.
 - **Request.** The files of the item's documents in their newest versions, inline, at most 10 files and 40 MB; the values of their
   cards; the item's name, comment and present texts; the templates. Documents are called `D1`, `D2`, never by id. Not sent: names of the board,
@@ -74,11 +76,24 @@ Shape:
   leave the person to find which message holds the text, and most questions are answered once by a template.
 - **Answer.** One to ten questions, each with its documents, a name and the three texts. A reference is kept only when it names a
   document of this item and a field its card holds; anything else becomes `___` and is reported.
+  So does a sum that counts a document's money twice: of each document the terms must come to its net, its VAT or both, with one sign
+  (total is both), and no value stands twice. A text a person saved is not checked so.
   Each text is a list of pieces of one flat shape with a `kind`: `text`, `value` (a card field), `sum` (card sums, plus or minus, `share` or not),
-  `share_percent`, `basis` (number or date of the template's basis document), `meeting` (date or chair). A document of the item that a text
-  refers to and the question did not list is added to its documents.
-- **Facts in plain text.** `domain` looks for digits, months, number words, names in «» and after a legal form (ТОВ, ПП, ФОП, ОСББ), and
-  «без ПДВ» beside a document with ПДВ. Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A name of a
+  `share_percent`, `basis_number` and `basis_date` (of the template's basis document), `meeting_date` and `chair`. The last four need no
+  field, so that a model cannot leave one empty. A value or a term without a document takes the only one the question rests on. A document
+  of the item that a text refers to and the question did not list is added to its documents.
+- **Opening and joints** (only in a model's answer, never in a saved text), before the facts are searched. spilno writes
+  «Доповідач: » and the chair at the start of the report and cuts what the model wrote of it; `earlier_proposal` carries the report
+  without it. A currency typed after an inserted sum is dropped, since the value is printed with it («тис. грн» stays and is reported).
+  Words get a space from a value, punctuation joins it, doubled spaces, «..» and long runs of underscores shrink, a heading word with a
+  colon is cut, and Latin look-alikes inside a Cyrillic word become Cyrillic.
+- **Display.** After a value whose printed words end with a full stop (the initials of the chair or of a company), one full stop typed
+  next is not printed; an ellipsis stays. The value can change, so this is a rule of showing, for the screen and the PDF, not of the
+  fragments.
+- **Facts in plain text.** `domain` looks for digits and number symbols (½, ²), months, number words, multipliers and fractions (тис, млн, половина,
+  удвічі), names in «» and after a legal form (ТОВ, ТзОВ, ПП, ФОП, ОСББ, Товариство), and «без ПДВ», also in words, beside a document with ПДВ.
+  Each is reported with where it was found: the comment (or an answer), the template, or nowhere. A number directly beside an inserted sum
+  is always «nowhere», whoever wrote the same elsewhere, because there it changes the sum. A name of a
   person without a legal form is not recognised.
 - **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
   (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake. Readings and proposals share the
@@ -106,8 +121,23 @@ Shape:
 - A company name is inserted as written on the card, never declined, so the texts are built around the nominative.
 - Quality is known only from invented cases until the owner uses it.
 
+**Facts of the hand run**, 2026-12-27, 10 invented cases, the first instruction; all sums were right in both:
+
+| Model | Cases passed | Estimated cost | Time of an answer |
+|---|---|---|---|
+| gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
+| gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
+
+**Model** (product owner, 2026-12-27): `gemini-3.8-flash` is the default for readings and proposals, one setting for both.
+On the ten cases it passed 7 against 4, and its three misses were true remarks about numbers no card holds; it costs about
+five times more and takes longer. An installation with `GEMINI_MODEL` set keeps its own. Reading a document on it has not
+been measured.
+
 **Neutral**
-- Estimated price of one proposal, five pages and three templates, about 6,000 tokens in and 3,000 out: $0.01 on flash-lite, $0.03 on 3.8-flash at the 2027 price (prices in ADR-0021).
+- Price of one proposal, measured on the invented cases: about 2,270 tokens in; out, thinking included, about 2,740 on
+  3.8-flash and 750 on flash-lite. That is $0.012 on 3.8-flash until 2026-12-31 and about $0.024 from 2027-01-01, $0.0025 on
+  flash-lite (prices in ADR-0021). Real files with more pages cost more. The limit of 100 a day is then at most about
+  $2.40 for proposals of this size.
 
 ## Links
 

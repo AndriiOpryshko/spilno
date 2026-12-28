@@ -20,8 +20,10 @@ const (
 	PieceValue        PieceKind = "value"         // a value of a document card
 	PieceSum          PieceKind = "sum"           // card sums added or subtracted, and optionally the share
 	PieceSharePercent PieceKind = "share_percent" // the percent of the template's areas
-	PieceBasis        PieceKind = "basis"         // number or date of the template's basis document
-	PieceMeeting      PieceKind = "meeting"       // date or chair
+	PieceBasisNumber  PieceKind = "basis_number"  // of the template's basis document
+	PieceBasisDate    PieceKind = "basis_date"
+	PieceMeetingDate  PieceKind = "meeting_date"
+	PieceChair        PieceKind = "chair" // of the meeting
 )
 
 // Piece is one piece of a text as a model writes and reads it: documents are named D1, D2, never by id.
@@ -29,7 +31,7 @@ type Piece struct {
 	Kind     PieceKind   `json:"kind"`
 	Text     string      `json:"text,omitempty"`
 	Document string      `json:"document,omitempty"`
-	Field    string      `json:"field,omitempty"` // of a value, a basis or a meeting fact
+	Field    string      `json:"field,omitempty"` // of a value
 	Terms    []PieceTerm `json:"terms,omitempty"`
 	Share    bool        `json:"share,omitempty"`    // the sum is multiplied by the template's share
 	InWords  bool        `json:"in_words,omitempty"` // of a value or a sum: the sum also in words
@@ -166,11 +168,10 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		pq := ProposedQuestion{Documents: []string{}, Remarks: []Remark{}}
 		var docs []LabelledDocument // of this question
 		add := func(label string) (LabelledDocument, bool) {
-			n := slices.IndexFunc(src.Documents, func(d LabelledDocument) bool { return d.Label == label })
-			if n < 0 {
-				return LabelledDocument{}, false
+			d, ok := src.document(label)
+			if !ok {
+				return d, false
 			}
-			d := src.Documents[n]
 			if link := strings.ToLower(d.Link); !slices.Contains(pq.Documents, link) {
 				pq.Documents = append(pq.Documents, link)
 				docs = append(docs, d)
@@ -180,10 +181,24 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		for _, label := range q.Documents {
 			add(label)
 		}
+		sole := "" // the only document the question rests on
+		if len(docs) == 1 {
+			sole = docs[0].Label
+		}
 		text := func(part string, pieces []Piece) []Fragment {
 			var fragments []Fragment
 			bad := false
+			if part == PartReport {
+				pieces = withoutOpening(pieces, func(p Piece) bool {
+					_, ok := fragmentOf(onlyDocument(p, sole), used, src.document)
+					return !ok
+				})
+			}
 			for _, p := range pieces {
+				p = onlyDocument(p, sole)
+				if p.Kind == PieceText {
+					p.Text = cyrillic(clean(p.Text))
+				}
 				f, ok := fragmentOf(p, used, add)
 				if !ok {
 					f = Fragment{Text: Unknown}
@@ -194,6 +209,10 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 				}
 				fragments = append(fragments, f)
 			}
+			fragments = tidy(fragments)
+			if part == PartReport {
+				fragments = opened(fragments)
+			}
 			return fragments
 		}
 		texts := Texts{
@@ -201,7 +220,7 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		}
 		var name *string
 		if i > 0 || !src.HasName {
-			line := strings.Join(strings.Fields(clean(q.Name)), " ")
+			line := cyrillic(strings.Join(strings.Fields(clean(q.Name)), " "))
 			name = &line
 		}
 		name, _, texts, err := CheckWording(name, nil, texts, pq.Documents, nil)
@@ -231,8 +250,8 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 			subject = *name
 		}
 		for _, p := range []struct{ part, text string }{
-			{PartSubject, subject}, {PartReport, typedText(texts.Report)},
-			{PartMotion, typedText(texts.Motion)}, {PartDecision, typedText(texts.Decision)},
+			{PartSubject, subject}, {PartReport, markedText(texts.Report)},
+			{PartMotion, markedText(texts.Motion)}, {PartDecision, markedText(texts.Decision)},
 		} {
 			pq.Remarks = append(pq.Remarks, sources.remarks(p.part, p.text, vat)...)
 		}
@@ -240,11 +259,20 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 	}
 
 	for _, c := range raw.Clarifications {
-		if c = strings.TrimSpace(clean(c)); c != "" && len(out.Clarifications) < maxClarifications {
+		if c = cyrillic(strings.TrimSpace(clean(c))); c != "" && len(out.Clarifications) < maxClarifications {
 			out.Clarifications = append(out.Clarifications, cutAtWord(c, maxClarification))
 		}
 	}
 	return out, nil
+}
+
+// document is the document of the item with the label.
+func (src ProposalSource) document(label string) (LabelledDocument, bool) {
+	n := slices.IndexFunc(src.Documents, func(d LabelledDocument) bool { return d.Label == label })
+	if n < 0 {
+		return LabelledDocument{}, false
+	}
+	return src.Documents[n], true
 }
 
 // fragmentOf is the fragment a piece stands for; false when the item or the template cannot fill it.
@@ -285,7 +313,7 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 			c.Terms = append(c.Terms, ComputedTerm{Document: d.Link, Field: field, Sign: t.Sign})
 			terms = append(terms, SumTerm{d.Card.amount(AmountName(field)).Kopiyky, t.Sign})
 		}
-		if ComputeSum(terms, c.Share) == nil {
+		if !countsOnce(c.Terms) || ComputeSum(terms, c.Share) == nil {
 			return Fragment{}, false
 		}
 		if len(c.Terms) == 1 && c.Share == nil && c.Terms[0].Sign == "plus" {
@@ -298,20 +326,52 @@ func fragmentOf(p Piece, used *LabelledTemplate, document func(string) (Labelled
 		}
 		copied := *share
 		return Fragment{Share: &copied}, true
-	case PieceBasis:
-		switch {
-		case used == nil:
-		case p.Field == "number" && used.BasisNumber != nil:
+	case PieceBasisNumber:
+		if used != nil && used.BasisNumber != nil {
 			return Fragment{Text: clean(*used.BasisNumber)}, true
-		case p.Field == "date" && used.BasisDate != nil:
+		}
+	case PieceBasisDate:
+		if used != nil && used.BasisDate != nil {
 			return Fragment{Text: used.BasisDate.Format(textDate)}, true
 		}
-	case PieceMeeting:
-		if p.Field == "date" || p.Field == "chair" {
-			return Fragment{Meeting: p.Field}, true
-		}
+	case PieceMeetingDate:
+		return Fragment{Meeting: "date"}, true
+	case PieceChair:
+		return Fragment{Meeting: "chair"}, true
 	}
 	return Fragment{}, false
+}
+
+// countsOnce reports whether a sum takes each document's money once: its net, its VAT or both, with one sign, and
+// no field twice. It binds a model only; a saved text is not looked at.
+func countsOnce(terms []ComputedTerm) bool {
+	seen := map[cardRef]bool{}
+	money := map[string][2]int{} // net and VAT of a document, total is both
+	for _, t := range terms {
+		ref := cardRef{t.Document, t.Field}
+		if seen[ref] {
+			return false
+		}
+		seen[ref] = true
+		sign := 1
+		if t.Sign == "minus" {
+			sign = -1
+		}
+		m := money[t.Document]
+		if t.Field != FieldVAT {
+			m[0] += sign
+		}
+		if t.Field != FieldNet {
+			m[1] += sign
+		}
+		money[t.Document] = m
+	}
+	for _, m := range money {
+		if m == [2]int{} || m[0]*m[1] < 0 || max(m[0], -m[0], m[1], -m[1]) > 1 {
+			return false
+		}
+	}
+	return true
 }
 
 // textDate is how a date is written in a text.
@@ -343,8 +403,10 @@ func PiecesOf(fragments []Fragment, labels map[string]string) []Piece {
 		switch {
 		case f.Text != "":
 			p = Piece{Kind: PieceText, Text: f.Text}
-		case f.Meeting == "date" || f.Meeting == "chair":
-			p = Piece{Kind: PieceMeeting, Field: f.Meeting}
+		case f.Meeting == "date":
+			p = Piece{Kind: PieceMeetingDate}
+		case f.Meeting == "chair":
+			p = Piece{Kind: PieceChair}
 		case f.Share != nil:
 			p = Piece{Kind: PieceSharePercent}
 		case f.Computed != nil:

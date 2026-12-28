@@ -350,6 +350,15 @@ describe('the signed protocol (AC-18, AC-26, AC-15, AC-17, AC-41)', () => {
     expect(screen.getByText('8,00 %')).toBeInTheDocument();
   });
 
+  it('does not double the full stop after a value that ends with one', async () => {
+    const [only] = signed.agenda_items;
+    const slot = { id: 's1', kind: 'counterparty', confirmation: null, values: [{ id: 'v1', amount_kopiyky: null, date_value: null, text_value: 'ФОП Прикладенко П. П.' }] };
+    const item_ = { ...only!, slots: [slot], fragments: [{ text: 'З ' }, { slot: 's1' }, { text: '. Далі.' }] };
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (String(input).endsWith(`/registry/protocols/${protocolId}`) ? Promise.resolve(json(200, { ...signed, agenda_items: [item_] })) : fakeApi(input))));
+    open(signedPath);
+    expect(await screen.findByText('З ФОП Прикладенко П. П. Далі.')).toBeInTheDocument();
+  });
+
   it('links the signed scan, the print copy and a cited document through the generated download URL', async () => {
     open(signedPath);
     await screen.findByRole('heading', { level: 1, name: /14/ });

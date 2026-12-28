@@ -38,7 +38,8 @@ const fromItem = (item: AgendaItem): Values => ({
 });
 const all = (v: Texts) => texts.flatMap(({ name }) => v[name]);
 const same = (a: Values, b: Values) => JSON.stringify(a) === JSON.stringify(b);
-// `proposalId`: the proposal the texts were taken from; `before`: what to give back until something else is typed.
+// `proposalId`: the proposal the texts were taken from; `before`: what the form held before the first replace, to give
+// back until something else is typed.
 type Draft = { at: string; base: Values; values: Values; proposalId?: string; before?: { draft: Draft | undefined } };
 const noReply: Reply = { answers: {}, change: '' };
 
@@ -75,6 +76,12 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   const proposing = useProposing(associationId, protocol, item, editable);
   // Still offered, and its texts are in the form.
   const taken = dirty && !!item.proposal && draft.proposalId === item.proposal.id && all(values).length > 0;
+  // Unless nothing was unsaved then and the form follows the server already.
+  const before = draft?.before && (dirty || draft.before.draft) ? draft.before : undefined;
+  // What was typed for the model and has no field: no proposal, or one that does not ask that question.
+  const asks = item.proposal?.clarifications ?? [];
+  const unasked = Object.entries(reply.answers).filter(([question, answer]) => answer.trim() && !asks.includes(question));
+  const wish = item.proposal ? '' : reply.change.trim();
 
   useEffect(() => {
     onUnsaved(item.id, unsaved ? { item, number } : undefined);
@@ -110,7 +117,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
         fragments: question.fragments,
       },
       proposalId: item.proposal!.id,
-      before: { draft: dirty ? draft : undefined },
+      before: draft?.before ?? { draft: dirty ? draft : undefined },
     });
   };
   const send = () =>
@@ -217,7 +224,12 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
                 remove.mutate(
                   { associationId, protocolId: protocol.id, agendaItemId: item.id, params: { protocol_revision: protocol.revision } },
                   // The person's own delete: what was typed here goes with the item, not kept as «deleted elsewhere».
-                  { onSuccess: () => setDraft(undefined) },
+                  {
+                    onSuccess: () => {
+                      setDraft(undefined);
+                      setReply(noReply);
+                    },
+                  },
                 )
               }
               onClose={remove.reset}
@@ -279,6 +291,40 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
                 onChange={(next) => change({ [name]: next })}
               />
             ))}
+            {before && (
+              <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => setDraft(before.draft)}>
+                {t.proposal.undo}
+              </Button>
+            )}
+            {(unasked.length > 0 || wish) && (
+              <div className="space-y-2">
+                <div role="group" aria-label={t.proposal.typed} className="space-y-1 rounded-lg border p-3">
+                  <p className="text-sm font-medium">{t.proposal.typed}</p>
+                  {unasked.map(([question, answer]) => (
+                    <p key={question} className="text-sm break-words whitespace-pre-wrap">
+                      {question}: {answer}
+                    </p>
+                  ))}
+                  {wish && (
+                    <p className="text-sm break-words whitespace-pre-wrap">
+                      {t.proposal.change}: {wish}
+                    </p>
+                  )}
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    setReply((r) => ({
+                      answers: Object.fromEntries(Object.entries(r.answers).filter(([question]) => asks.includes(question))),
+                      change: item.proposal ? r.change : '',
+                    }))
+                  }
+                >
+                  {t.lost.dismiss}
+                </Button>
+              </div>
+            )}
             {item.proposal && (
               <Proposal
                 key={item.proposal.id}
@@ -297,7 +343,6 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
                 saving={save.isPending}
                 taken={taken}
                 onTake={take}
-                onUndo={draft?.before && (() => setDraft(draft.before!.draft))}
               />
             )}
           </>

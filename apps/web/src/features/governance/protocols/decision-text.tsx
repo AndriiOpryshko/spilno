@@ -13,7 +13,7 @@ import { documentTitle } from '../documents/shared';
 import { ComputedSum } from './computed-sum';
 import { amountInWords, computedSum, documentsOf, percentText } from './computed';
 import { SumDialog } from './sum-dialog';
-import { editText, labelOf, outsideToken, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
+import { editText, labelOf, outsideToken, shownWords, splitTypedAmounts, tokenFor, toFragments, toText, type Tokens, type ValueFragment } from './tokens';
 
 const t = uk.protocolPage;
 
@@ -80,10 +80,11 @@ type Shared = { associationId: string; item: AgendaItem; protocol: Protocol };
 // The text read-only, with real values; a computed sum still says how it was calculated.
 export function RenderedText({ value, associationId, item, protocol }: Shared & { value: TextFragment[] }) {
   if (value.length === 0) return <p className="text-sm text-muted-foreground">{t.noText}</p>;
+  const shown = shownWords(value, (f) => fragmentText(f, item, protocol));
   return (
     <p className="text-sm leading-6 break-words whitespace-pre-wrap">
       {value.map((f, i) => {
-        const words = fragmentText(f, item, protocol);
+        const words = shown[i]!;
         if (!('computed' in f)) return <Fragment key={i}>{words}</Fragment>;
         return (
           <span key={i}>
@@ -155,11 +156,12 @@ export function Shown({
   onSum,
   highlight = [],
 }: Shared & { value: TextFragment[]; onSum?: (itemDocumentId: string) => void; highlight?: string[] }) {
+  const shown = shownWords(value, (f) => fragmentText(f, item, protocol));
   return (
     <p className="text-sm leading-7 break-words whitespace-pre-wrap">
       {value.map((f, i) => {
         if ('text' in f) {
-          return splitTypedAmounts(f.text).map((piece, n) =>
+          return splitTypedAmounts(shown[i]!).map((piece, n) =>
             piece.typed ? (
               <mark key={`${i}-${n}`} className="bg-warning-subtle text-foreground underline decoration-wavy">
                 {piece.text}
@@ -169,7 +171,7 @@ export function Shown({
             ),
           );
         }
-        const words = fragmentText(f, item, protocol);
+        const words = shown[i]!;
         const unconfirmed = words !== t.missingValue && isUnconfirmed(f, item);
         if ('computed' in f) {
           return (

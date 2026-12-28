@@ -61,7 +61,7 @@ func TestInWordsOfAModel(t *testing.T) {
 		{Kind: PieceSum, Terms: []PieceTerm{{"D1", "total", "plus"}}, InWords: true},
 		{Kind: PieceSum, Terms: []PieceTerm{{"D1", "total", "plus"}, {"D1", "net", "minus"}}, InWords: true},
 		{Kind: PieceText, Text: " дванадцять тисяч гривень", InWords: true},
-		{Kind: PieceMeeting, Field: "date", InWords: true},
+		{Kind: PieceMeetingDate, InWords: true},
 	}}}}, ProposalSource{Documents: docs})
 	if err != nil {
 		t.Fatal(err)
@@ -69,6 +69,9 @@ func TestInWordsOfAModel(t *testing.T) {
 	q := got.Questions[0]
 	var flags []bool
 	for _, f := range q.Texts.Decision {
+		if f.Text == " " {
+			continue // put between two values by spilno
+		}
 		flags = append(flags, f.InWords)
 	}
 	if !slices.Equal(flags, []bool{true, false, true, true, false, false}) {
@@ -80,6 +83,9 @@ func TestInWordsOfAModel(t *testing.T) {
 	}
 	var back []bool
 	for _, p := range PiecesOf(q.Texts.Decision, map[string]string{link: "D1"}) {
+		if p.Text == " " {
+			continue
+		}
 		back = append(back, p.InWords)
 	}
 	if !slices.Equal(back, flags) {

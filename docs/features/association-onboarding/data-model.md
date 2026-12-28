@@ -233,7 +233,7 @@ The account the files are moving to, beside the working connection ([repo ADR 00
 | `google_account_email`, `refresh_token_ciphertext`, `refresh_token_nonce`, `encryption_key_id`, `scopes`, `drive_root_folder_id`, `authorized_by_account_id` | as in `google_connections` (`00011`) | | AC-60 | the new account's consent |
 | `state` | `VARCHAR(16)` | NOT NULL | AC-60..AC-66 | `proposed` / `running` / `attention`; transitions in Go |
 | `problem` | `VARCHAR(32)` | NULL | AC-64, AC-68 | `source_access_lost` / `target_access_lost` / `target_full` / `storage_unavailable` |
-| `started_by_account_id` | `UUID` | NULL, FK → `accounts(id)` | AC-70 | author of the automatic finish |
+| `started_by_account_id` | `UUID` | NULL, FK → `accounts(id)` | AC-70 | author of the switch: who started the move, or who finished it without the unreadable files; a check again keeps it |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
 
 Deleted by the switch and by a cancel, the token with it.
@@ -249,14 +249,15 @@ by a reconnect of the same account.
 | `association_id` | `UUID` | NOT NULL | rules | RLS, `FORCE`; indexed |
 | `drive_file_id` | `VARCHAR(128)` | NULL | AC-64 | id reserved in the new account, stored before the upload |
 | `drive_revision_id` | `VARCHAR(128)` | NULL | AC-65 | set = copied and checked |
-| `problem` | `VARCHAR(16)` | NULL | AC-66 | `missing` / `changed` |
-| `left_in_account_email` | `VARCHAR(320)` | NULL | AC-66 | set at the switch: the account the file stayed in; such a row is permanent |
+| `problem` | `VARCHAR(16)` | NULL | AC-66 | `missing` / `changed` / `refused` |
+| `left_in_account_email` | `VARCHAR(320)` | NULL | AC-66 | set by a completion: the account the file stays in; permanent once the switch is done |
 | `created_at` | `TIMESTAMPTZ` | NOT NULL, `now()` | rules | |
 
-The switch deletes the rows of the copied files, sets `left_in_account_email` on those of the accepted unreadable
-files, and deletes the rows left in the account it switches to. A row with `left_in_account_email` survives a start, a
-check again and a cancel; its file is not counted, not copied and does not block a later move. These rows are
-`StorageConnection.left_files`.
+A completion sets `left_in_account_email` to the connected account on the accepted unreadable files; the switch follows
+another check of the copies, deletes the rows of the copied files and those left in the account it switches to. Rows
+left in the currently connected account exist only between a completion and the switch: a cancel and a check again drop
+them, and they are not listed yet. A row left in another account survives a start, a check again and a cancel; its file
+is not counted, not copied and does not block a later move. These rows are `StorageConnection.left_files`.
 
 `cases.drive_folder_id` and `protocols.drive_folder_id` are written by no code and are not touched by a move.
 
@@ -409,7 +410,7 @@ Row-level security with the own-entry clause (ADR-0003). `idx_board_member_revis
 | look for a running move | identity | the runner | the association ids, then the query above for each | `uq_storage_moves_association_id` |
 | the files still to copy, their totals and problems | governance | AC-63, AC-66 | `files` of the association `LEFT JOIN file_moves ON file_id` | `idx_files_association_id`, PK of `file_moves` |
 | reserve an id, record a copy or a problem, clear rows | governance | AC-61, AC-64, AC-66 | by `file_id`, or `association_id = $1` | PK, `idx_file_moves_association_id` |
-| mark the left files, forget those left in the new account | governance | AC-66 | `UPDATE` by `file_id = ANY(accepted)`; `DELETE` by `lower(left_in_account_email)`, in the switch transaction | `idx_file_moves_association_id` |
+| mark the left files (completion), forget those left in the new account (switch) | governance | AC-66 | `UPDATE` by `file_id = ANY(files)`; `DELETE` by `lower(left_in_account_email)` | `idx_file_moves_association_id` |
 | the files left behind | governance | AC-66 | `file_moves` with `left_in_account_email`, joined to `files` and `case_documents` | `idx_file_moves_association_id` |
 | swap the ids of `files` to the copies, drop their rows | governance | AC-65 | `UPDATE files … FROM file_moves`, then `DELETE` of the copied rows, in the switch transaction | PK, `idx_file_moves_association_id` |
 | set the account left | identity | AC-65 | `association_id = $1` | `uq_google_connections_association_id` |

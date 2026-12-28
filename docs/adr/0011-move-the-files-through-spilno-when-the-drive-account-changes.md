@@ -69,13 +69,18 @@ Documentation read 2026-12-28.
 ### Files that cannot be moved
 
 A file the old account no longer has is `missing`; one whose bytes differ from our record is `changed`, and the new copy
-of it is removed. A file in the old account's trash is still there: it is copied like any other. The move copies everything else and stops in `attention` with the list. The person may check again
-(only those files are retried), cancel, or finish without exactly the listed files.
+of it is removed; one Drive does not let be downloaded is `refused`. A file in the old account's trash is still there: it is copied like any other. The move copies everything else and stops in `attention` with the list. The person may check again
+(only those files are retried), cancel, or finish without exactly the listed files, naming the new account.
+
+A finish does not switch inside the request, since the copies were checked long ago: it records the accepted files as
+left in the connected account and returns the move to `running`. The copies are checked again (a lost one is copied
+again), then the switch follows; new problems wait for a person again.
 
 ### Files left behind
 
 A left file is never forgotten. Its `file_moves` row keeps `left_in_account_email`, the account it stayed in, and is
-permanent: a start, a check again and a cancel leave it. The file takes no part in later moves (not counted, not copied,
+permanent once the switch is done: a start, a check again and a cancel leave it. Rows left in the currently connected
+account exist only between a completion and the switch; a cancel and a check again drop them. The file takes no part in later moves (not counted, not copied,
 it blocks nothing), and `StorageConnection.left_files` lists it with its account. A move back **into** that account
 deletes the row: the file's old id is right again, and a download checks sha256 anyway. So the folder `spilno` of an old
 account may be removed by hand only when no listed file names that account.
@@ -115,7 +120,9 @@ PDF left unreferenced by a killed process, ADR-0024, is one).
 
 - Good: the account can be changed at any time, and the old account stays a full copy.
 - Good: nothing changes for the person until every file is checked; a cancel returns to where it started.
-- Bad: one API process. A second one would copy a file twice into the same reserved id, which is harmless.
+- Bad: one API process is assumed. Two at once could leave a spare copy in the new account.
+- Bad: a copy that a person edited or trashed in the new account is copied again, and theirs is left alone.
+- Bad: a cancel does not name the move, so a late cancel may stop a newer one; only the copying time is lost.
 - Bad: one file at a time in the process: a large library takes long, and a healthy move runs to its end before the
   next association's starts. A stuck one does not hold the others: each association has its own backoff.
 - Bad: a goroutine, not a job: no queue, no retry history, no metric of its own.

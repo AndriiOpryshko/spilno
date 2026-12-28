@@ -519,7 +519,7 @@ Traceability and deviations:
 ### AC-61 (US-13) — happy path (start)
 **Given** a proposed move
 **When** the person confirms it, naming the new account's address
-**Then** the move starts; a start of a move already running changes nothing. If the proposal now holds another account than the one named, the system refuses (`identity.storage_move_changed`) and starts nothing
+**Then** the move starts; a start of a move already running changes nothing. If the proposal now holds another account than the one named, the system refuses (`identity.storage_move_changed`) and starts nothing. The start of a proposal checks the personal account again (AC-28b): an account that is by now a member's sign-in address is refused (`identity.storage_account_personal`)
 
 ### AC-62 (US-13) — domain invariant (files are read-only during the move)
 **Given** a running move, or one that waits for a decision (AC-66)
@@ -544,7 +544,7 @@ Traceability and deviations:
 ### AC-66 (US-13) — domain invariant (missing or changed files)
 **Given** a move in which some files are gone from the old account or their bytes differ from the record
 **When** every other file is copied
-**Then** the move waits and lists those files by name with the reason («немає в старому акаунті» / «змінено»); the person checks again («Перевірити ще раз», only those files are read again), finishes without them («Завершити без цих файлів», naming exactly the listed files; if the list has changed the system refuses with `identity.storage_move_changed`) or cancels. After a finish without them the screen lists what was left behind, each with its reason and the account it stayed in. The list is permanent: a later start, check or cancel does not clear it, those files take no part in later moves, and a file leaves the list only when the files move back into its account
+**Then** the move waits and lists those files by name with the reason («немає в старому акаунті» / «змінено» / «Google не віддає файл», when Drive does not let the file be downloaded); the person checks again («Перевірити ще раз», only those files are read again), finishes without them («Завершити без цих файлів», naming the new account and exactly the listed files; if either has changed the system refuses with `identity.storage_move_changed`) or cancels. A finish does not switch at once: the move runs again, the copies are checked, a lost one is copied again, then the switch (AC-65); a file that cannot be read by then brings the move back to waiting with only the new ones. After the switch of a finish without them the screen lists what was left behind, each with its reason and the account it stayed in. The list is permanent: a later start, check or cancel does not clear it, those files take no part in later moves, and a file leaves the list only when the files move back into its account
 
 ### AC-67 (US-13) — happy path (cancel)
 **Given** a proposed move, a running one or one that waits for a decision
@@ -554,17 +554,17 @@ Traceability and deviations:
 ### AC-68 (US-13) — domain invariant (lost access, full new Drive)
 **Given** a running move
 **When** access to the old or to the new account is lost, or the new Drive is full
-**Then** the screen says which, the move keeps its copies and keeps trying by itself; a consent with the old account reconnects it, a consent with the new account replaces the move's token, and either makes the move try at once (a reconnect of the new account is not recorded in the history); a consent with a third account is refused (`identity.storage_move_running`). A full Drive goes on once there is space
+**Then** the screen says which, the move keeps its copies and keeps trying by itself (a root folder of the new account that is gone or in the trash counts as lost access to it, and a reconnect makes a new folder); a consent with the old account reconnects it, a consent with the new account replaces the move's token, and either makes the move try at once (a reconnect of the new account is not recorded in the history); a consent with a third account is refused (`identity.storage_move_running`). A full Drive goes on once there is space
 
 ### AC-69 (US-13) — authorization
 **Given** a storage with or without a move
 **When** a person starts, cancels or finishes a move
-**Then** the rights are those of connecting the storage: a current член правління and the адміністратор off the board may; the ревізор sees the move and changes nothing (`identity.board_only`); a вимкнене ОСББ refuses, and its running move pauses until it is enabled; without a move each of the three actions answers `identity.storage_move_not_found`
+**Then** the rights are those of connecting the storage: a current член правління and the адміністратор off the board may; the ревізор sees the move and changes nothing (`identity.board_only`); a вимкнене ОСББ refuses, its running move pauses until it is enabled and is never switched while disabled; without a move each of the three actions answers `identity.storage_move_not_found`
 
 ### AC-70 (US-12, US-13) — traceability (history)
 **Given** a move
 **When** it is started, cancelled or finished
-**Then** «Історія» says who and when: the start and the cancel with the new account, the finish with the old and the new account and, when files were left behind, their number. The author of an automatic finish is whoever started the move; a proposal is not recorded, nor a reconnect of the new account during a move (AC-52, AC-54)
+**Then** «Історія» says who and when: the start and the cancel with the new account, the finish with the old and the new account and, when files were left behind, their number. The switch is recorded under whoever started the move, or whoever finished it without the unreadable files; a check again does not change the author; a proposal is not recorded, nor a reconnect of the new account during a move (AC-52, AC-54)
 
 ### AC-71 (US-13) — domain invariant (an upload racing with a change)
 **Given** an upload, or a protocol's PDF, whose bytes are on their way to Drive

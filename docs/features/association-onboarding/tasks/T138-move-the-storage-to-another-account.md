@@ -36,6 +36,9 @@ An account chosen at the start, often a personal one, could not be left once it 
 - Files left behind are kept for good (`file_moves.left_in_account_email`); the backoff is per association; a consent
   with the connected account drops a proposal.
 - History of the start, cancel and finish.
+- After the review: a finish without the unreadable files checks the copies again before the switch and names the account;
+  the start refuses a personal account; reason `refused`; a trashed new root is lost access; a disabled association is
+  never switched.
 
 - Protocol PDFs (board-protocol US-18) move like every other file; every action that makes one holds the storage and is
   refused during a move.

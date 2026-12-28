@@ -657,6 +657,11 @@ sequenceDiagram
     alt some files cannot be read
         I->>D: state attention
         M->>W: check again, finish without them, or cancel
+        opt finish without them
+            W->>I: complete, naming the new address and the listed files
+            I->>D: mark those files left in the connected account, state running
+            Note over G,N: the loop again, then the check and the switch, new problems wait for a person
+        end
     else all copied
         G->>N: check every copy
         I->>D: one transaction, lock, swap the file ids, replace the connection, delete the move, record the history

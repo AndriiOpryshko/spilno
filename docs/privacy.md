@@ -92,7 +92,8 @@ Nobody except Google, whose services keep the files, sign you in and, when you a
 ## How to stop it
 
 Remove spilno's access at <https://myaccount.google.com/connections> (after a change of account, for each of the two):
-it can no longer reach your Drive. The files stay
+it can no longer reach your Drive. After a move is cancelled too, spilno deletes its token for the new account, but the
+access must be removed there by hand. The files stay
 on your Drive, and you can delete them there. To delete the data in the database, ask the admin of your installation: the data
 is on their server. Questions about the program itself go to <https://github.com/AndriiOpryshko/spilno/issues>, without
 personal details.

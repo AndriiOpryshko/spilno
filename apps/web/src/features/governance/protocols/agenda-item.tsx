@@ -39,8 +39,8 @@ const fromItem = (item: AgendaItem): Values => ({
 const all = (v: Texts) => texts.flatMap(({ name }) => v[name]);
 const same = (a: Values, b: Values) => JSON.stringify(a) === JSON.stringify(b);
 // `proposalId`: the proposal the texts were taken from; `before`: what the form held before the first replace, to give
-// back until something else is typed.
-type Draft = { at: string; base: Values; values: Values; proposalId?: string; before?: { draft: Draft | undefined } };
+// back until one of the three texts is typed, and `subject`, the name a replace filled.
+type Draft = { at: string; base: Values; values: Values; proposalId?: string; before?: { draft: Draft | undefined; subject?: string } };
 const noReply: Reply = { answers: {}, change: '' };
 
 interface ItemProps {
@@ -72,12 +72,15 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
   // What was typed beside the proposal, to have it redone.
   const [reply, setReply] = useState(noReply);
   const replied = [reply.change, ...Object.values(reply.answers)].filter((x) => x.trim());
-  const unsaved = dirty || replied.length > 0;
+  const unsaved = dirty || replied.length > 0 || !!draft?.before?.draft;
   const proposing = useProposing(associationId, protocol, item, editable);
   // Still offered, and its texts are in the form.
   const taken = dirty && !!item.proposal && draft.proposalId === item.proposal.id && all(values).length > 0;
   // Unless nothing was unsaved then and the form follows the server already.
   const before = draft?.before && (dirty || draft.before.draft) ? draft.before : undefined;
+  // The person's own unsaved texts that a replace took out of the form.
+  const own = draft?.before?.draft;
+  const replaced = own && texts.some(({ name }) => JSON.stringify(own.values[name]) !== JSON.stringify(own.base[name])) ? own.values : undefined;
   // What was typed for the model and has no field: no proposal, or one that does not ask that question.
   const asks = item.proposal?.clarifications ?? [];
   const unasked = Object.entries(reply.answers).filter(([question, answer]) => answer.trim() && !asks.includes(question));
@@ -90,8 +93,11 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
 
   const change = (patch: Partial<Values>) =>
     setDraft((d) => {
-      const from = d && !same(d.values, d.base) ? d : { at: item.wording_revised_at, base: fromItem(item), values: fromItem(item) };
-      return { ...from, before: undefined, values: { ...from.values, ...patch } };
+      const fresh = { at: item.wording_revised_at, base: fromItem(item), values: fromItem(item), before: d?.before?.draft ? d.before : undefined };
+      const from = d && !same(d.values, d.base) ? d : fresh;
+      // The name and «Ваш опис» are not what a replace changes: typing them keeps the way back.
+      const retyped = texts.some(({ name }) => name in patch);
+      return { ...from, before: retyped ? undefined : from.before, values: { ...from.values, ...patch } };
     });
   // «Створити пункти» replaced the wording: what was typed stays, unsaved, on top of the new one.
   const rebase = (applied: Protocol) => {
@@ -117,8 +123,20 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
         fragments: question.fragments,
       },
       proposalId: item.proposal!.id,
-      before: draft?.before ?? { draft: dirty ? draft : undefined },
+      before: {
+        draft: draft?.before ? draft.before.draft : dirty ? draft : undefined,
+        subject: !values.subject && question.subject ? question.subject : draft?.before?.subject,
+      },
     });
+  };
+  // Gives back the three texts, and the name a replace filled; what was typed elsewhere since stays.
+  const undo = () => {
+    const { draft: old, subject } = draft!.before!;
+    const from = old ?? { at: draft!.at, base: fromItem(item), values: fromItem(item) };
+    const held = old?.values ?? draft!.base;
+    const since = (key: 'subject' | 'description') =>
+      values[key] === held[key] || (key === 'subject' && values.subject === subject) ? from.values[key] : values[key];
+    setDraft({ ...from, values: { ...from.values, subject: since('subject'), description: since('description') } });
   };
   const send = () =>
     save.mutate(
@@ -179,6 +197,12 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
           </p>
         )}
       </div>
+      {replaced && (
+        <div role="group" aria-label={t.proposal.replacedText} className="space-y-2 rounded-lg border p-3">
+          <p className="text-sm font-medium">{t.proposal.replacedText}</p>
+          <ItemTexts associationId={associationId} texts={replaced} item={item} protocol={protocol} headed />
+        </div>
+      )}
       <Button
         type="button"
         variant="outline"
@@ -292,7 +316,7 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
               />
             ))}
             {before && (
-              <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={() => setDraft(before.draft)}>
+              <Button type="button" size="sm" variant="outline" disabled={save.isPending} onClick={undo}>
                 {t.proposal.undo}
               </Button>
             )}

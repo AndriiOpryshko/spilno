@@ -220,6 +220,9 @@ func (h *Handler) ReadDocument(ctx context.Context, req gen.ReadDocumentRequestO
 		case domain.CodeReadingUnavailable:
 			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
 				"Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше")), nil
+		case domain.CodeReadingTimeout:
+			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
+				"Модель не встигла прочитати документ. Спробуйте ще раз або заповніть картку вручну")), nil
 		case domain.CodeReadingRefused:
 			return gen.ReadDocument503ApplicationProblemPlusJSONResponse(problem(http.StatusServiceUnavailable,
 				"Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну")), nil

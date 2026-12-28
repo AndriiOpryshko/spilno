@@ -63,16 +63,15 @@ func ParseTexts(report, motion, decision json.RawMessage) (out Texts, err error)
 
 // isSum reports whether the fragment is money: a sum of cards or one of their sums.
 func (f Fragment) isSum() bool {
-	return f.Computed != nil || f.Document != "" && (f.Field == FieldNet || f.Field == FieldVAT || f.Field == FieldTotal)
+	return f.Computed != nil || f.Document != "" && f.Field.isSum()
 }
+
+// isSum reports whether a card value of the field is money.
+func (f TextField) isSum() bool { return f == FieldNet || f == FieldVAT || f == FieldTotal }
 
 // isValue reports whether spilno puts something in the fragment's place.
 func (f Fragment) isValue() bool {
 	return f.Slot != "" || f.Meeting != "" || f.Document != "" || f.Computed != nil || f.Share != nil
-}
-
-func isSum(field TextField) bool {
-	return field == FieldNet || field == FieldVAT || field == FieldTotal
 }
 
 type cardRef struct {
@@ -205,7 +204,7 @@ func (f Fragment) broken(links, slots []string) string {
 		return "names no document of this item"
 	case f.Document != "" && !slices.Contains([]TextField{FieldNet, FieldVAT, FieldTotal, FieldNumber, FieldDate, FieldCounterparty, FieldCounterpartyCode}, f.Field):
 		return "names no field of a document card"
-	case f.InWords && f.Computed == nil && (f.Document == "" || !isSum(f.Field)):
+	case f.InWords && f.Computed == nil && (f.Document == "" || !f.Field.isSum()):
 		return "only a sum can be in words"
 	case f.Computed != nil:
 		return f.Computed.broken(func(link string) bool { return has(links, link) })

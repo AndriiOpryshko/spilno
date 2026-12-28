@@ -71,18 +71,30 @@ function Question({ question, named, ...shared }: Shared & { question: ProposedQ
 
 // Every document of the item with its sum and whether the proposal uses it (AC-88).
 function Documents({ item, questions }: { item: AgendaItem; questions: ProposedQuestion[] }) {
-  const used = questions.flatMap((q) => [...q.report_fragments, ...q.motion_fragments, ...q.fragments]).flatMap(documentsOf);
+  const fragments = questions.flatMap((q) => [...q.report_fragments, ...q.motion_fragments, ...q.fragments]);
+  const used = fragments.flatMap(documentsOf);
   return (
     <div className="space-y-1">
       <p className="text-sm font-medium">{t.documents}</p>
       <ul aria-label={t.documentsIn} className="space-y-1 text-[13px]">
         {item.documents.map((d) => {
-          const kopiyky = d.document.card.total.amount_kopiyky;
+          const { card } = d.document;
+          const money = (kopiyky: number | null) => (kopiyky === null ? page.missingSum : formatUah(kopiyky / 100));
+          // The sums of this document in the texts, computed ones included: «без ПДВ» for the total must be seen.
+          const fields = fragments.flatMap((f) =>
+            'document' in f && f.document === d.id ? [f.field] : 'computed' in f ? f.computed.terms.flatMap((x) => (x.document === d.id ? [x.field] : [])) : [],
+          );
+          const sums = (['net', 'vat', 'total'] as const).filter((field) => fields.includes(field));
+          const status = sums.some((field) => field !== 'total')
+            ? t.inText(sums.map((field) => `${uk.documents.amount[field]} ${money(card[field].amount_kopiyky)}`).join(', '))
+            : used.includes(d.id)
+              ? t.used
+              : t.unused;
           // In no question of a split: the document stays with the first, which is this item.
           const stays = questions.length > 1 && !questions.some((q) => q.item_document_ids.includes(d.id));
           return (
             <li key={d.id} className="break-words">
-              {documentTitle(d.document)} · {page.total(kopiyky === null ? page.missingSum : formatUah(kopiyky / 100))} · {used.includes(d.id) ? t.used : t.unused}
+              {documentTitle(d.document)} · {page.total(money(card.total.amount_kopiyky))} · {status}
               {stays && ` · ${t.staysHere}`}
             </li>
           );
@@ -128,7 +140,6 @@ export function Proposal({
   const { apply, reject, pending, propose, templates } = proposing;
   const { questions, clarifications } = proposal;
   const several = questions.length > 1;
-  const open = !taken || shown;
   const shared = { associationId, protocol, item };
   const template = templates?.find((x) => x.id === proposal.template_id);
 
@@ -138,6 +149,8 @@ export function Proposal({
   });
   const change = reply.change.trim();
   const typed = answers.length > 0 || !!change;
+  // What is typed here stays in sight: the block does not close over it.
+  const open = !taken || shown || typed;
   const why = proposing.why(description) ?? (typed ? undefined : t.refineEmpty);
   const whyNotApply = textsTyped ? t.applyDirty : typed ? t.applyAnswers : undefined;
   // Used up with this proposal; an answer to an earlier one's question stays to be copied.
@@ -164,9 +177,11 @@ export function Proposal({
           <p role="status" className="text-[13px]">
             {t.taken}
           </p>
-          <Button type="button" size="sm" variant="ghost" aria-expanded={shown} onClick={() => setShown(!shown)}>
-            {shown ? t.hide : t.show}
-          </Button>
+          {!typed && (
+            <Button type="button" size="sm" variant="ghost" aria-expanded={shown} onClick={() => setShown(!shown)}>
+              {shown ? t.hide : t.show}
+            </Button>
+          )}
         </div>
       )}
       {open && (
@@ -213,7 +228,15 @@ export function Proposal({
                 {whyNotApply && <InfoHint id={`${id}-apply`}>{whyNotApply}</InfoHint>}
               </span>
             ) : (
-              <Button type="button" disabled={saving} onClick={onTake}>
+              <Button
+                type="button"
+                disabled={saving}
+                onClick={() => {
+                  // Open over what is typed: it stays open when that is cleared.
+                  if (typed) setShown(true);
+                  onTake();
+                }}
+              >
                 {empty ? t.take : t.replace}
               </Button>
             )}

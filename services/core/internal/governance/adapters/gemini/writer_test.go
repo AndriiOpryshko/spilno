@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -49,17 +50,12 @@ func TestWriteRequestHoldsOnlyWhatIsAllowed(t *testing.T) {
 	if got.InputTokens != 6000 || got.OutputTokens != 350 || r.Model() != testModel {
 		t.Errorf("tokens %d/%d", got.InputTokens, got.OutputTokens)
 	}
-	for _, kind := range []domain.PieceKind{domain.PieceBasisNumber, domain.PieceBasisDate, domain.PieceMeetingDate, domain.PieceChair} {
-		if !strings.Contains(p.calls()[0].body, `"`+string(kind)+`"`) {
-			t.Errorf("the schema lacks %s", kind)
-		}
-	}
 	want := domain.RawAnswer{
 		Clarifications: []string{"Хто платить?"},
 		Questions: []domain.RawQuestion{{
 			Documents: []string{"D1"}, Name: "Оплата заміни насоса",
 			Report:   []domain.Piece{{Kind: domain.PieceText, Text: "Доповідач: "}, {Kind: domain.PieceChair}},
-			Motion:   []domain.Piece{{Kind: domain.PieceSum, Terms: []domain.PieceTerm{{Document: "D1", Field: "total", Sign: "plus"}}}},
+			Motion:   []domain.Piece{{Kind: domain.PieceValue, Document: "D1", Field: "total"}},
 			Decision: []domain.Piece{{Kind: domain.PieceText, Text: "Оплатити рахунок № "}, {Kind: domain.PieceValue, Document: "D1", Field: "number"}},
 		}},
 	}
@@ -82,6 +78,14 @@ func TestWriteRequestHoldsOnlyWhatIsAllowed(t *testing.T) {
 	}
 	if string(b.GenerationConfig["maxOutputTokens"]) != "32768" || string(b.GenerationConfig["responseMimeType"]) != `"application/json"` {
 		t.Errorf("generationConfig = %s", b.GenerationConfig["maxOutputTokens"])
+	}
+	var thinking struct{ ThinkingLevel string }
+	if err := json.Unmarshal(b.GenerationConfig["thinkingConfig"], &thinking); err != nil || thinking.ThinkingLevel != "LOW" {
+		t.Errorf("thinkingConfig = %s", b.GenerationConfig["thinkingConfig"])
+	}
+	// The texts are strings: a schema of pieces could not require the fields of each kind.
+	if strings.Contains(string(b.GenerationConfig["responseJsonSchema"]), `"enum"`) || strings.Contains(string(b.GenerationConfig["responseJsonSchema"]), `"kind"`) {
+		t.Errorf("schema = %s", b.GenerationConfig["responseJsonSchema"])
 	}
 	parts := b.Contents[0].Parts
 	if len(b.Contents) != 1 || len(parts) != 5 {
@@ -139,7 +143,7 @@ func TestWriteFailures(t *testing.T) {
 		"blocked":      {candidate(t, marker, "SAFETY"), ports.ReadBlocked, 1, 500},
 		"cut":          {candidate(t, `{"questions":[`, "MAX_TOKENS"), ports.ReadMalformed, 1, 500},
 		"not JSON":     {candidate(t, marker, "STOP"), ports.ReadMalformed, 1, 500},
-		"wrong shapes": {candidate(t, `{"questions":[{"report":"`+marker+`"}]}`, "STOP"), ports.ReadMalformed, 1, 500},
+		"wrong shapes": {candidate(t, `{"questions":[{"report":[{"kind":"text","text":"`+marker+`"}]}]}`, "STOP"), ports.ReadMalformed, 1, 500},
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newProvider(t, tc.reply)
@@ -156,17 +160,36 @@ func TestWriteFailures(t *testing.T) {
 }
 
 // The model may only set the flag of a sum in words (AC-105).
-func TestWriterSchemaAndInstructionHaveInWords(t *testing.T) {
-	schema, err := json.Marshal(writerSchema())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(schema), `"in_words":{"description":`) || !strings.Contains(string(schema), `"type":"boolean"`) {
-		t.Errorf("schema = %s", schema)
-	}
-	for _, rule := range []string{`"in_words":true`, "Never write a sum in words yourself"} {
+func TestWriterInstructionHasInWords(t *testing.T) {
+	for _, rule := range []string{`{D1.total in_words}`, `{D1.total + D2.total in_words}`, `{share(D1.total) in_words}`,
+		"asks for the sum in words", "Never write a sum in words yourself"} {
 		if !strings.Contains(writerInstruction, rule) {
 			t.Errorf("the instruction does not say %q", rule)
 		}
+	}
+}
+
+// «in_words» of a recorded answer reaches the fragments of the proposal.
+func TestInWordsOfARecordedAnswerReachesTheFragment(t *testing.T) {
+	p := newProvider(t, recorded(t, "proposal_in_words.json"))
+	got, err := newReader(t, p.URL).Write(context.Background(), writeRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := int64(120000)
+	proposal, err := domain.CheckAnswer(got.Answer, domain.ProposalSource{Documents: []domain.LabelledDocument{{
+		Label: "D1", Link: "0192f6a0-0000-7000-8000-00000000000a", Card: domain.DocumentCard{Total: domain.Amount{Kopiyky: &total}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var flags []bool
+	for _, f := range proposal.Questions[0].Texts.Decision {
+		if f.Document != "" || f.Computed != nil {
+			flags = append(flags, f.InWords)
+		}
+	}
+	if !slices.Equal(flags, []bool{true, false}) || len(proposal.Questions[0].Remarks) != 0 {
+		t.Errorf("flags = %v, remarks = %+v", flags, proposal.Questions[0].Remarks)
 	}
 }

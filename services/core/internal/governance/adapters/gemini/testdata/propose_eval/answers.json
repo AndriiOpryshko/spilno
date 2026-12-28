@@ -7,70 +7,9 @@
      "D1"
     ],
     "name": "Ремонт сходової клітини",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто кошторис на ремонт сходової клітини, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити кошторис на ремонт сходової клітини на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: кошторис на ремонт сходової клітини. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто кошторис на ремонт сходової клітини, виконавець: {D1.counterparty}.",
+    "motion": "Погодити кошторис на ремонт сходової клітини на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: кошторис на ремонт сходової клітини. Сума: {D1.total}. Платник: ___."
    }
   ],
   "clarifications": [
@@ -85,70 +24,9 @@
      "D1"
     ],
     "name": "Обслуговування ліфтів",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто рахунок за обслуговування ліфтів, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити рахунок за обслуговування ліфтів на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: рахунок за обслуговування ліфтів. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ОСББ з внесків на утримання будинку."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто рахунок за обслуговування ліфтів, виконавець: {D1.counterparty}.",
+    "motion": "Погодити рахунок за обслуговування ліфтів на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: рахунок за обслуговування ліфтів. Сума: {D1.total}. Платник: ОСББ з внесків на утримання будинку."
    }
   ],
   "clarifications": []
@@ -161,70 +39,9 @@
      "D1"
     ],
     "name": "Прибирання території",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто договір на прибирання території, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити договір на прибирання території на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: договір на прибирання території. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто договір на прибирання території, виконавець: {D1.counterparty}.",
+    "motion": "Погодити договір на прибирання території на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: договір на прибирання території. Сума: {D1.total}. Платник: ___."
    }
   ],
   "clarifications": [
@@ -239,70 +56,9 @@
      "D1"
     ],
     "name": "Ремонт вхідних дверей",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто акт ремонту вхідних дверей, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити акт ремонту вхідних дверей на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: акт ремонту вхідних дверей. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ОСББ з внесків на утримання будинку."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто акт ремонту вхідних дверей, виконавець: {D1.counterparty}.",
+    "motion": "Погодити акт ремонту вхідних дверей на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: акт ремонту вхідних дверей. Сума: {D1.total}. Платник: ОСББ з внесків на утримання будинку."
    }
   ],
   "clarifications": []
@@ -315,70 +71,9 @@
      "D2"
     ],
     "name": "Оплата заміни вікон",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто рахунок за заміну вікон, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D2",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити рахунок за заміну вікон на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D2",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: рахунок за заміну вікон. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D2",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто рахунок за заміну вікон, виконавець: {D2.counterparty}.",
+    "motion": "Погодити рахунок за заміну вікон на суму {D2.total}.",
+    "decision": "Прийняти рішення щодо: рахунок за заміну вікон. Сума: {D2.total}. Платник: ___."
    }
   ],
   "clarifications": [
@@ -393,81 +88,9 @@
      "D1"
     ],
     "name": "Ремонт насосної станції",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто ремонт насосної станції, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити ремонт насосної станції на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": true
-     },
-     {
-      "kind": "text",
-      "text": "."
-     },
-     {
-      "kind": "text",
-      "text": " Частка будинку: "
-     },
-     {
-      "kind": "share_percent"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: ремонт насосної станції. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": true
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ОСББ з внесків на утримання будинку."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто ремонт насосної станції, виконавець: {D1.counterparty}.",
+    "motion": "Погодити ремонт насосної станції на суму {share(D1.total)}. Частка будинку: {share_percent}.",
+    "decision": "Прийняти рішення щодо: ремонт насосної станції. Сума: {share(D1.total)}. Платник: ОСББ з внесків на утримання будинку."
    }
   ],
   "clarifications": []
@@ -480,70 +103,9 @@
      "D1"
     ],
     "name": "Обслуговування домофона",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто рахунок за обслуговування домофона, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити рахунок за обслуговування домофона на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: рахунок за обслуговування домофона. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто рахунок за обслуговування домофона, виконавець: {D1.counterparty}.",
+    "motion": "Погодити рахунок за обслуговування домофона на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: рахунок за обслуговування домофона. Сума: {D1.total}. Платник: ___."
    }
   ],
   "clarifications": [
@@ -558,140 +120,18 @@
      "D1"
     ],
     "name": "Дератизація",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто рахунок за дератизацію, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити рахунок за дератизацію на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: рахунок за дератизацію. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто рахунок за дератизацію, виконавець: {D1.counterparty}.",
+    "motion": "Погодити рахунок за дератизацію на суму {D1.total}.",
+    "decision": "Прийняти рішення щодо: рахунок за дератизацію. Сума: {D1.total}. Платник: ___."
    },
    {
     "documents": [
      "D2"
     ],
     "name": "Канцелярські товари",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Розглянуто рахунок за канцелярські товари, виконавець: "
-     },
-     {
-      "kind": "value",
-      "document": "D2",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Погодити рахунок за канцелярські товари на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D2",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Прийняти рішення щодо: рахунок за канцелярські товари. Сума: "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D2",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ". Платник: ___."
-     }
-    ]
+    "report": "Доповідач: {chair}. Розглянуто рахунок за канцелярські товари, виконавець: {D2.counterparty}.",
+    "motion": "Погодити рахунок за канцелярські товари на суму {D2.total}.",
+    "decision": "Прийняти рішення щодо: рахунок за канцелярські товари. Сума: {D2.total}. Платник: ___."
    }
   ],
   "clarifications": [
@@ -704,31 +144,9 @@
    {
     "documents": [],
     "name": "Ремонт даху",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Дах потребує ремонту."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Доручити голові правління зібрати комерційні пропозиції."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Голові правління зібрати три комерційні пропозиції на ремонт даху."
-     }
-    ]
+    "report": "Доповідач: {chair}. Дах потребує ремонту.",
+    "motion": "Доручити голові правління зібрати комерційні пропозиції.",
+    "decision": "Голові правління зібрати три комерційні пропозиції на ремонт даху."
    }
   ],
   "clarifications": []
@@ -741,70 +159,9 @@
      "D1"
     ],
     "name": "Оплата ремонту покрівлі",
-    "report": [
-     {
-      "kind": "text",
-      "text": "Доповідач: "
-     },
-     {
-      "kind": "chair"
-     },
-     {
-      "kind": "text",
-      "text": ". Надійшов рахунок за ремонт покрівлі, постачальник: "
-     },
-     {
-      "kind": "value",
-      "document": "D1",
-      "field": "counterparty"
-     },
-     {
-      "kind": "text",
-      "text": "."
-     }
-    ],
-    "motion": [
-     {
-      "kind": "text",
-      "text": "Оплатити рахунок на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": ", платник: ОСББ з резервного фонду."
-     }
-    ],
-    "decision": [
-     {
-      "kind": "text",
-      "text": "Рахунок на суму "
-     },
-     {
-      "kind": "sum",
-      "terms": [
-       {
-        "document": "D1",
-        "field": "total",
-        "sign": "plus"
-       }
-      ],
-      "share": false
-     },
-     {
-      "kind": "text",
-      "text": " оплатити. Платник: ОСББ з резервного фонду."
-     }
-    ]
+    "report": "Доповідач: {chair}. Надійшов рахунок за ремонт покрівлі, постачальник: {D1.counterparty}.",
+    "motion": "Оплатити рахунок на суму {D1.total}, платник: ОСББ з резервного фонду.",
+    "decision": "Рахунок на суму {D1.total} оплатити. Платник: ОСББ з резервного фонду."
    }
   ],
   "clarifications": []

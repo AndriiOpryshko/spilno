@@ -1,0 +1,14 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "parts": [
+          {"text": "{\"template\":null,\"questions\":[{\"documents\":[\"D1\"],\"name\":\"Оплата заміни насоса\",\"report\":\"Доповідач: {chair}\",\"motion\":\"{D1.total}\",\"decision\":\"Оплатити {D1.total in_words}, разом {D1.total}.\"}],\"clarifications\":[\"Хто платить?\"]}"}
+        ],
+        "role": "model"
+      },
+      "finishReason": "STOP"
+    }
+  ],
+  "usageMetadata": {"promptTokenCount": 6000, "candidatesTokenCount": 300, "thoughtsTokenCount": 50}
+}

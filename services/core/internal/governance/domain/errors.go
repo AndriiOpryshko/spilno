@@ -72,8 +72,10 @@ const (
 	CodeReadingInProgress = "governance.reading_in_progress"
 	// CodeReadingLimitReached refuses a reading over the daily limit of the association (AC-75).
 	CodeReadingLimitReached = "governance.reading_limit_reached"
-	// CodeReadingUnavailable: reading is off, or the provider is over a limit, down or did not answer in time (AC-74).
+	// CodeReadingUnavailable: reading is off, or the provider is over a limit or down (AC-74).
 	CodeReadingUnavailable = "governance.reading_unavailable"
+	// CodeReadingTimeout: the model did not answer in time (AC-74).
+	CodeReadingTimeout = "governance.reading_timeout"
 	// CodeReadingRefused: the provider does not accept the key, the account or the request itself, so trying again does not
 	// help (AC-74).
 	CodeReadingRefused = "governance.reading_refused"
@@ -178,6 +180,7 @@ var ErrorRegistry = []ErrorDef{
 	{CodeReadingInProgress, http.StatusConflict},
 	{CodeReadingLimitReached, http.StatusTooManyRequests},
 	{CodeReadingUnavailable, http.StatusServiceUnavailable},
+	{CodeReadingTimeout, http.StatusServiceUnavailable},
 	{CodeReadingRefused, http.StatusServiceUnavailable},
 	{CodeDocumentUnreadable, http.StatusUnprocessableEntity},
 	{CodeDocumentNotSplittable, http.StatusConflict},

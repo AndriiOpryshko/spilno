@@ -38,3 +38,10 @@ SELECT EXISTS (SELECT 1 FROM associations WHERE id <> @seeded_id OR edrpou IS NO
 
 -- name: UpdateAssociation :exec
 UPDATE associations SET name = @name, edrpou = @edrpou, address = @address WHERE id = @id;
+
+-- name: LockAssociation :one
+-- Held to the end of the transaction: saves that record old and new values queue on it.
+SELECT name, edrpou, address FROM associations WHERE id = @id FOR NO KEY UPDATE;
+
+-- name: ListAssociationIDs :many
+SELECT id FROM associations ORDER BY id;

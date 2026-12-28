@@ -40,6 +40,7 @@ func (m *Module) EnableStorageConnection(cfg StorageConnectionConfig) {
 	m.storage.AllowPersonal(cfg.PersonalAccount)
 	m.storage.SetClock(m.now)
 	m.storage.SetTransactor(db.InScope)
+	m.storage.SetHistory(m.lockAssociation, m.recordChange)
 	m.handler.EnableStorageConnections(m.storage)
 }
 

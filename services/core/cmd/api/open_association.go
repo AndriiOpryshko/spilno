@@ -110,7 +110,7 @@ func openAssociation(ctx context.Context, pool *pgxpool.Pool, operatorEmail stri
 		}
 		_, err := gov.SeatFirstHead(ctx, association, governance.Person{FullName: head, SignInEmail: operatorEmail}, term)
 		return err
-	})
+	}, gov.RecordChange)
 	if err != nil {
 		return err
 	}

@@ -12,13 +12,26 @@ import (
 )
 
 type FundService struct {
-	repo ports.FundRepository
-	hold ports.HoldDocument
+	repo   ports.FundRepository
+	hold   ports.HoldDocument
+	record ports.RecordChange
 }
 
-// NewFundService takes a nil hold as a library that has no documents.
-func NewFundService(repo ports.FundRepository, hold ports.HoldDocument) *FundService {
-	return &FundService{repo: repo, hold: hold}
+// NewFundService takes a nil hold as a library that has no documents and a nil record as no history.
+func NewFundService(repo ports.FundRepository, hold ports.HoldDocument, record ports.RecordChange) *FundService {
+	return &FundService{repo: repo, hold: hold, record: record}
+}
+
+// fundValues are the fund's values as the history names them; the fee's contract id is not one.
+func fundValues(f domain.Fund) map[string]any {
+	return map[string]any{
+		"has_managing_company": f.HasManagingCompany, "company_manages_fund": f.CompanyManagesFund,
+		"fund_name": f.Name, "fund_iban": f.IBAN, "fund_bank_name": f.BankName,
+		"contribution_kopiyky": f.ContributionKopiyky, "service_fee_kopiyky": f.ServiceFeeKopiyky,
+		"agreement_signed_on":   f.AgreementSignedOn,
+		"managing_company_name": f.ManagingCompanyName, "managing_company_edrpou": f.ManagingCompanyEDRPOU,
+		"contract_document": f.ContractDocumentID, "agreement_document": f.AgreementDocumentID,
+	}
 }
 
 func (s *FundService) Get(ctx context.Context) (domain.Fund, error) { return s.repo.Fund(ctx) }
@@ -63,6 +76,11 @@ func (s *FundService) Save(ctx context.Context, in domain.Fund) (domain.Fund, er
 	if err != nil {
 		return domain.Fund{}, err
 	}
+	// Under the lock and before any write: the contract of the fee is part of what is replaced.
+	old, err := s.repo.Fund(ctx)
+	if err != nil {
+		return domain.Fund{}, err
+	}
 	f.ContractID = nil
 	switch {
 	case f.ServiceFeeKopiyky == nil:
@@ -84,6 +102,11 @@ func (s *FundService) Save(ctx context.Context, in domain.Fund) (domain.Fund, er
 	// After the save, which has let go of it.
 	if linked != nil && f.ContractID == nil {
 		if err := s.repo.DeleteContract(ctx, *linked); err != nil {
+			return domain.Fund{}, err
+		}
+	}
+	if s.record != nil {
+		if err := s.record(ctx, ports.AssociationFrom(ctx), "fund", "changed", fundValues(old), fundValues(f)); err != nil {
 			return domain.Fund{}, err
 		}
 	}

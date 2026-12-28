@@ -9,7 +9,7 @@ feature_size: "L"
 updated_at: "2026-12-28"
 retrospective: false
 state: in progress
-snapshot: "4602796 + uncommitted changes, 2026-12-28 18:00"
+snapshot: "e3825cb, 2026-12-28"
 sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-sample", "task-lead log protocol-sample", "owner prompt of 2026-12-28"]
 ---
 
@@ -91,11 +91,11 @@ migrations. The lead runs them one after another in the order 1a, 1b, 2a, 2b, 3a
 
 - `est` is required by the checker: PS1 and PS2 are sized by their diff, the others are a rough guess from the specification, not a promise of hours.
 - `ao_layer: http` on a server piece means that it goes from the domain to the operation; the plan does not split it by layer.
-- T51 on the branch still says `todo`; the lead's log says that piece 1a is being written.
+- PS1–PS13 and T51 are in `review`: in code, PR #113 is a draft awaiting the owner's review.
 
 ## Risks / hard rules
 
 - An old number of an example never stands unmarked; a separate test at every step.
 - No text of a sample, example, protocol or answer in logs, errors, traces or metrics.
 - Drive and Gemini are never called inside a transaction; the real Gemini is never called by a test.
-- The numbers of the live migrations are checked again before the PR is ready.
+- Live migrations are `00075` to `00080`; the numbers are checked again before the PR is ready.

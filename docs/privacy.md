@@ -26,13 +26,19 @@ When you press «Запропонувати текст» on an item of a protoco
   name, texts, note, areas, and the number and date of the document the areas come from (not that document's file);
 - when you press «Оновити пропозицію», also the earlier proposal, your answers and what you asked to change.
 
-When you make a sample or a layout from an example with text (`.docx`, PDF or pasted), spilno takes out the text itself and replaces the names, sums,
-dates, numbers and companies it finds by variables. It shows you the text, and sends exactly that text only when you press
-«Скласти зразки із цього тексту». No file name and no other data of the association go with it. It may miss an unusual
-name, so read the text before you press. Taking out the text stores nothing and sends nothing to Google.
+When you make samples or a layout from an example with text (`.docx`, PDF or pasted), spilno takes the text out without
+Google and puts variables in place of the names, companies, sums, dates, numbers, codes, addresses, apartment numbers,
+phones, emails, links and bank accounts it recognises. It shows you the text in fields you can edit. «Скласти зразки із
+цього тексту» sends exactly what stands in those fields at that moment, also anything you typed or put back, with
+spilno's instruction to the model. spilno adds no file name and no other data of the association. It recognises these
+things by their form, so it may miss an unusual name or anything written another way: read the text before you press.
+Taking out the text stores nothing and sends nothing to Google.
 
-A scan or a photo cannot be cleaned first: the whole file, with names, signatures and sums, goes to the Gemini API. The screen says so
-and sends it only after a separate press.
+A scan or a photo (a PDF without text too) cannot be cleaned first: the whole file, with names, signatures and sums, goes
+to the Gemini API, without its file name. The screen says so and sends it only after a separate press each time.
+
+A sample you save keeps its texts as you left them: names or sums you confirmed in it go to Gemini with it when a
+proposal uses it.
 
 These requests, proposals and readings share one limit of 100 in 24 hours.
 
@@ -57,8 +63,9 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 ## Where it is kept
 
 - Documents: in the folder `spilno` on the connected Google Drive.
-- The original of an example you chose to keep, whole, with its names and sums: in `spilno/Зразки` on the same Drive. It
-  goes to the Drive's trash when you remove it, or delete the last sample or layout made from it.
+- The original file of an example, whole, with its names and sums, unless you untick keeping it before saving (a pasted
+  text is not kept): in `spilno/Зразки` on the same Drive. It goes to the Drive's trash when no sample or layout names it
+  any more: you removed it from them, deleted them or kept another file in its place.
 - The PDF of a protocol: in its own folder under `spilno/Протоколи` on the same Drive, also after it became void. It holds
   the names of the board and the association's code, address, phone, mail and bank account.
 - The text as printed on each PDF, and who voted how and when: in the database of the server spilno runs on.

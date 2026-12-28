@@ -11,7 +11,7 @@ errors: []
 files_hint: [apps/web/e2e/, docs/privacy.md]
 est: M
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,6 +27,6 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] The PDF has the layout's heading and the new sum, not the old one
-- [ ] The privacy page matches the request
+- [x] The PDF has the layout's heading and the new sum, not the old one [`us20-protocol-sample.spec.ts`]
+- [ ] The privacy page matches the request (compared with the code and corrected on 2026-12-28; no test checks it)
 - [ ] `mise run e2e` green

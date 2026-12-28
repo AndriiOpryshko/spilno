@@ -788,9 +788,9 @@ Traceability and deliberate decisions:
 **Then** the whole protocol stands beside the texts as pages: header, attendance, agenda, items, vote tables, signatures; on a narrow screen it is the tab «Перегляд». It is the PDF that would go to the vote, with the same words and breaks. It is made anew after each save; unsaved typing is not in it and the screen says so
 
 ### AC-120 (US-20) — domain invariant
-**Given** a чернетка with an unconfirmed or missing value, «___» or an empty text
+**Given** a чернетка with an unconfirmed or missing value, «___», or an item without a name or «Вирішили»
 **When** its preview is shown
-**Then** it is shown all the same, each such place is marked by colour, and the marks change no word or break. A preview takes no number, writes nothing to Drive or the protocol and starts no vote
+**Then** it is shown all the same, each such place is marked by colour (an empty «Розгляд» or «Запропонував» is left out with its heading, as in the PDF of the vote), and the marks change no word or break. A preview takes no number, writes nothing to Drive or the protocol and starts no vote
 
 ### AC-121 (US-20) — happy path
 **Given** an offered proposal

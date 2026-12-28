@@ -11,7 +11,7 @@ errors: []
 files_hint: [services/core/internal/governance/adapters/pdf/printer.go, services/core/internal/governance/adapters/gemini/writer_prompt.go]
 est: M
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,5 +27,5 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] Eight and nine columns, a page break, a lone «|» and «|» in a value are tested
+- [x] Eight and nine columns, a page break, a lone «|» and «|» in a value are tested [`TestSplitTables`, `TestNineColumnsAreLines`, `TestLongTableRepeatsItsHeadingAndLosesNothing`, `TestValueInACell`]
 - [ ] `mise run test` green

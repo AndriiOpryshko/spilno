@@ -255,7 +255,7 @@ for it, and the SPA of this repo is the client. `ProtocolSummary.number` and `Pr
 
 ## Addendum 2026-12-28 — samples, layouts and the preview (US-20, ADR-0025, T51)
 
-Added by hand, not by a `--reconcile` run; not merged into the live spec yet. New: `previewProtocol`, `setProtocolLayout`,
+Added by hand, not by a `--reconcile` run; merged into the live spec on the branch of PR #113. New: `previewProtocol`, `setProtocolLayout`,
 `listProtocolLayouts`, `createProtocolLayout`, `saveProtocolLayout`, `deleteProtocolLayout`, `previewSample`, `readExample`, `composeSamples`, `composeSamplesFromScan`, `keepExampleFile`;
 `layout_id` on a protocol, `report`, `motion`, `decision` and `facts_confirmed` on a template; `example_file` on a template and a layout; `template_id` on an item; `addAgendaItem` takes `template_ids`. A table in a text is typed «|» lines, no new fragment kind. Fields follow `protocol_layouts`,
 `protocols.layout_id` and `decision_templates` in data-model.md; the bodies of `readExample`, `previewSample`, `composeSamples` and `composeSamplesFromScan` are stored

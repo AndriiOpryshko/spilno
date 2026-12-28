@@ -11,7 +11,7 @@ errors: [governance.example_invalid, governance.file_invalid, governance.reading
 files_hint: [services/core/internal/governance/app/, services/core/internal/governance/domain/, services/core/internal/governance/adapters/gemini/, services/core/internal/identity/guard.go]
 est: L
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,7 +27,7 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] The text sent is exactly the text shown (captured by the fake)
-- [ ] A scan is not sent before its own press
-- [ ] Zip bomb, too many entries, broken XML, outside link and macro are refused or ignored
+- [x] The text sent is exactly the text shown (captured by the fake) [`TestComposeSendsExactlyTheTexts`]
+- [x] A scan is not sent before its own press [`TestComposeFromScan`]
+- [x] Zip bomb, too many entries, broken XML, outside link and macro are refused or ignored [`TestText`, `TestTextRefuses`, `TestTextBomb`]
 - [ ] `mise run test` green

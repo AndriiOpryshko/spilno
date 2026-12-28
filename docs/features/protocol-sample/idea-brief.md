@@ -14,7 +14,7 @@ value_score:
 feasibility_state: proposed
 retrospective: false
 state: in progress
-snapshot: "4602796 + uncommitted changes, 2026-12-28 18:00"
+snapshot: "e3825cb, 2026-12-28"
 sources: ["PR #113 (draft)", "board-protocol T51 and ADR-0025 on feat/protocol-sample", "task-lead log protocol-sample", "owner prompt of 2026-12-28"]
 ---
 

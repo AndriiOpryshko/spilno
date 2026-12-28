@@ -11,7 +11,7 @@ errors: [governance.template_conflict, governance.template_limit_reached, govern
 files_hint: [services/core/internal/governance/app/templates.go, services/core/internal/governance/app/proposals.go, services/core/internal/governance/domain/decision_template.go, services/core/internal/governance/domain/typed_facts.go, services/core/internal/governance/adapters/gemini/]
 est: L
 owner: "Andrii Opryshko"
-status: todo
+status: review
 state: in progress
 ---
 
@@ -27,7 +27,7 @@ Criteria: [PRD §5](../PRD.md) · design: [SAD §5, §6](../sad.md).
 
 ## Definition of Done
 
-- [ ] Templates saved before give the same request as before
-- [ ] A variable left in an answer is «___» and reported
-- [ ] Several samples give as many items or none
+- [x] Templates saved before give the same request as before [`TestWriterSendsASampleAsData`, `TestSampleMigrationKeepsTemplates`]
+- [x] A variable left in an answer is «___» and reported [`TestAVariableLeftInAnAnswerIsReported`]
+- [x] Several samples give as many items or none [`TestAddItemsFromSamples`]
 - [ ] `mise run test` green

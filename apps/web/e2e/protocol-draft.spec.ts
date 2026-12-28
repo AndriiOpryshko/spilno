@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import {
   api,
@@ -15,12 +17,15 @@ import {
 } from './association-support';
 import { newEmail, newFiling } from './support';
 
-// «Сторінка протоколу» on the real API: the definition of done of T46 (US-15), every step through the screens,
-// and what is left of a справа (AC-43, AC-44, AC-66).
+// «Сторінка протоколу» on the real API: the definition of done of T46 (US-15) and of T49 (number, PDF, vote), every
+// step through the screens, and what is left of a справа (AC-43, AC-44, AC-66).
 
 const estimate = { name: 'roof-estimate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test estimate') };
 const estimate2 = { ...estimate, name: 'roof-estimate-2.pdf', buffer: Buffer.from('%PDF-1.4 test estimate, revised') };
 const title = 'Кошторис № 14';
+const makePdf = 'Сформувати PDF і почати голосування';
+// The number of the header, with the button that changes it while the protocol is a чернетка.
+const numberOf = (page: Page, n: number) => page.getByRole('listitem').filter({ hasText: new RegExp(`^№ ${n}(Змінити)?$`) });
 // Types the sum with 20% ПДВ into a card or the sum window, saves it and confirms.
 async function confirmSums(page: Page, total: string) {
   await page.getByLabel('Сума до сплати', { exact: true }).fill(total);
@@ -56,7 +61,8 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await newProtocol(head, '2027-01-15', f.fullName);
     await expect(head.getByText('Засідання 15.01.2027')).toBeVisible();
     await expect(head.getByText(`Головує ${f.fullName}`)).toBeVisible();
-    await expect(head.getByText('Номер ще не присвоєно')).toBeVisible();
+    // The number is given at once, from the first number of the settings (AC-100).
+    await expect(numberOf(head, 31)).toBeVisible();
     await expect(head.getByRole('article')).toHaveCount(1);
     await item.getByLabel('Назва пункту').fill('Ремонт покрівлі');
     await save();
@@ -143,7 +149,7 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await second.getByRole('button', { name: 'Зберегти пункт 2' }).click();
     await expect(checks.getByRole('listitem')).toHaveText([/Пункт 2: суму вписано руками.*\(порада\)/]);
     await expect(checks).toContainText('Нічого не заважає');
-    await expect(checks.getByRole('button', { name: 'Підготувати PDF' })).toBeDisabled();
+    await expect(checks.getByRole('button', { name: makePdf })).toBeEnabled();
   });
 
   await test.step('a second protocol takes the same document from «Документи» and shows the same sum (AC-58)', async () => {
@@ -160,6 +166,85 @@ test('US-15: from a new protocol to a text whose sum follows the card of its doc
     await expect(row).toContainText(/У протоколах:/);
     await expect(row.getByRole('link', { name: '15.01.2027' })).toBeVisible();
     await expect(row.getByRole('link', { name: '05.02.2027' })).toBeVisible();
+  });
+
+  await head.context().close();
+});
+
+test('AC-100–AC-103: the number is changed, the PDF is made and voted on, and made again after a return to forming (AC-31)', async ({
+  browser,
+}) => {
+  const { f, head } = await connected(browser, newFiling());
+  await connectStorage(head, newEmail('osbb-storage'));
+  await expect(head.getByText(/^Сховище документів:/)).toBeVisible();
+  await fillSettings(head);
+
+  const checks = head.getByRole('complementary', { name: 'Перед PDF' });
+  const make = checks.getByRole('button', { name: makePdf });
+  const item = head.getByRole('article').first();
+  const state = (name: 'формування' | 'голосування') => expect(head.getByRole('main').getByText(name, { exact: true })).toBeVisible();
+  const number = numberOf(head, 40);
+  const pdf = head.getByRole('region', { name: 'PDF протоколу' });
+  const earlier = head.getByRole('region', { name: 'Попередні PDF' });
+  const own = head.getByRole('group', { name: 'Ваш голос, пункт 1' });
+  const tally = (inFavour: number) => head.getByText(`За ${inFavour} · Проти 0 · Утримались 0`, { exact: true });
+  const startsAsPdf = async (link: Locator) => {
+    const [download] = await Promise.all([head.waitForEvent('download'), link.click()]);
+    expect((await readFile(await download.path())).subarray(0, 4).toString()).toBe('%PDF');
+  };
+
+  await test.step('a new protocol has its number, which is changed by hand (AC-100, AC-101)', async () => {
+    await newProtocol(head, '2027-03-10');
+    await expect(numberOf(head, 31)).toBeVisible();
+    await head.getByRole('button', { name: 'Змінити номер' }).click();
+    const dialog = head.getByRole('dialog', { name: 'Номер протоколу' });
+    await dialog.getByRole('textbox', { name: 'Номер протоколу' }).fill('40');
+    await dialog.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(number).toBeVisible();
+  });
+
+  await test.step('every blocking line of «Перед PDF» is cleared', async () => {
+    await expect(make).toBeDisabled();
+    await head.getByRole('button', { name: 'Змінити дату чи головуючого' }).click();
+    const dialog = head.getByRole('dialog');
+    await dialog.getByLabel('Головуючий').selectOption({ label: f.fullName });
+    await dialog.getByRole('button', { name: 'Зберегти' }).click();
+    await expect(dialog).toHaveCount(0);
+    await item.getByLabel('Назва пункту').fill('Ремонт покрівлі');
+    await item.getByRole('textbox', { name: 'Вирішили' }).fill('Відремонтувати покрівлю');
+    await item.getByRole('button', { name: 'Зберегти пункт 1' }).click();
+    await expect(checks).toContainText('Нічого не заважає');
+    await expect(make).toBeEnabled();
+  });
+
+  await test.step('the PDF is made, the vote opens and is cast (AC-102, AC-31)', async () => {
+    await make.click();
+    await state('голосування');
+    await startsAsPdf(pdf.getByRole('link'));
+    await expect(tally(0)).toBeVisible();
+    await own.getByRole('button', { name: 'За', exact: true }).click();
+    await expect(tally(1)).toBeVisible();
+    await expect(earlier).toHaveCount(0);
+  });
+
+  await test.step('a return to forming voids the PDF and keeps the number (AC-103)', async () => {
+    await head.getByRole('button', { name: 'Повернути до формування' }).click();
+    await head.getByRole('dialog').getByRole('button', { name: 'Повернути', exact: true }).click();
+    await state('формування');
+    await expect(number).toBeVisible();
+    await expect(earlier.getByRole('listitem')).toHaveText([/№ 40 ·.*недійсний/]);
+    await expect(pdf).toHaveCount(0);
+  });
+
+  await test.step('the second PDF has the same number and its vote is empty', async () => {
+    await make.click();
+    await state('голосування');
+    await expect(number).toBeVisible();
+    await startsAsPdf(pdf.getByRole('link'));
+    await expect(tally(0)).toBeVisible();
+    await expect(own.getByRole('button', { name: 'За', exact: true })).toHaveAttribute('aria-pressed', 'false');
+    await expect(earlier.getByRole('listitem')).toHaveText([/№ 40 ·.*недійсний/]);
   });
 
   await head.context().close();

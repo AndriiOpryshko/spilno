@@ -9,14 +9,14 @@ acs: [AC-11, AC-21, AC-22]
 errors: [governance.draft_revision_conflict, governance.register_start_locked]
 est: M
 owner: "Andrii Opryshko"
-status: in_progress
+status: done
 retrospective: true
 updated_at: "2026-12-28"
 ---
 
 # PD11 - Close what the review of PR #109 left
 
-**Why.** Items deferred by the reviews ([PRD §8](../PRD.md#8-open-questions)). In PR #114, open; not on `main`. [ADR-0024](../../board-protocol/adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md).
+**Why.** Items deferred by the reviews ([PRD §8](../PRD.md#8-open-questions)). PR #114, merged 2026-12-28 as `43a9a02`. [ADR-0024](../../board-protocol/adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md).
 
 **What.** A refusal that outlived its button gets «Прибрати». The hint of the перший номер names 999 999. `MarkReadyForSigning`, `EnsureReadyForSigning` and their tests go. Web tests wait five seconds for a first render. The parent's T49 is closed.
 
@@ -26,9 +26,9 @@ updated_at: "2026-12-28"
 
 ## Definition of Done
 
-- [ ] PR #114 is merged
-- [ ] `TestFinishTriesAgainWithoutTheClient` passes
-- [ ] `mise run lint`, `mise run test`, `mise run e2e` green
+- [x] PR #114 is merged (`43a9a02`)
+- [x] `TestFinishTriesAgainWithoutTheClient` passes (in `ci`)
+- [x] `ci` on `43a9a02` is green
 
 ## Notes
 

@@ -71,5 +71,5 @@ On `017ce49`: `mise run lint` passed, CI passed (core, web, load, e2e). A local 
 ## Gaps
 
 - A closed page (AC-22) is tested for the preview and for a plain finish, not for a number, a date or a renumbering. [PD11](./tasks/PD11-close-review-leftovers.md) (PR #114, open) adds a finish that starts over.
-- `TestProtocol_NumberIsReservedOnceAndSurvives` tests the replaced number rule; PD11 removes it.
+- `TestProtocol_NumberIsReservedOnceAndSurvives` tested the replaced number rule; PD11 removed it.
 - The p95 of PRD §6 has no load test. The real Google Drive and the real Gemini are not covered by any automatic test.

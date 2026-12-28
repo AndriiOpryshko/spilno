@@ -235,7 +235,7 @@ No ADR of its own: the feature is recorded in the parent's.
 | A long renumbering may take minutes in one request | Low | 3 min limit, 4 uploads at once, all or nothing | Andrii Opryshko |
 | Four finishes at the same moment: one may be refused after three tries | Low | accepted in review; pressing again works (task-lead log, review.md) | Andrii Opryshko |
 | Domain code of the replaced number rule | Low | [PD11](./tasks/PD11-close-review-leftovers.md) | Andrii Opryshko |
-| The real Gemini not tried with sums in words; the real Drive confirmed only in the open PR #114 | Medium | [PRD §8](./PRD.md#8-open-questions) | Andrii Opryshko |
+| The real Gemini not tried with sums in words; the real Drive confirmed in T49 (PR #114) | Medium | [PRD §8](./PRD.md#8-open-questions) | Andrii Opryshko |
 
 ## 12. Glossary
 

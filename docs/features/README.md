@@ -4,7 +4,8 @@ One folder per feature. `board-protocol` and `association-onboarding` hold the r
 everything built inside them; the folders marked «retrospective» were written on 2026-12-28 from the merged PRs, the code
 and those records, so that every shipped feature has its own set. Their brief and PRD are `Draft` until the owner approves
 them. ADRs are not copied: each `sad.md` §9 links to the originals. The live API contract is `services/core/api/openapi.yaml`;
-a feature's `contracts/openapi.yaml` is a cut of it.
+a feature's `contracts/openapi.yaml` is a cut of it. A shipped feature has a `CHANGELOG.md`; release notes are in
+[docs/releases](../releases/).
 
 | Feature | PRs | Parent | State |
 |---|---|---|---|
@@ -20,8 +21,8 @@ a feature's `contracts/openapi.yaml` is a cut of it.
 | [self-hosted-setup](./self-hosted-setup/PRD.md) | #100, #101, #103 | association-onboarding T136 | shipped, retrospective |
 | [decision-text](./decision-text/PRD.md) | #105, #108, #111 | board-protocol T48 | shipped, retrospective |
 | [association-requisites](./association-requisites/PRD.md) | #106, #107 | association-onboarding T137, T139 | shipped, retrospective |
-| [protocol-pdf](./protocol-pdf/PRD.md) | #109, #114 (open) | board-protocol T49 | shipped, retrospective |
+| [protocol-pdf](./protocol-pdf/PRD.md) | #109, #114 | board-protocol T49 | shipped, retrospective |
 | [protocols-page](./protocols-page/PRD.md) | #110 | board-protocol T50 | shipped, retrospective |
 | [change-history](./change-history/PRD.md) | #112 | association-onboarding T140 | shipped, retrospective |
 | [protocol-sample](./protocol-sample/PRD.md) | #113 (open) | board-protocol T51 | in progress, snapshot of 2026-12-28 |
-| [drive-account-move](./drive-account-move/PRD.md) | — | association-onboarding T138 | in progress, snapshot of 2026-12-28 |
+| [drive-account-move](./drive-account-move/PRD.md) | #116 (open) | association-onboarding T138 | in progress, snapshot of 2026-12-28 |

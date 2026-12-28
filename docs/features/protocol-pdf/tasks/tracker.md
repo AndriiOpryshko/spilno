@@ -14,6 +14,6 @@
 | [PD8](./PD8-operations-and-guard.md) | Answer the nine operations | http | governance | Andrii Opryshko | L | PD6, PD7 | AC-01, AC-04, AC-07, AC-09, AC-13, AC-17, AC-21, AC-23, AC-24 | done |
 | [PD9](./PD9-protocol-page-vote-and-dialogs.md) | Vote, number, date and renumbering on the pages | web | governance | Andrii Opryshko | L | PD8 | AC-01, AC-02, AC-05, AC-06, AC-09, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-17, AC-18, AC-20, AC-21, AC-23, AC-25, AC-26 | done |
 | [PD10](./PD10-walk-the-flow-in-browser.md) | Walk the whole path in the browser | e2e | governance | Andrii Opryshko | S | PD9 | AC-01, AC-09, AC-12, AC-14, AC-16, AC-18 | done |
-| [PD11](./PD11-close-review-leftovers.md) | Close what the review of PR #109 left | web | governance | Andrii Opryshko | M | PD8 | AC-11, AC-21, AC-22 | in_progress |
+| [PD11](./PD11-close-review-leftovers.md) | Close what the review of PR #109 left | web | governance | Andrii Opryshko | M | PD8 | AC-11, AC-21, AC-22 | done |
 
-**Total:** 11 tasks: 10 done with PR #109 (merged 2026-12-28), 1 in progress in PR #114. Sizes come from the size of the diff, not from hours.
+**Total:** 11 tasks: all done, 10 with PR #109 and 1 with PR #114, both merged 2026-12-28. Sizes come from the size of the diff, not from hours.

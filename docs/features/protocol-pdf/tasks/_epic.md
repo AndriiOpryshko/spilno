@@ -2,7 +2,7 @@
 skill: ao-break-tasks
 slug: "protocol-pdf"
 retrospective: true
-sources: ["PR #109", "PR #114 (open)", "board-protocol T49", "task-lead log, review.md, user-review.md"]
+sources: ["PR #109", "PR #114", "board-protocol T49", "task-lead log, review.md, user-review.md"]
 prd: "PRD.md"
 sad: "sad.md"
 contract: "contracts/"
@@ -69,11 +69,11 @@ From the task-lead log, review.md, and PR #109:
 
 ## Follow-ups
 
-- PR #114 (open): PD11.
+- PR #114: PD11.
 - PR #113 (open): samples and layout, [protocol-sample](../../protocol-sample/PRD.md).
 - T29 and T30 of the parent: signing and withdrawal.
 
 ## Notes
 
 - `check-tasks` warns that PD4 has no `ao_layer`: the PDF adapter fits none of its layers.
-- On `main` the parent tracker still says `review` for T49; PR #114 closes it.
+- PR #114 closed T49 in the parent tracker.

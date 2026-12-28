@@ -2,7 +2,7 @@
 status: Draft
 skill: ao-prd
 retrospective: true
-sources: ["PR #109", "board-protocol PRD US-18", "board-protocol ADR-0024", "board-protocol T49", "task-lead log, user-review.md, review.md", "PR #114 (open, read 2026-12-28)"]
+sources: ["PR #109", "board-protocol PRD US-18", "board-protocol ADR-0024", "board-protocol T49", "task-lead log, user-review.md, review.md", "PR #114"]
 owner: "Andrii Opryshko"
 reviewers: []
 updated_at: "2026-12-28"
@@ -244,12 +244,12 @@ Messages are what the web shows; `(server)` marks a text that comes with the ref
 N/A - not recorded at the time: no baseline or target was set for this feature.
 
 ## 8. Open questions
-Being closed by PR #114, open on branch `fix/protocol-review-leftovers` ([PD11](./tasks/PD11-close-review-leftovers.md)). It will extend AC-11 (the form names the limit) and AC-21 (a refusal can be dismissed); no other AC changes.
+Closed by PR #114, merged on 2026-12-28 ([PD11](./tasks/PD11-close-review-leftovers.md)). It extended AC-11 (the form names the limit) and AC-21 (a refusal can be dismissed).
 
-- [ ] `Protocol.MarkReadyForSigning` and `EnsureReadyForSigning` are called only by tests, and `TestProtocol_NumberIsReservedOnceAndSurvives` still proves the replaced rule «a number survives a return». The PR removes all three. — owner: Andrii Opryshko, due: PR #114
-- [ ] A refusal that outlived its button cannot be closed. The PR adds «Прибрати». — owner: Andrii Opryshko, due: PR #114
-- [ ] The settings form does not say that the перший номер is at most 999 999. The PR adds it. — owner: Andrii Opryshko, due: PR #114
-- [ ] No test for a finish that starts over after the client left; web tests that fail on a loaded machine. The PR adds the test and one longer wait for all web tests. — owner: Andrii Opryshko, due: PR #114
+- [x] `Protocol.MarkReadyForSigning` and `EnsureReadyForSigning` were called only by tests, and `TestProtocol_NumberIsReservedOnceAndSurvives` still proved the replaced rule «a number survives a return». The PR removes all three. — owner: Andrii Opryshko, due: PR #114
+- [x] A refusal that outlived its button could not be closed. The PR added «Прибрати». — owner: Andrii Opryshko, due: PR #114
+- [x] The settings form did not say that the перший номер is at most 999 999. The PR added it. — owner: Andrii Opryshko, due: PR #114
+- [x] No test for a finish that starts over after the client left; web tests that fail on a loaded machine. The PR adds the test and one longer wait for all web tests. — owner: Andrii Opryshko, due: PR #114
 
 Still open:
 
@@ -259,7 +259,7 @@ Still open:
 - [ ] The contract says `typed_date_in_texts` is about the current meeting date; the code (`DateChange` in `app/final_pdf.go`) also looks for the voted date. Default now: the code is right (AC-15). — owner: Andrii Opryshko, due: TBD
 - [ ] The contract lists a чернетка under `governance.poll_not_open` for a vote; a чернетка that never had a round answers "not found" (`TestCastPollVote`). — owner: Andrii Opryshko, due: TBD
 - [ ] Deferred in review: no limit on the length of an item's text; "not found" when the protocol is deleted right after a successful action; the words after a lost connection when reading again fails too (task-lead log, review.md). — owner: Andrii Opryshko, due: TBD
-- [ ] The real Gemini with sums in words was not tried (PR #109, Checks). One PDF on the real Drive is open in T49 on `main`; PR #114 ticks it with the date 2026-12-28. — owner: Andrii Opryshko, due: before the release
+- [ ] The real Gemini with sums in words was not tried (PR #109, Checks). One PDF on the real Drive is ticked in T49 since PR #114. — owner: Andrii Opryshko, due: before the release
 
 ## 9. Migration plan
 - No new kind of record: rounds, votes and copies had their place already. The number of a copy became optional, because a проєкт has none.

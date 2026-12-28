@@ -56,7 +56,7 @@ func (s *DraftService) CreateProtocol(ctx context.Context, association uuid.UUID
 	if err != nil {
 		return ProtocolView{}, err
 	}
-	if err := s.protocols.Create(ctx, association, rec); err != nil {
+	if err := s.createNumbered(ctx, association, &rec); err != nil {
 		return ProtocolView{}, err
 	}
 	return s.Get(ctx, association, rec.ID)

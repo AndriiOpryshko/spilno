@@ -32,10 +32,6 @@ func (h *Handler) CastPollVote(_ context.Context, _ gen.CastPollVoteRequestObjec
 	return nil, httpapi.ErrNotImplemented
 }
 
-func (h *Handler) SetProtocolNumber(_ context.Context, _ gen.SetProtocolNumberRequestObject) (gen.SetProtocolNumberResponseObject, error) {
-	return nil, httpapi.ErrNotImplemented
-}
-
 func (h *Handler) ReturnProtocolToDraft(_ context.Context, _ gen.ReturnProtocolToDraftRequestObject) (gen.ReturnProtocolToDraftResponseObject, error) {
 	return nil, httpapi.ErrNotImplemented
 }

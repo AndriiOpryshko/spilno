@@ -151,7 +151,8 @@ func datePtr(v *time.Time) *openapi_types.Date {
 var draftConflicts = map[string]string{
 	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
 	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб змінити.",
-	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку без номера й голосувань.",
+	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку, для якої ще не було PDF і голосувань.",
+	domain.CodeProtocolNumberTaken:  "Цей номер зайнятий: його має інший протокол або PDF іншого протоколу.",
 	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 	domain.CodeDocumentInText:       "Спершу приберіть значення цього документа з тексту рішення.",
 	domain.CodeProposalOutdated:     "Пункт змінився після пропозиції: попросіть текст ще раз.",

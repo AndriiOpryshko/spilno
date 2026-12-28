@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres/sqlcgen"
@@ -34,7 +35,7 @@ func (Protocols) Create(ctx context.Context, association uuid.UUID, p ports.Prot
 		CopiedFromProtocolID: optUUIDOf(p.CopiedFromProtocolID), CreatedByMemberID: uuidOf(p.CreatedByMemberID),
 		CreatedAt: atOf(p.CreatedAt),
 	}); err != nil {
-		return err
+		return numberTaken(err)
 	}
 	return appendRows(ctx, q, association, p)
 }
@@ -59,12 +60,20 @@ func (Protocols) Save(ctx context.Context, association uuid.UUID, p ports.Protoc
 		AssociationID: uuidOf(association), ID: uuidOf(p.ID), ExpectedRevision: int32(expectedRevision),
 	})
 	if err != nil {
-		return err
+		return numberTaken(err)
 	}
 	if n == 0 {
 		return &domain.DomainError{Code: domain.CodeRevisionConflict}
 	}
 	return appendRows(ctx, q, association, p)
+}
+
+// numberTaken turns a second protocol with one number into its refusal.
+func numberTaken(err error) error {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "uq_protocols_association_number" {
+		return &domain.DomainError{Code: domain.CodeProtocolNumberTaken}
+	}
+	return err
 }
 
 // appendRows inserts the rows of p not stored yet (an existing id is left as it is) and sets every slot's status.

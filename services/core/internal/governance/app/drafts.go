@@ -96,7 +96,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		if err != nil {
 			return ProtocolView{}, err
 		}
-		if err := s.protocols.Create(ctx, association, rec); err != nil {
+		if err := s.createNumbered(ctx, association, &rec); err != nil {
 			return ProtocolView{}, err
 		}
 		return s.Get(ctx, association, rec.ID)
@@ -130,6 +130,16 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		return ProtocolView{}, err
 	}
 	return s.Get(ctx, association, rec.ID)
+}
+
+// createNumbered stores the new draft with the next number (AC-100).
+func (s *DraftService) createNumbered(ctx context.Context, association uuid.UUID, rec *ports.ProtocolRecord) error {
+	number, err := s.takeNumber(ctx, association)
+	if err != nil {
+		return err
+	}
+	rec.Number = &number
+	return s.protocols.Create(ctx, association, *rec)
 }
 
 // edit runs the protocol guard for a content change of rec made by a writer who read it at expectedRevision.
@@ -166,8 +176,9 @@ func (s *DraftService) Get(ctx context.Context, association, id uuid.UUID) (Prot
 }
 
 // Delete removes a чернетка for good (AC-44); its meeting and справи stay. ErrProtocolNotFound when the association
-// has none with the id, *domain.DomainError governance.protocol_not_deletable when it is not a draft or has a number
-// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision.
+// has none with the id, *domain.DomainError governance.protocol_not_deletable when it is not a draft or ever had a PDF
+// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision. The last number given
+// is given back.
 func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
 	rec, ok, err := s.protocols.Get(ctx, association, id)
 	if err != nil {
@@ -176,15 +187,25 @@ func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, ex
 	if !ok {
 		return ErrProtocolNotFound
 	}
-	if domain.ProtocolState(rec.State) != domain.ProtocolDraft || rec.Number != nil {
+	if domain.ProtocolState(rec.State) != domain.ProtocolDraft {
 		return &domain.DomainError{Code: domain.CodeProtocolNotDeletable}
 	}
 	by, err := s.member(ctx, association)
 	if err != nil {
 		return err
 	}
+	// The register before the protocol, as everywhere. A number that changed meanwhile raised the revision.
+	_, next, err := s.lockRegister(ctx, association)
+	if err != nil {
+		return err
+	}
 	if err := s.protocols.DeleteDraft(ctx, association, id, expectedRevision); err != nil {
 		return err
+	}
+	if rec.Number != nil && *rec.Number == next-1 {
+		if err := s.settings.repo.SetRegister(ctx, association, next-1); err != nil {
+			return err
+		}
 	}
 	slog.InfoContext(ctx, "protocol draft deleted", "protocol_id", id, "member_id", by)
 	return nil

@@ -37,7 +37,7 @@ sums it confirmed, votes on exactly that text in spilno, and signs it on paper.
 
 1. **Contract and migration** ([delta](../contracts/openapi.yaml), staged 41 in [data-model.md](../data-model.md), live `00072` or the next free number), then `mise run gen`.
 2. **Number:** taken in `CreateProtocol` and every other path that opens a draft; `setProtocolNumber`; giving back on deletion; deletion rule of AC-44.
-   Lock order everywhere: meeting, register, protocol, documents.
+   Lock order everywhere: meeting, register, documents (by id), protocol.
 3. **Sums in words:** `in_words` on `net`, `vat`, `total` and computed sums; Go and web from one table; the insert menu; the instruction and answer schema of T48.
 4. **Layout:** a `ProtocolPrinter` port and `adapters/pdf` on `go-pdf/fpdf` with the embedded font. A port of the association's
    requisites, served by identity's `module.go` and wired in `cmd/api`.

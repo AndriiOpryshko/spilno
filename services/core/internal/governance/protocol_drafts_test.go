@@ -222,8 +222,8 @@ func TestAddAgendaItemFromCaseOpensADraft(t *testing.T) {
 		t.Fatalf("status = %d, want 201; body %s", status, raw)
 	}
 	p := decodeProtocol(t, raw)
-	if p.State != "draft" || p.Revision != 1 || p.Number != nil || p.CreatedByMemberID != e.headID {
-		t.Errorf("protocol = state %s revision %d number %v by %s, want a draft at revision 1 without a number by the голова",
+	if p.State != "draft" || p.Revision != 1 || p.Number == nil || *p.Number != 31 || p.CreatedByMemberID != e.headID {
+		t.Errorf("protocol = state %s revision %d number %v by %s, want a draft at revision 1 with number 31 by the голова",
 			p.State, p.Revision, p.Number, p.CreatedByMemberID)
 	}
 	if p.Meeting.ID != e.meeting || p.Meeting.MeetingDate != rosterDay(0) || p.Meeting.Chair == nil || *p.Meeting.Chair != e.headID {
@@ -543,9 +543,9 @@ func TestDeleteProtocolDraft(t *testing.T) {
 		e.exec(t, `UPDATE protocols SET state = 'ready_for_vote' WHERE id = $1`, p.ID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
-	t.Run("a draft with a number is not deleted", func(t *testing.T) {
+	t.Run("a draft that ever had a PDF is not deleted", func(t *testing.T) {
 		e, p, path := open(t)
-		e.exec(t, `UPDATE protocols SET number = 14 WHERE id = $1`, p.ID)
+		e.addPrintCopy(t, p.ID, 31)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
 	t.Run("a draft that was voted on is not deleted", func(t *testing.T) {

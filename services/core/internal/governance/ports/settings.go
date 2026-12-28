@@ -13,7 +13,7 @@ import (
 type SettingsRecord struct {
 	ID                uuid.UUID
 	Settings          domain.AssociationSettings
-	NextNumber        int // the number the next first print takes (ADR-0017)
+	NextNumber        int // the number the next new protocol takes (AC-100)
 	CreatedByMemberID uuid.UUID
 	CreatedAt         time.Time
 }
@@ -30,4 +30,8 @@ type SettingsRepository interface {
 	LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error)
 	// SetRegister sets the register's next number, creating the register when missing.
 	SetRegister(ctx context.Context, association uuid.UUID, next int) error
+	// LargestNumber is the largest number a protocol or a PDF of the association carries, 0 when none.
+	LargestNumber(ctx context.Context, association uuid.UUID) (int, error)
+	// NumberTaken reports whether another protocol has the number or a PDF of another protocol carries it (AC-101).
+	NumberTaken(ctx context.Context, association, protocol uuid.UUID, number int) (bool, error)
 }

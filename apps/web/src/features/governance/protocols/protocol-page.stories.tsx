@@ -110,6 +110,7 @@ const stubApi = (protocol: Protocol | 'fail', position: Membership['position'] =
     const ok = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } }));
     if (path.endsWith('/identity/memberships')) return ok(membershipsOf(associationId, position));
     if (path.endsWith(`/documents/${documentId}`)) return ok({ ...document, used_in: [{ protocol_id: 'other', meeting_date: '2027-03-03', state: 'draft' }], superseded: false, versions: [] });
+    if (path.endsWith('/protocol-layouts')) return ok({ items: [], standard_body: '' });
     if (path.endsWith('/decision-templates')) return ok({ items: [{ id: templateId, name: 'Оплата з фонду' }] });
     if (path.endsWith('/documents')) return ok({ items: [document, { ...document, id: 'd2', card: { ...card, number: '15', amounts_state: 'confirmed' } }], next_cursor: null });
     if (path.includes('/files/')) return Promise.resolve(new Response('%PDF-1.4', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));

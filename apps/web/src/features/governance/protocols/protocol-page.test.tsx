@@ -153,6 +153,7 @@ let protocolReads: number;
 let previews: string[];
 let previewWords: string;
 let previewRefused: Response | undefined;
+let layouts: { id: string; name: string; is_default: boolean }[];
 // The answers of the renumbering and date-change reads.
 let renumbering: ProtocolRenumbering;
 let dateChange: (date: string) => Response | Promise<Response>;
@@ -274,6 +275,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   if (path.endsWith('/votes')) return answer(writeVote(path, init));
   if (path === `${base}/protocols/renumbering`) return answer(json(200, renumbering));
   if (path === `${protocolPath}/date-change`) return Promise.resolve(dateChange(url.searchParams.get('meeting_date')!));
+  if (path === `${base}/protocol-layouts`) return answer(json(200, { items: layouts, standard_body: 'standard' }));
   if (path === `${protocolPath}/preview`) {
     previews.push(url.search);
     return answer(previewRefused?.clone() ?? new Response(`${previewWords} ${previews.length}`, { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
@@ -330,6 +332,7 @@ beforeEach(() => {
   previews = [];
   previewWords = 'pages';
   previewRefused = undefined;
+  layouts = [];
   renumbering = { items: [], out_of_order: false };
   dateChange = () => json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false });
   vi.stubGlobal('fetch', vi.fn(fakeApi));
@@ -2345,5 +2348,50 @@ describe('the preview (AC-119–AC-121)', () => {
     expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('heading', { name: p.title })).toBeNull();
     expect(previews).toEqual([]);
+  });
+});
+
+describe('the layout of a чернетка (AC-129)', () => {
+  const l = uk.protocolLayouts;
+  const own = { id: 'l1', name: 'Наш', is_default: true };
+  const short = { id: 'l2', name: 'Короткий', is_default: false };
+  const choice = () => screen.findByRole('combobox', { name: l.choice.label });
+
+  beforeEach(() => {
+    layouts = [own, short];
+  });
+
+  it('offers the default first and saves the picked one', async () => {
+    open();
+    await loaded();
+    const select = await choice();
+    expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual([l.choice.default('Наш'), 'Наш', 'Короткий']);
+    fireEvent.change(select, { target: { value: 'l2' } });
+    await waitFor(() => expect(writes).toEqual([{ method: 'PUT', path: `${protocolPath}/layout`, body: { protocol_revision: 3, layout_id: 'l2' }, revision: 3 }]));
+  });
+
+  it('names the standard layout when no other is the default', async () => {
+    layouts = [short];
+    open();
+    await loaded();
+    expect(await screen.findByRole('option', { name: l.choice.default(l.standard) })).toBeInTheDocument();
+  });
+
+  it('says that the picked layout was deleted meanwhile', async () => {
+    refusals['/layout'] = problem(422, undefined, ['/layout_id']);
+    open();
+    await loaded();
+    fireEvent.change(await choice(), { target: { value: 'l2' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent(l.choice.gone);
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it('shows the ревізор the name only', async () => {
+    position = 'auditor';
+    protocol = draft({ layout_id: 'l2' });
+    open();
+    await loaded();
+    expect(await screen.findByText(`${l.choice.label}: Короткий`)).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: l.choice.label })).toBeNull();
   });
 });

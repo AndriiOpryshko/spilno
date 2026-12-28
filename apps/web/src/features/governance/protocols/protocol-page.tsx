@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router';
-import { useCallback, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 
 import { useAddAgendaItem, useCastPollVote, useFinishPollRound, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, Protocol } from '@/api/gen/model';
@@ -17,8 +17,10 @@ import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { ReadinessCard } from '../readiness-card';
+import { useWide } from '../use-wide';
 import { Item } from './agenda-item';
 import { DateDialog } from './date-dialog';
+import { LayoutChoice } from './layout-choice';
 import { MeetingDialog } from './meeting-dialog';
 import { NumberDialog } from './number-dialog';
 import { EarlierPdfs, FinishVoting, ReturnToDraft, returnRefusals, Signing, useReturnToDraft, Voting } from './poll';
@@ -106,19 +108,6 @@ function useLeaveGuard() {
   }, []);
   const blocker = useLeaveBlocker(() => unsaved.current.size > 0);
   return { held, setUnsaved, forget: () => unsaved.current.clear(), blocker };
-}
-
-// Tailwind's `lg`: the preview stands beside the texts from here on.
-const wideQuery = '(min-width: 64rem)';
-function useWide() {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia?.(wideQuery);
-      media?.addEventListener('change', changed);
-      return () => media?.removeEventListener('change', changed);
-    },
-    () => window.matchMedia?.(wideQuery).matches ?? false,
-  );
 }
 
 function Page({ associationId, protocol }: { associationId: string; protocol: Protocol }) {
@@ -292,6 +281,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
             // Outside чернетка there are no tabs for it to belong to.
             {...(draft ? {} : { role: undefined, 'aria-labelledby': undefined, tabIndex: undefined })}
           >
+            {draft && <LayoutChoice associationId={associationId} protocol={protocol} editable={editable} writes={writes} />}
             {items.length === 0 && !polled && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
             {shown.filter(({ item }) => !polled || held[item.id]).map(({ item, number, gone }) => (
               <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />

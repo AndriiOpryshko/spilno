@@ -99,6 +99,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit): Response {
   if (path === `${gov}/documents`) return json(200, { items: [libraryDocument], next_cursor: null });
   if (path === `${gov}/documents/${documentId}`) return json(200, { ...libraryDocument, reading_available: true, reading: null, card_reading: null, superseded: false, versions: [{ id: documentId, previous_version_id: null, created_at: '2027-01-08T10:00:00Z' }] });
   if (path === `${gov}/decision-templates`) return json(200, { items: [] });
+  if (path === `${gov}/protocol-layouts`) return json(200, { items: [], standard_body: '' });
   if (path === `${gov}/history`) return json(200, { items: [], next_cursor: null });
   if (path === `${gov}/settings`) return json(200, { id: 's1', meeting_form: 'Засідання правління в очній формі', signers: 'Голова правління', register_start_number: 1, next_number: 1, created_by_member_id: person, created_at: '2027-01-01T00:00:00Z' });
   if (path === `${gov}/registry/protocols/${protocolId}`) {
@@ -503,7 +504,7 @@ describe('the settings of a self-hosted installation', () => {
 
   it.each([
     ['company', () => screen.findByRole('form', { name: uk.fund.title }), []],
-    ['protocols', () => screen.findByRole('form', { name: uk.settings.title }), [uk.decisionTemplates.title]],
+    ['protocols', () => screen.findByRole('form', { name: uk.settings.title }), [uk.decisionTemplates.title, uk.protocolLayouts.title]],
     ['storage', () => screen.findByText(uk.storage.lineNotConnected), []],
     ['history', () => screen.findByText(uk.history.empty), [uk.history.title]],
   ] as const)('opens the tab of the address: %s', async (name, content, titles) => {
@@ -650,7 +651,7 @@ describe('the settings of a self-hosted installation', () => {
     expect(screen.getByRole('heading', { level: 1, name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: uk.settings.title })).toBeInTheDocument();
     expect(screen.getByText(uk.settings.intro)).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.decisionTemplates.title]);
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([uk.decisionTemplates.title, uk.protocolLayouts.title]);
     expect(screen.queryByRole('tablist')).toBeNull();
     expect(screen.queryByRole('form', { name: data.title })).toBeNull();
     expect(calls.filter((c) => /storage-connection|identity\/associations\//.test(c))).toEqual([]);

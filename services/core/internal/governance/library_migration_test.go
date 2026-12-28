@@ -57,7 +57,7 @@ func TestLibraryShowsDocumentsFromBeforeIt(t *testing.T) {
 		t.Fatalf("up: %v", err)
 	}
 
-	library := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), nil)
+	library := app.NewDocumentService(postgres.NewDocuments(), postgres.NewCases(), postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), nil, nil)
 	err = db.InAssociation(ctx, pool, assoc, "head@example.test", func(ctx context.Context) error {
 		page, err := library.List(ctx, assoc, ports.DocumentFilter{}, 0, "")
 		if err != nil {

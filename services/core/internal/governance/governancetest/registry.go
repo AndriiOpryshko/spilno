@@ -178,7 +178,6 @@ func SeedSigned(t testing.TB, tx db.DBTX, association uuid.UUID, spec SignedSpec
 		"poll_history": []any{map[string]any{
 			"id": s.PollRoundID.String(), "round_number": round, "protocol_revision": 7, "label": PollLabel,
 			"opened_by_member_id": by, "created_at": rfc(s.LockedAt.Add(-60 * time.Hour)), "closed_at": nil, "closed_by_member_id": nil,
-			"frozen_agenda_items": []any{},
 			"items": []any{map[string]any{
 				"agenda_item_id": s.AgendaItemID.String(),
 				"tally":          map[string]any{"for": 1, "against": 0, "abstain": 0},

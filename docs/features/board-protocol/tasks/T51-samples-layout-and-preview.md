@@ -20,8 +20,9 @@ status: "todo"
 
 # T51 — Samples of items and of the layout, and a preview of the whole protocol
 
-**Code starts only after T49 (PR #109) is merged:** the preview and the layouts change its printer. The change history (PR #112) also touches
-templates: whoever merges second merges `main` in and gives layouts their history records. One PR, product owner's choice of 2026-12-28.
+T49 (#109) and the change history (#112) are merged. One PR, product owner's choice of 2026-12-28. Live migrations start at `00075`; check the number again before the PR is ready.
+
+The history ([repo ADR 0010](../../../adr/0010-keep-the-history-of-changes-in-governance.md)) records templates field by field: the new texts, the kept original and the layouts (added, changed, made default, deleted) get their records and their names in «Історія», with old and new text in full. A key it does not know is silently left out.
 
 ## Why
 
@@ -66,6 +67,8 @@ Mock-up seen by the owner: outside the repo, `15-mockup-protocol-sample.html` (i
 - [ ] Several samples picked at once give as many items or none
 - [ ] Orders in an example, sample or layout change neither the schema nor the allowed references (fake writer)
 - [ ] A second association sees no sample, layout or preview; the ревізор sees them and changes nothing; no text of any of them in logs, errors, traces or metrics
+- [ ] Every change of a sample and a layout stands in «Історія» with its author, old and new text; a save that changes nothing writes nothing
+- [ ] A layout or default changed between the layout of the vote's PDF and its transaction answers 409 like a changed card, and leaves no file
 - [ ] The migrations run over a copy of a database with templates, чернетки and rounds; every template still works
 - [ ] Tests, e2e and CI use only the fake and invented documents
 - [ ] `TestProposeByHand` has invented cases with a sample, run by the owner

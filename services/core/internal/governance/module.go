@@ -22,6 +22,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/gemini"
 	governancehttp "github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/http/gen"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdf"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/pdfpages"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/postgres"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/adapters/readerfake"
@@ -38,6 +39,8 @@ type Module struct {
 	cases     *app.CaseService
 	documents *app.DocumentService
 	proposals *app.ProposalService
+	polls     *app.PollService
+	history   *app.HistoryService
 	linked    ports.LinkedDocuments // nil until WithDocumentLinks
 }
 
@@ -67,22 +70,25 @@ func New(_ *pgxpool.Pool, hasStorage func(context.Context, uuid.UUID) (bool, err
 	}
 	// Everything that can delete a document is built on these two, so none deletes past the check.
 	docs, caseStore := postgres.Documents{Linked: linked}, postgres.Cases{Linked: linked}
+	history := app.NewHistoryService(postgres.NewHistory())
 	meetings := app.NewMeetingService(postgres.NewMeetings(), postgres.NewRoster())
 	roster := app.NewRosterService(postgres.NewRoster(), postgres.NewRoster())
 	files := app.NewFileService(postgres.NewFiles())
-	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster())
+	cases := app.NewCaseService(caseStore, docs, postgres.NewRoster(), history)
 	settings := app.NewSettingsService(postgres.NewSettings(), postgres.NewRoster())
 	drafts := app.NewDraftService(postgres.NewProtocols(), postgres.NewMeetings(), caseStore,
 		docs, settings, postgres.NewRoster(), postgres.NewRoster())
-	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts)
-	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster())
+	documents := app.NewDocumentService(docs, caseStore, postgres.NewRoster(), postgres.NewFiles(), pdfpages.New(), drafts, history)
+	templates := app.NewTemplateService(postgres.NewTemplates(), docs, postgres.NewRoster(), history)
 	proposals := app.NewProposalService(drafts, templates, postgres.NewFiles())
+	polls := app.NewPollService(drafts, pdf.Printer{})
 	handler := governancehttp.NewHandler(governancehttp.Services{
 		Meetings: meetings, Roster: roster, Registry: app.NewRegistryService(postgres.NewRegistry()), Files: files,
 		Cases: cases, Settings: settings, Drafts: drafts, Documents: documents,
-		Templates: templates, Proposals: proposals,
+		Templates: templates, Proposals: proposals, Polls: polls, History: history,
 	}, hasStorage, access)
 	m.handler, m.roster, m.files, m.cases, m.documents, m.proposals = handler, roster, files, cases, documents, proposals
+	m.polls, m.history = polls, history
 	return m
 }
 
@@ -170,13 +176,24 @@ func NewDriveResolver(conns GoogleConnections, notConnected error, apiURL, uploa
 	}
 }
 
-// WithFiles wires the storage behind downloadFile, addCaseDocument, uploadDocument and the model operations; without it they answer 503
-// governance.storage_unavailable. Call it before Routes.
+// WithFiles wires the storage behind downloadFile, addCaseDocument, uploadDocument, startPollRound and the model
+// operations; without it they answer 503 governance.storage_unavailable. Call it before Routes.
 func (m *Module) WithFiles(files FilesResolver) *Module {
 	m.files.SetFiles(files)
 	m.cases.SetFiles(files)
 	m.documents.SetFiles(files)
 	m.proposals.SetFiles(files)
+	m.polls.SetFiles(files)
+	return m
+}
+
+// PrintedAssociation is the requisites in the head of a protocol's PDF.
+type PrintedAssociation = domain.PrintedAssociation
+
+// WithRequisites wires who knows the association's requisites, read on the transaction in ctx; startPollRound needs
+// it. Call it before Routes.
+func (m *Module) WithRequisites(requisites func(ctx context.Context, association uuid.UUID) (PrintedAssociation, error)) *Module {
+	m.polls.SetRequisites(requisites)
 	return m
 }
 
@@ -282,4 +299,17 @@ func (m *Module) SeatFirstHead(ctx context.Context, association uuid.UUID, perso
 // EndTerm ends the whole roster entry on date under the decision, on the transaction in ctx.
 func (m *Module) EndTerm(ctx context.Context, association, memberID uuid.UUID, date time.Time, decisionID uuid.UUID) error {
 	return m.roster.EndTerm(ctx, association, memberID, date, decisionID)
+}
+
+// RecordChange writes what changed between before and after to the history, under the signed-in person, on the
+// transaction in ctx. Keys are the contract's ChangeHistoryField; values are a string or *string, int64 or *int64,
+// bool, time.Time or *time.Time (a date), or the id of a library document (uuid.UUID, *uuid.UUID, [16]byte), shown
+// as its file name. Equal values are dropped, and nothing is written when none differ.
+func (m *Module) RecordChange(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error {
+	return m.history.Record(ctx, association, section, action, "", before, after)
+}
+
+// PurgeHistory deletes the association's history records older than 3 years, on the transaction in ctx.
+func (m *Module) PurgeHistory(ctx context.Context, association uuid.UUID) error {
+	return m.history.Purge(ctx, association)
 }

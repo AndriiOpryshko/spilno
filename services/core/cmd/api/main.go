@@ -23,6 +23,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/identity"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/config"
+	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/db"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/google"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/httpapi"
 	"github.com/AndriiOpryshko/spilno/services/core/internal/platform/observability"
@@ -43,13 +44,49 @@ func (g rosterOf) CurrentMember(ctx context.Context, association uuid.UUID, emai
 	return m.Position, ok, err
 }
 
-// financeOf builds finance and wires it with the document library, both ways: the fund links only documents that are
-// there, and those cannot be deleted or split.
+// financeOf builds finance and wires it with governance: the fund links only documents of the library that are
+// there, those cannot be deleted or split, and a save of the fund goes to the history of changes.
 func financeOf(pool *pgxpool.Pool, cfg finance.Config, gov *governance.Module) *finance.Module {
 	cfg.HoldDocument = gov.HoldDocument
+	cfg.RecordChange = gov.RecordChange
 	fin := finance.New(pool, cfg)
 	gov.WithDocumentLinks(fin.LinksDocument)
 	return fin
+}
+
+// serveContexts puts the association and operator routes behind the identity guard (session, roster, scoped
+// transaction) and wires the history of changes into the contexts that save without keeping revisions. The tests
+// serve through it too, so none of the wiring can be left out unnoticed.
+func serveContexts(r chi.Router, pool *pgxpool.Pool, idm *identity.Module, gov *governance.Module, fin finance.Config) error {
+	idm.RecordChanges(gov.RecordChange)
+	var routeErr error
+	r.Group(func(r chi.Router) {
+		r.Use(idm.Guard(rosterOf{gov}))
+		for _, m := range []module{financeOf(pool, fin, gov), gov, idm} {
+			if routeErr = m.Routes(r); routeErr != nil {
+				return
+			}
+		}
+	})
+	return routeErr
+}
+
+// purgeHistory deletes the history records older than 3 years of every association. A failure is logged and the
+// API starts anyway.
+// shortcut: no worker, so a server with no restart and no change keeps an old record in the database, never in the
+// list; a job when the worker exists.
+func purgeHistory(ctx context.Context, pool *pgxpool.Pool, gov *governance.Module) {
+	ids, err := identity.AssociationIDs(ctx, pool)
+	if err != nil {
+		slog.ErrorContext(ctx, "purge the history of changes: list associations", "sqlstate", db.SQLState(err))
+		return
+	}
+	for _, id := range ids {
+		err := db.InAssociation(ctx, pool, id, "", func(ctx context.Context) error { return gov.PurgeHistory(ctx, id) })
+		if err != nil {
+			slog.ErrorContext(ctx, "purge the history of changes", "association_id", id, "sqlstate", db.SQLState(err))
+		}
+	}
 }
 
 // admission is who gets a session from a real provider: hosted, the оператор alone; otherwise the admin and
@@ -282,6 +319,11 @@ func run() error {
 		return governance.Access{Actor: ok, ReadOnly: a.ReadOnly, Reason: a.DisabledReason,
 			NotMemberCode: identity.CodeNotCurrentMember, DisabledCode: identity.CodeAssociationDisabled}
 	})
+	gov.WithRequisites(func(ctx context.Context, association uuid.UUID) (governance.PrintedAssociation, error) {
+		r, err := idm.AssociationRequisites(ctx, association)
+		return governance.PrintedAssociation{Name: r.Name, Code: r.Edrpou, Address: r.Address,
+			Phone: r.Phone, Email: r.Email, IBAN: r.IBAN, Bank: r.BankName}, err
+	})
 	if cfg.Hosted {
 		gov.EnableHosted()
 	}
@@ -335,20 +377,10 @@ func run() error {
 	} else {
 		slog.Info("nbu rate source is not configured")
 	}
-	// Association and operator routes sit behind the identity guard: session, roster, scoped transaction.
-	var routeErr error
-	r.Group(func(r chi.Router) {
-		r.Use(idm.Guard(rosterOf{gov}))
-		fin := financeOf(pool, finance.Config{RatesMCPURL: cfg.NBURatesMCPURL}, gov)
-		for _, m := range []module{fin, gov, idm} {
-			if routeErr = m.Routes(r); routeErr != nil {
-				return
-			}
-		}
-	})
-	if routeErr != nil {
-		return routeErr
+	if err := serveContexts(r, pool, idm, gov, finance.Config{RatesMCPURL: cfg.NBURatesMCPURL}); err != nil {
+		return err
 	}
+	purgeHistory(ctx, pool, gov)
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,

@@ -16,6 +16,8 @@ var (
 	sharedSum      = regexp.MustCompile(`^share\s*\(([^()]*)\)$`)
 	sumTerm        = regexp.MustCompile(`^\s*([+-]?)\s*(D\d+)\s*\.\s*(net|vat|total)\s*`)
 	referenceLike  = regexp.MustCompile(`^[A-Za-z0-9_.()]*`)
+	// inWords ends the reference of a sum that is also printed in words (AC-105).
+	inWords = regexp.MustCompile(`\s+in_words$`)
 	// A brace a person typed must not come back as a reference.
 	noBraces = strings.NewReplacer("{", "(", "}", ")")
 )
@@ -65,14 +67,22 @@ func reference(s string) domain.Piece {
 		return broken
 	}
 	inner := strings.TrimSpace(s[1 : len(s)-1])
+	words := inWords.MatchString(inner)
+	inner = inWords.ReplaceAllString(inner, "")
 	switch kind := domain.PieceKind(inner); kind {
 	case domain.PieceSharePercent, domain.PieceBasisNumber, domain.PieceBasisDate, domain.PieceMeetingDate, domain.PieceChair:
+		if words {
+			return broken
+		}
 		return domain.Piece{Kind: kind}
 	}
 	if m := valueReference.FindStringSubmatch(inner); m != nil {
-		return domain.Piece{Kind: domain.PieceValue, Document: m[1], Field: m[2]}
+		if words && m[2] != "net" && m[2] != "vat" && m[2] != "total" {
+			return broken
+		}
+		return domain.Piece{Kind: domain.PieceValue, Document: m[1], Field: m[2], InWords: words}
 	}
-	sum := domain.Piece{Kind: domain.PieceSum}
+	sum := domain.Piece{Kind: domain.PieceSum, InWords: words}
 	if m := sharedSum.FindStringSubmatch(inner); m != nil {
 		sum.Share, inner = true, m[1]
 	}
@@ -104,7 +114,7 @@ func formatText(pieces []domain.Piece) string {
 		case domain.PieceBroken:
 			b.WriteString(p.Text)
 		case domain.PieceValue:
-			b.WriteString("{" + p.Document + "." + p.Field + "}")
+			b.WriteString(inBraces(p.Document+"."+p.Field, p.InWords))
 		case domain.PieceSum:
 			b.WriteString(formatSum(p))
 		default:
@@ -133,7 +143,14 @@ func formatSum(p domain.Piece) string {
 		b.WriteString(sign + t.Document + "." + t.Field)
 	}
 	if p.Share {
-		return "{share(" + b.String() + ")}"
+		return inBraces("share("+b.String()+")", p.InWords)
 	}
-	return "{" + b.String() + "}"
+	return inBraces(b.String(), p.InWords)
+}
+
+func inBraces(reference string, words bool) string {
+	if words {
+		reference += " in_words"
+	}
+	return "{" + reference + "}"
 }

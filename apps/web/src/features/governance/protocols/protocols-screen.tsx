@@ -24,6 +24,7 @@ import { EmptyRegistry, SignedDecisions } from '../registry/registry-screen';
 import { StatusGlyph } from '../status-glyph';
 import { isOpen } from './is-open';
 import { NewProtocolDialog } from './new-protocol-dialog';
+import { Renumber } from './renumber';
 
 const t = uk.protocols;
 
@@ -104,6 +105,9 @@ function AllProtocols({ associationId, search: { form, setForm, applied, apply }
       )}
 
       <RegistryFilters withState values={form} onChange={setForm} onSubmit={apply} invalid={refused.fields} pending={query.isFetching && !query.isFetchingNextPage} />
+
+      {/* It concerns every protocol, so a filter that finds nothing leaves it in place. */}
+      {(items.length > 0 || filtered) && <Renumber associationId={associationId} />}
 
       {query.isPending && (
         <div className="space-y-2" aria-busy>

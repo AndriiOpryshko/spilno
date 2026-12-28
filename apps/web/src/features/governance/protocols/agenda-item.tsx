@@ -215,7 +215,8 @@ export function Item({ associationId, protocol, item, number, gone, onUnsaved }:
       </Button>
     </div>
   );
-  if (gone) {
+  // From the start of the vote to the signature only typed, unsaved text is shown: a card may have changed since the PDF.
+  if (gone || protocol.state === 'ready_for_vote' || protocol.state === 'ready_for_signing') {
     return (
       <section aria-labelledby={`${id}-title`} className="space-y-3 rounded-lg border bg-card px-4 py-4 md:px-6">
         <h2 id={`${id}-title`} className="text-base font-semibold">

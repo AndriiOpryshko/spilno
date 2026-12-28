@@ -2,7 +2,7 @@
 status: Draft
 owner: "Andrii Opryshko"
 reviewers: ["Andrii Opryshko"]
-updated_at: "2026-12-27"
+updated_at: "2026-12-28"
 feature_size: "M"
 ---
 
@@ -256,8 +256,25 @@ Added 2026-12-27 ([repo ADR 0009](../../adr/0009-keep-the-associations-requisite
 | AC-45 flags | `api` `TestAssociationFund`; `internal/finance/domain/fund_test.go` `TestFundNormalizeByFlags` | `settings`; `src/features/finance/fund-form.stories.tsx`; browser |
 | AC-46 ruled-out values | `api` `TestAssociationFund`; `TestFundNormalizeByFlags`; `internal/finance/app/funds_test.go` `TestFundSaveDoesNotLookUpARuledOutDocument` | - |
 | AC-47 switching off | `api` `TestAssociationFund` (the fee's record goes, the files stay) | `settings`; `src/features/finance/fund-form.stories.tsx` |
-| AC-48 required fields | - | `src/features/identity/shell/self-hosted.test.tsx`; `src/features/finance/fund-form.stories.tsx` |
+| AC-48 required fields | - | `src/features/identity/shell/self-hosted.test.tsx`; `src/features/finance/fund-form.stories.tsx`; `src/features/governance/settings/decision-templates.test.tsx` «marks the name and the context, and both areas while the share is on»; `src/features/governance/documents/documents.test.tsx` «marks both page numbers of every part, with one note» |
 | AC-49 required fields, the other forms | - | `src/features/identity/applications/filing-form.test.tsx`; `src/features/identity/operator/check-form.test.tsx`, `decision-panel.test.tsx`, `associations.test.tsx` and `associations.stories.tsx` (`Disabling`); `src/features/governance/roster/roster-screen.test.tsx`; visual baselines `filing-form` and `review-page` |
+
+### US-12 — history of changes
+
+Added 2026-12-28 ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)). Go tests are in `services/core`: «`gov`» is `internal/governance/history_test.go`, «`api`» is `cmd/api/history_test.go`. Web: «`list`» is `src/features/governance/history/change-history.test.tsx` (stories beside it), «`settings`» is `src/features/identity/shell/self-hosted.test.tsx`. No browser spec.
+
+| AC (PRD §5) | Go tests | Web | Not covered |
+|---|---|---|---|
+| AC-50 entries | `api` `TestHistoryOfTheAssociationData`, `TestHistoryOfTheRequisites`, `TestHistoryOfTheFund`, `TestHistoryOfAnOpening`; `gov` `TestHistorySettingsAndRoster`, `TestHistoryTemplates`, `TestHistoryPagesAndKeepsThreeYears`, `TestHistoryFieldsAreTheContracts` | `list` «labels every field and words money, dates, marks, names and areas, never a code», «shows only the new value of what was created», «appends the next page», «says there is nothing», «says a failed read and reads again»; `settings` «has one h1 and five tabs…», «reads the history only when its tab is open, and again on every return» | - |
+| AC-51 documents | `gov` `TestHistoryDocumentVersionsAndCards` | `list` «heads a split, a new version and a deleted document…» | - |
+| AC-52 only real changes | `gov` `TestRecordChange`, `TestHistorySettingsAndRoster`, `TestHistoryTemplates`, `TestHistoryOfDeletedDocuments`; `api` the four tests above the storage one, `TestHistoryOfTheStorage`, `TestConcurrentRequisitesSavesChain` | - | - |
+| AC-53 author | `gov` `TestHistorySettingsAndRoster` (the author leaves), `TestHistoryByTheAdmin`, `TestHistoryKeepsTheAuthorsNameOfThatDay` | `list` «names who: the name with the mail, the admin with a mail and the admin without one» | - |
+| AC-54 storage | `api` `TestHistoryOfTheStorage` | - | - |
+| AC-55 deleted, split | `gov` `TestHistoryOfDeletedDocuments` (document, справа, split), `TestHistoryOfADeletedDocumentOlderThanThreeYears` | `list` «heads a split, a new version and a deleted document…» | - |
+| AC-56 3 years | `gov` `TestHistoryPagesAndKeepsThreeYears`, `TestHistoryPurgeKeepsTheDataItself`; `api` `TestRunPurgesTheHistory` | - | - |
+| AC-57 who | `gov` `TestHistorySettingsAndRoster` (ревізор), `TestHistoryByTheAdmin`, `TestHistoryPagesAndKeepsThreeYears` (hosted 404), `TestRecordChange` (no update), `TestHistoryIsRefused` (no session, off the roster, a вимкнене ОСББ); `internal/platform/isolation_test.go` (off the roster) | `settings` «is only the protocol settings on a hosted installation»; `list` «leaves to the layout the words of a disabled association» | - |
+| AC-58 isolation | `gov` `TestHistoryIsOneAssociations`; `internal/platform/isolation_test.go` | - | - |
+| AC-59 before the update | - | rehearsal, 2026-12-28: a database filled by the API of `main` (550e23e), opened by this one; the list showed the stored roster, settings, upload and card versions with their authors, and nothing of the requisites, storage and template saved before | no automated test of an update |
 
 ### Quality checks behind the criteria (PRD §6)
 

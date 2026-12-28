@@ -28,11 +28,12 @@ type CaseService struct {
 	documents ports.DocumentRepository
 	roster    ports.RosterWriter
 	files     ports.FilesResolver // nil until the storage is wired
+	history   *HistoryService
 	now       func() time.Time
 }
 
-func NewCaseService(repo ports.CaseRepository, documents ports.DocumentRepository, roster ports.RosterWriter) *CaseService {
-	return &CaseService{repo: repo, documents: documents, roster: roster, now: time.Now}
+func NewCaseService(repo ports.CaseRepository, documents ports.DocumentRepository, roster ports.RosterWriter, history *HistoryService) *CaseService {
+	return &CaseService{repo: repo, documents: documents, roster: roster, history: history, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.
@@ -205,7 +206,7 @@ func (s *CaseService) Delete(ctx context.Context, association, id uuid.UUID) err
 			return domain.ErrCaseNotFound
 		}
 		folder = caseFolder(c)
-		stored, err = s.repo.Delete(ctx, association, id)
+		stored, err = s.repo.Delete(ctx, association, id, s.history.Forget(association))
 		return err
 	})
 	if err != nil {

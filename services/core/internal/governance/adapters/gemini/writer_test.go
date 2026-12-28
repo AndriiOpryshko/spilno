@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -155,5 +156,40 @@ func TestWriteFailures(t *testing.T) {
 				t.Error("a failure returns an answer")
 			}
 		})
+	}
+}
+
+// The model may only set the flag of a sum in words (AC-105).
+func TestWriterInstructionHasInWords(t *testing.T) {
+	for _, rule := range []string{`{D1.total in_words}`, `{D1.total + D2.total in_words}`, `{share(D1.total) in_words}`,
+		"asks for the sum in words", "Never write a sum in words yourself"} {
+		if !strings.Contains(writerInstruction, rule) {
+			t.Errorf("the instruction does not say %q", rule)
+		}
+	}
+}
+
+// «in_words» of a recorded answer reaches the fragments of the proposal.
+func TestInWordsOfARecordedAnswerReachesTheFragment(t *testing.T) {
+	p := newProvider(t, recorded(t, "proposal_in_words.json"))
+	got, err := newReader(t, p.URL).Write(context.Background(), writeRequest())
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := int64(120000)
+	proposal, err := domain.CheckAnswer(got.Answer, domain.ProposalSource{Documents: []domain.LabelledDocument{{
+		Label: "D1", Link: "0192f6a0-0000-7000-8000-00000000000a", Card: domain.DocumentCard{Total: domain.Amount{Kopiyky: &total}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var flags []bool
+	for _, f := range proposal.Questions[0].Texts.Decision {
+		if f.Document != "" || f.Computed != nil {
+			flags = append(flags, f.InWords)
+		}
+	}
+	if !slices.Equal(flags, []bool{true, false}) || len(proposal.Questions[0].Remarks) != 0 {
+		t.Errorf("flags = %v, remarks = %+v", flags, proposal.Questions[0].Remarks)
 	}
 }

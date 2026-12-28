@@ -13,7 +13,7 @@ ticket: ""
 - **Status:** Accepted
 - **Date:** 2026-12-28
 - **Deciders:** Andrii Opryshko (product owner), with Claude
-- **Amends:** [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md) (what a template is, one more request to the model, how its facts are reported), ADR-0024 of PR #109 (the layout is no longer fixed in the program)
+- **Amends:** [ADR-0023](./0023-propose-the-item-texts-from-documents-comment-and-template.md) (what a template is, one more request to the model, how its facts are reported), [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) (the layout is no longer fixed in the program)
 
 ## Context
 
@@ -70,7 +70,7 @@ Refused on saving, all reasons at once: an unknown variable; a missing `{наз�
 `{таблиця_голосування}` or `{вирішили}`; an item's variable outside the block or another one inside it; a table, list or block that stands twice or shares its line. Outside the text, always by spilno: page numbers, the preview's «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ…», the columns of the table.
 The printer has one path: it reads the standard layout as any other, and that gives the pages ADR-0024 gave.
 
-A чернетка names its layout or follows the default. The start of the vote copies the text of the layout into `poll_rounds.frozen`; every later PDF of that vote uses the copy. A frozen content without one, made before this, is printed with the standard layout as it was then. Deleting a layout moves its чернетки to the default.
+A чернетка names its layout or follows the default. The start of the vote copies the text of the layout into `poll_rounds.frozen`; every later PDF of that vote uses the copy. A frozen content without one, made before this, is printed with the standard layout as it was then. Deleting a layout moves its чернетки to the default. Changes of samples and layouts are recorded in the history of [repo ADR 0010](../../../adr/0010-keep-the-history-of-changes-in-governance.md).
 
 **Facts typed in a sample or a layout.** On saving, spilno searches the text as in ADR-0023 (numbers, dates, companies) and for names of people (three words with a patronymic, a surname with initials).
 What it finds is listed, and only a second press saves it. In the preview they stay marked. An address or a decision's date may be meant to stay, so they are not forbidden.

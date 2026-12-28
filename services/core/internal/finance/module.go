@@ -35,6 +35,9 @@ type Config struct {
 	RatesMCPURL string
 	// HoldDocument asks the document library; nil refuses every document id of the fund.
 	HoldDocument func(ctx context.Context, association, id uuid.UUID) (bool, error)
+	// RecordChange writes a save of the fund to the history of changes; nil (a module built alone, as tests do)
+	// records nothing.
+	RecordChange func(ctx context.Context, association uuid.UUID, section, action string, before, after map[string]any) error
 }
 
 func New(_ *pgxpool.Pool, cfg Config) *Module {
@@ -50,7 +53,7 @@ func New(_ *pgxpool.Pool, cfg Config) *Module {
 	}
 	contracts := app.NewContractService(postgres.NewContracts(), rates)
 	funds := postgres.NewFunds()
-	return &Module{handler: financehttp.NewHandler(contracts, app.NewFundService(funds, cfg.HoldDocument)), funds: funds}
+	return &Module{handler: financehttp.NewHandler(contracts, app.NewFundService(funds, cfg.HoldDocument, cfg.RecordChange)), funds: funds}
 }
 
 // LinksDocument reports whether the association's fund links any of the documents, on the transaction in ctx

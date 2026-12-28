@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitleWithHint } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Label, RequiredNote } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
@@ -163,16 +163,17 @@ export function TemplateForm({
     }
   };
 
+  // Every field drawn here is one the server refuses empty; the basis document is not one of them.
   const field = (name: Field, label: string, hint: string | undefined, control: (p: React.ComponentProps<'input'>) => React.ReactNode) => {
     const message = errors[name];
     const describedBy = [message && `${id}-${name}-error`, hint && `${id}-${name}-hint`].filter(Boolean).join(' ');
     return (
       <div className="grid gap-1.5">
         <div className="flex items-center gap-1">
-          <Label htmlFor={`${id}-${name}`}>{label}</Label>
+          <Label htmlFor={`${id}-${name}`} required>{label}</Label>
           {hint && <InfoHint id={`${id}-${name}-hint`}>{hint}</InfoHint>}
         </div>
-        {control({ id: `${id}-${name}`, 'aria-invalid': message ? true : undefined, 'aria-describedby': describedBy || undefined })}
+        {control({ id: `${id}-${name}`, 'aria-required': true, 'aria-invalid': message ? true : undefined, 'aria-describedby': describedBy || undefined })}
         {message && (
           <p id={`${id}-${name}-error`} className="text-[13px] text-destructive">
             {message}
@@ -205,6 +206,7 @@ export function TemplateForm({
       )}
       {gone && <InlineAlert tone="neutral" title={t.gone} />}
       {refusal && <InlineAlert title={refusal} />}
+      <RequiredNote />
       {/* Off while saving: the form closes on success, and nothing typed meanwhile may be lost with it. */}
       <fieldset disabled={pending} className="grid min-w-0 gap-4">
         {field('name', t.name, undefined, (p) => (

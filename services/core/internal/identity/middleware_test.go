@@ -318,5 +318,6 @@ func actorAccess(ctx context.Context) governance.Access {
 // selfHostedPath is an association-scoped operation that exists only where one association is served.
 func selfHostedPath(method, path string) bool {
 	return method == "PUT" && path == "/identity/associations/{association_id}" ||
-		strings.HasSuffix(path, "/{association_id}/requisites") || strings.HasSuffix(path, "/{association_id}/fund")
+		strings.HasSuffix(path, "/{association_id}/requisites") || strings.HasSuffix(path, "/{association_id}/fund") ||
+		strings.HasSuffix(path, "/{association_id}/history")
 }

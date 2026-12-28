@@ -6,10 +6,11 @@
  *
  * OpenAPI spec version: 0.1.0
  */
-import type { Job } from './job';
-import type { Protocol } from './protocol';
 
-export interface ProtocolWithJob {
-  protocol: Protocol;
-  job: Job;
+export interface ProtocolRenumberingItem {
+  protocol_id: string;
+  protocol_revision: number;
+  meeting_date: string;
+  old_number: number;
+  new_number: number;
 }

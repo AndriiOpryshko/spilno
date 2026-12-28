@@ -81,7 +81,9 @@ Shape:
   A document of the item that a text refers to and the question did not list is added to its documents.
 - **Wire format** (since 2026-12-28). Each text is one string with its references in braces: `{D1.number}` (also `date`, `counterparty`,
   `counterparty_code`, `net`, `vat`, `total`); card sums added or subtracted, `{D2.total - D1.total}`; the share, `{share(D1.total + D2.total)}`;
-  `{share_percent}`, `{basis_number}` and `{basis_date}` (of the template's basis document), `{meeting_date}` and `{chair}`. The schema holds
+  `{share_percent}`, `{basis_number}` and `{basis_date}` (of the template's basis document), `{meeting_date}` and `{chair}`. A reference to a
+  sum (net, vat, total, their sums, a share) may end with ` in_words` inside the braces: spilno adds the sum in words
+  ([ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)). On any other reference it is a bad reference. The schema holds
   strings only, all required, no enum. The parser is strict: spaces inside braces pass, another letter case does not. Anything else in
   braces, an empty pair and a brace without its pair are a bad reference: «___» and a remark, and what stood there reaches
   no stored text, error or log (the hand run prints it). Nothing nests: a reference runs from «{» to the next brace, and a «{» with no

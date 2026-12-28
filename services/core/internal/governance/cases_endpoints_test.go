@@ -85,6 +85,7 @@ type caseDrive struct {
 	onUpload    func() // runs after the bytes are stored, before Upload returns
 	openErr     error  // Open fails with it
 	failUpload  int    // the upload of this number, from 1, fails and keeps nothing
+	failName    string // an upload whose name holds it fails and keeps nothing
 	hang        bool   // Remove and TrashFolder answer only when their context ends
 }
 
@@ -121,8 +122,11 @@ func (d *caseDrive) handedOut() []string {
 
 func (d *caseDrive) Upload(_ context.Context, path []ports.Folder, name, mediaType string, body io.Reader) (ports.StoredFile, error) {
 	d.mu.Lock()
-	unavailable, wrongSHA := d.unavailable || d.failUpload == len(d.uploads)+1, d.wrongSHA
+	unavailable, wrongSHA := d.unavailable || d.failUpload == len(d.uploads)+1 || d.failName != "" && strings.Contains(name, d.failName), d.wrongSHA
 	d.mu.Unlock()
+	if d.failName != "" && strings.Contains(name, d.failName) {
+		time.Sleep(500 * time.Millisecond) // the uploads beside it finish first
+	}
 	if unavailable {
 		return ports.StoredFile{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
@@ -306,7 +310,19 @@ func newCaseEnv(t *testing.T, configure ...func(*pgxpool.Config)) *caseEnv {
 // newCaseEnvReading is newCaseEnv with the given reader of documents; nil leaves reading off.
 func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure ...func(*pgxpool.Config)) *caseEnv {
 	t.Helper()
-	pool, a, b := testdb.NewTwoAssociations(t)
+	return buildCaseEnv(t, reader, false, configure...)
+}
+
+// buildCaseEnv serves associations A and B as a hosted installation; selfHosted serves A alone, as the default
+// installation does, so that «operator» is its admin.
+func buildCaseEnv(t *testing.T, reader governance.DocumentReader, selfHosted bool, configure ...func(*pgxpool.Config)) *caseEnv {
+	t.Helper()
+	pool, owner, a, b := testdb.NewTwoAssociationsWithOwner(t)
+	if selfHosted {
+		if _, err := owner.Exec(context.Background(), `DELETE FROM associations WHERE id = $1`, b); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if len(configure) > 0 {
 		cfg := pool.Config()
 		for _, c := range configure {
@@ -319,9 +335,11 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		t.Cleanup(pool.Close)
 	}
 	idm := identity.New(pool)
-	idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
+	if !selfHosted {
+		idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
+	}
 	people := map[string]identity.ProviderIdentity{}
-	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
+	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail, "second": "second@example.test"} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})
@@ -332,7 +350,14 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		e.writer = &spyWriter{Writer: readerfake.NewWriter()}
 		gov.WithWriter(e.writer)
 	}
-	gov.EnableHosted()
+	if !selfHosted {
+		gov.EnableHosted()
+	}
+	gov.WithRequisites(func(ctx context.Context, association uuid.UUID) (governance.PrintedAssociation, error) {
+		r, err := idm.AssociationRequisites(ctx, association)
+		return governance.PrintedAssociation{Name: r.Name, Code: r.Edrpou, Address: r.Address,
+			Phone: r.Phone, Email: r.Email, IBAN: r.IBAN, Bank: r.BankName}, err
+	})
 	e.gov = gov
 	r := httpapi.NewRouter()
 	r.Group(func(r chi.Router) {
@@ -354,12 +379,21 @@ func newCaseEnvReading(t *testing.T, reader governance.DocumentReader, configure
 		})
 		return id
 	}
-	e.headA, e.headB = memberOf(aid, caseHeadEmail), memberOf(bid, rosterBOnlyEmail)
+	e.headA = memberOf(aid, caseHeadEmail)
+	if !selfHosted {
+		e.headB = memberOf(bid, rosterBOnlyEmail)
+	}
 
 	e.srv = httptest.NewServer(r)
 	t.Cleanup(e.srv.Close)
 	for name := range people {
+		if selfHosted && name != "head" && name != "operator" {
+			continue // nobody else signs in there
+		}
 		e.cookies[name] = rosterSignIn(t, r, name)
+	}
+	if selfHosted {
+		return e
 	}
 
 	// B keeps a connected storage and a справа with one document of its own.

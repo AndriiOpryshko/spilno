@@ -10,7 +10,7 @@ files_hint:
   - "docs/"
 owner: "Andrii Opryshko"
 estimate: "S"
-status: "in_progress"
+status: "done"
 ---
 
 # T139 — Mark the required fields in the remaining forms
@@ -28,7 +28,7 @@ T137 marked the required fields of the first-run and settings forms only; a pers
 - Fixes from the review of 4c55e57: a reverted settings edit no longer hides a later save; Back keeps the tab; a blank fee asks for no date.
 - A partly typed term end in the filing and roster forms is refused at its field; nothing is sent.
 
-Not here: the document card, the amounts, the split window and the agenda item (after PR #105), and the decision template form of «Налаштування» (came with PR #105).
+Not here: the document card, the amounts, the split window and the agenda item (after PR #105), and the decision template form of «Налаштування» (came with PR #105). [T140](./T140-history-of-changes.md) settles these.
 
 ## Definition of Done
 

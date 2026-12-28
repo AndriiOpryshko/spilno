@@ -120,3 +120,18 @@ func TestWriterScenarios(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestWriterInWords(t *testing.T) {
+	for comment, want := range map[string]bool{"Суми Словами": true, "Насос": false} {
+		_, got, err := checked(t, NewWriter(), fakeRequest(comment))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range got.Questions[0].Texts.Decision {
+			sum := f.Computed != nil || f.Field == domain.FieldTotal
+			if f.InWords != (want && sum) {
+				t.Errorf("%q: %+v", comment, f)
+			}
+		}
+	}
+}

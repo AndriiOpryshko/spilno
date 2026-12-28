@@ -1,6 +1,6 @@
 ---
 status: Living
-updated_at: "2026-12-27"
+updated_at: "2026-12-28"
 ---
 
 # Domain Context — association-onboarding
@@ -16,6 +16,7 @@ Shared terms (голова правління, член правління, ре
 - голова правління — the elected head of the association's board, recorded in ЄДР as its керівник; the only person who may file an заявка на підключення or a запит на передачу. NOT головуючий (a per-meeting role).
 - заявка на підключення — a голова правління's request to connect an association to Спільно: ЄДРПОУ, name, address, the applicant's position and term, and the КЕП-signed витяг з ЄДР; it is очікує, схвалена or відхилена with a reason, and a rejected one may be fixed and filed again. NOT a запит на передачу (for an association already connected).
 - запит на передачу — a newly elected голова правління's request to take over an association already connected to Спільно, with a КЕП-signed витяг з ЄДР naming them; on approval they join the roster and the previous голова's term ends. NOT an заявка на підключення (a new association).
+- історія змін — who changed the association's settings or documents, when, and the old and new values, kept 3 years and only read ([repo ADR 0010](../../adr/0010-keep-the-history-of-changes-in-governance.md)). NOT the events on the association's card (`AssociationEvent`: what the оператор decided, AC-29); NOT an audit log (no reads, no sign-ins).
 - КЕП — a qualified electronic signature of a person; here, the голова's signature on the витяг з ЄДР that proves the applicant is the person the register names. NOT a Google account (which proves only an e-mail address).
 - оператор — the person who runs Спільно (the product owner) and decides заявки на підключення and запити на передачу and disables or enables associations; takes no decisions of any association. NOT a член правління; NOT the управляюча компанія.
 - підключене ОСББ — an association whose заявка на підключення the оператор approved (or that was set up by hand before onboarding existed): its члени правління work in Спільно and it can be вимкнене ОСББ. NOT an association with an очікує заявка (nothing is created until approval).

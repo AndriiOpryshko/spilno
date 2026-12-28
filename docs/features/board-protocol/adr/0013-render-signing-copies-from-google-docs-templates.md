@@ -1,5 +1,5 @@
 ---
-status: Accepted
+status: Superseded
 owner: "Andrii Opryshko"
 reviewers: []
 updated_at: "2026-10-25"
@@ -10,7 +10,7 @@ ticket: ""
 
 # 0013 — Render print copies from Google Docs layout templates
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0024](./0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md) (2026-12-27)
 - **Date:** 2026-10-25
 - **Deciders:** Andrii Opryshko (Architect), with Claude during the architecture-design pass
 

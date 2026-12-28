@@ -3,6 +3,7 @@ import { useId } from 'react';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { FundForm } from '@/features/finance/fund-form';
+import { ChangeHistory } from '@/features/governance/history/change-history';
 import { DecisionTemplates } from '@/features/governance/settings/decision-templates';
 import { SettingsForm } from '@/features/governance/settings/settings-form';
 import { AssociationDataForm } from '@/features/identity/association/association-data-form';
@@ -12,7 +13,7 @@ import { StorageLine } from '@/features/identity/storage/storage-line';
 import { uk } from '@/i18n/uk';
 
 // The first tab is the address without a `tab`.
-const tabs = ['association', 'company', 'protocols', 'storage'] as const;
+const tabs = ['association', 'company', 'protocols', 'storage', 'history'] as const;
 type Tab = (typeof tabs)[number];
 
 export const Route = createFileRoute('/o/$associationId/settings')({
@@ -66,6 +67,8 @@ function SettingsPage() {
       </div>
     ),
     storage: <StorageLine associationId={associationId} fromSettings />,
+    // Mounted only while open: it reads on the open and holds nothing typed.
+    history: tab === 'history' && <ChangeHistory key={associationId} associationId={associationId} />,
   };
   return (
     <div className="space-y-6">

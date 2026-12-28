@@ -175,14 +175,14 @@ paths:
       tags: [finance]
       summary: Save the association's fund, managing company and agreement
       description: |
-        Board members and the admin. Replaces every value: one left out or blank is cleared. No history, the last save
-        wins. Two flags say what may be filled; a value they rule out is refused, and saving with a flag off and those
-        values empty drops them. Without `has_managing_company`: `managing_company_name`, `managing_company_edrpou`,
-        `contract_document_id` and the values below are empty and `company_manages_fund` is false; with it the name is
-        required. Without `company_manages_fund`: `agreement_document_id`, `agreement_signed_on` and
-        `service_fee_kopiyky` are empty. The fee and date come together: they are kept as a monthly UAH contract
-        (`contract_id`), which an edit updates and clearing both deletes. A document id must be in the association's
-        library; a linked document cannot be deleted or split.
+        Board members and the admin. Replaces every value: one left out or blank is cleared. The last save wins, and the
+        history of changes keeps what it replaced. Two flags say what may be filled; a value they rule out is refused,
+        and saving with a flag off and those values empty drops them. Without `has_managing_company`:
+        `managing_company_name`, `managing_company_edrpou`, `contract_document_id` and the values below are empty and
+        `company_manages_fund` is false; with it the name is required. Without `company_manages_fund`:
+        `agreement_document_id`, `agreement_signed_on` and `service_fee_kopiyky` are empty. The fee and date come
+        together: they are kept as a monthly UAH contract (`contract_id`), which an edit updates and clearing both
+        deletes. A document id must be in the association's library; a linked document cannot be deleted or split.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -977,7 +977,8 @@ paths:
       summary: Correct the name, code and address of the installation's association (repo ADR 0008)
       description: |
         Board members and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
-        `404 identity.self_hosted_only`. The three values are trimmed; no history, the last save wins.
+        `404 identity.self_hosted_only`. The three values are trimmed; the last save wins, and the history of changes
+        keeps what it replaced.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -1046,8 +1047,8 @@ paths:
       tags: [identity]
       summary: Save the association's phone, mail and bank account
       description: |
-        Board members and the admin. Replaces all four: one left out or blank is cleared. No history, the last save
-        wins. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
+        Board members and the admin. Replaces all four: one left out or blank is cleared. The last save wins, and the
+        history of changes keeps what it replaced. The phone is stored as `+380XXXXXXXXX`, the IBAN without spaces.
       x-problem-types:
         "401": [identity.session_required]
         "403": [identity.not_current_member, identity.board_only, identity.association_disabled]
@@ -1178,6 +1179,43 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
 
   # ─────────────────────── governance: settings & roster ───────────────────────
+  /governance/associations/{association_id}/history:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    get:
+      operationId: listChangeHistory
+      tags: [governance]
+      summary: Who changed what in the association, newest first
+      description: |
+        Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and their
+        cards, and decision templates, with the old and the new value of each field in full. Every member of the
+        roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+        `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was made by
+        the admin off the board. Entries older than 3 years are not listed.
+      x-problem-types:
+        "401": [identity.session_required]
+        "403": [identity.not_current_member, identity.association_disabled]
+        "404": [identity.self_hosted_only]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of entries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChangeHistoryPage" }
+              example:
+                items: [{"id": "0192f6a0-0000-7000-8000-000000000c01", "changed_at": "2026-11-05T09:05:00Z", "section": "template", "action": "changed", "subject": "Test template", "changed_by_name": "Test User", "changed_by_email": "user-1@example.test", "changes": [{"field": "template_context", "old": "Test context", "new": "Another test context"}]}]
+                next_cursor: null
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404":
+          description: The installation serves many associations (`identity.self_hosted_only`).
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/settings:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -1223,7 +1261,7 @@ paths:
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "409":
-          description: The start number changed after the first protocol number was issued (ADR-0017).
+          description: The start number changed while a protocol holds a number (ADR-0024).
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -1847,7 +1885,7 @@ paths:
     get:
       operationId: getJob
       tags: [governance]
-      summary: Status of a proposal or print-copy job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
+      summary: Status of a proposal job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
       responses:
         "200":
           description: Job status.
@@ -1982,6 +2020,62 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { search_invalid: { $ref: "#/components/examples/SearchInvalid" } }
+  /governance/associations/{association_id}/protocols/renumbering:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+    get:
+      operationId: getProtocolRenumbering
+      tags: [governance]
+      summary: What «Перенумерувати за датами» would change (AC-117)
+      description: |
+        New numbers start at the first number of the settings and follow the meeting date, then the time the number
+        was given (the last transition to готовий до підпису), then the id. Only protocols готовий до підпису are
+        renumbered; a signed one keeps its number and the numbering skips it. Lists only those that would change, in
+        the new order.
+      responses:
+        "200":
+          description: The changes; `items` is empty when the numbers already follow the dates.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolRenumbering" }
+              examples: { renumbering: { $ref: "#/components/examples/ProtocolRenumbering" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+    post:
+      operationId: renumberProtocols
+      tags: [governance]
+      summary: Apply the accepted renumbering (AC-117, AC-118)
+      description: |
+        The server computes the list again and applies it only when it equals the accepted one. Numbers, revisions and
+        final PDFs change in one transaction; the old PDFs are void. An empty list equal to an empty computed one
+        answers 200 and changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolRenumberingInput" }
+            example: { items: [{ protocol_id: 0192f6a0-0000-7000-8000-000000000e01, protocol_revision: 9, new_number: 14 }] }
+      responses:
+        "200":
+          description: The applied items.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolRenumbering" }
+              examples: { renumbering: { $ref: "#/components/examples/ProtocolRenumbering" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "409":
+          description: |
+            `governance.renumbering_changed` — the computed list differs from the accepted one (a protocol, a revision or a
+            number): read it again and show it; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                renumbering_changed: { $ref: "#/components/examples/RenumberingChanged" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/associations/{association_id}/protocols/{protocol_id}:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -2005,7 +2099,7 @@ paths:
       tags: [governance]
       summary: Delete a чернетка for good (AC-44)
       description: |
-        Only a чернетка that never took a number and never had a poll round: its items, values, conversation and
+        Only a чернетка that never had a PDF or a poll round: its items, values, conversation and
         transitions go with it. The meeting, the справи and their documents stay.
       parameters:
         - name: protocol_revision
@@ -2021,7 +2115,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: |
-            `governance.protocol_not_deletable` — not a чернетка any more, or it has a number or a poll round;
+            `governance.protocol_not_deletable` — not a чернетка, or it once had a PDF or a poll round;
             `governance.draft_revision_conflict` — the draft changed since the shown revision (ADR-0009).
           content:
             application/problem+json:
@@ -2058,6 +2152,131 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/number:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+    put:
+      operationId: setProtocolNumber
+      tags: [governance]
+      summary: Give a protocol готовий до підпису another number (AC-101)
+      description: |
+        Only in готовий до підпису (a чернетка and a protocol in voting have no number). Makes the final PDF again from
+        the frozen content with the new number, voids the old one and raises the revision, all or nothing. The web
+        warns first: copies printed earlier must not be signed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolNumberInput" }
+            example: { protocol_revision: 9, number: 35 }
+      responses:
+        "200":
+          description: The protocol with the number and its new PDF.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Protocol" }
+              examples: { protocol: { $ref: "#/components/examples/Protocol" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.protocol_number_taken` — another protocol holds the number;
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (not готовий до підпису);
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                protocol_number_taken: { $ref: "#/components/examples/ProtocolNumberTaken" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/date:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+    put:
+      operationId: setProtocolDate
+      tags: [governance]
+      summary: Change the meeting date of a protocol готовий до підпису (AC-116)
+      description: |
+        Moves the meeting to the date, keeping its time of day as `updateProtocolMeeting` does, makes the final PDF
+        again, voids the old one and raises the revision, all or nothing. Never refused for the board or the texts: the
+        web warns with `getProtocolDateChange`, and the vote stays. The voted content is never rewritten: the date in
+        the heading and where a text inserts the meeting date follows the meeting; the board, головуючий, signature
+        lines and typed text stay as voted. A чернетка changes its date with `updateProtocolMeeting`; during the vote
+        nothing changes it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolDateInput" }
+            example: { protocol_revision: 9, meeting_date: "2027-01-14" }
+      responses:
+        "200":
+          description: The protocol on the new date with its new PDF.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Protocol" }
+              examples: { protocol: { $ref: "#/components/examples/Protocol" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (not готовий до підпису);
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/date-change:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+    get:
+      operationId: getProtocolDateChange
+      tags: [governance]
+      summary: What a new meeting date would mean for a protocol готовий до підпису, to warn about (AC-116)
+      description: |
+        A read; changes nothing. Holds no names and no text.
+      parameters:
+        - name: meeting_date
+          in: query
+          required: true
+          schema: { type: string, format: date }
+          example: "2027-01-14"
+      responses:
+        "200":
+          description: What applies to that date.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ProtocolDateChange" }
+              example: { board_differs: true, date_in_texts: true, typed_date_in_texts: false }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.transition_not_allowed` (not готовий до підпису); `governance.protocol_locked`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items:
     parameters:
@@ -2517,7 +2736,12 @@ paths:
     post:
       operationId: startPollRound
       tags: [governance]
-      summary: Freeze the wording as the next round of the попереднє голосування (чернетка → готовий до голосування) (AC-30, Flow 2)
+      summary: «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
+      description: |
+        Lays out the preview, stores it in the protocol's folder on Drive and opens the next round on exactly that text,
+        all or nothing. The preview has no number and every page says «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ, НЕ ДЛЯ ПІДПИСУ»
+        (AC-102). It is the entry of `print_copies` with `voided_at: null` and `number: null`; its bytes come from
+        `downloadFile`.
       requestBody:
         required: true
         content:
@@ -2526,15 +2750,78 @@ paths:
             example: { protocol_revision: 7 }
       responses:
         "201":
-          description: Round opened; unconfirmed slots stay shown as unconfirmed.
+          description: The protocol готовий до голосування with its preview and an open round without votes.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/PollRound" }
-              examples: { poll_round: { $ref: "#/components/examples/PollRound" } }
+              schema: { $ref: "#/components/schemas/Protocol" }
+              examples: { protocol: { $ref: "#/components/examples/Protocol" } }
         "401": { $ref: "#/components/responses/SessionRequired" }
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/ProtocolEditConflict" }
+        "409":
+          description: |
+            `governance.draft_incomplete` — «Перед PDF» has a blocking line, every one named in `errors`;
+            `governance.draft_revision_conflict` — the protocol, a card or a printed fact changed meanwhile;
+            `governance.drive_not_connected`; `governance.transition_not_allowed` (not a чернетка);
+            `governance.protocol_locked`; `governance.settings_missing` — settings not saved, every missing one
+            named. Nothing is stored.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                draft_incomplete: { $ref: "#/components/examples/DraftIncomplete" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                settings_missing: { $ref: "#/components/examples/SettingsMissing" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
+  /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+      - $ref: "#/components/parameters/RoundNumber"
+    post:
+      operationId: finishPollRound
+      tags: [governance]
+      summary: «Завершити голосування» (готовий до голосування → готовий до підпису) (AC-115)
+      description: |
+        All or nothing: gives the protocol the next number, makes the final PDF from the voted content, the number and
+        the date, closes the round (`closed_by_member_id` is the caller) and voids the preview. Any current член
+        правління may; missing votes (`members_not_voted`) do not block, and no «прийнято / не прийнято» is computed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProtocolRevisionInput" }
+            example: { protocol_revision: 8 }
+      responses:
+        "200":
+          description: The protocol готовий до підпису with its number and final PDF.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Protocol" }
+              examples: { protocol: { $ref: "#/components/examples/Protocol" } }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.poll_not_open` — the round is closed or the protocol is not готовий до голосування;
+            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (знятий з розгляду);
+            `governance.protocol_locked`; `governance.drive_not_connected`. Nothing changes.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                poll_not_open: { $ref: "#/components/examples/PollNotOpen" }
+                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
+                drive_not_connected: { $ref: "#/components/examples/DriveNotConnected" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
+        "503": { $ref: "#/components/responses/StorageUnavailable" }
   /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/votes:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -2577,7 +2864,7 @@ paths:
         "409":
           description: |
             The poll is open only while the draft is готовий до голосування (AC-32):
-            `governance.poll_not_open` (чернетка, готовий до підпису, or a closed round),
+            `governance.poll_not_open` (чернетка, готовий до підпису or a closed round),
             `governance.protocol_locked` (підписаний), `governance.transition_not_allowed` (знятий з розгляду).
           content:
             application/problem+json:
@@ -2594,10 +2881,10 @@ paths:
     post:
       operationId: returnProtocolToDraft
       tags: [governance]
-      summary: «Повернути в чернетку» (готовий до голосування / готовий до підпису → чернетка) (AC-05d, AC-14b, Flow 3)
+      summary: «Повернути до формування» (готовий до голосування or готовий до підпису → чернетка) (AC-103, AC-05d, Flow 3)
       description: |
-        Closes the open round with its votes kept and no longer counted, voids the current print copy (copies
-        printed earlier must not be signed), keeps the reserved number.
+        Closes an open round with its votes kept and no longer counted, voids every PDF (copies printed from them must
+        not be signed; the files stay on Drive), releases the number (`number: null`) and raises the revision.
       requestBody:
         required: true
         content:
@@ -2615,49 +2902,6 @@ paths:
         "403": { $ref: "#/components/responses/MemberOrDisabled" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
-  /governance/associations/{association_id}/protocols/{protocol_id}/ready-for-signing:
-    parameters:
-      - $ref: '#/components/parameters/AssociationId'
-      - $ref: "#/components/parameters/ProtocolId"
-    post:
-      operationId: markProtocolReadyForSigning
-      tags: [governance]
-      summary: Mark готовий до підпису — freeze the text, reserve the number, render the print copy (AC-04, AC-21, AC-14c, AC-33, Flow 4)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ProtocolRevisionInput" }
-            example: { protocol_revision: 7 }
-      responses:
-        "202":
-          description: |
-            готовий до підпису with its number; the print copy is rendering — poll `getJob`, then the copy
-            appears in `print_copies`. An open round is closed; the copy carries no poll result (AC-41).
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ProtocolWithJob" }
-              example:
-                protocol: {"id": "0192f6a0-0000-7000-8000-000000000e01", "meeting": {"id": "0192f6a0-0000-7000-8000-000000000f01", "held_at": "2026-11-05T16:00:00Z", "meeting_date": "2026-11-05", "chair_board_member_id": "0192f6a0-0000-7000-8000-000000000b01"}, "state": "draft", "revision": 8, "number": 14, "copied_from_protocol_id": null, "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z", "roster_in_force": [{"id": "0192f6a0-0000-7000-8000-000000000b02", "full_name": "Test User", "sign_in_email": "user-2@example.test", "term_start": "2025-03-01", "term_end": null, "revised_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "revised_at": "2026-10-27T09:05:00Z", "position": "member", "decision_id": null, "decision_effect": null}], "agenda_items": [{"id": "0192f6a0-0000-7000-8000-000000001001", "position": 1, "case_id": "0192f6a0-0000-7000-8000-000000000c01", "subject": "Про затвердження договору на гідроізоляцію покрівлі", "description": null, "documents": [], "report_fragments": [], "motion_fragments": [], "proposal": null, "outdated_proposal": false, "fragments": [{"text": "Затвердити договір з "}, {"slot": "0192f6a0-0000-7000-8000-000000001101"}], "wording_author_member_id": null, "wording_revised_at": "2026-10-27T10:00:20Z", "slots": [{"id": "0192f6a0-0000-7000-8000-000000001101", "kind": "counterparty", "status": "unconfirmed", "values": [{"id": "0192f6a0-0000-7000-8000-000000001201", "origin": "ai", "amount_kopiyky": null, "currency": null, "text_value": "ТОВ Тест Покрівля", "date_value": null, "date_end_value": null, "person_member_id": null, "source_document_id": "0192f6a0-0000-7000-8000-000000000d01", "source_fragment": "Підрядник: ТОВ «Тест Покрівля»", "assistant_turn_id": "0192f6a0-0000-7000-8000-000000000902", "author_member_id": null, "created_at": "2026-10-27T10:00:20Z"}]}]}], "documents": [{"id": "0192f6a0-0000-7000-8000-000000000d02", "case_id": "0192f6a0-0000-7000-8000-000000000c01", "file": {"id": "0192f6a0-0000-7000-8000-000000000702", "original_name": "rakhunok-123.pdf", "media_type": "application/pdf", "size_bytes": 482113, "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "uploaded_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}, "previous_version_id": null, "document_date": "2026-10-18", "created_by_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-20T09:10:00Z"}], "proposing_available": true, "before_pdf": [], "poll_rounds": [], "print_copies": [], "transitions": [{"from_state": null, "to_state": "draft", "revision": 1, "actor_member_id": "0192f6a0-0000-7000-8000-000000000b01", "created_at": "2026-10-27T10:00:00Z"}]}
-                job: {"id": 1042, "kind": "governance.propose_draft", "state": "pending", "protocol_id": "0192f6a0-0000-7000-8000-000000000e01", "attempt": 0, "max_attempts": 5, "created_at": "2026-10-27T10:00:00Z", "finalized_at": null}
-        "401": { $ref: "#/components/responses/SessionRequired" }
-        "403": { $ref: "#/components/responses/MemberOrDisabled" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409":
-          description: |
-            `governance.draft_incomplete` — no agenda item or an item without a subject, every part named
-            (AC-04); `governance.slot_unconfirmed` — every unconfirmed proposed slot named (AC-21);
-            `governance.draft_revision_conflict`; `governance.transition_not_allowed` (already готовий до
-            підпису or знятий з розгляду); `governance.protocol_locked`.
-          content:
-            application/problem+json:
-              schema: { $ref: "#/components/schemas/Problem" }
-              examples:
-                draft_incomplete: { $ref: "#/components/examples/DraftIncomplete" }
-                slot_unconfirmed: { $ref: "#/components/examples/SlotUnconfirmed" }
-                draft_revision_conflict: { $ref: "#/components/examples/DraftRevisionConflict" }
-                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
-                protocol_locked: { $ref: "#/components/examples/ProtocolLocked" }
   /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy:
     parameters:
       - $ref: '#/components/parameters/AssociationId'
@@ -3299,7 +3543,7 @@ components:
     StorageConnection:
       value: { connected: true, google_account_email: osbb-1@example.test, connected_by_member_id: 00000000-0000-7000-8000-00000000b001, connected_at: "2026-11-11T09:00:00Z", has_files: false }
     ProtocolNotDeletable:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку без номера й голосувань }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_not_deletable, detail: Видалити можна лише чернетку, яка не мала PDF і голосувань }
     CaseInUse:
       value: { type: about:blank, title: Conflict, status: 409, code: governance.case_in_use, detail: "Справу або її документ використано в протоколі, у шаблоні рішень чи в даних фонду ОСББ" }
     DocumentInUse:
@@ -3328,8 +3572,18 @@ components:
         status: 422
         code: governance.settings_invalid
         errors: [{ pointer: /signers, detail: required }]
+    ProtocolNumberTaken:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.protocol_number_taken, detail: Цей номер уже має інший протокол }
+    RenumberingChanged:
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.renumbering_changed, detail: Список змінився. Перевірте його ще раз }
+    ProtocolRenumbering:
+      value:
+        out_of_order: true
+        items:
+          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, protocol_revision: 9, meeting_date: "2026-11-05", old_number: 15, new_number: 14 }
+          - { protocol_id: 0192f6a0-0000-7000-8000-000000000e02, protocol_revision: 4, meeting_date: "2026-11-12", old_number: 14, new_number: 15 }
     RegisterStartLocked:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.register_start_locked, detail: Номер, з якого продовжується реєстр, не змінюється після видачі першого номера }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.register_start_locked, detail: "Номер, з якого продовжується реєстр, не змінюється, поки хоч один протокол має номер." }
     RosterEntryInvalid:
       value:
         type: about:blank
@@ -3577,7 +3831,7 @@ components:
         created_at: "2026-10-27T11:00:00Z"
         closed_at: null
         closed_by_member_id: null
-        frozen_agenda_items: []
+        members_not_voted: 2
         items:
           - agenda_item_id: 0192f6a0-0000-7000-8000-000000001001
             tally: { for: 3, against: 1, abstain: 1 }
@@ -3673,6 +3927,46 @@ components:
         locked_at: "2026-11-06T08:00:00Z"
 
   schemas:
+    ChangeHistoryField:
+      type: string
+      description: The fields an entry may name, in the order they are listed in `changes`.
+      enum: [association_name, edrpou, address, phone, email, iban, bank_name, has_managing_company, managing_company_name, managing_company_edrpou, contract_document, company_manages_fund, agreement_document, agreement_signed_on, service_fee_kopiyky, fund_name, fund_iban, fund_bank_name, contribution_kopiyky, storage_account, meeting_form, signers, register_start_number, full_name, sign_in_email, position, term_start, term_end, file_name, split_into, kind, number, document_date, counterparty, counterparty_code, subject, due_text, description, net_kopiyky, net_confirmed, vat_kopiyky, vat_confirmed, total_kopiyky, total_confirmed, template_name, template_context, share_part, share_whole, basis_document]
+    ChangeHistoryValue:
+      type: object
+      description: |
+        Values are strings: text as is, dates as YYYY-MM-DD, `true`, whole numbers in digits (money in kopiyky, areas
+        in hundredths of a square metre, never a float). null means «not given».
+      required: [field, old, new]
+      properties:
+        field: { $ref: "#/components/schemas/ChangeHistoryField" }
+        old: { type: [string, "null"] }
+        new: { type: [string, "null"] }
+    ChangeHistoryEntry:
+      type: object
+      required: [id, changed_at, section, action, subject, changed_by_name, changed_by_email, changes]
+      properties:
+        id: { type: string, format: uuid }
+        changed_at: { type: string, format: date-time }
+        section: { type: string, enum: [association, requisites, fund, storage, settings, board, document, template] }
+        action: { type: string, enum: [created, changed, deleted] }
+        subject:
+          type: [string, "null"]
+          description: The person, file or template the entry is about.
+        changed_by_name:
+          type: [string, "null"]
+          description: With `changed_by_email` null, the admin off the board.
+        changed_by_email: { type: [string, "null"] }
+        changes:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeHistoryValue" }
+    ChangeHistoryPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ChangeHistoryEntry" }
+        next_cursor: { type: [string, "null"] }
     Problem:
       description: |
         RFC 9457 problem details (internal/platform/httpapi). `code` is an extension member
@@ -3835,7 +4129,7 @@ components:
       properties:
         meeting_form: { type: string, minLength: 1, maxLength: 500 }
         signers: { type: string, minLength: 1, maxLength: 500 }
-        register_start_number: { type: integer, format: int32, minimum: 1 }
+        register_start_number: { type: integer, format: int32, minimum: 1, maximum: 999999 }
     AssociationSettings:
       type: object
       additionalProperties: false
@@ -3846,7 +4140,7 @@ components:
         signers: { type: string, maxLength: 500 }
         register_start_number: { type: integer, format: int32 }
         next_number:
-          description: protocol_registers.next_number — the number the next first print takes; differs from register_start_number once a number was issued.
+          description: protocol_registers.next_number — the number the next finished vote gives, the settings' first number or one past the largest a protocol holds (AC-100).
           type: integer
           format: int32
         created_by_member_id:
@@ -4302,7 +4596,7 @@ components:
       required: [id, kind, state, protocol_id, attempt, max_attempts, created_at, finalized_at]
       properties:
         id: { type: integer, format: int64 }
-        kind: { type: string, enum: [governance.propose_draft, governance.render_print_copy] }
+        kind: { type: string, enum: [governance.propose_draft] }
         state: { type: string, enum: [pending, running, completed, failed] }
         protocol_id: { type: string, format: uuid }
         attempt: { type: integer, format: int32 }
@@ -4321,6 +4615,72 @@ components:
           type: integer
           format: int32
           minimum: 1
+    ProtocolNumberInput:
+      type: object
+      additionalProperties: false
+      required: [protocol_revision, number]
+      properties:
+        protocol_revision: { type: integer, format: int32, minimum: 1 }
+        number: { type: integer, format: int32, minimum: 1, maximum: 999999 }
+    ProtocolDateInput:
+      type: object
+      additionalProperties: false
+      required: [protocol_revision, meeting_date]
+      properties:
+        protocol_revision: { type: integer, format: int32, minimum: 1 }
+        meeting_date: { type: string, format: date }
+    ProtocolDateChange:
+      type: object
+      additionalProperties: false
+      required: [board_differs, date_in_texts, typed_date_in_texts]
+      properties:
+        board_differs:
+          description: The board in force on the date is not the voted one, by ids.
+          type: boolean
+        date_in_texts:
+          description: A voted text inserts the meeting date; it will print the new one.
+          type: boolean
+        typed_date_in_texts:
+          description: Typed voted text holds the current meeting date as DD.MM.YYYY; it will not change.
+          type: boolean
+    ProtocolRenumbering:
+      type: object
+      additionalProperties: false
+      required: [items, out_of_order]
+      properties:
+        out_of_order:
+          description: A protocol holding a number, a signed one too, has a smaller number than one of an earlier meeting date.
+          type: boolean
+        items:
+          description: Only the protocols whose number changes, in the new order.
+          type: array
+          items: { $ref: "#/components/schemas/ProtocolRenumberingItem" }
+    ProtocolRenumberingItem:
+      type: object
+      additionalProperties: false
+      required: [protocol_id, protocol_revision, meeting_date, old_number, new_number]
+      properties:
+        protocol_id: { type: string, format: uuid }
+        protocol_revision: { type: integer, format: int32 }
+        meeting_date: { type: string, format: date }
+        old_number: { type: integer, format: int32 }
+        new_number: { type: integer, format: int32 }
+    ProtocolRenumberingInput:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          description: The accepted list of `getProtocolRenumbering`.
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [protocol_id, protocol_revision, new_number]
+            properties:
+              protocol_id: { type: string, format: uuid }
+              protocol_revision: { type: integer, format: int32, minimum: 1 }
+              new_number: { type: integer, format: int32, minimum: 1 }
     NewProtocolInput:
       type: object
       additionalProperties: false
@@ -4581,6 +4941,9 @@ components:
               type: string
               format: uuid
             field: { $ref: "#/components/schemas/DocumentTextField" }
+            in_words:
+              description: Print the sum in words after the digits; only for `net`, `vat` and `total` (AC-105). Left out means false.
+              type: boolean
         - type: object
           additionalProperties: false
           required: [slot]
@@ -4610,6 +4973,9 @@ components:
                   oneOf:
                     - $ref: "#/components/schemas/AreaShare"
                     - type: "null"
+            in_words:
+              description: Print the sum in words after the digits (AC-105). Left out means false.
+              type: boolean
         - type: object
           additionalProperties: false
           required: [share]
@@ -4839,7 +5205,7 @@ components:
       description: One round of the попереднє голосування; never a verdict on quorum, majority or adoption (AC-31, AC-41).
       type: object
       additionalProperties: false
-      required: [id, round_number, protocol_revision, label, opened_by_member_id, created_at, closed_at, closed_by_member_id, frozen_agenda_items, items]
+      required: [id, round_number, protocol_revision, label, opened_by_member_id, created_at, closed_at, closed_by_member_id, members_not_voted, items]
       properties:
         id: { type: string, format: uuid }
         round_number: { type: integer, format: int32, minimum: 1 }
@@ -4851,10 +5217,10 @@ components:
         created_at: { type: string, format: date-time }
         closed_at: { type: [string, "null"], format: date-time }
         closed_by_member_id: { type: [string, "null"], format: uuid }
-        frozen_agenda_items:
-          description: The wording and slot values the round was opened on (poll_rounds.frozen).
-          type: array
-          items: { $ref: "#/components/schemas/AgendaItem" }
+        members_not_voted:
+          description: Current board members who lack a vote on at least one item; null for a closed round.
+          type: [integer, "null"]
+          format: int32
         items:
           type: array
           items: { $ref: "#/components/schemas/PollRoundItem" }
@@ -4865,12 +5231,15 @@ components:
       properties:
         id: { type: string, format: uuid }
         protocol_revision: { type: integer, format: int32 }
-        number: { type: integer, format: int32 }
+        number:
+          description: Null for the preview the board votes on; a number is on a final PDF only.
+          type: [integer, "null"]
+          format: int32
         file: { $ref: "#/components/schemas/FileRef" }
         requested_by_member_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
         voided_at:
-          description: Set when an edit voided the copy — it must not be signed (AC-14b).
+          description: Set when the copy was voided (finish, new number or date, return to чернетка); it must not be signed.
           type: [string, "null"]
           format: date-time
     Protocol:
@@ -4891,14 +5260,16 @@ components:
         state: { $ref: "#/components/schemas/ProtocolState" }
         revision: { type: integer, format: int32, minimum: 1 }
         number:
-          description: Reserved at the first print copy (ADR-0017); null before that and for a withdrawn protocol.
+          description: |
+            Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in готовий до підпису,
+            released by `returnProtocolToDraft`. `null` for a знятий з розгляду protocol (AC-114).
           type: [integer, "null"]
           format: int32
         copied_from_protocol_id: { type: [string, "null"], format: uuid }
         created_by_member_id: { type: string, format: uuid }
         created_at: { type: string, format: date-time }
         roster_in_force:
-          description: Board members whose term covers the meeting date (AC-03).
+          description: Board members whose term covers the meeting date (AC-03); in готовий до голосування and готовий до підпису the board as voted, with the names it had then (AC-116).
           type: array
           items: { $ref: "#/components/schemas/BoardMember" }
         agenda_items:
@@ -4909,7 +5280,7 @@ components:
           type: array
           items: { $ref: "#/components/schemas/CaseDocument" }
         poll_rounds:
-          description: Every round, newest first; closed rounds are history and not counted (AC-05d).
+          description: Every round, newest first; closed rounds are history and not counted (AC-05d), except the latest one in готовий до підпису and підписаний, whose votes the finish counted (AC-115).
           type: array
           items: { $ref: "#/components/schemas/PollRound" }
         print_copies:
@@ -4919,13 +5290,6 @@ components:
         transitions:
           type: array
           items: { $ref: "#/components/schemas/ProtocolTransition" }
-    ProtocolWithJob:
-      type: object
-      additionalProperties: false
-      required: [protocol, job]
-      properties:
-        protocol: { $ref: "#/components/schemas/Protocol" }
-        job: { $ref: "#/components/schemas/Job" }
     ProtocolSummary:
       type: object
       additionalProperties: false
@@ -4937,7 +5301,7 @@ components:
         state: { $ref: "#/components/schemas/ProtocolState" }
         revision: { type: integer, format: int32 }
         number:
-          description: Null while the protocol has none, and for a withdrawn protocol.
+          description: "Null until the vote is finished (ADR-0024), and for a знятий з розгляду protocol (AC-114)."
           type: [integer, "null"]
           format: int32
         created_at: { type: string, format: date-time }

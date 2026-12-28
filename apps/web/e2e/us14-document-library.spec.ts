@@ -109,7 +109,7 @@ test('US-14: a PDF is framed beside its card from a blob URL (AC-54)', async ({ 
   if (await head.evaluate<boolean>('navigator.pdfViewerEnabled')) {
     await expect(head.locator(`iframe[title="${file.name}"]`)).toHaveAttribute('src', /^blob:/);
   } else {
-    await expect(head.getByText('Не вдалося показати документ.')).toBeVisible();
+    await expect(head.getByText('Не вдалося показати документ тут.')).toBeVisible();
     await expect(head.locator('iframe')).toHaveCount(0);
   }
   await previewStaysInView(head);

@@ -40,6 +40,14 @@ linters:
           deny:
             - pkg: github.com/pdfcpu/pdfcpu
               desc: only internal/governance/adapters/pdfpages imports pdfcpu
+        # fpdf lays out the protocol: only behind the ProtocolPrinter port (ADR-0024).
+        fpdf-in-adapter:
+          files:
+            - $all
+            - "!**/internal/governance/adapters/pdf/**"
+          deny:
+            - pkg: codeberg.org/go-pdf/fpdf
+              desc: only internal/governance/adapters/pdf imports fpdf
         # One rule per bounded context: outside the context, only its root
         # package (module.go) may be imported. Add a block when a context is added.
         system-private:

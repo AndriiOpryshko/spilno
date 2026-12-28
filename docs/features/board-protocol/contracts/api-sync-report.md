@@ -221,6 +221,22 @@ Merged into the live spec 2026-12-27, with these corrections in both: `counterpa
 T48 every new operation is implemented and `counterparty_code`, `report_fragments`, `motion_fragments` and `proposal_id`
 are stored.
 
+## Addendum 2026-12-28 — number, PDF and vote (ADR-0024, T49)
+
+- New: `finishPollRound` (AC-115), `setProtocolDate` and `getProtocolDateChange` (AC-116), `getProtocolRenumbering` and
+  `renumberProtocols` (AC-117, AC-118), `setProtocolNumber` (AC-101, готовий до підпису only) ← `protocols.number`,
+  `protocol_registers.next_number`, `meetings.held_at`, `print_copies`; codes `governance.protocol_number_taken`,
+  `governance.renumbering_changed`.
+- Changed: `startPollRound` makes the preview and answers the whole `Protocol` (AC-102, AC-104) ← `print_copies`,
+  `poll_rounds`; `returnProtocolToDraft` works from both states (AC-103); `PollRound.members_not_voted`;
+  `PrintCopy.number` is null for the preview; `PollRound.frozen_agenda_items` is gone, the page shows the PDF;
+  `in_words` on a card sum and a computed sum (AC-105) ← the fragments JSON.
+- Removed before it was ever implemented: `markProtocolReadyForSigning`, `ProtocolWithJob`, the job kind `governance.render_print_copy`.
+- Drive ids and links stay off the wire. In the live spec the paths get the association prefix and the 403 is `MemberOrDisabled`.
+- `lockProtocolWithSignedCopy` stays as it was: it takes the scan from готовий до підпису (T29).
+
+Merged into the live spec 2026-12-28.
+
 ## Addendum 2026-12-28 — search of the protocol list (US-19, T50)
 
 Added by hand, not by a `--reconcile` run. Changed: `listProtocols` takes `counterparty`, `subject`, `amount_from_kopiyky`,

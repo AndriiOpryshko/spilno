@@ -11,10 +11,12 @@ files_hint:
   - "apps/web/src/features/governance/protocol-screen.tsx"
 owner: "Andrii Opryshko"
 estimate: "M"
-status: "todo"
+status: "replaced"
 ---
 
 # T40 — Make the попереднє голосування live: start, own vote, tally, informal label, return to draft
+
+> **Replaced 2026-12-27** by [T49](./T49-protocol-number-pdf-and-vote.md) ([ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md)): the vote is part of the protocol page.
 
 ## Why
 

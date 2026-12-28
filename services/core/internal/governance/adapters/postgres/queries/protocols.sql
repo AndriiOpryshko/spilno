@@ -8,11 +8,12 @@ VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(meeting_id), sqlc.arg(s
         COALESCE(sqlc.narg(created_at)::timestamptz, now()));
 
 -- name: UpdateProtocolAtRevision :execrows
--- The revision guard: no row changes when the stored revision is not the one the writer read.
+-- The guard: no row changes when the stored revision or state is not the one the writer read. The state is asked
+-- too because opening the vote leaves the revision (ADR-0024).
 UPDATE protocols
 SET state = sqlc.arg(state), revision = sqlc.arg(revision), number = sqlc.narg(number)
 WHERE association_id = sqlc.arg(association_id) AND id = sqlc.arg(id)
-  AND revision = sqlc.arg(expected_revision);
+  AND revision = sqlc.arg(expected_revision) AND state = sqlc.arg(expected_state);
 
 -- name: GetProtocol :one
 SELECT id, meeting_id, state, revision, number, copied_from_protocol_id, created_by_member_id, created_at
@@ -160,3 +161,17 @@ WITH items AS (
     DELETE FROM protocol_transitions WHERE protocol_transitions.association_id = sqlc.arg(association_id) AND protocol_transitions.protocol_id = sqlc.arg(id)
 )
 DELETE FROM protocols WHERE protocols.association_id = sqlc.arg(association_id) AND protocols.id = sqlc.arg(id);
+
+-- name: ListNumberedProtocols :many
+-- The protocols that hold a number, with what the renumbering orders them by (AC-117).
+SELECT p.id, p.state, p.revision, p.number::integer AS number, m.held_at,
+       COALESCE((SELECT MAX(t.created_at) FROM protocol_transitions t
+                 WHERE t.protocol_id = p.id AND t.association_id = p.association_id AND t.to_state = 'ready_for_signing'),
+                p.created_at)::timestamptz AS numbered_at
+FROM protocols p
+JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+WHERE p.association_id = sqlc.arg(association_id) AND p.number IS NOT NULL;
+
+-- name: ClearProtocolNumbers :exec
+UPDATE protocols SET number = NULL
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[]);

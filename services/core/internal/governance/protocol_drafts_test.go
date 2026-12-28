@@ -543,9 +543,9 @@ func TestDeleteProtocolDraft(t *testing.T) {
 		e.exec(t, `UPDATE protocols SET state = 'ready_for_vote' WHERE id = $1`, p.ID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
-	t.Run("a draft with a number is not deleted", func(t *testing.T) {
+	t.Run("a draft that ever had a PDF is not deleted", func(t *testing.T) {
 		e, p, path := open(t)
-		e.exec(t, `UPDATE protocols SET number = 14 WHERE id = $1`, p.ID)
+		e.addPrintCopy(t, p.ID)
 		refused(t, e, path+"?protocol_revision=1", "governance.protocol_not_deletable")
 	})
 	t.Run("a draft that was voted on is not deleted", func(t *testing.T) {

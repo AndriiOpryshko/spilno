@@ -34,3 +34,14 @@ SELECT next_number FROM protocol_registers WHERE association_id = sqlc.arg(assoc
 INSERT INTO protocol_registers (id, association_id, next_number)
 VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(next_number))
 ON CONFLICT (association_id) DO UPDATE SET next_number = EXCLUDED.next_number;
+
+-- name: LargestProtocolNumber :one
+-- The largest number a protocol of the association holds; 0 when none.
+SELECT COALESCE(MAX(number), 0)::integer AS number FROM protocols WHERE association_id = sqlc.arg(association_id);
+
+-- name: ProtocolNumberTaken :one
+-- Whether another protocol holds the number (AC-101).
+SELECT EXISTS (
+    SELECT 1 FROM protocols p
+    WHERE p.association_id = sqlc.arg(association_id) AND p.number = sqlc.arg(number)::integer AND p.id <> sqlc.arg(protocol_id)
+);

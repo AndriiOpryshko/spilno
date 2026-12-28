@@ -54,7 +54,8 @@ func selfHostedOnly(pattern string) bool {
 	switch pattern {
 	case "POST /identity/associations", "PUT /identity/associations/{association_id}",
 		"GET /identity/associations/{association_id}/requisites", "PUT /identity/associations/{association_id}/requisites",
-		"GET /finance/associations/{association_id}/fund", "PUT /finance/associations/{association_id}/fund":
+		"GET /finance/associations/{association_id}/fund", "PUT /finance/associations/{association_id}/fund",
+		"GET /governance/associations/{association_id}/history":
 		return true
 	}
 	return false
@@ -66,7 +67,7 @@ var errHandlerRefused = errors.New("identity: handler answered 4xx or 5xx")
 // оператор; any other path with {association_id} needs a current roster entry there and runs in
 // db.InAssociation; every other path passes through. Unless EnableHosted was called, the applications and the
 // оператор's operations answer 404 and the admin reaches the installation's association without a roster entry;
-// with it, opening and editing the association, its requisites and its fund answer 404.
+// with it, opening and editing the association, its requisites, its fund and the history of changes answer 404.
 func (m *Module) Guard(roster Membership) func(http.Handler) http.Handler {
 	m.applications.UseRoster(onRoster{roster})
 	return func(next http.Handler) http.Handler {
@@ -217,7 +218,12 @@ var outsideIOOperations = map[string]bool{
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals": true, // proposeAgendaItemTexts
 	"GET /governance/associations/{association_id}/files/{file_id}":                                                  true, // downloadFile
 	"POST /identity/associations/{association_id}/storage-connection":                                                true, // completeStorageConnection
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds":                             true, // startPollRound
 	"POST /governance/associations/{association_id}/protocols/{protocol_id}/signed-copy":                             true, // lockProtocolWithSignedCopy
+	"POST /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds/{round_number}/finish":       true, // finishPollRound
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/number":                                   true, // setProtocolNumber
+	"PUT /governance/associations/{association_id}/protocols/{protocol_id}/date":                                     true, // setProtocolDate
+	"POST /governance/associations/{association_id}/protocols/renumbering":                                           true, // renumberProtocols
 }
 
 func routePattern(r *http.Request) string {

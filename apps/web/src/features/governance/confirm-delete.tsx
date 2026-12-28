@@ -25,6 +25,8 @@ interface ConfirmDeleteProps {
   refusals: Record<string, string> & { failed: string };
   onConfirm: () => void;
   onClose: () => void;
+  /** For a confirmation that is not a deletion. */
+  words?: { confirm: string; deleting: string };
 }
 
 function refusalText(error: unknown, refusals: ConfirmDeleteProps['refusals']) {
@@ -35,7 +37,7 @@ function refusalText(error: unknown, refusals: ConfirmDeleteProps['refusals']) {
 
 // A delete button that asks first. When deleting is not possible the button stays in sight, off, with the reason on
 // hover: aria-disabled and not disabled, so that it still takes the pointer and the focus.
-export function ConfirmDelete({ action, label, blocked, title, text, pending, error, refusals, onConfirm, onClose }: ConfirmDeleteProps) {
+export function ConfirmDelete({ action, label, blocked, title, text, pending, error, refusals, onConfirm, onClose, words = t }: ConfirmDeleteProps) {
   const [asking, setAsking] = useState(false);
   const blockedId = useId();
 
@@ -72,7 +74,7 @@ export function ConfirmDelete({ action, label, blocked, title, text, pending, er
               {t.cancel}
             </Button>
             <Button variant="destructive" disabled={pending} onClick={onConfirm}>
-              {pending ? t.deleting : t.confirm}
+              {pending ? words.deleting : words.confirm}
             </Button>
           </DialogFooter>
         </DialogContent>

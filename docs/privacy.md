@@ -56,14 +56,36 @@ not sold and not used for advertising. It is not used to train AI models, as lon
 ## Where it is kept
 
 - Documents, and the originals of samples you chose to keep: in the folder `spilno` on the connected Google Drive.
+- The PDF of a protocol: in its own folder under `spilno/Протоколи` on the same Drive, also after it became void. It holds
+  the names of the board and the association's code, address, phone, mail and bank account.
+- The text as printed on each PDF, and who voted how and when: in the database of the server spilno runs on.
 - Your email, the board's names and terms, cases and protocol drafts: in the database of the server spilno runs on.
 - What Gemini read in a document or proposed for a protocol, the card and texts you saved, your samples and layouts: in the same database.
 - The association's phone, mail and bank account, its fund and the fund's account, and the managing company with its
-  code and monthly fee: in the same database. These entries are not sent to Google or Gemini and are not written to
-  logs. The contract and addendum they point to are documents like any other: files on the Drive.
+  code and monthly fee: in the same database. These entries are not sent to Gemini and are not written to
+  logs; Google gets the phone, mail and bank account of the association only inside the PDF of a protocol on your Drive. The contract and addendum they point to are documents like any other: files on the Drive.
 - The key Google issues for access to Drive: in the same database, encrypted.
 - When the web server cannot reach the program, its error log records the request's address without the query string, so
   without search text or a sign-in code.
+
+## History of changes
+
+«Налаштування» → «Історія» shows the board, the ревізор and the admin who changed what, and when. It holds the name and
+email of the person who made a change, and the **old and new values** in full:
+
+- the association's name, ЄДРПОУ, address, phone, mail, IBAN and bank;
+- the fund with its account, and the managing company with its code and fee;
+- the connected Google Drive account's address (never a key or token);
+- protocol settings and decision templates;
+- names, sign-in emails, positions and terms of the board roster;
+- file names and card values of documents, also of **deleted** ones (the files go to your Drive's trash, which Google empties after 30 days).
+
+Correcting a value does not erase the old one from the history.
+
+The history shows 3 years. Older records kept only for the history are deleted from the database; an expired one stays
+there, unseen, until the next recorded change or restart of the program. Versions of the board roster, the protocol
+settings and document cards, and the record of uploads, are the program's own data: after 3 years they are hidden from
+the history but **stay in the database**. Copies of the database the admin makes keep old values until the copies are deleted.
 
 ## Who it is shared with
 

@@ -15,7 +15,7 @@ type Story = StoryObj<typeof meta>;
 
 export const Draft: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('чернетка')).toBeVisible();
+    await expect(within(canvasElement).getByText('формування')).toBeVisible();
   },
 };
 export const ReadyForVote: Story = { args: { state: 'ready_for_vote' } };

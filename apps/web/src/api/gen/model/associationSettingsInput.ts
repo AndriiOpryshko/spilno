@@ -18,6 +18,9 @@ export interface AssociationSettingsInput {
      * @maxLength 500
      */
   signers: string;
-  /** @minimum 1 */
+  /**
+     * @minimum 1
+     * @maximum 999999
+     */
   register_start_number: number;
 }

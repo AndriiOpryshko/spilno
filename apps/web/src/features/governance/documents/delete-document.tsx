@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { useDeleteDocument } from '@/api/gen/endpoints/governance/governance';
 import type { DocumentUse } from '@/api/gen/model';
+import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from '../confirm-delete';
@@ -26,6 +27,7 @@ export function DeleteDocument({
   onDeleted?: () => Promise<void>;
 }) {
   const queryClient = useQueryClient();
+  const { selfHosted } = useRights(associationId);
   const gone = async () => {
     await onDeleted?.();
     await forgetDocument(queryClient, associationId, documentId);
@@ -47,7 +49,7 @@ export function DeleteDocument({
       label={label}
       blocked={usedIn.length > 0 ? t.deleteUsed(usedIn.map((u) => formatDate(u.meeting_date)).join(', ')) : undefined}
       title={t.deleteTitle(title)}
-      text={t.deleteText}
+      text={selfHosted ? `${t.deleteText} ${t.historyKeeps}` : t.deleteText}
       pending={remove.isPending}
       error={remove.error}
       refusals={t.deleteRefusal}

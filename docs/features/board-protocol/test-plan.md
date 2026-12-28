@@ -39,10 +39,10 @@ Expected outcomes are in plain words. «Fake generator» = the in-process fake o
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
 | AC-42 domain invariant | missing settings are named all at once | unit | the meeting form, signers and register start that are missing are listed together |
-| AC-42 | first draft is refused until settings are saved, then the print copy carries the meeting form and signers | integration | refused with a link to the settings; after saving, the print copy shows them and nothing is compared against them |
+| AC-42 | first draft is refused until settings are saved, then the print copy carries the meeting form | integration | refused with a link to the settings; after saving, the print copy shows it and nothing is compared against them |
 | AC-42 | settings gap sends the member to the settings page | e2e-through-UI | the refusal lists the gaps and its link opens the settings |
 | AC-83 authorization | the admin off the board saves the settings (`cmd/api/installation_test.go` `TestInstallationAdminOffTheBoardSavesTheSettings`; `platform/postgres/settings_author_migration_test.go`) | integration | saved with no author; a protocol and a document are refused `identity.board_only`; the migration keeps the revisions |
-| AC-98 happy path | the date and the file are marked, the головуючий is not, a blocked upload marks nothing (`features/governance/documents/document-upload.test.tsx`; `protocols/meeting-dialog.test.tsx`; `protocols/protocols.test.tsx`) | component | a «*», `aria-required` and the note on the required field only |
+| AC-98 happy path | the date and the file are marked, the головуючий is not, a blocked upload marks nothing (`features/governance/documents/document-upload.test.tsx`; `protocols/meeting-dialog.test.tsx`; `protocols/protocols.test.tsx`; the split: `documents/documents.test.tsx`; the template form: `settings/decision-templates.test.tsx`) | component | a «*», `aria-required` and the note on the required field only |
 | AC-02 error | roster entry without a term start or with the end before the start names every broken field | unit + contract | rejected; each broken field is named in one answer |
 
 ### US-12 / US-09 — conversational drafting and pre-fill
@@ -131,6 +131,19 @@ No test, e2e or CI run reaches Gemini: a fake writer behind the port, and record
 | AC-96 happy path | ЄДРПОУ on the card | unit (8, 7, 10 digits, letters) + integration + component | kept by a confirmation, copied to a new version with the counterparty name; the refused number is not in the log |
 | AC-97 happy path | questions, answers, a wish, several rounds | integration (a failed round, an outdated or foreign proposal, a fourth question, an order in an answer, the 8,000 limit, the template kept, picked anew or deleted) + component | the earlier proposal stays on failure; an answer given two rounds ago still counts as the person's; what was typed is not in the log |
 | AC-26, AC-84–AC-91, AC-97 | template, documents, comment, proposal, one refinement, save | e2e-through-UI | the item holds the three texts with confirmed sums and «Перед PDF» has no line left |
+| AC-100 domain invariant | no number before the vote ends; the next number; concurrent finishes; the start number locked while one is held | integration (concurrent) | one sequence without duplicates; void copies hold nothing |
+| AC-101 domain invariant | a free and a taken number in готовий до підпису; refused in other states | integration + component | a new final PDF, the old void; «номер зайнятий» |
+| AC-102 happy path | the preview holds every part of the layout, no number and the mark on every page; long texts and tables run over pages; Ukrainian letters and typed markup | unit on the text of the file | nothing is missing, cut or read as markup; no result of a vote |
+| AC-102 | a card, requisite, setting or board changed afterwards | integration | the file and `poll_rounds.frozen` are the same |
+| AC-103 domain invariant | return from both states, then a second preview | integration + component | no number; old votes kept and not counted; every earlier PDF «недійсний» |
+| AC-104 error | storage down, a failed transaction, two presses, a card or a number changed between the layout and the write, for every action that makes a PDF | integration (fake storage) | all saved, or nothing and no file |
+| AC-105 domain invariant | sums in words | unit, one shared table in Go and the web | the same words; the model sets only the flag |
+| AC-106 authorization | the ревізор, the admin off the board, a stranger, a second association, for every action | integration | refused; nothing of another association is seen |
+| AC-115 happy path | finish with and without missing votes; who closed the round; the signature block | integration + unit on the file + component | number and final PDF, preview void, готовий до підпису; the warning counts members |
+| AC-116 domain invariant | a new date; the board differs on it; a text inserts the date; a date typed by hand | integration + unit on the file + component | a new PDF with the new date in the heading and the inserted places; board, head, typed text and `frozen` unchanged; warnings only where they apply |
+| AC-117 happy path | numbers out of date order, ties, a signed protocol among them | integration + component | numbers follow the dates from the start value and skip the signed one; all PDFs renewed |
+| AC-118 error | something changes between the list and the accept; a failure in the middle | integration | `renumbering_changed` with nothing changed |
+| AC-100–AC-103, AC-115–AC-117, AC-31 | preview, vote, finish, number changed, date changed with its warnings, return, second preview, finish; two protocols numbered against their dates are renumbered | e2e-through-UI (`apps/web/e2e/protocol-draft.spec.ts`) | the second vote is empty; the released number is given again; the renumbered PDFs are new and the old ones void |
 | AC-119, AC-120 | the preview against the PDF of the vote; blanks, unconfirmed and missing values, empty texts; no write | unit (words and places in both files) + integration (row counts, fake Drive not called, revision) + component | the same words at the same places; every such place marked; nothing changed |
 | AC-121 happy path | one and several questions of a proposal, the switch | integration + component | the proposal's items stand marked in place; without the switch the saved texts |
 | AC-122 happy path | a sample in the request; known, free and left-over variables | unit (recorded answers) + integration + component | values are references; a variable left in the answer is «___» and reported |
@@ -214,10 +227,6 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 
 | AC (PRD §5) | Test name (intent-based) | Level | Expected outcome |
 |---|---|---|---|
-| AC-14c happy path | ready-to-sign freezes the text, renders the print copy and reserves the next number | integration (fake renderer) | frozen text; print copy with meeting date, form, signers, blank attendance and vote fields; next register number printed |
-| AC-14c | two drafts marked ready at the same moment get different numbers | integration (concurrent) | one sequence, no duplicates |
-| AC-33 happy path | ready-to-sign from an open poll closes the round | integration | готовий до підпису with copy and number; round 2 closed and kept; no poll result on the copy |
-| AC-14b domain invariant | an edit or a return from готовий до підпису voids the copy and keeps No 14 | unit + integration | back to чернетка; copy void and kept; warning not to sign earlier copies; No 14 kept and never given to another protocol |
 | AC-14 happy path | signed scan with the meeting facts locks the protocol | integration | підписаний; registry entry with scan, facts, uploader and time; text no longer editable |
 | AC-14 | full lifecycle: draft → poll → print → upload signed scan → registry | e2e + e2e-through-UI | the protocol appears in the registry locked with its facts |
 | AC-34 error | upload without members present or a vote count per item names every missing fact | unit + integration | not locked; every missing fact named at once; stays готовий до підпису |
@@ -249,7 +258,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 | AC-111 error | a NUL byte in counterparty or subject (`protocol_search_test.go`) | integration | `governance.search_invalid` names the field, not the text |
 | AC-112 isolation | one association's search never reads another's (`protocol_search_test.go`) | integration | a link to a foreign document matches nothing; a search in another association is 403 |
 | AC-112 authorization | another association, a вимкнене ОСББ, typed text in logs | integration + component | nothing of another association; only «Підписані рішення» readable when disabled; no typed text in the log or the browser address; the proxy's error log keeps no query string (checked by hand on the Dockerfile's caddy image) |
-| AC-113 happy path | the status filter on «Усі» | component + integration | only the chosen state, together with the search filters; the choice survives a switch of tabs; «Підписані рішення» and the warning of «Новий протокол» do not depend on it; готовий до підпису is not offered |
+| AC-113 happy path | the status filter on «Усі» | component + integration | only the chosen state, together with the search filters; the choice survives a switch of tabs; «Підписані рішення» and the warning of «Новий протокол» do not depend on it; готовий до підпису is offered too (amended 2026-12-28, AC-115) |
 | AC-114 domain invariant | a withdrawn protocol shows no number | integration + component | `number` null in `listProtocols` and `getProtocol`; no number on «Усі», in ⌘K or on its page; no row in «Підписані рішення»; the stored number unchanged |
 
 ### US-13 — withdrawal
@@ -258,7 +267,7 @@ SPILNO_PROPOSE_EVAL_DIR=$HOME/spilno-propose-eval go test -count=1 -timeout 20m 
 |---|---|---|---|
 | AC-35 happy path | a чернетка is withdrawn with a reason and takes no number | unit + integration | знятий з розгляду; cases and versions kept; no number |
 | AC-36 happy path | a draft готовий до голосування is withdrawn with its poll rounds | integration | знятий з розгляду; rounds kept; never printed; no number |
-| AC-37 happy path | a printed unsigned No 14 is withdrawn and keeps its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 never reused, and shown nowhere (AC-114) |
+| AC-37 happy path | a printed unsigned No 14 is withdrawn and releases its number | integration | знятий з розгляду; frozen text and copy kept as never signed; No 14 free for the next protocol (amended 2026-12-28), the withdrawn one shown without a number (AC-114) |
 | AC-38 domain invariant | a locked protocol cannot be withdrawn | unit | refused; a new revoking or correcting decision is offered |
 | AC-39 domain invariant | a withdrawn draft cannot be edited or polled | unit | refused; a new draft copied from it is offered |
 
@@ -295,7 +304,7 @@ The load tool already in the repo, or a load-testing tool appropriate for the st
 - Read p95 ≤ 200 ms (open a draft or a registry decision, registry search) → 10 requests/s for 5 min over a registry seeded with 300 locked protocols; assert p95 ≤ 200 ms and no errors.
 - Write p95 ≤ 500 ms (without a file) → 5 requests/s of slot confirmations and rewordings for 5 min; assert p95 ≤ 500 ms; revision conflicts are expected and not counted as errors.
 - Upload p95 ≤ 3 s for 20 MB → 20 sequential 20 MB uploads; assert p95 ≤ 3 s.
-- Print copy p95 ≤ 5 s → 20 ready-to-sign transitions against the real renderer of the test account (pre-release only); assert p95 ≤ 5 s.
+- Protocol PDF p95 ≤ 5 s → 20 presses against the real Drive of the test account (pre-release only); assert p95 ≤ 5 s.
 - Proposal p95 ≤ 30 s → 10 conversational drafts against the real text-generation service of the test account (pre-release only); assert p95 ≤ 30 s from request to filled draft.
 - Not load tests, verified elsewhere: integrity (the nightly check, integration above + production alert), RPO/RTO (quarterly restore drill, ADR-0016), availability (uptime check), retention (storage policy).
 

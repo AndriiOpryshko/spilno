@@ -55,6 +55,11 @@ func OpenPollRound(p *Protocol, number int, openedBy string, at time.Time) (*Pol
 	return &PollRound{number: number, revision: p.Revision(), openedBy: openedBy, openedAt: at}, nil
 }
 
+// RestorePollRound rebuilds a stored round with its casts, oldest first.
+func RestorePollRound(number, revision int, closed bool, votes []PollVote) *PollRound {
+	return &PollRound{number: number, revision: revision, closed: closed, votes: votes}
+}
+
 // Number returns the round number.
 func (r *PollRound) Number() int { return r.number }
 
@@ -107,8 +112,8 @@ func (r *PollRound) Votes() []PollVote {
 	return append([]PollVote(nil), r.votes...)
 }
 
-// Tally summarises itemID: the latest vote of each member and, while the
-// round is open, the counts per choice.
+// Tally summarises itemID: the latest vote of each member and, unless the
+// round was restored as closed, the counts per choice.
 func (r *PollRound) Tally(itemID string) PollTally {
 	t := PollTally{Round: r.number, ItemID: itemID, Label: PollInformalLabel, Counted: !r.closed}
 	pos := map[string]int{}

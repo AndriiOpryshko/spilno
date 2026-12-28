@@ -25,13 +25,14 @@ type DocumentService struct {
 	reader  ports.DocumentReader // nil while reading is off
 	pages   ports.PageCutter
 	drafts  *DraftService // moves the links of a split document
+	history *HistoryService
 	now     func() time.Time
 }
 
 func NewDocumentService(repo ports.DocumentRepository, cases ports.CaseRepository, roster ports.RosterWriter,
-	catalog ports.FileCatalog, pages ports.PageCutter, drafts *DraftService,
+	catalog ports.FileCatalog, pages ports.PageCutter, drafts *DraftService, history *HistoryService,
 ) *DocumentService {
-	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, pages: pages, drafts: drafts, now: time.Now}
+	return &DocumentService{repo: repo, cases: cases, roster: roster, catalog: catalog, pages: pages, drafts: drafts, history: history, now: time.Now}
 }
 
 // SetFiles wires the storage; call it before serving.
@@ -242,7 +243,7 @@ func (s *DocumentService) Delete(ctx context.Context, association, id uuid.UUID)
 		if err != nil {
 			return err
 		}
-		stored, err = s.repo.Delete(ctx, association, id)
+		stored, err = s.repo.Delete(ctx, association, id, s.history.Forget(association))
 		return err
 	})
 	if err != nil {

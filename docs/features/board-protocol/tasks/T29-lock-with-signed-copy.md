@@ -2,7 +2,7 @@
 id: T29
 title: "Lock with the signed scan and meeting facts, and apply Drive restrictions"
 layer: "ports"
-deps: ["T19", "T28"]
+deps: ["T19", "T49"]
 acs: ["AC-14", "AC-34", "AC-15", "AC-40", "AC-16", "AC-17", "AC-41"]
 files_hint:
   - "services/core/internal/governance/app/signing.go"
@@ -19,11 +19,15 @@ status: "todo"
 
 # T29 — Lock with the signed scan and meeting facts, and apply Drive restrictions
 
+> **Amended 2026-12-28** by [ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the scan is taken from готовий до підпису against the current `print_copies` row (the final PDF; its round is already closed). The snapshot is built from `poll_rounds.frozen` (requisites and texts as voted) with the protocol's number and the meeting date of the final PDF, which may have changed after the vote.
+>
+> **Open design point (2026-12-28):** the product owner was asked about renumbering a signed protocol and answered «ні, відмови не буде» (relayed). The signed snapshot and its fingerprint are append-only ([ADR-0007](../adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md)), so T29 has to decide how a signed number could change, or take the question back to the owner. Until then renumbering skips signed protocols.
+
 ## Why
 
 [ADR-0018](../adr/0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md), [ADR-0007](../adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md), [sad §6](../sad.md) Flows 5 and 6; meeting facts never pre-filled from the poll (AC-41).
 
-**Satisfies:** [PRD §5](../PRD.md) AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 · **Blocked by:** [T19](./T19-meeting-facts-snapshot-domain.md), [T28](./T28-ready-for-signing-print.md)
+**Satisfies:** [PRD §5](../PRD.md) AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 · **Blocked by:** [T19](./T19-meeting-facts-snapshot-domain.md), [T49](./T49-protocol-number-pdf-and-vote.md)
 
 ## What
 

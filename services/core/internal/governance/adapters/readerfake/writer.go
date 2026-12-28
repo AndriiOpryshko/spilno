@@ -118,6 +118,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 	}
 	if request.Earlier != nil && len(request.Earlier.Questions) > 0 {
 		answer.Questions = refine(request.Earlier.Questions, request.Rounds)
+		inWords(answer.Questions, request)
 		return answer
 	}
 	groups := [][]domain.LabelledDocument{request.Documents}
@@ -131,6 +132,7 @@ func propose(request ports.WriteRequest) domain.RawAnswer {
 	for _, documents := range groups {
 		answer.Questions = append(answer.Questions, question(documents, typed(request.Comment), template))
 	}
+	inWords(answer.Questions, request)
 	if template == nil {
 		answer.Clarifications = []string{whoPays}
 	}
@@ -194,6 +196,29 @@ func question(documents []domain.LabelledDocument, comment string, template *dom
 	q.Motion = append(append([]domain.Piece{words("Пропозиція: ")}, body...), words("."))
 	q.Decision = append(append([]domain.Piece{words("Вирішили: ")}, body...), words("."))
 	return q
+}
+
+// inWords asks for the sums in words when the comment, the last wish or the template says «словами».
+func inWords(questions []domain.RawQuestion, request ports.WriteRequest) {
+	asked := request.Comment
+	if n := len(request.Rounds); n > 0 {
+		asked += " " + request.Rounds[n-1].Change
+	}
+	if len(request.Templates) > 0 {
+		asked += " " + request.Templates[0].Template.Name + " " + request.Templates[0].Template.Context
+	}
+	if !strings.Contains(strings.ToLower(asked), "словами") {
+		return
+	}
+	for _, q := range questions {
+		for _, text := range [][]domain.Piece{q.Report, q.Motion, q.Decision} {
+			for i, p := range text {
+				if p.Kind == domain.PieceSum || p.Kind == domain.PieceValue && (p.Field == "net" || p.Field == "vat" || p.Field == "total") {
+					text[i].InWords = true
+				}
+			}
+		}
+	}
 }
 
 // refine puts the answers of the last round where the earlier texts have «___» and adds the wish to the report.

@@ -294,6 +294,7 @@ func TestConcurrentFundSavesMakeOneContract(t *testing.T) {
 		if _, err := tx.Exec(t.Context(), hold); err != nil {
 			t.Fatal(err)
 		}
+		entries := len(e.history(head, "fund"))
 		done := make(chan int, 2)
 		for _, c := range []*http.Cookie{head, admin} {
 			go func() {
@@ -327,6 +328,10 @@ func TestConcurrentFundSavesMakeOneContract(t *testing.T) {
 		e.call(200, "GET", "/finance/associations/"+e.id+"/contracts", head, nil, &list)
 		if len(list.Items) != 1 {
 			t.Fatalf("contracts (row first: %v) = %d, want 1", withRow, len(list.Items))
+		}
+		// The second save changes nothing, so it leaves no entry.
+		if got := e.history(head, "fund"); len(got) != entries+1 {
+			t.Errorf("fund entries (row first: %v) = %d, want %d: %v", withRow, len(got), entries+1, got)
 		}
 		e.answer("PUT", path, head, fundInput(false, false, nil))
 	}

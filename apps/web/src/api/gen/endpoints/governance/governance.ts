@@ -40,6 +40,7 @@ import type {
   CaseDocumentUpload,
   CaseInput,
   CasePage,
+  ChangeHistoryPage,
   DecisionSlotInput,
   DecisionTemplate,
   DecisionTemplateInput,
@@ -52,6 +53,7 @@ import type {
   DocumentCardInput,
   DocumentSplitInput,
   DocumentSplitResult,
+  GetProtocolDateChangeParams,
   ItemProposal,
   Job,
   LibraryDocumentDetail,
@@ -59,6 +61,7 @@ import type {
   LibraryDocumentUpload,
   ListBoardMembersParams,
   ListCasesParams,
+  ListChangeHistoryParams,
   ListDocumentsParams,
   ListMeetingsParams,
   ListProtocolsParams,
@@ -75,11 +78,15 @@ import type {
   Problem,
   ProposalRequest,
   Protocol,
+  ProtocolDateChange,
+  ProtocolDateInput,
   ProtocolEditConflictResponse,
   ProtocolMeetingInput,
+  ProtocolNumberInput,
+  ProtocolRenumbering,
+  ProtocolRenumberingInput,
   ProtocolRevisionInput,
   ProtocolSummaryPage,
-  ProtocolWithJob,
   RegistryDecisionPage,
   SaveDecisionTemplateParams,
   SearchRegistryParams,
@@ -528,6 +535,172 @@ export function useGetMeeting<TData = Awaited<ReturnType<typeof getMeeting>>, TE
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getGetMeetingQueryOptions(associationId,id,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type listChangeHistoryResponse200 = {
+  data: ChangeHistoryPage
+  status: 200
+}
+
+export type listChangeHistoryResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type listChangeHistoryResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type listChangeHistoryResponse404 = {
+  data: Problem
+  status: 404
+}
+
+export type listChangeHistoryResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type listChangeHistoryResponseSuccess = (listChangeHistoryResponse200) & {
+  headers: Headers;
+};
+export type listChangeHistoryResponseError = (listChangeHistoryResponse401 | listChangeHistoryResponse403 | listChangeHistoryResponse404 | listChangeHistoryResponse422) & {
+  headers: Headers;
+};
+
+export const getListChangeHistoryUrl = (associationId: string,
+    params?: ListChangeHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/history?${stringifiedParams}` : `/api/governance/associations/${associationId}/history`
+}
+
+/**
+ * Changes of the association's data, requisites, fund, storage, protocol settings, roster, documents and their
+ * cards, and decision templates, with the old and the new value of each field in full. Every member of the
+ * roster and the admin. Only where one association is served; with `SPILNO_HOSTED=true` it answers
+ * `404 identity.self_hosted_only`. An entry with both `changed_by_name` and `changed_by_email` null was made by
+ * the admin off the board. Entries older than 3 years are not listed.
+ * @summary Who changed what in the association, newest first
+ */
+export const listChangeHistory = async (associationId: string,
+    params?: ListChangeHistoryParams, options?: RequestInit): Promise<listChangeHistoryResponseSuccess> => {
+
+  const res = await fetch(getListChangeHistoryUrl(associationId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: listChangeHistoryResponseError['data'], status?: number} = new globalThis.Error();
+    const data : listChangeHistoryResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: listChangeHistoryResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listChangeHistoryResponseSuccess
+}
+
+
+
+
+
+export const getListChangeHistoryQueryKey = (associationId: string,
+    params?: ListChangeHistoryParams,) => {
+    return [
+    `/api/governance/associations/${associationId}/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListChangeHistoryQueryOptions = <TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListChangeHistoryQueryKey(associationId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listChangeHistory>>> = ({ signal }) => listChangeHistory(associationId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListChangeHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof listChangeHistory>>>
+export type ListChangeHistoryQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }
+
+
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params: undefined |  ListChangeHistoryParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChangeHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listChangeHistory>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChangeHistory>>,
+          TError,
+          Awaited<ReturnType<typeof listChangeHistory>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary Who changed what in the association, newest first
+ */
+
+export function useListChangeHistory<TData = Awaited<ReturnType<typeof listChangeHistory>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    params?: ListChangeHistoryParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listChangeHistory>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListChangeHistoryQueryOptions(associationId,params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 
@@ -3420,7 +3593,7 @@ export const getGetJobUrl = (associationId: string,
 }
 
 /**
- * @summary Status of a proposal or print-copy job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
+ * @summary Status of a proposal job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
  */
 export const getJob = async (associationId: string,
     jobId: number, options?: RequestInit): Promise<getJobResponseSuccess> => {
@@ -3511,7 +3684,7 @@ export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = g
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 /**
- * @summary Status of a proposal or print-copy job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
+ * @summary Status of a proposal job, polled about every 2 s (SAD §4, Flows 1, 4, 8)
  */
 
 export function useGetJob<TData = Awaited<ReturnType<typeof getJob>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse; status?: number }>(
@@ -3951,7 +4124,289 @@ export function useListProtocols<TData = Awaited<ReturnType<typeof listProtocols
 
 
 
-export type getProtocolResponse200 = {
+export type getProtocolRenumberingResponse200 = {
+  data: ProtocolRenumbering
+  status: 200
+}
+
+export type getProtocolRenumberingResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type getProtocolRenumberingResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type getProtocolRenumberingResponseSuccess = (getProtocolRenumberingResponse200) & {
+  headers: Headers;
+};
+export type getProtocolRenumberingResponseError = (getProtocolRenumberingResponse401 | getProtocolRenumberingResponse403) & {
+  headers: Headers;
+};
+
+export const getGetProtocolRenumberingUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/renumbering`
+}
+
+/**
+ * New numbers start at the first number of the settings and follow the meeting date, then the time the number
+ * was given (the last transition to готовий до підпису), then the id. Only protocols готовий до підпису are
+ * renumbered; a signed one keeps its number and the numbering skips it. Lists only those that would change, in
+ * the new order.
+ * @summary What «Перенумерувати за датами» would change (AC-117)
+ */
+export const getProtocolRenumbering = async (associationId: string, options?: RequestInit): Promise<getProtocolRenumberingResponseSuccess> => {
+
+  const res = await fetch(getGetProtocolRenumberingUrl(associationId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getProtocolRenumberingResponseError['data'], status?: number} = new globalThis.Error();
+    const data : getProtocolRenumberingResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: getProtocolRenumberingResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getProtocolRenumberingResponseSuccess
+}
+
+
+
+
+
+export const getGetProtocolRenumberingQueryKey = (associationId: string,) => {
+    return [
+    `/api/governance/associations/${associationId}/protocols/renumbering`
+    ] as const;
+    }
+
+
+export const getGetProtocolRenumberingQueryOptions = <TData = Awaited<ReturnType<typeof getProtocolRenumbering>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }>(associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProtocolRenumberingQueryKey(associationId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProtocolRenumbering>>> = ({ signal }) => getProtocolRenumbering(associationId, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProtocolRenumberingQueryResult = NonNullable<Awaited<ReturnType<typeof getProtocolRenumbering>>>
+export type GetProtocolRenumberingQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }
+
+
+export function useGetProtocolRenumbering<TData = Awaited<ReturnType<typeof getProtocolRenumbering>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }>(
+ associationId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProtocolRenumbering>>,
+          TError,
+          Awaited<ReturnType<typeof getProtocolRenumbering>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProtocolRenumbering<TData = Awaited<ReturnType<typeof getProtocolRenumbering>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProtocolRenumbering>>,
+          TError,
+          Awaited<ReturnType<typeof getProtocolRenumbering>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProtocolRenumbering<TData = Awaited<ReturnType<typeof getProtocolRenumbering>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What «Перенумерувати за датами» would change (AC-117)
+ */
+
+export function useGetProtocolRenumbering<TData = Awaited<ReturnType<typeof getProtocolRenumbering>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse; status?: number }>(
+ associationId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolRenumbering>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProtocolRenumberingQueryOptions(associationId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type renumberProtocolsResponse200 = {
+  data: ProtocolRenumbering
+  status: 200
+}
+
+export type renumberProtocolsResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type renumberProtocolsResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type renumberProtocolsResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type renumberProtocolsResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type renumberProtocolsResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type renumberProtocolsResponseSuccess = (renumberProtocolsResponse200) & {
+  headers: Headers;
+};
+export type renumberProtocolsResponseError = (renumberProtocolsResponse401 | renumberProtocolsResponse403 | renumberProtocolsResponse409 | renumberProtocolsResponse422 | renumberProtocolsResponse503) & {
+  headers: Headers;
+};
+
+export const getRenumberProtocolsUrl = (associationId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/renumbering`
+}
+
+/**
+ * The server computes the list again and applies it only when it equals the accepted one. Numbers, revisions and
+ * final PDFs change in one transaction; the old PDFs are void. An empty list equal to an empty computed one
+ * answers 200 and changes nothing.
+ * @summary Apply the accepted renumbering (AC-117, AC-118)
+ */
+export const renumberProtocols = async (associationId: string,
+    protocolRenumberingInput: ProtocolRenumberingInput, options?: RequestInit): Promise<renumberProtocolsResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getRenumberProtocolsUrl(associationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolRenumberingInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: renumberProtocolsResponseError['data'], status?: number} = new globalThis.Error();
+    const data : renumberProtocolsResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: renumberProtocolsResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as renumberProtocolsResponseSuccess
+}
+
+
+
+
+
+export const getRenumberProtocolsMutationKey = () => ['renumberProtocols'] as const;
+
+export const getRenumberProtocolsMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renumberProtocols>>, TError,RenumberProtocolsMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof renumberProtocols>>, TError,RenumberProtocolsMutationVariables, TContext> => {
+
+const mutationKey = getRenumberProtocolsMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof renumberProtocols>>, RenumberProtocolsMutationVariables> = (props) => {
+          const {associationId,data} = props ?? {};
+
+          return  renumberProtocols(associationId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RenumberProtocolsMutationResult = NonNullable<Awaited<ReturnType<typeof renumberProtocols>>>
+    export type RenumberProtocolsMutationBody = ProtocolRenumberingInput
+    export type RenumberProtocolsMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
+    export type RenumberProtocolsMutationVariables = {associationId: string;data: ProtocolRenumberingInput}
+
+    /**
+ * @summary Apply the accepted renumbering (AC-117, AC-118)
+ */
+export const useRenumberProtocols = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof renumberProtocols>>, TError,RenumberProtocolsMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof renumberProtocols>>,
+        TError,
+        RenumberProtocolsMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRenumberProtocolsMutationOptions(options), queryClient);
+    }
+    export type getProtocolResponse200 = {
   data: Protocol
   status: 200
 }
@@ -4155,7 +4610,7 @@ export const getDeleteProtocolDraftUrl = (associationId: string,
 }
 
 /**
- * Only a чернетка that never took a number and never had a poll round: its items, values, conversation and
+ * Only a чернетка that never had a PDF or a poll round: its items, values, conversation and
  * transitions go with it. The meeting, the справи and their documents stay.
  * @summary Delete a чернетка for good (AC-44)
  */
@@ -4380,7 +4835,483 @@ export const useUpdateProtocolMeeting = <TError = globalThis.Error & { info?: Se
       > => {
       return useMutation(getUpdateProtocolMeetingMutationOptions(options), queryClient);
     }
-    export type addAgendaItemResponse201 = {
+    export type setProtocolNumberResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type setProtocolNumberResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type setProtocolNumberResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type setProtocolNumberResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setProtocolNumberResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type setProtocolNumberResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type setProtocolNumberResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type setProtocolNumberResponseSuccess = (setProtocolNumberResponse200) & {
+  headers: Headers;
+};
+export type setProtocolNumberResponseError = (setProtocolNumberResponse401 | setProtocolNumberResponse403 | setProtocolNumberResponse404 | setProtocolNumberResponse409 | setProtocolNumberResponse422 | setProtocolNumberResponse503) & {
+  headers: Headers;
+};
+
+export const getSetProtocolNumberUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/number`
+}
+
+/**
+ * Only in готовий до підпису (a чернетка and a protocol in voting have no number). Makes the final PDF again from
+ * the frozen content with the new number, voids the old one and raises the revision, all or nothing. The web
+ * warns first: copies printed earlier must not be signed.
+ * @summary Give a protocol готовий до підпису another number (AC-101)
+ */
+export const setProtocolNumber = async (associationId: string,
+    protocolId: string,
+    protocolNumberInput: ProtocolNumberInput, options?: RequestInit): Promise<setProtocolNumberResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSetProtocolNumberUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolNumberInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: setProtocolNumberResponseError['data'], status?: number} = new globalThis.Error();
+    const data : setProtocolNumberResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: setProtocolNumberResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setProtocolNumberResponseSuccess
+}
+
+
+
+
+
+export const getSetProtocolNumberMutationKey = () => ['setProtocolNumber'] as const;
+
+export const getSetProtocolNumberMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext> => {
+
+const mutationKey = getSetProtocolNumberMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setProtocolNumber>>, SetProtocolNumberMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  setProtocolNumber(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetProtocolNumberMutationResult = NonNullable<Awaited<ReturnType<typeof setProtocolNumber>>>
+    export type SetProtocolNumberMutationBody = ProtocolNumberInput
+    export type SetProtocolNumberMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
+    export type SetProtocolNumberMutationVariables = {associationId: string;protocolId: string;data: ProtocolNumberInput}
+
+    /**
+ * @summary Give a protocol готовий до підпису another number (AC-101)
+ */
+export const useSetProtocolNumber = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolNumber>>, TError,SetProtocolNumberMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setProtocolNumber>>,
+        TError,
+        SetProtocolNumberMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetProtocolNumberMutationOptions(options), queryClient);
+    }
+    export type setProtocolDateResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type setProtocolDateResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type setProtocolDateResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type setProtocolDateResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type setProtocolDateResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type setProtocolDateResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type setProtocolDateResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type setProtocolDateResponseSuccess = (setProtocolDateResponse200) & {
+  headers: Headers;
+};
+export type setProtocolDateResponseError = (setProtocolDateResponse401 | setProtocolDateResponse403 | setProtocolDateResponse404 | setProtocolDateResponse409 | setProtocolDateResponse422 | setProtocolDateResponse503) & {
+  headers: Headers;
+};
+
+export const getSetProtocolDateUrl = (associationId: string,
+    protocolId: string,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/date`
+}
+
+/**
+ * Moves the meeting to the date, keeping its time of day as `updateProtocolMeeting` does, makes the final PDF
+ * again, voids the old one and raises the revision, all or nothing. Never refused for the board or the texts: the
+ * web warns with `getProtocolDateChange`, and the vote stays. The voted content is never rewritten: the date in
+ * the heading and where a text inserts the meeting date follows the meeting; the board, головуючий, signature
+ * lines and typed text stay as voted. A чернетка changes its date with `updateProtocolMeeting`; during the vote
+ * nothing changes it.
+ * @summary Change the meeting date of a protocol готовий до підпису (AC-116)
+ */
+export const setProtocolDate = async (associationId: string,
+    protocolId: string,
+    protocolDateInput: ProtocolDateInput, options?: RequestInit): Promise<setProtocolDateResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getSetProtocolDateUrl(associationId,protocolId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolDateInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: setProtocolDateResponseError['data'], status?: number} = new globalThis.Error();
+    const data : setProtocolDateResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: setProtocolDateResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as setProtocolDateResponseSuccess
+}
+
+
+
+
+
+export const getSetProtocolDateMutationKey = () => ['setProtocolDate'] as const;
+
+export const getSetProtocolDateMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolDate>>, TError,SetProtocolDateMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof setProtocolDate>>, TError,SetProtocolDateMutationVariables, TContext> => {
+
+const mutationKey = getSetProtocolDateMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setProtocolDate>>, SetProtocolDateMutationVariables> = (props) => {
+          const {associationId,protocolId,data} = props ?? {};
+
+          return  setProtocolDate(associationId,protocolId,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SetProtocolDateMutationResult = NonNullable<Awaited<ReturnType<typeof setProtocolDate>>>
+    export type SetProtocolDateMutationBody = ProtocolDateInput
+    export type SetProtocolDateMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
+    export type SetProtocolDateMutationVariables = {associationId: string;protocolId: string;data: ProtocolDateInput}
+
+    /**
+ * @summary Change the meeting date of a protocol готовий до підпису (AC-116)
+ */
+export const useSetProtocolDate = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setProtocolDate>>, TError,SetProtocolDateMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof setProtocolDate>>,
+        TError,
+        SetProtocolDateMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSetProtocolDateMutationOptions(options), queryClient);
+    }
+    export type getProtocolDateChangeResponse200 = {
+  data: ProtocolDateChange
+  status: 200
+}
+
+export type getProtocolDateChangeResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type getProtocolDateChangeResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type getProtocolDateChangeResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type getProtocolDateChangeResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type getProtocolDateChangeResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type getProtocolDateChangeResponseSuccess = (getProtocolDateChangeResponse200) & {
+  headers: Headers;
+};
+export type getProtocolDateChangeResponseError = (getProtocolDateChangeResponse401 | getProtocolDateChangeResponse403 | getProtocolDateChangeResponse404 | getProtocolDateChangeResponse409 | getProtocolDateChangeResponse422) & {
+  headers: Headers;
+};
+
+export const getGetProtocolDateChangeUrl = (associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}/date-change?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}/date-change`
+}
+
+/**
+ * A read; changes nothing. Holds no names and no text.
+ * @summary What a new meeting date would mean for a protocol готовий до підпису, to warn about (AC-116)
+ */
+export const getProtocolDateChange = async (associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options?: RequestInit): Promise<getProtocolDateChangeResponseSuccess> => {
+
+  const res = await fetch(getGetProtocolDateChangeUrl(associationId,protocolId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: getProtocolDateChangeResponseError['data'], status?: number} = new globalThis.Error();
+    const data : getProtocolDateChangeResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: getProtocolDateChangeResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getProtocolDateChangeResponseSuccess
+}
+
+
+
+
+
+export const getGetProtocolDateChangeQueryKey = (associationId: string,
+    protocolId: string,
+    params?: GetProtocolDateChangeParams,) => {
+    return [
+    `/api/governance/associations/${associationId}/protocols/${protocolId}/date-change`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetProtocolDateChangeQueryOptions = <TData = Awaited<ReturnType<typeof getProtocolDateChange>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetProtocolDateChangeQueryKey(associationId,protocolId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getProtocolDateChange>>> = ({ signal }) => getProtocolDateChange(associationId,protocolId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined && protocolId !== null && protocolId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type GetProtocolDateChangeQueryResult = NonNullable<Awaited<ReturnType<typeof getProtocolDateChange>>>
+export type GetProtocolDateChangeQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
+
+
+export function useGetProtocolDateChange<TData = Awaited<ReturnType<typeof getProtocolDateChange>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProtocolDateChange>>,
+          TError,
+          Awaited<ReturnType<typeof getProtocolDateChange>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProtocolDateChange<TData = Awaited<ReturnType<typeof getProtocolDateChange>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProtocolDateChange>>,
+          TError,
+          Awaited<ReturnType<typeof getProtocolDateChange>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useGetProtocolDateChange<TData = Awaited<ReturnType<typeof getProtocolDateChange>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary What a new meeting date would mean for a protocol готовий до підпису, to warn about (AC-116)
+ */
+
+export function useGetProtocolDateChange<TData = Awaited<ReturnType<typeof getProtocolDateChange>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params: GetProtocolDateChangeParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof getProtocolDateChange>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getGetProtocolDateChangeQueryOptions(associationId,protocolId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type addAgendaItemResponse201 = {
   data: Protocol
   status: 201
 }
@@ -6504,7 +7435,7 @@ export const useCorrectDecisionSlot = <TError = globalThis.Error & { info?: Sess
       return useMutation(getCorrectDecisionSlotMutationOptions(options), queryClient);
     }
     export type startPollRoundResponse201 = {
-  data: PollRound
+  data: Protocol
   status: 201
 }
 
@@ -6524,14 +7455,24 @@ export type startPollRoundResponse404 = {
 }
 
 export type startPollRoundResponse409 = {
-  data: ProtocolEditConflictResponse
+  data: Problem
   status: 409
+}
+
+export type startPollRoundResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type startPollRoundResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
 }
 
 export type startPollRoundResponseSuccess = (startPollRoundResponse201) & {
   headers: Headers;
 };
-export type startPollRoundResponseError = (startPollRoundResponse401 | startPollRoundResponse403 | startPollRoundResponse404 | startPollRoundResponse409) & {
+export type startPollRoundResponseError = (startPollRoundResponse401 | startPollRoundResponse403 | startPollRoundResponse404 | startPollRoundResponse409 | startPollRoundResponse422 | startPollRoundResponse503) & {
   headers: Headers;
 };
 
@@ -6545,7 +7486,11 @@ export const getStartPollRoundUrl = (associationId: string,
 }
 
 /**
- * @summary Freeze the wording as the next round of the попереднє голосування (чернетка → готовий до голосування) (AC-30, Flow 2)
+ * Lays out the preview, stores it in the protocol's folder on Drive and opens the next round on exactly that text,
+ * all or nothing. The preview has no number and every page says «ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ, НЕ ДЛЯ ПІДПИСУ»
+ * (AC-102). It is the entry of `print_copies` with `voided_at: null` and `number: null`; its bytes come from
+ * `downloadFile`.
+ * @summary «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
  */
 export const startPollRound = async (associationId: string,
     protocolId: string,
@@ -6594,7 +7539,7 @@ const res = await fetch(getStartPollRoundUrl(associationId,protocolId),
 
 export const getStartPollRoundMutationKey = () => ['startPollRound'] as const;
 
-export const getStartPollRoundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
+export const getStartPollRoundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext>, fetch?: RequestInit}
 ): UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext> => {
 
@@ -6623,13 +7568,13 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
 
     export type StartPollRoundMutationResult = NonNullable<Awaited<ReturnType<typeof startPollRound>>>
     export type StartPollRoundMutationBody = ProtocolRevisionInput
-    export type StartPollRoundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number }
+    export type StartPollRoundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
     export type StartPollRoundMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
 
     /**
- * @summary Freeze the wording as the next round of the попереднє голосування (чернетка → готовий до голосування) (AC-30, Flow 2)
+ * @summary «Сформувати PDF і почати голосування» (чернетка → готовий до голосування) (AC-102, AC-104, ADR-0024)
  */
-export const useStartPollRound = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
+export const useStartPollRound = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startPollRound>>, TError,StartPollRoundMutationVariables, TContext>, fetch?: RequestInit}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof startPollRound>>,
@@ -6638,6 +7583,157 @@ export const useStartPollRound = <TError = globalThis.Error & { info?: SessionRe
         TContext
       > => {
       return useMutation(getStartPollRoundMutationOptions(options), queryClient);
+    }
+    export type finishPollRoundResponse200 = {
+  data: Protocol
+  status: 200
+}
+
+export type finishPollRoundResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type finishPollRoundResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type finishPollRoundResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type finishPollRoundResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type finishPollRoundResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type finishPollRoundResponse503 = {
+  data: StorageUnavailableResponse
+  status: 503
+}
+
+export type finishPollRoundResponseSuccess = (finishPollRoundResponse200) & {
+  headers: Headers;
+};
+export type finishPollRoundResponseError = (finishPollRoundResponse401 | finishPollRoundResponse403 | finishPollRoundResponse404 | finishPollRoundResponse409 | finishPollRoundResponse422 | finishPollRoundResponse503) & {
+  headers: Headers;
+};
+
+export const getFinishPollRoundUrl = (associationId: string,
+    protocolId: string,
+    roundNumber: number,) => {
+
+
+
+
+  return `/api/governance/associations/${associationId}/protocols/${protocolId}/poll-rounds/${roundNumber}/finish`
+}
+
+/**
+ * All or nothing: gives the protocol the next number, makes the final PDF from the voted content, the number and
+ * the date, closes the round (`closed_by_member_id` is the caller) and voids the preview. Any current член
+ * правління may; missing votes (`members_not_voted`) do not block, and no «прийнято / не прийнято» is computed.
+ * @summary «Завершити голосування» (готовий до голосування → готовий до підпису) (AC-115)
+ */
+export const finishPollRound = async (associationId: string,
+    protocolId: string,
+    roundNumber: number,
+    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<finishPollRoundResponseSuccess> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+const res = await fetch(getFinishPollRoundUrl(associationId,protocolId,roundNumber),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(protocolRevisionInput)
+  }
+)
+
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+  if (!res.ok) {
+
+    const err: globalThis.Error & {info?: finishPollRoundResponseError['data'], status?: number} = new globalThis.Error();
+    const data : finishPollRoundResponseError['data'] = body ? JSON.parse(body) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const data: finishPollRoundResponseSuccess['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as finishPollRoundResponseSuccess
+}
+
+
+
+
+
+export const getFinishPollRoundMutationKey = () => ['finishPollRound'] as const;
+
+export const getFinishPollRoundMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishPollRound>>, TError,FinishPollRoundMutationVariables, TContext>, fetch?: RequestInit}
+): UseMutationOptions<Awaited<ReturnType<typeof finishPollRound>>, TError,FinishPollRoundMutationVariables, TContext> => {
+
+const mutationKey = getFinishPollRoundMutationKey();
+const {mutation: mutationOptions, fetch: fetchOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, fetch: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof finishPollRound>>, FinishPollRoundMutationVariables> = (props) => {
+          const {associationId,protocolId,roundNumber,data} = props ?? {};
+
+          return  finishPollRound(associationId,protocolId,roundNumber,data,fetchOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type FinishPollRoundMutationResult = NonNullable<Awaited<ReturnType<typeof finishPollRound>>>
+    export type FinishPollRoundMutationBody = ProtocolRevisionInput
+    export type FinishPollRoundMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number }
+    export type FinishPollRoundMutationVariables = {associationId: string;protocolId: string;roundNumber: number;data: ProtocolRevisionInput}
+
+    /**
+ * @summary «Завершити голосування» (готовий до голосування → готовий до підпису) (AC-115)
+ */
+export const useFinishPollRound = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse | StorageUnavailableResponse; status?: number },
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof finishPollRound>>, TError,FinishPollRoundMutationVariables, TContext>, fetch?: RequestInit}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof finishPollRound>>,
+        TError,
+        FinishPollRoundMutationVariables,
+        TContext
+      > => {
+      return useMutation(getFinishPollRoundMutationOptions(options), queryClient);
     }
     export type castPollVoteResponse200 = {
   data: PollRound
@@ -6824,9 +7920,9 @@ export const getReturnProtocolToDraftUrl = (associationId: string,
 }
 
 /**
- * Closes the open round with its votes kept and no longer counted, voids the current print copy (copies
- * printed earlier must not be signed), keeps the reserved number.
- * @summary «Повернути в чернетку» (готовий до голосування / готовий до підпису → чернетка) (AC-05d, AC-14b, Flow 3)
+ * Closes an open round with its votes kept and no longer counted, voids every PDF (copies printed from them must
+ * not be signed; the files stay on Drive), releases the number (`number: null`) and raises the revision.
+ * @summary «Повернути до формування» (готовий до голосування or готовий до підпису → чернетка) (AC-103, AC-05d, Flow 3)
  */
 export const returnProtocolToDraft = async (associationId: string,
     protocolId: string,
@@ -6908,7 +8004,7 @@ const {mutation: mutationOptions, fetch: fetchOptions} = options ?
     export type ReturnProtocolToDraftMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
 
     /**
- * @summary «Повернути в чернетку» (готовий до голосування / готовий до підпису → чернетка) (AC-05d, AC-14b, Flow 3)
+ * @summary «Повернути до формування» (готовий до голосування or готовий до підпису → чернетка) (AC-103, AC-05d, Flow 3)
  */
 export const useReturnProtocolToDraft = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | ProtocolEditConflictResponse; status?: number },
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof returnProtocolToDraft>>, TError,ReturnProtocolToDraftMutationVariables, TContext>, fetch?: RequestInit}
@@ -6919,142 +8015,6 @@ export const useReturnProtocolToDraft = <TError = globalThis.Error & { info?: Se
         TContext
       > => {
       return useMutation(getReturnProtocolToDraftMutationOptions(options), queryClient);
-    }
-    export type markProtocolReadyForSigningResponse202 = {
-  data: ProtocolWithJob
-  status: 202
-}
-
-export type markProtocolReadyForSigningResponse401 = {
-  data: SessionRequiredResponse
-  status: 401
-}
-
-export type markProtocolReadyForSigningResponse403 = {
-  data: MemberOrDisabledResponse
-  status: 403
-}
-
-export type markProtocolReadyForSigningResponse404 = {
-  data: NotFoundResponse
-  status: 404
-}
-
-export type markProtocolReadyForSigningResponse409 = {
-  data: Problem
-  status: 409
-}
-
-export type markProtocolReadyForSigningResponseSuccess = (markProtocolReadyForSigningResponse202) & {
-  headers: Headers;
-};
-export type markProtocolReadyForSigningResponseError = (markProtocolReadyForSigningResponse401 | markProtocolReadyForSigningResponse403 | markProtocolReadyForSigningResponse404 | markProtocolReadyForSigningResponse409) & {
-  headers: Headers;
-};
-
-export const getMarkProtocolReadyForSigningUrl = (associationId: string,
-    protocolId: string,) => {
-
-
-
-
-  return `/api/governance/associations/${associationId}/protocols/${protocolId}/ready-for-signing`
-}
-
-/**
- * @summary Mark готовий до підпису — freeze the text, reserve the number, render the print copy (AC-04, AC-21, AC-14c, AC-33, Flow 4)
- */
-export const markProtocolReadyForSigning = async (associationId: string,
-    protocolId: string,
-    protocolRevisionInput: ProtocolRevisionInput, options?: RequestInit): Promise<markProtocolReadyForSigningResponseSuccess> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-const res = await fetch(getMarkProtocolReadyForSigningUrl(associationId,protocolId),
-  {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(protocolRevisionInput)
-  }
-)
-
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-  if (!res.ok) {
-
-    const err: globalThis.Error & {info?: markProtocolReadyForSigningResponseError['data'], status?: number} = new globalThis.Error();
-    const data : markProtocolReadyForSigningResponseError['data'] = body ? JSON.parse(body) : {}
-    err.info = data;
-    err.status = res.status;
-    throw err;
-  }
-  const data: markProtocolReadyForSigningResponseSuccess['data'] = body ? JSON.parse(body) : {}
-  return { data, status: res.status, headers: res.headers } as markProtocolReadyForSigningResponseSuccess
-}
-
-
-
-
-
-export const getMarkProtocolReadyForSigningMutationKey = () => ['markProtocolReadyForSigning'] as const;
-
-export const getMarkProtocolReadyForSigningMutationOptions = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext>, fetch?: RequestInit}
-): UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext> => {
-
-const mutationKey = getMarkProtocolReadyForSigningMutationKey();
-const {mutation: mutationOptions, fetch: fetchOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, fetch: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, MarkProtocolReadyForSigningMutationVariables> = (props) => {
-          const {associationId,protocolId,data} = props ?? {};
-
-          return  markProtocolReadyForSigning(associationId,protocolId,data,fetchOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type MarkProtocolReadyForSigningMutationResult = NonNullable<Awaited<ReturnType<typeof markProtocolReadyForSigning>>>
-    export type MarkProtocolReadyForSigningMutationBody = ProtocolRevisionInput
-    export type MarkProtocolReadyForSigningMutationError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number }
-    export type MarkProtocolReadyForSigningMutationVariables = {associationId: string;protocolId: string;data: ProtocolRevisionInput}
-
-    /**
- * @summary Mark готовий до підпису — freeze the text, reserve the number, render the print copy (AC-04, AC-21, AC-14c, AC-33, Flow 4)
- */
-export const useMarkProtocolReadyForSigning = <TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem; status?: number },
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markProtocolReadyForSigning>>, TError,MarkProtocolReadyForSigningMutationVariables, TContext>, fetch?: RequestInit}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof markProtocolReadyForSigning>>,
-        TError,
-        MarkProtocolReadyForSigningMutationVariables,
-        TContext
-      > => {
-      return useMutation(getMarkProtocolReadyForSigningMutationOptions(options), queryClient);
     }
     export type lockProtocolWithSignedCopyResponse201 = {
   data: SignedProtocol

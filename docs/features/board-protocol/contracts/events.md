@@ -57,6 +57,8 @@ contexts — `governance` is both producer and consumer.
 
 ## Event: `governance.render_print_copy.v1`
 
+> **Dropped 2026-12-27** by [ADR-0024](../adr/0024-make-the-protocol-pdf-in-the-request-and-open-the-vote-with-it.md): the PDF is made in the request.
+
 ```json
 {
   "kind": "governance.render_print_copy",

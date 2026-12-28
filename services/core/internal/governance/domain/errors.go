@@ -150,6 +150,20 @@ func (e *CodedFieldsError) Pointers() []string {
 	return out
 }
 
+// Problem codes of the layouts and the examples of samples (ADR-0025); each is listed in ErrorRegistry.
+const (
+	// CodeExampleInvalid refuses an example that cannot be read (AC-126).
+	CodeExampleInvalid = "governance.example_invalid"
+	// CodeLayoutConflict refuses a change of a layout made from a stale revision.
+	CodeLayoutConflict = "governance.layout_conflict"
+	// CodeLayoutInvalid refuses a layout without its required parts (AC-128).
+	CodeLayoutInvalid = "governance.layout_invalid"
+	// CodeLayoutLimitReached refuses a layout over the limit.
+	CodeLayoutLimitReached = "governance.layout_limit_reached"
+	// CodeSampleFactsUnconfirmed asks to confirm the facts typed in a sample or a layout (AC-123).
+	CodeSampleFactsUnconfirmed = "governance.sample_facts_unconfirmed"
+)
+
 // ErrorRegistry lists every governance.* problem code the API contract
 // advertises, exactly once.
 var ErrorRegistry = []ErrorDef{
@@ -193,4 +207,9 @@ var ErrorRegistry = []ErrorDef{
 	{CodeProposalInputInvalid, http.StatusUnprocessableEntity},
 	{CodeTemplateConflict, http.StatusConflict},
 	{CodeTemplateLimitReached, http.StatusConflict},
+	{CodeExampleInvalid, http.StatusUnprocessableEntity},
+	{CodeLayoutConflict, http.StatusConflict},
+	{CodeLayoutInvalid, http.StatusUnprocessableEntity},
+	{CodeLayoutLimitReached, http.StatusConflict},
+	{CodeSampleFactsUnconfirmed, http.StatusConflict},
 }

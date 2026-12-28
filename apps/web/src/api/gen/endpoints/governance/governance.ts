@@ -75,6 +75,7 @@ import type {
   PayloadTooLargeResponse,
   PollRound,
   PollVoteInput,
+  PreviewProtocolParams,
   Problem,
   ProposalRequest,
   Protocol,
@@ -7434,7 +7435,184 @@ export const useCorrectDecisionSlot = <TError = globalThis.Error & { info?: Sess
       > => {
       return useMutation(getCorrectDecisionSlotMutationOptions(options), queryClient);
     }
-    export type startPollRoundResponse201 = {
+    export type previewProtocolResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type previewProtocolResponse401 = {
+  data: SessionRequiredResponse
+  status: 401
+}
+
+export type previewProtocolResponse403 = {
+  data: MemberOrDisabledResponse
+  status: 403
+}
+
+export type previewProtocolResponse404 = {
+  data: NotFoundResponse
+  status: 404
+}
+
+export type previewProtocolResponse409 = {
+  data: Problem
+  status: 409
+}
+
+export type previewProtocolResponse422 = {
+  data: ValidationFailedResponse
+  status: 422
+}
+
+export type previewProtocolResponseSuccess = (previewProtocolResponse200) & {
+  headers: Headers;
+};
+export type previewProtocolResponseError = (previewProtocolResponse401 | previewProtocolResponse403 | previewProtocolResponse404 | previewProtocolResponse409 | previewProtocolResponse422) & {
+  headers: Headers;
+};
+
+export const getPreviewProtocolUrl = (associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/governance/associations/${associationId}/protocols/${protocolId}/preview?${stringifiedParams}` : `/api/governance/associations/${associationId}/protocols/${protocolId}/preview`
+}
+
+/**
+ * Made anew on each request and stored nowhere: no number, no Drive, no vote, no new revision. Unconfirmed and
+ * missing values, «___», empty texts and typed facts a proposal reported as possibly old are marked by colour
+ * only. The ревізор may ask for it too.
+ * @summary The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
+ */
+export const previewProtocol = async (associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams, options?: RequestInit): Promise<previewProtocolResponseSuccess> => {
+
+  const res = await fetch(getPreviewProtocolUrl(associationId,protocolId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+)
+
+  if (!res.ok) {
+    const errorBody = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+    const err: globalThis.Error & {info?: previewProtocolResponseError['data'], status?: number} = new globalThis.Error();
+    const data : previewProtocolResponseError['data'] = errorBody ? JSON.parse(errorBody) : {}
+    err.info = data;
+    err.status = res.status;
+    throw err;
+  }
+  const body = [204, 205, 304].includes(res.status) ? null : await res.blob();
+  const data: previewProtocolResponseSuccess['data'] = body as previewProtocolResponseSuccess['data']
+  return { data, status: res.status, headers: res.headers } as previewProtocolResponseSuccess
+}
+
+
+
+
+
+export const getPreviewProtocolQueryKey = (associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams,) => {
+    return [
+    `/api/governance/associations/${associationId}/protocols/${protocolId}/preview`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPreviewProtocolQueryOptions = <TData = Awaited<ReturnType<typeof previewProtocol>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData>>, fetch?: RequestInit}
+) => {
+
+const {query: queryOptions, fetch: fetchOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPreviewProtocolQueryKey(associationId,protocolId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof previewProtocol>>> = ({ signal }) => previewProtocol(associationId,protocolId,params, { signal, ...fetchOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: associationId !== null && associationId !== undefined && protocolId !== null && protocolId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type PreviewProtocolQueryResult = NonNullable<Awaited<ReturnType<typeof previewProtocol>>>
+export type PreviewProtocolQueryError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }
+
+
+export function usePreviewProtocol<TData = Awaited<ReturnType<typeof previewProtocol>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params: undefined |  PreviewProtocolParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewProtocol>>,
+          TError,
+          Awaited<ReturnType<typeof previewProtocol>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewProtocol<TData = Awaited<ReturnType<typeof previewProtocol>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof previewProtocol>>,
+          TError,
+          Awaited<ReturnType<typeof previewProtocol>>
+        > , 'initialData'
+      >, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function usePreviewProtocol<TData = Awaited<ReturnType<typeof previewProtocol>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/**
+ * @summary The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
+ */
+
+export function usePreviewProtocol<TData = Awaited<ReturnType<typeof previewProtocol>>, TError = globalThis.Error & { info?: SessionRequiredResponse | MemberOrDisabledResponse | NotFoundResponse | Problem | ValidationFailedResponse; status?: number }>(
+ associationId: string,
+    protocolId: string,
+    params?: PreviewProtocolParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof previewProtocol>>, TError, TData>>, fetch?: RequestInit}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getPreviewProtocolQueryOptions(associationId,protocolId,params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export type startPollRoundResponse201 = {
   data: Protocol
   status: 201
 }

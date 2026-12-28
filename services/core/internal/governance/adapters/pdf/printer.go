@@ -129,7 +129,10 @@ type block struct {
 	center  bool
 	justify bool
 	gap     float64
-	keep    bool // the whole block stays with what follows
+	keep    bool          // the whole block stays with what follows
+	marks   []domain.Mark // of the visible characters of text, see visible
+	blank   domain.Mark   // of the place left for words there are none of
+	note    string        // in the margin beside the first line
 }
 
 func (d *document) add(b block) {
@@ -155,6 +158,7 @@ func (d *document) add(b block) {
 		lines = [][]string{nil}
 	}
 
+	at := 0 // the visible characters of the lines before
 	for i, line := range lines {
 		x, room := left+hang, width-hang
 		if i == 0 {
@@ -164,20 +168,42 @@ func (d *document) add(b block) {
 		if i == 0 {
 			u.gap = b.gap
 		}
-		u.draw = func(y float64) {
-			y += height * 0.75
+		first := at
+		at += visible(strings.Join(line, ""))
+		u.draw = func(top float64) {
+			y := top + height*0.75
+			joined := strings.Join(line, " ")
+			justify := b.justify && i < len(lines)-1 && len(line) > 1
+			extra, start := 0.0, x
+			switch {
+			case b.center:
+				start = left + (width-measure(joined))/2
+			case justify:
+				extra = (room - measure(joined)) / float64(len(line)-1)
+			}
+			marked := d.highlight(b.marks, first, line, start, top, height, extra, measure)
+			if b.blank != 0 && i == len(lines)-1 {
+				from := start
+				if joined != "" {
+					from += measure(joined + " ")
+				}
+				d.fill(b.blank, from, top, min(blankWidth, left+width-from), height)
+				marked = max(marked, b.blank)
+			}
+			d.margin(marked, top, height)
+			if i == 0 && b.note != "" {
+				d.text(noteX, y, regular, noteSize, b.note)
+			}
 			if i == 0 && label != "" {
 				d.text(left+b.indent, y, bold, size, label)
 			}
 			if i == 0 && b.marker != "" {
 				d.text(left+b.indent, y, b.style, size, b.marker)
 			}
-			joined := strings.Join(line, " ")
 			switch {
 			case b.center:
-				d.text(left+(width-measure(joined))/2, y, b.style, size, joined)
-			case b.justify && i < len(lines)-1 && len(line) > 1:
-				extra := (room - measure(joined)) / float64(len(line)-1)
+				d.text(start, y, b.style, size, joined)
+			case justify:
 				for j, w := range line {
 					if j < len(line)-1 {
 						w += " "
@@ -194,15 +220,31 @@ func (d *document) add(b block) {
 }
 
 // paragraphs sets the text of an item, one paragraph for each line a person broke.
-func (d *document) paragraphs(text, style string) {
-	gap := 1.0
-	for _, line := range strings.Split(clean(d.fonts, text), "\n") {
-		if len(words(line)) == 0 {
-			continue
+func (d *document) paragraphs(pieces []domain.PrintedPiece, style string) {
+	gap, marks, at := 1.0, d.marks(pieces), 0
+	for _, line := range strings.Split(clean(d.fonts, joinPieces(pieces)), "\n") {
+		n := visible(line)
+		if len(words(line)) > 0 {
+			b := block{text: line, style: style, indent: indent, justify: true, gap: gap}
+			if marks != nil {
+				b.marks = marks[min(at, len(marks)):]
+			}
+			d.add(b)
+			gap = 0
 		}
-		d.add(block{text: line, style: style, indent: indent, justify: true, gap: gap})
-		gap = 0
+		at += n
 	}
+	if gap > 0 && blankMark(pieces) != 0 { // nothing was set: the mark stands where the text would
+		d.add(block{style: style, indent: indent, gap: gap, blank: blankMark(pieces)})
+	}
+}
+
+// subject is the name of an item as pieces, one when nothing is marked in it.
+func subject(item domain.PrintedItem) []domain.PrintedPiece {
+	if item.SubjectPieces != nil {
+		return item.SubjectPieces
+	}
+	return []domain.PrintedPiece{{Text: item.Subject}}
 }
 
 func (d *document) head(p domain.Printed, date string) {
@@ -253,16 +295,18 @@ func (d *document) head(p domain.Printed, date string) {
 	for i, m := range p.Board {
 		d.add(block{marker: fmt.Sprintf("%d.", i+1), text: m.FullName, indent: indent, gap: 0.3})
 	}
-	d.add(block{label: "Головуючий:", text: p.Chair.FullName, gap: 3})
+	d.add(block{label: "Головуючий:", text: p.Chair.FullName, gap: 3,
+		marks: d.marks([]domain.PrintedPiece{{Text: p.Chair.FullName, Mark: p.Chair.Mark}})})
 	d.add(block{label: "Секретар:", text: "______________________________", gap: 0.7})
 
 	d.add(block{label: "Порядок денний:", gap: 3.5, keep: true})
 	for i, item := range p.Items {
-		subject := strings.TrimSpace(item.Subject)
-		if subject != "" && !strings.ContainsAny(subject[len(subject)-1:], ".?!") {
-			subject += "."
+		name := strings.TrimSpace(item.Subject)
+		if name != "" && !strings.ContainsAny(name[len(name)-1:], ".?!") {
+			name += "."
 		}
-		d.add(block{marker: fmt.Sprintf("%d.", i+1), text: subject, indent: indent, gap: 0.5})
+		d.add(block{marker: fmt.Sprintf("%d.", i+1), text: name, indent: indent, gap: 0.5,
+			marks: d.marks(subject(item)), blank: blankMark(subject(item))})
 	}
 }
 
@@ -283,21 +327,29 @@ func (d *document) dateAndForm(date, form string) {
 
 func (d *document) items(p domain.Printed) {
 	for i, item := range p.Items {
-		d.add(block{text: fmt.Sprintf("Питання № %d. %s", i+1, item.Subject), style: bold, gap: 6, keep: true})
+		prefix := fmt.Sprintf("Питання № %d. ", i+1)
+		heading := block{text: prefix + item.Subject, style: bold, gap: 6, keep: true, blank: blankMark(subject(item))}
+		if marks := d.marks(subject(item)); marks != nil {
+			heading.marks = append(make([]domain.Mark, visible(prefix)), marks...)
+		}
+		if item.Proposed {
+			heading.note = proposedNote
+		}
+		d.add(heading)
 		for _, part := range []struct {
 			heading string
 			pieces  []domain.PrintedPiece
 		}{{"Розгляд:", item.Report}, {"Запропонував:", item.Motion}} {
-			if text := joinPieces(part.pieces); strings.TrimSpace(clean(d.fonts, text)) != "" {
+			if strings.TrimSpace(clean(d.fonts, joinPieces(part.pieces))) != "" {
 				d.add(block{label: part.heading, gap: 4, keep: true})
-				d.paragraphs(text, regular)
+				d.paragraphs(part.pieces, regular)
 			}
 		}
 		d.add(block{label: "Результати голосування:", gap: 4, keep: true})
 		d.table(p.Board)
 		d.add(block{text: "Голосували: за ______, проти ______, утрималися ______. Рішення ____________________ (прийнято / не прийнято).", gap: 1})
 		d.add(block{label: "Вирішили:", gap: 4, keep: true})
-		d.paragraphs(joinPieces(item.Decision), bold)
+		d.paragraphs(item.Decision, bold)
 	}
 }
 

@@ -59,3 +59,21 @@ WHERE association_id = sqlc.arg(association_id) AND protocol_id = sqlc.arg(proto
 -- name: RestorePositions :exec
 UPDATE agenda_items SET position = -position + sqlc.arg(shift)::smallint
 WHERE association_id = sqlc.arg(association_id) AND protocol_id = sqlc.arg(protocol_id) AND position < 0;
+
+-- name: ListProposalQuestions :many
+SELECT id, questions FROM decision_proposals
+WHERE association_id = sqlc.arg(association_id) AND id = ANY(sqlc.arg(ids)::uuid[]) AND questions IS NOT NULL;
+
+-- name: KeepSharedProposals :exec
+-- Before an item is deleted: a proposal of it that a wording of another item was taken from, and that reported facts
+-- the preview marks there (AC-87), moves to that item. It is older than that wording, so it is not offered again.
+UPDATE decision_proposals p
+SET agenda_item_id = (SELECT v.agenda_item_id FROM agenda_item_versions v
+                      WHERE v.association_id = p.association_id AND v.proposal_id = p.id
+                        AND v.agenda_item_id <> p.agenda_item_id
+                      ORDER BY v.created_at, v.id LIMIT 1)
+WHERE p.association_id = sqlc.arg(association_id) AND p.agenda_item_id = sqlc.arg(agenda_item_id)
+  AND jsonb_path_exists(p.questions, '$[*].remarks[*] ? (@.kind == "in_template" || @.kind == "nowhere")')
+  AND EXISTS (SELECT 1 FROM agenda_item_versions v
+              WHERE v.association_id = p.association_id AND v.proposal_id = p.id
+                AND v.agenda_item_id <> p.agenda_item_id);

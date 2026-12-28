@@ -91,6 +91,31 @@ func (q *Queries) InsertProposal(ctx context.Context, arg InsertProposalParams) 
 	return err
 }
 
+const keepSharedProposals = `-- name: KeepSharedProposals :exec
+UPDATE decision_proposals p
+SET agenda_item_id = (SELECT v.agenda_item_id FROM agenda_item_versions v
+                      WHERE v.association_id = p.association_id AND v.proposal_id = p.id
+                        AND v.agenda_item_id <> p.agenda_item_id
+                      ORDER BY v.created_at, v.id LIMIT 1)
+WHERE p.association_id = $1 AND p.agenda_item_id = $2
+  AND jsonb_path_exists(p.questions, '$[*].remarks[*] ? (@.kind == "in_template" || @.kind == "nowhere")')
+  AND EXISTS (SELECT 1 FROM agenda_item_versions v
+              WHERE v.association_id = p.association_id AND v.proposal_id = p.id
+                AND v.agenda_item_id <> p.agenda_item_id)
+`
+
+type KeepSharedProposalsParams struct {
+	AssociationID pgtype.UUID
+	AgendaItemID  pgtype.UUID
+}
+
+// Before an item is deleted: a proposal of it that a wording of another item was taken from, and that reported facts
+// the preview marks there (AC-87), moves to that item. It is older than that wording, so it is not offered again.
+func (q *Queries) KeepSharedProposals(ctx context.Context, arg KeepSharedProposalsParams) error {
+	_, err := q.db.Exec(ctx, keepSharedProposals, arg.AssociationID, arg.AgendaItemID)
+	return err
+}
+
 const listOfferedProposals = `-- name: ListOfferedProposals :many
 SELECT latest.id, latest.agenda_item_id, latest.template_id, latest.questions, latest.clarifications,
        latest.person_input, latest.finished_at
@@ -144,6 +169,41 @@ func (q *Queries) ListOfferedProposals(ctx context.Context, arg ListOfferedPropo
 			&i.PersonInput,
 			&i.FinishedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProposalQuestions = `-- name: ListProposalQuestions :many
+SELECT id, questions FROM decision_proposals
+WHERE association_id = $1 AND id = ANY($2::uuid[]) AND questions IS NOT NULL
+`
+
+type ListProposalQuestionsParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+type ListProposalQuestionsRow struct {
+	ID        pgtype.UUID
+	Questions []byte
+}
+
+func (q *Queries) ListProposalQuestions(ctx context.Context, arg ListProposalQuestionsParams) ([]ListProposalQuestionsRow, error) {
+	rows, err := q.db.Query(ctx, listProposalQuestions, arg.AssociationID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProposalQuestionsRow
+	for rows.Next() {
+		var i ListProposalQuestionsRow
+		if err := rows.Scan(&i.ID, &i.Questions); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -2729,6 +2729,47 @@ paths:
         "422": { $ref: "#/components/responses/ValidationFailed" }
 
   # ─────────────────────── governance: lifecycle ───────────────────────
+  /governance/associations/{association_id}/protocols/{protocol_id}/preview:
+    parameters:
+      - $ref: '#/components/parameters/AssociationId'
+      - $ref: "#/components/parameters/ProtocolId"
+    get:
+      operationId: previewProtocol
+      tags: [governance]
+      summary: The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
+      description: |
+        Made anew on each request and stored nowhere: no number, no Drive, no vote, no new revision. Unconfirmed and
+        missing values, «___», empty texts and typed facts a proposal reported as possibly old are marked by colour
+        only. The ревізор may ask for it too.
+      parameters:
+        - name: proposals
+          in: query
+          description: Put the offered proposals in place of the saved texts, marked «пропозиція».
+          schema: { type: boolean, default: false }
+          example: true
+      responses:
+        "200":
+          description: The pages.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string, const: no-store }
+          content:
+            application/pdf:
+              schema: { type: string, contentMediaType: application/pdf }
+        "401": { $ref: "#/components/responses/SessionRequired" }
+        "403": { $ref: "#/components/responses/MemberOrDisabled" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: |
+            `governance.transition_not_allowed` (not a чернетка); `governance.settings_missing`.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+              examples:
+                transition_not_allowed: { $ref: "#/components/examples/TransitionNotAllowed" }
+                settings_missing: { $ref: "#/components/examples/SettingsMissing" }
+        "422": { $ref: "#/components/responses/ValidationFailed" }
   /governance/associations/{association_id}/protocols/{protocol_id}/poll-rounds:
     parameters:
       - $ref: '#/components/parameters/AssociationId'

@@ -1776,8 +1776,9 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/ProtocolEditConflict" }
         "422": { $ref: "#/components/responses/ValidationFailed" }
-  /governance/protocols/{protocol_id}/preview:
+  /governance/associations/{association_id}/protocols/{protocol_id}/preview:
     parameters:
+      - $ref: "#/components/parameters/AssociationId"
       - $ref: "#/components/parameters/ProtocolId"
     get:
       operationId: previewProtocol
@@ -1785,7 +1786,8 @@ paths:
       summary: The pages of a чернетка as the PDF of the vote would show them (AC-119–AC-121)
       description: |
         Made anew on each request and stored nowhere: no number, no Drive, no vote, no new revision. Unconfirmed and
-        missing values, «___» and facts typed in the layout are marked by colour only.
+        missing values, «___», empty texts, facts typed in the layout and typed facts a proposal reported as possibly
+        old are marked by colour only. The ревізор may ask for it too.
       parameters:
         - name: proposals
           in: query
@@ -1806,7 +1808,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409":
           description: |
-            `governance.transition_not_allowed`: the protocol is not a чернетка, it has a PDF.
+            `governance.transition_not_allowed` (not a чернетка: it has a PDF); `governance.settings_missing`.
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }

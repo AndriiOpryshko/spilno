@@ -19,8 +19,8 @@ import (
 // says the text has to be read.
 
 type typedFact struct {
-	at    int
-	words string
+	at, to int
+	words  string
 	// beside is a number standing right beside an inserted sum, where it changes the sum.
 	beside bool
 	// keys are the normalised forms: the first is the fact itself, the rest are looser ones a source also gives.
@@ -123,20 +123,21 @@ func legalForm(w string) bool {
 
 // plain makes one kind of space, apostrophe, straight quote and digit of the many.
 func plain(s string) string {
-	s = strings.Map(func(r rune) rune {
-		switch {
-		case unicode.IsSpace(r):
-			return ' '
-		case strings.ContainsRune("’ʼ‘`′´＇", r):
-			return '\''
-		case strings.ContainsRune("“”„", r):
-			return '"'
-		case r > unicode.MaxASCII && unicode.IsDigit(r):
-			return asciiDigit(r)
-		}
-		return r
-	}, s)
-	return strings.Join(strings.Fields(s), " ")
+	return strings.Join(strings.Fields(strings.Map(plainRune, s)), " ")
+}
+
+func plainRune(r rune) rune {
+	switch {
+	case unicode.IsSpace(r):
+		return ' '
+	case strings.ContainsRune("’ʼ‘`′´＇", r):
+		return '\''
+	case strings.ContainsRune("“”„", r):
+		return '"'
+	case r > unicode.MaxASCII && unicode.IsDigit(r):
+		return asciiDigit(r)
+	}
+	return r
 }
 
 // asciiDigit is the digit of another script as 0 to 9: the digits of each come ten in a row, from zero.
@@ -188,7 +189,7 @@ func findFacts(text string, withVAT bool) []typedFact {
 	rest := []byte(s) // what is found is masked, so that a date is not also three numbers
 	var out []typedFact
 	take := func(from, to int, keys ...string) {
-		out = append(out, typedFact{at: from, words: cutAtWord(s[from:to], 500), keys: keys})
+		out = append(out, typedFact{at: from, to: to, words: cutAtWord(s[from:to], 500), keys: keys})
 		for i := from; i < to; i++ {
 			rest[i] = '|'
 		}

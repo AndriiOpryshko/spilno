@@ -340,6 +340,31 @@ func (Protocols) OfferedProposals(ctx context.Context, association, protocol uui
 	return out, nil
 }
 
+func (Protocols) ProposedQuestions(ctx context.Context, association uuid.UUID, ids []uuid.UUID,
+) (map[uuid.UUID][]domain.ProposedQuestion, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	params := sqlcgen.ListProposalQuestionsParams{AssociationID: uuidOf(association)}
+	for _, id := range ids {
+		params.Ids = append(params.Ids, uuidOf(id))
+	}
+	rows, err := q.ListProposalQuestions(ctx, params)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID][]domain.ProposedQuestion, len(rows))
+	for _, r := range rows {
+		var questions []domain.ProposedQuestion
+		if err := json.Unmarshal(r.Questions, &questions); err != nil {
+			return nil, fmt.Errorf("proposal %s: %w", uuid.UUID(r.ID.Bytes), err)
+		}
+		out[uuid.UUID(r.ID.Bytes)] = questions
+	}
+	return out, nil
+}
+
 func (Protocols) RejectProposal(ctx context.Context, association, item, proposal uuid.UUID) (bool, error) {
 	q, err := queries(ctx)
 	if err != nil {
@@ -389,6 +414,12 @@ func (Protocols) Unlink(ctx context.Context, association, item, link uuid.UUID) 
 func (Protocols) DeleteItem(ctx context.Context, association, protocol, item uuid.UUID) error {
 	q, err := queries(ctx)
 	if err != nil {
+		return err
+	}
+	// A proposal whose texts another item took (AC-89) stays: the preview marks the old facts it reported there.
+	if err := q.KeepSharedProposals(ctx, sqlcgen.KeepSharedProposalsParams{
+		AssociationID: uuidOf(association), AgendaItemID: uuidOf(item),
+	}); err != nil {
 		return err
 	}
 	_, err = q.DeleteAgendaItem(ctx, sqlcgen.DeleteAgendaItemParams{

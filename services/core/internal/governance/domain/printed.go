@@ -21,6 +21,18 @@ type Printed struct {
 	Items       []PrintedItem      `json:"items"`
 }
 
+// Mark says why the preview colours a place (ADR-0025). Marks add no word, so lines and pages break as without them;
+// they are never frozen. Of two reasons for one place the greater one is shown.
+type Mark uint8
+
+// The marks of the preview.
+const (
+	MarkNone     Mark = iota
+	MarkProposal      // a text of an offered proposal
+	MarkUnsure        // an unconfirmed or missing value, «___», an empty text
+	MarkFact          // a fact typed as text that may be an old one
+)
+
 // PrintedAssociation is the requisites in the head of the protocol.
 type PrintedAssociation struct {
 	Name    string `json:"name"`
@@ -36,6 +48,7 @@ type PrintedAssociation struct {
 type PrintedMember struct {
 	ID       uuid.UUID `json:"id"`
 	FullName string    `json:"full_name"`
+	Mark     Mark      `json:"-"` // of the name under «Головуючий»
 }
 
 // PrintedItem is one agenda item with its three texts and the card revisions behind their values.
@@ -46,12 +59,16 @@ type PrintedItem struct {
 	Motion   []PrintedPiece `json:"motion"`
 	Decision []PrintedPiece `json:"decision"`
 	Cards    []PrintedCard  `json:"cards"`
+	// SubjectPieces, when set, is Subject cut where its marks change; the preview's only.
+	SubjectPieces []PrintedPiece `json:"-"`
+	Proposed      bool           `json:"-"` // the texts are of a proposal: «пропозиція» stands in the margin
 }
 
 // PrintedPiece is Text as printed and the fragment it came from; Value is nil for typed text.
 type PrintedPiece struct {
 	Text  string    `json:"text"`
 	Value *Fragment `json:"value,omitempty"`
+	Mark  Mark      `json:"-"`
 }
 
 // PrintedCard is the revision of a document's card a value was taken from.

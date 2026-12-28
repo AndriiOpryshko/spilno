@@ -23,6 +23,7 @@ func printed(t *testing.T, p domain.Printed) (all string, byPage [][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameAsMarked(t, p, b)
 	var joined []string
 	for _, page := range pdftext.Pages(t, b) {
 		byPage = append(byPage, pdftext.Lines(page))
@@ -257,6 +258,7 @@ func TestLongWordsStayInside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sameAsMarked(t, p, b)
 	d := newDocument(t)
 	const pt = 72 / 25.4
 	letters := 0

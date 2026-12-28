@@ -706,7 +706,7 @@ One request to compose a sample from an example (AC-125). Counts towards the 24-
 | `created_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
 
 #### `decision_proposals`
-One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; a wording of another item that points at it keeps its text and loses the pointer. A deleted row no longer counts towards the 24-hour limit shared with readings, as a deleted document's readings do not.
+One request for the texts of an item. Inserted as `started`, updated with the outcome and when rejected; it never changes a wording. Deleted with the item or the draft, after its versions; one that a wording of another item was taken from and that reported highlighted facts moves to that item instead, so that the preview still marks them (AC-120, T51). Otherwise a wording of another item that points at a deleted one keeps its text and loses the pointer. A deleted row no longer counts towards the 24-hour limit shared with readings, as a deleted document's readings do not.
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|

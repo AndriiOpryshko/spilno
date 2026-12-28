@@ -155,6 +155,7 @@ export * from './pollRoundItem';
 export * from './pollTally';
 export * from './pollVote';
 export * from './pollVoteInput';
+export * from './previewProtocolParams';
 export * from './principal';
 export * from './printCopy';
 export * from './problem';

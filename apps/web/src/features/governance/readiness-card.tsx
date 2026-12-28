@@ -4,12 +4,11 @@ import { useId } from 'react';
 import type { BeforePdfIssue, Protocol } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
-import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { uk } from '@/i18n/uk';
 
 import { documentTitle } from './documents/shared';
 import { InlineAlert } from './inline-alert';
-import { Refused } from './protocols/writes';
+import { FinalRefused, isUnknownOutcome } from './protocols/writes';
 import { StatusGlyph } from './status-glyph';
 
 const t = uk.protocolPage.beforePdf;
@@ -25,19 +24,9 @@ function words(issue: BeforePdfIssue, protocol: Protocol) {
   return { text, documentId: linked?.document.id };
 }
 
-// The answer to «Сформувати PDF» is lost: nobody knows whether the server made it.
-export const isUnknownOutcome = (error: unknown) => {
-  if (!error) return false;
-  const { status, info } = error as { status?: number; info?: { code?: string } };
-  return status === undefined || (status >= 500 && info?.code !== 'governance.storage_unavailable');
-};
-
 function PdfRefused({ associationId, error, onRetry }: { associationId: string; error: unknown; onRetry: () => void }) {
-  if (!error) return null;
-  const code = (error as { info?: { code?: string } }).info?.code;
-  if (code === 'governance.drive_not_connected') return <AssociationProblemNotice error={error} associationId={associationId} />;
-  const title = isUnknownOutcome(error) ? t.cutDraft : t.refusal[code ?? ''];
-  return title ? <InlineAlert title={title} /> : <Refused error={error} onRetry={onRetry} />;
+  if (isUnknownOutcome(error)) return <InlineAlert title={t.cutDraft} />;
+  return <FinalRefused associationId={associationId} error={error} onRetry={onRetry} words={t.refusal} />;
 }
 
 interface ReadinessCardProps {

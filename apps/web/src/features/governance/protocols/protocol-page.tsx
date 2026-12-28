@@ -15,14 +15,14 @@ import { DeleteDraft } from '../drafts/delete-draft';
 import { InlineAlert } from '../inline-alert';
 import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
-import { isUnknownOutcome, ReadinessCard } from '../readiness-card';
+import { ReadinessCard } from '../readiness-card';
 import { Item } from './agenda-item';
 import { DateDialog } from './date-dialog';
 import { MeetingDialog } from './meeting-dialog';
 import { NumberDialog } from './number-dialog';
-import { EarlierPdfs, FinishVoting, ReturnToDraft, Signing, Voting } from './poll';
+import { EarlierPdfs, FinishVoting, ReturnToDraft, returnRefusals, Signing, useReturnToDraft, Voting } from './poll';
 import { OutOfOrder } from './renumber';
-import { Refused, useProtocolWrites } from './writes';
+import { FinalRefused, isUnknownOutcome, Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
@@ -111,6 +111,8 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const [changingMeeting, setChangingMeeting] = useState(false);
   const [changingNumber, setChangingNumber] = useState(false);
   const [changingDate, setChangingDate] = useState(false);
+  // What the number or the date window was refused with, told here once the protocol has left the window behind.
+  const [refused, setRefused] = useState<{ error: unknown; words: Record<string, string> }>();
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
@@ -130,12 +132,23 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
     mutation: {
       onSuccess: async (response) => {
         vote.reset();
+        pdf.reset();
         await writes.mutation.onSuccess(response);
       },
       // The dialog says why; the next try needs what the server has now.
       onError: () => void writes.reread(),
     },
   });
+  const back = useReturnToDraft(associationId, protocol.id, () => {
+    pdf.reset();
+    vote.reset();
+    finish.reset();
+    setRefused(undefined);
+  });
+  if (!signing && (changingNumber || changingDate)) {
+    setChangingNumber(false);
+    setChangingDate(false);
+  }
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name;
   const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
   // One list, so an item deleted elsewhere keeps its component and with it what was typed.
@@ -185,17 +198,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
               </Button>
             </>
           )}
-          {polled && canEdit && (
-            <ReturnToDraft
-              associationId={associationId}
-              protocol={protocol}
-              onReturned={() => {
-                pdf.reset();
-                vote.reset();
-                finish.reset();
-              }}
-            />
-          )}
+          {polled && canEdit && <ReturnToDraft associationId={associationId} protocol={protocol} back={back} />}
           {protocol.state === 'signed' && (
             <Button variant="outline" asChild>
               <Link to="/o/$associationId/registry/$protocolId" params={{ associationId, protocolId: protocol.id }}>
@@ -205,8 +208,28 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
           )}
         </div>
         {changingMeeting && editable && <MeetingDialog associationId={associationId} protocol={protocol} onClose={() => setChangingMeeting(false)} />}
-        {changingNumber && canEdit && signing && <NumberDialog associationId={associationId} protocol={protocol} onClose={() => setChangingNumber(false)} />}
-        {changingDate && canEdit && signing && <DateDialog associationId={associationId} protocol={protocol} onClose={() => setChangingDate(false)} />}
+        {changingNumber && canEdit && signing && (
+          <NumberDialog
+            associationId={associationId}
+            protocol={protocol}
+            onRefused={(error) => setRefused({ error, words: t.number.refusal })}
+            onClose={() => {
+              setChangingNumber(false);
+              setRefused(undefined);
+            }}
+          />
+        )}
+        {changingDate && canEdit && signing && (
+          <DateDialog
+            associationId={associationId}
+            protocol={protocol}
+            onRefused={(error) => setRefused({ error, words: t.date.refusal })}
+            onClose={() => {
+              setChangingDate(false);
+              setRefused(undefined);
+            }}
+          />
+        )}
       </header>
 
       <section aria-labelledby={boardId} className="space-y-1">
@@ -226,6 +249,11 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
 
       {voting && isUnknownOutcome(pdf.error) && <InlineAlert title={t.beforePdf.cutVoting} />}
       {!voting && <Refused error={vote.error} onRetry={vote.reset} />}
+      {/* A refused action whose button or window is gone with the state it needed. A lost answer is not a refusal. */}
+      {!draft && !isUnknownOutcome(pdf.error) && <FinalRefused associationId={associationId} error={pdf.error} onRetry={pdf.reset} words={t.beforePdf.refusal} />}
+      {!voting && !isUnknownOutcome(finish.error) && <FinalRefused associationId={associationId} error={finish.error} onRetry={finish.reset} words={t.finish.refusal} />}
+      {!signing && refused && <FinalRefused associationId={associationId} error={refused.error} onRetry={() => setRefused(undefined)} words={refused.words} />}
+      {!polled && !isUnknownOutcome(back.error) && <Refused error={back.error} onRetry={back.reset} words={returnRefusals} />}
       {polled && isUnknownOutcome(finish.error) && <InlineAlert title={voting ? t.finish.cutOpen : t.finish.cutDone} />}
       {signing && <OutOfOrder associationId={associationId} />}
 
@@ -261,6 +289,9 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
               reset: pdf.reset,
               start: () => {
                 vote.reset();
+                finish.reset();
+                back.reset();
+                setRefused(undefined);
                 pdf.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } });
               },
             }}

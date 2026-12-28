@@ -10,13 +10,12 @@ import { Label, RequiredNote } from '@/components/ui/label';
 import { formatDate, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
-import { isUnknownOutcome } from '../readiness-card';
-import { FinalRefused, pointersOf, Refused, useProtocolWrites } from './writes';
+import { codeOf, FinalRefused, isUnknownOutcome, pointersOf, Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
-// «Змінити дату» of a protocol готовий до підпису (AC-116). Mounted only while open.
-export function DateDialog({ associationId, protocol, onClose }: { associationId: string; protocol: Protocol; onClose: () => void }) {
+// «Змінити дату» of a protocol готовий до підпису (AC-116). Mounted only while open; `onRefused` as in NumberDialog.
+export function DateDialog({ associationId, protocol, onClose, onRefused }: { associationId: string; protocol: Protocol; onClose: () => void; onRefused: (error: unknown) => void }) {
   const id = useId();
   const saved = protocol.meeting.meeting_date;
   const [date, setDate] = useState(saved);
@@ -30,17 +29,16 @@ export function DateDialog({ associationId, protocol, onClose }: { associationId
     mutation: {
       ...writes.mutation,
       onError: async (error: unknown) => {
-        const conflict = (error as { info?: { code?: string } }).info?.code === 'governance.draft_revision_conflict';
+        const conflict = codeOf(error) === 'governance.draft_revision_conflict';
+        if (!isUnknownOutcome(error)) onRefused(error);
         if (!conflict && !isUnknownOutcome(error)) return writes.mutation.onError(error);
         await writes.reread();
         setRevision(writes.latestRevision(protocol.revision));
-        // What the date means may have changed with the protocol.
-        void check.refetch();
       },
     },
   });
 
-  const stale = (update.error as { info?: { code?: string } } | null)?.info?.code === 'governance.draft_revision_conflict';
+  const stale = codeOf(update.error) === 'governance.draft_revision_conflict';
   const cut = isUnknownOutcome(update.error);
   const refused = pointersOf(update.error).includes('meeting_date');
   const fieldError = missing || refused ? t.meetingDateMissing : undefined;

@@ -47,6 +47,15 @@ export function useProtocolWrites(associationId: string, protocolId: string) {
   };
 }
 
+export const codeOf = (error: unknown) => (error as ProblemError | null)?.info?.code;
+
+// The answer to a write is lost: nobody knows whether the server did it.
+export const isUnknownOutcome = (error: unknown) => {
+  if (!error) return false;
+  const { status } = error as ProblemError;
+  return status === undefined || (status >= 500 && codeOf(error) !== 'governance.storage_unavailable');
+};
+
 export const pointersOf = (error: unknown) => {
   const { status, info } = (error ?? {}) as { status?: number; info?: { errors?: { pointer: string }[] } };
   return status === 422 ? (info?.errors ?? []).map((e) => e.pointer.replace(/^\//, '')) : [];

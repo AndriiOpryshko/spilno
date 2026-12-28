@@ -38,6 +38,7 @@ let position: string | null;
 // The renumbering as the server computes it now, and its answer to the acceptance.
 let changes: unknown[];
 let outOfOrder: boolean;
+let readFails: boolean;
 let applyAnswer: () => Response | Promise<Response>;
 let calls: string[];
 let bodies: unknown[];
@@ -62,6 +63,7 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
     bodies.push(JSON.parse(String(init?.body)));
     return Promise.resolve(applyAnswer());
   }
+  if (path === `${base}/protocols/renumbering` && readFails) return Promise.resolve(problem(500, 'system.internal'));
   if (path === `${base}/protocols/renumbering`) return Promise.resolve(json(200, { items: changes, out_of_order: outOfOrder }));
   if (path === `${base}/protocols`) return Promise.resolve(pages(url.searchParams.get('cursor'), url.searchParams));
   if (path === `${base}/registry/decisions`) return Promise.resolve(json(200, { items: [], next_cursor: null }));
@@ -88,6 +90,7 @@ beforeEach(() => {
   position = 'member';
   changes = [];
   outOfOrder = false;
+  readFails = false;
   applyAnswer = () => json(200, { items: changes, out_of_order: false });
   second = false;
   calls = [];
@@ -225,13 +228,56 @@ describe('«Перенумерувати за датами» (AC-117, AC-118)', 
       changes = [change(3, 7, 6)];
       return problem(409, 'governance.renumbering_changed');
     };
+    calls = [];
     fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
     expect(await within(d).findByRole('alert')).toHaveTextContent(r.changed);
+    expect(calls.filter((c) => c === `GET ${base}/protocols/renumbering`)).toHaveLength(1);
     expect(rows(d)).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
     applyAnswer = () => json(200, { items: changes, out_of_order: false });
     fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bodies[1]).toEqual({ items: [{ protocol_id: id(3), protocol_revision: 7, new_number: 6 }] });
+  });
+
+  it.each([
+    ['the list changed', () => problem(409, 'governance.renumbering_changed')],
+    ['the connection was lost', () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('never offers the old list again when %s and the new one cannot be read', async (_, answer) => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [change(3, 7, 6)];
+      readFails = true;
+      return answer();
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(r.loadError);
+    expect(within(d).queryByRole('list', { name: r.list })).toBeNull();
+    expect(within(d).queryByRole('button', { name: r.confirm })).toBeNull();
+    expect(within(d).queryByText(r.nothingLeft)).toBeNull();
+    fireEvent.click(within(d).getByRole('button', { name: r.close }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await button()).toBeDisabled();
+    expect(await button()).toHaveAccessibleDescription(r.loadError);
+    readFails = false;
+    fireEvent.click(screen.getByRole('button', { name: uk.association.retry }));
+    expect(rows(await openDialog())).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
+  });
+
+  it('reads the list again from inside the window', async () => {
+    open();
+    const d = await openDialog();
+    applyAnswer = () => {
+      changes = [change(3, 7, 6)];
+      readFails = true;
+      return problem(409, 'governance.renumbering_changed');
+    };
+    fireEvent.click(within(d).getByRole('button', { name: r.confirm }));
+    const retry = await within(d).findByRole('button', { name: uk.association.retry });
+    readFails = false;
+    fireEvent.click(retry);
+    expect(await within(d).findByRole('button', { name: r.confirm })).toBeEnabled();
+    expect(rows(d)).toEqual([`${r.row(7, 6)}${t.meeting('13.01.2027')}`]);
   });
 
   it('says that there is nothing left to change', async () => {

@@ -7,13 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { InfoHint } from '@/components/ui/info-hint';
 import { useAllMemberships } from '@/features/identity/shell/use-all-memberships';
+import { isNoAccessProblem } from '@/features/identity/shell/entry';
 import { useRights } from '@/features/identity/shell/use-rights';
 import { formatDateTime, uk } from '@/i18n/uk';
 
 import { ConfirmDelete } from '../confirm-delete';
 import { DocumentPreview } from '../documents/document-preview';
-import { isUnknownOutcome } from '../readiness-card';
-import { FinalRefused, Refused, useProtocolWrites } from './writes';
+import { FinalRefused, isUnknownOutcome, Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 const card = 'rounded-lg border bg-card px-4 py-4 md:px-6';
@@ -78,7 +78,7 @@ function RoundItems({ id, protocol, round, own }: { id: string; protocol: Protoc
           <ul aria-label={t.poll.voters(index + 1)} className="space-y-0.5 text-[13px] text-muted-foreground">
             {result.votes.map((v) => (
               <li key={v.board_member_id} className="break-words">
-                {nameOf(v.board_member_id)}: {t.poll.choice[v.choice]}
+                {t.poll.voter(nameOf(v.board_member_id), t.poll.choice[v.choice], formatDateTime(v.created_at))}
               </li>
             ))}
           </ul>
@@ -227,10 +227,16 @@ export function FinishVoting({ associationId, protocol, finish }: { associationI
   );
 }
 
-// «Повернути до формування» (AC-103).
-export function ReturnToDraft({ associationId, protocol, onReturned }: { associationId: string; protocol: Protocol; onReturned: () => void }) {
-  const writes = useProtocolWrites(associationId, protocol.id);
-  const back = useReturnProtocolToDraft({
+export const returnRefusals = {
+  'governance.draft_revision_conflict': t.toDraft.changed,
+  'governance.protocol_locked': t.refusal['governance.protocol_locked']!,
+  'governance.transition_not_allowed': t.toDraft.notAllowed,
+  failed: t.toDraft.failed,
+};
+
+export function useReturnToDraft(associationId: string, protocolId: string, onReturned: () => void) {
+  const writes = useProtocolWrites(associationId, protocolId);
+  return useReturnProtocolToDraft({
     mutation: {
       onSuccess: async (response: { data: Protocol }) => {
         onReturned();
@@ -240,24 +246,29 @@ export function ReturnToDraft({ associationId, protocol, onReturned }: { associa
       onError: () => void writes.reread(),
     },
   });
+}
+
+// «Повернути до формування» (AC-103). The mutation is held by the page, as the others are.
+export function ReturnToDraft({ associationId, protocol, back }: { associationId: string; protocol: Protocol; back: ReturnType<typeof useReturnProtocolToDraft> }) {
+  // No session or no access: Refused leads away, the same as for the other actions.
+  const { status } = (back.error ?? {}) as { status?: number };
+  const leaves = status === 401 || isNoAccessProblem(back.error);
 
   return (
-    <ConfirmDelete
-      action={t.toDraft.action}
-      title={t.toDraft.title}
-      text={t.toDraft.text(protocol.number)}
-      words={{ confirm: t.toDraft.confirm, deleting: t.toDraft.pending }}
-      pending={back.isPending}
-      error={back.error}
-      refusals={{
-        'governance.draft_revision_conflict': t.toDraft.changed,
-        'governance.protocol_locked': t.refusal['governance.protocol_locked']!,
-        'governance.transition_not_allowed': t.toDraft.notAllowed,
-        failed: t.toDraft.failed,
-      }}
-      onConfirm={() => back.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } })}
-      onClose={back.reset}
-    />
+    <>
+      {leaves && <Refused error={back.error} onRetry={back.reset} />}
+      <ConfirmDelete
+        action={t.toDraft.action}
+        title={t.toDraft.title}
+        text={t.toDraft.text(protocol.number)}
+        words={{ confirm: t.toDraft.confirm, deleting: t.toDraft.pending }}
+        pending={back.isPending}
+        error={leaves ? null : back.error}
+        refusals={returnRefusals}
+        onConfirm={() => back.mutate({ associationId, protocolId: protocol.id, data: { protocol_revision: protocol.revision } })}
+        onClose={back.reset}
+      />
+    </>
   );
 }
 

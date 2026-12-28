@@ -3,7 +3,7 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getDownloadFileUrl, getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
+import { getDownloadFileUrl, getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getGetProtocolRenumberingQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, PollChoice, PollRound, PrintCopy, Protocol, ProtocolRenumbering, TextFragment } from '@/api/gen/model';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
@@ -1054,7 +1054,7 @@ describe('the vote (AC-30..AC-32, AC-41, AC-106)', () => {
     expect(screen.queryByRole('complementary', { name: t.beforePdf.title })).toBeNull();
     expect(screen.getByText(t.poll.tally(2, 1, 0))).toBeInTheDocument();
     const voters = within(screen.getByRole('list', { name: t.poll.voters(1) })).getAllByRole('listitem');
-    expect(voters.map((li) => li.textContent)).toEqual(['Тестовий Голова: За', 'Друга Особа: Проти', `${t.poll.other}: За`]);
+    expect(voters.map((li) => li.textContent)).toEqual(['Тестовий Голова: За', 'Друга Особа: Проти', `${t.poll.other}: За`].map((v) => `${v} · 10.01.2027, 13:00`));
     expect(document.body.textContent).not.toMatch(/прийнято/i);
   });
 
@@ -1444,8 +1444,11 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
     choose(d, '2027-01-14');
     await waitFor(() => expect(saveButton(d)).toBeEnabled());
     protocol = { ...protocol, revision: 8 };
+    const checks = vi.fn(dateChange);
+    dateChange = checks;
     fireEvent.click(saveButton(d));
     expect(await within(d).findByRole('alert')).toHaveTextContent(t.date.stale(formatDate('2027-01-12')));
+    expect(checks).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(saveButton(d)).toBeEnabled());
     fireEvent.click(saveButton(d));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -1468,6 +1471,15 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
     expect(await within(d).findByRole('alert')).toHaveTextContent(text);
   });
 
+  it('gives no advice while nothing can be changed', async () => {
+    renumbering = { items: [], out_of_order: true };
+    protocol = signing();
+    open();
+    await loaded();
+    await waitFor(() => expect(client.getQueryState(getGetProtocolRenumberingQueryKey(association))?.status).toBe('success'));
+    expect(screen.queryByText(t.renumber.advice)).toBeNull();
+  });
+
   it('advises with a link to the list when the numbers do not follow the dates', async () => {
     renumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33 }], out_of_order: true };
     protocol = signing();
@@ -1487,6 +1499,96 @@ describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', 
     await loaded();
     await waitFor(() => expect(client.isFetching()).toBe(0));
     expect(screen.queryByText(t.renumber.advice)).toBeNull();
+  });
+});
+
+describe('a refusal whose control is gone from the page', () => {
+  const voting = () => draft({ state: 'ready_for_vote', print_copies: [copy()], poll_rounds: [round()] });
+  const signing = () => draft({ state: 'ready_for_signing', number: 34, print_copies: [finalCopy()] });
+  const shownAlone = async (text: string) => {
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual([text]));
+  };
+
+  it.each([
+    ['the vote was closed', 'governance.poll_not_open', draft({ revision: 4 })],
+    ['somebody else finished it', 'governance.draft_revision_conflict', draft({ revision: 4, state: 'ready_for_signing', number: 34 })],
+  ])('says why the vote was not finished when %s', async (_, code, after) => {
+    refusals = { '/finish': problem(409, code) };
+    protocol = voting();
+    open();
+    await loaded();
+    press(t.finish.action);
+    const d = await screen.findByRole('dialog', { name: t.finish.title });
+    protocol = after;
+    press(t.finish.confirm, d);
+    await shownAlone(t.finish.refusal[code]!);
+  });
+
+  it.each([
+    ['number', t.number.change, t.number.title, t.number.refusal],
+    ['date', t.date.change, t.date.title, t.date.refusal],
+  ] as const)('says why the %s was not changed and does not reopen the dialog later', async (what, button, title, words) => {
+    refusals = { [`/${what}`]: problem(409, 'governance.transition_not_allowed') };
+    protocol = signing();
+    open();
+    await loaded();
+    press(button);
+    const d = await screen.findByRole('dialog', { name: title });
+    if (what === 'date') fireEvent.change(within(d).getByLabelText(uk.protocols.dialog.date), { target: { value: '2027-01-14' } });
+    else fireEvent.change(within(d).getByRole('textbox', { name: title }), { target: { value: '12' } });
+    await waitFor(() => expect(within(d).getByRole('button', { name: t.save })).toBeEnabled());
+    protocol = draft({ revision: 4 });
+    press(t.save, d);
+    await shownAlone(words['governance.transition_not_allowed']!);
+    protocol = { ...signing(), revision: 9 };
+    await reread();
+    expect(await screen.findByRole('button', { name: button })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says why the protocol was not returned to forming', async () => {
+    refusals = { '/return-to-draft': problem(409, 'governance.protocol_locked') };
+    protocol = signing();
+    open();
+    await loaded();
+    press(t.toDraft.action);
+    const d = await screen.findByRole('dialog', { name: t.toDraft.title });
+    protocol = draft({ revision: 4, state: 'signed', number: 34 });
+    press(t.toDraft.confirm, d);
+    await shownAlone(t.refusal['governance.protocol_locked']!);
+  });
+
+  it('sends a return to forming without a session to the sign-in', async () => {
+    refusals = { '/return-to-draft': problem(401, 'identity.session_required') };
+    protocol = signing();
+    const router = open();
+    await loaded();
+    press(t.toDraft.action);
+    press(t.toDraft.confirm, await screen.findByRole('dialog', { name: t.toDraft.title }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
+  });
+
+  it('says why the vote was not started when somebody else started it', async () => {
+    refusals = { '/poll-rounds': problem(409, 'governance.draft_revision_conflict') };
+    open();
+    await loaded();
+    protocol = { ...voting(), revision: 4 };
+    press(t.beforePdf.prepare);
+    await screen.findByRole('region', { name: t.poll.pdf });
+    await shownAlone(t.beforePdf.refusal['governance.draft_revision_conflict']!);
+  });
+
+  it('shows only the typed text of an item once the protocol is готовий до підпису', async () => {
+    open();
+    await loaded();
+    type(t.text, 'Мій текст');
+    protocol = draft({ revision: 9, state: 'ready_for_signing', number: 34, print_copies: [finalCopy()], agenda_items: [item({ documents: [linked()] })] });
+    await reread();
+    const reduced = await screen.findByRole('region', { name: t.item(1) });
+    expect(reduced).toHaveTextContent('Мій текст');
+    expect(screen.queryByRole('article')).toBeNull();
   });
 });
 

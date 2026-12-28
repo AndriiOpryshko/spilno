@@ -9,15 +9,13 @@ import { Label, RequiredNote } from '@/components/ui/label';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
-import { isUnknownOutcome } from '../readiness-card';
-import { FinalRefused, pointersOf, useProtocolWrites } from './writes';
+import { codeOf, FinalRefused, isUnknownOutcome, pointersOf, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
-const codeOf = (error: unknown) => (error as { info?: { code?: string } } | null)?.info?.code;
-
-// The number of a protocol готовий до підпису (AC-101). Mounted only while open.
-export function NumberDialog({ associationId, protocol, onClose }: { associationId: string; protocol: Protocol; onClose: () => void }) {
+// The number of a protocol готовий до підпису (AC-101). Mounted only while open. `onRefused` lets the page tell why
+// when the protocol is no longer готовий до підпису and this window goes with it.
+export function NumberDialog({ associationId, protocol, onClose, onRefused }: { associationId: string; protocol: Protocol; onClose: () => void; onRefused: (error: unknown) => void }) {
   const id = useId();
   const [value, setValue] = useState(protocol.number?.toString() ?? '');
   // The revision the window was opened from: somebody else's later change must be seen before it is written over.
@@ -28,6 +26,7 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
     mutation: {
       ...writes.mutation,
       onError: async (error: unknown) => {
+        if (!isUnknownOutcome(error)) onRefused(error);
         if (codeOf(error) !== 'governance.draft_revision_conflict' && !isUnknownOutcome(error)) return writes.mutation.onError(error);
         await writes.reread();
         setRevision(writes.latestRevision(protocol.revision));

@@ -28,10 +28,12 @@ const protocol = (n: number, state: string, names: string[]) => ({
 const json = (status: number, body: unknown) =>
   Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' } }));
 
-const withApi: Decorator = (_, { parameters }) => <App items={parameters.items as ReturnType<typeof protocol>[]} />;
+const withApi: Decorator = (_, { parameters }) => <App items={parameters.items as ReturnType<typeof protocol>[]} unread={parameters.unread as boolean | undefined} />;
 
-function App({ items }: { items: ReturnType<typeof protocol>[] }) {
+// `unread`: the accepted list has changed, and the new one cannot be read.
+function App({ items, unread }: { items: ReturnType<typeof protocol>[]; unread?: boolean }) {
   const [app] = useState(() => {
+    let changed = false;
     window.fetch = (input, init) => {
       const url = new URL(String(input), 'http://localhost').pathname;
       if (url.endsWith('/identity/session')) return json(200, { account_id: member, email: 'user-1@example.test', is_operator: false });
@@ -39,6 +41,11 @@ function App({ items }: { items: ReturnType<typeof protocol>[] }) {
         return json(200, { items: [{ association_id: association, association_name: 'ОСББ «Приклад»', association_state: 'connected', board_member_id: member, position: 'member' }], next_cursor: null });
       }
       if (url.endsWith('/board-members')) return json(200, { items: [{ id: member, full_name: 'Тестова Особа' }], next_cursor: null });
+      if (init?.method === 'POST' && unread) {
+        changed = true;
+        return json(409, { status: 409, code: 'governance.renumbering_changed' });
+      }
+      if (changed && url.endsWith('/protocols/renumbering')) return json(500, { status: 500, code: 'system.internal' });
       if (init?.method === 'POST') {
         return json(409, { status: 409, code: 'governance.settings_missing', errors: [{ pointer: '/meeting_form', detail: 'not set' }] });
       }
@@ -105,6 +112,17 @@ export const RenumberDialog: Story = {
     await userEvent.click(button);
     const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: uk.protocolPage.renumber.title }));
     await expect(dialog.getByRole('button', { name: uk.protocolPage.renumber.confirm })).toBeEnabled();
+  },
+};
+
+export const RenumberListUnread: Story = {
+  parameters: { items, unread: true },
+  play: async (context) => {
+    await RenumberDialog.play!(context);
+    const dialog = within(await within(context.canvasElement.ownerDocument.body).findByRole('dialog', { name: uk.protocolPage.renumber.title }));
+    await userEvent.click(dialog.getByRole('button', { name: uk.protocolPage.renumber.confirm }));
+    await expect(await dialog.findByRole('button', { name: uk.association.retry })).toBeVisible();
+    await expect(dialog.queryByRole('button', { name: uk.protocolPage.renumber.confirm })).not.toBeInTheDocument();
   },
 };
 

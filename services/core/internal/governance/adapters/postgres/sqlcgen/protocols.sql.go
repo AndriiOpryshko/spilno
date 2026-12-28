@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearProtocolNumbers = `-- name: ClearProtocolNumbers :exec
+UPDATE protocols SET number = NULL
+WHERE association_id = $1 AND id = ANY($2::uuid[])
+`
+
+type ClearProtocolNumbersParams struct {
+	AssociationID pgtype.UUID
+	Ids           []pgtype.UUID
+}
+
+func (q *Queries) ClearProtocolNumbers(ctx context.Context, arg ClearProtocolNumbersParams) error {
+	_, err := q.db.Exec(ctx, clearProtocolNumbers, arg.AssociationID, arg.Ids)
+	return err
+}
+
 const deleteProtocolDraft = `-- name: DeleteProtocolDraft :exec
 WITH items AS (
     SELECT agenda_items.id FROM agenda_items WHERE agenda_items.association_id = $1 AND agenda_items.protocol_id = $2
@@ -199,6 +214,55 @@ func (q *Queries) InsertProtocolTransition(ctx context.Context, arg InsertProtoc
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const listNumberedProtocols = `-- name: ListNumberedProtocols :many
+SELECT p.id, p.meeting_id, p.state, p.revision, p.number::integer AS number, m.held_at,
+       COALESCE((SELECT MAX(t.created_at) FROM protocol_transitions t
+                 WHERE t.protocol_id = p.id AND t.association_id = p.association_id AND t.to_state = 'ready_for_signing'),
+                p.created_at)::timestamptz AS numbered_at
+FROM protocols p
+JOIN meetings m ON m.id = p.meeting_id AND m.association_id = p.association_id
+WHERE p.association_id = $1 AND p.number IS NOT NULL
+`
+
+type ListNumberedProtocolsRow struct {
+	ID         pgtype.UUID
+	MeetingID  pgtype.UUID
+	State      string
+	Revision   int32
+	Number     int32
+	HeldAt     pgtype.Timestamptz
+	NumberedAt pgtype.Timestamptz
+}
+
+// The protocols that hold a number, with what the renumbering orders them by (AC-117).
+func (q *Queries) ListNumberedProtocols(ctx context.Context, associationID pgtype.UUID) ([]ListNumberedProtocolsRow, error) {
+	rows, err := q.db.Query(ctx, listNumberedProtocols, associationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNumberedProtocolsRow
+	for rows.Next() {
+		var i ListNumberedProtocolsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.MeetingID,
+			&i.State,
+			&i.Revision,
+			&i.Number,
+			&i.HeldAt,
+			&i.NumberedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listProtocolTransitions = `-- name: ListProtocolTransitions :many

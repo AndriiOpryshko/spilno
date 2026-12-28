@@ -152,7 +152,6 @@ var draftConflicts = map[string]string{
 	domain.CodeProtocolLocked:       "Протокол цього засідання вже підписано.",
 	domain.CodeTransitionDenied:     "Протокол цього засідання вже не чернетка: поверніть його до чернетки, щоб змінити.",
 	domain.CodeProtocolNotDeletable: "Видалити можна лише чернетку, для якої ще не було PDF і голосувань.",
-	domain.CodeProtocolNumberTaken:  "Цей номер зайнятий: його має інший протокол або PDF іншого протоколу.",
 	domain.CodeRevisionConflict:     "Чернетку щойно змінили: відкрийте її знову і повторіть.",
 	domain.CodeDocumentInText:       "Спершу приберіть значення цього документа з тексту рішення.",
 	domain.CodeProposalOutdated:     "Пункт змінився після пропозиції: попросіть текст ще раз.",
@@ -192,11 +191,11 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 		out.Documents[i] = caseDocumentToAPI(d)
 	}
 	for i, round := range r.PollRounds {
-		out.PollRounds[i] = pollRoundToAPI(round, r.Items)
+		out.PollRounds[i] = pollRoundToAPI(round, r.Items, v.MembersNotVoted)
 	}
 	for i, c := range r.PrintCopies {
 		out.PrintCopies[i] = gen.PrintCopy{
-			Id: c.ID, ProtocolRevision: int32(c.Revision), Number: int32(c.Number), File: fileRefToAPI(c.File), //nolint:gosec
+			Id: c.ID, ProtocolRevision: int32(c.Revision), Number: int32Ptr(c.Number), File: fileRefToAPI(c.File), //nolint:gosec
 			RequestedByMemberId: c.RequestedByMemberID, CreatedAt: c.CreatedAt, VoidedAt: c.VoidedAt,
 		}
 	}

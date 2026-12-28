@@ -58,7 +58,7 @@ func pointers(p rosterProblem) []string {
 	return out
 }
 
-// issueNumber moves the association's register past its start, as the first print does (ADR-0017).
+// issueNumber gives the association a protocol holding number 31, as the end of a vote does (ADR-0024).
 func (e *rosterEnv) issueNumber(t *testing.T, assoc string) {
 	t.Helper()
 	id := uuid.MustParse(assoc)
@@ -67,7 +67,16 @@ func (e *rosterEnv) issueNumber(t *testing.T, assoc string) {
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE protocol_registers SET next_number = next_number + 1 WHERE association_id = $1`, id)
+		meeting := uuid.Must(uuid.NewV7())
+		if _, err := tx.Exec(ctx, `INSERT INTO meetings (id, association_id, title, kind, held_at, quorum_required)
+			VALUES ($1, $2, 'Засідання', 'REGULAR', now(), true)`, meeting, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO protocols (id, association_id, meeting_id, state, revision, number, created_by_member_id)
+			SELECT $1, $2, $3, 'ready_for_signing', 2, 31, id FROM board_members LIMIT 1`, uuid.Must(uuid.NewV7()), id, meeting); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE protocol_registers SET next_number = 32 WHERE association_id = $1`, id)
 		return err
 	})
 	if err != nil {

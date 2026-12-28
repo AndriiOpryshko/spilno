@@ -1,14 +1,20 @@
 package domain
 
-import "github.com/google/uuid"
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // Printed is everything the PDF of a protocol holds (ADR-0024). It is also kept as poll_rounds.frozen, so a later
-// change of a card, the requisites, the settings or the board alters nothing that was printed.
+// change of a card, the requisites, the settings or the board alters nothing that was printed. Number is 0 in the
+// preview the board votes on, and so in the frozen content, which claims none.
 type Printed struct {
-	Number      int                `json:"number"`
+	Number      int                `json:"number,omitempty"`
 	MeetingDate string             `json:"meeting_date"` // YYYY-MM-DD
 	MeetingForm string             `json:"meeting_form"`
-	Signers     string             `json:"signers"`
 	Association PrintedAssociation `json:"association"`
 	Chair       PrintedMember      `json:"chair"`
 	Board       []PrintedMember    `json:"board"`
@@ -54,3 +60,45 @@ type PrintedCard struct {
 	DocumentID     uuid.UUID `json:"document_id"`
 	Revision       int       `json:"revision"`
 }
+
+// Finalize makes the voted content that of the final PDF: the number, the meeting's date and that date again wherever
+// a text inserts it (AC-115, AC-116). The board, the головуючий and typed text stay as voted.
+func (p *Printed) Finalize(number int, date time.Time) {
+	p.Number, p.MeetingDate = number, date.Format(time.DateOnly)
+	for _, it := range p.Items {
+		for _, pieces := range it.texts() {
+			for i := range pieces {
+				if pieces[i].insertsDate() {
+					pieces[i].Text = date.Format(printedDate)
+				}
+			}
+		}
+	}
+}
+
+// InsertsDate reports whether a voted text inserts the meeting's date.
+func (p Printed) InsertsDate() bool {
+	return slices.ContainsFunc(p.Items, func(it PrintedItem) bool {
+		return slices.ContainsFunc(it.texts(), func(pieces []PrintedPiece) bool {
+			return slices.ContainsFunc(pieces, PrintedPiece.insertsDate)
+		})
+	})
+}
+
+// TypesDate reports whether typed voted text holds date as DD.MM.YYYY.
+func (p Printed) TypesDate(date time.Time) bool {
+	want := date.Format(printedDate)
+	return slices.ContainsFunc(p.Items, func(it PrintedItem) bool {
+		return strings.Contains(it.Subject, want) || slices.ContainsFunc(it.texts(), func(pieces []PrintedPiece) bool {
+			return slices.ContainsFunc(pieces, func(piece PrintedPiece) bool {
+				return piece.Value == nil && strings.Contains(piece.Text, want)
+			})
+		})
+	})
+}
+
+func (it PrintedItem) texts() [][]PrintedPiece {
+	return [][]PrintedPiece{it.Report, it.Motion, it.Decision}
+}
+
+func (p PrintedPiece) insertsDate() bool { return p.Value != nil && p.Value.Meeting == "date" }

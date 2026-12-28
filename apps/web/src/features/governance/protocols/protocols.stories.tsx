@@ -2,7 +2,7 @@ import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/react-router';
 import { useState } from 'react';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 
 import { uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
@@ -41,6 +41,15 @@ function App({ items }: { items: ReturnType<typeof protocol>[] }) {
       if (url.endsWith('/board-members')) return json(200, { items: [{ id: member, full_name: 'Тестова Особа' }], next_cursor: null });
       if (init?.method === 'POST') {
         return json(409, { status: 409, code: 'governance.settings_missing', errors: [{ pointer: '/meeting_form', detail: 'not set' }] });
+      }
+      if (url.endsWith('/protocols/renumbering')) {
+        return json(200, {
+          out_of_order: true,
+          items: [
+            { protocol_id: items[1]?.id, protocol_revision: 1, meeting_date: '2027-01-12', old_number: 5, new_number: 6 },
+            { protocol_id: items[0]?.id, protocol_revision: 1, meeting_date: '2027-01-13', old_number: 6, new_number: 7 },
+          ],
+        });
       }
       return json(200, { items, next_cursor: null });
     };
@@ -81,6 +90,17 @@ export const Empty: Story = {
   parameters: { items: [] },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByText(t.empty, undefined, coldStart)).toBeVisible();
+  },
+};
+
+export const RenumberDialog: Story = {
+  parameters: { items },
+  play: async ({ canvasElement }) => {
+    const button = await within(canvasElement).findByRole('button', { name: uk.protocolPage.renumber.action }, coldStart);
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: uk.protocolPage.renumber.title }));
+    await expect(dialog.getByRole('button', { name: uk.protocolPage.renumber.confirm })).toBeEnabled();
   },
 };
 

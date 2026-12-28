@@ -33,6 +33,7 @@ const (
 )
 
 type voteRound struct {
+	NotVoted *int    `json:"members_not_voted"`
 	Number   int     `json:"round_number"`
 	Revision int     `json:"protocol_revision"`
 	ClosedAt *string `json:"closed_at"`
@@ -56,7 +57,7 @@ type voted struct {
 	Number *int        `json:"number"`
 	Rounds []voteRound `json:"poll_rounds"`
 	Copies []struct {
-		Number   int      `json:"number"`
+		Number   *int     `json:"number"`
 		Revision int      `json:"protocol_revision"`
 		File     caseFile `json:"file"`
 		VoidedAt *string  `json:"voided_at"`
@@ -124,8 +125,7 @@ func (e *caseEnv) vote(t *testing.T, as string, p voted, round int, item string,
 func (e *caseEnv) noPDF(t *testing.T, p voted, stored int) voted {
 	t.Helper()
 	got := wantVoted(t, e.call(t, "head", "GET", e.protocolPath(p.ID), nil), 200)
-	if got.State != "draft" || len(got.Rounds) != 0 || len(got.Copies) != 0 || e.files.stored() != stored ||
-		*got.Number != *p.Number {
+	if got.State != "draft" || len(got.Rounds) != 0 || len(got.Copies) != 0 || e.files.stored() != stored || got.Number != nil {
 		t.Fatalf("left behind: state %s, %d rounds, %d copies, %d files (want %d), number %v", got.State,
 			len(got.Rounds), len(got.Copies), e.files.stored(), stored, got.Number)
 	}
@@ -168,22 +168,21 @@ func TestStartPollRound(t *testing.T) {
 	if held.Load() != 0 {
 		t.Errorf("%d pooled connections held during the upload", held.Load())
 	}
-	if got.State != "ready_for_vote" || got.Revision != p.Revision || *got.Number != *p.Number {
-		t.Fatalf("state %s, revision %d, number %d", got.State, got.Revision, *got.Number)
+	if got.State != "ready_for_vote" || got.Revision != p.Revision || got.Number != nil || p.Number != nil {
+		t.Fatalf("state %s, revision %d, number %v", got.State, got.Revision, got.Number)
 	}
 	if len(got.Rounds) != 1 || got.Rounds[0].Number != 1 || got.Rounds[0].ClosedAt != nil || len(got.Rounds[0].Items) != 1 ||
 		len(got.Rounds[0].Items[0].Votes) != 0 || len(got.Copies) != 1 || got.Copies[0].VoidedAt != nil ||
-		got.Copies[0].Number != *p.Number || len(got.BeforePDF) != 0 || e.files.stored() != stored+1 {
+		got.Copies[0].Number != nil || len(got.BeforePDF) != 0 || e.files.stored() != stored+1 {
 		t.Fatalf("round and copy = %+v %+v", got.Rounds, got.Copies)
 	}
 
-	date, _ := time.Parse(time.DateOnly, p.Meeting.Date)
-	title := fmt.Sprintf("№ %d від %s", *p.Number, date.Format("02.01.2006"))
+	date := dotted(t, p.Meeting.Date)
 	up := e.files.uploaded()
 	last := up[len(up)-1]
 	keys := []string{last.Path[0].Key, last.Path[0].Name, last.Path[1].Key, last.Path[1].Name}
-	if last.Name != "Протокол "+title+".pdf" || last.MediaType != "application/pdf" ||
-		!slices.Equal(keys, []string{"protocols", "Протоколи", p.ID, title}) || got.Copies[0].File.Name != last.Name {
+	if last.Name != "Проєкт протоколу від "+date+".pdf" || last.MediaType != "application/pdf" ||
+		!slices.Equal(keys, []string{"protocols", "Протоколи", p.ID, "Протокол від " + date}) || got.Copies[0].File.Name != last.Name {
 		t.Errorf("stored as %q in %v", last.Name, keys)
 	}
 
@@ -195,8 +194,8 @@ func TestStartPollRound(t *testing.T) {
 	words := "дванадцять тисяч шістсот гривень 00 копійок"
 	plain := strings.ReplaceAll(all, "\u00a0", " ")
 	for _, want := range []string{
-		fmt.Sprintf("ПРОТОКОЛ № %d", *p.Number), pollAssociation, pollCode, pollAddress, pollPhone, pollEmail, pollIBAN, pollBank,
-		"Засідання правління в очній формі", "Головуючий і секретар засідання", pollSubject,
+		"ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ, НЕ ДЛЯ ПІДПИСУ", "ПРОТОКОЛ засідання правління", "Підписи членів правління " + pollAssociation + ":", pollAssociation, pollCode, pollAddress, pollPhone, pollEmail, pollIBAN, pollBank,
+		"Засідання правління в очній формі", pollSubject,
 		"Подано рахунок № 14 від " + libSupplier, "Погодити оплату.", "Оплатити " + sum, words,
 	} {
 		if want = strings.ReplaceAll(want, "\u00a0", " "); !strings.Contains(plain, strings.Join(strings.Fields(want), " ")) {
@@ -204,6 +203,9 @@ func TestStartPollRound(t *testing.T) {
 		}
 	}
 	frozen := e.frozen(t)
+	if strings.Contains(frozen, `"number":`) {
+		t.Errorf("frozen claims a number: %s", frozen)
+	}
 	for _, want := range []string{
 		pollAssociation, pollCode, pollIBAN, pollBank, pollSubject, libSupplier, words, "12\u00a0600,00 грн",
 		`"revision": 2`, p.Meeting.Date, `"in_words": true`,
@@ -372,13 +374,13 @@ func TestStartPollRoundWhenSomethingFails(t *testing.T) {
 	}
 	wantVoted(t, e.startPoll(t, p), http.StatusCreated)
 
-	q := e.newNumbered(t)
+	q := e.draft(t)
 	e.sql(t, `DELETE FROM google_connections WHERE association_id = $1`, e.a)
 	got := e.call(t, "head", "POST", e.protocolPath(q.ID)+"/poll-rounds", map[string]any{"protocol_revision": q.Revision})
 	wantProblem(t, "not connected", got, 409, "governance.drive_not_connected")
 }
 
-// AC-103, AC-05d, AC-101.
+// AC-103, AC-05d: the return of a protocol in voting.
 func TestReturnToDraft(t *testing.T) {
 	e := newPollEnv(t)
 	p, _ := e.readyToVote(t)
@@ -391,8 +393,8 @@ func TestReturnToDraft(t *testing.T) {
 
 	back := wantVoted(t, e.returnPoll(t, p), http.StatusOK)
 	round := back.Rounds[0]
-	if back.State != "draft" || back.Revision != p.Revision+1 || *back.Number != *p.Number || round.ClosedAt == nil ||
-		round.ClosedBy == nil || *round.ClosedBy != e.headA.String() || back.Copies[0].VoidedAt == nil {
+	if back.State != "draft" || back.Revision != p.Revision+1 || back.Number != nil || round.ClosedAt == nil ||
+		round.ClosedBy == nil || *round.ClosedBy != e.headA.String() || round.NotVoted != nil || back.Copies[0].VoidedAt == nil {
 		t.Fatalf("returned = %+v %+v", back, round)
 	}
 	if tally := round.Items[0].Tally; tally.For != 0 || len(round.Items[0].Votes) != 1 || e.rows(t, "poll_votes") != 1 {
@@ -405,20 +407,14 @@ func TestReturnToDraft(t *testing.T) {
 
 	again := wantVoted(t, e.startPoll(t, back), http.StatusCreated)
 	if len(again.Rounds) != 2 || again.Rounds[1].Number != 2 || len(again.Rounds[1].Items[0].Votes) != 0 ||
-		len(again.Copies) != 2 || again.Copies[1].VoidedAt != nil || again.Copies[1].Number != *p.Number {
+		len(again.Copies) != 2 || again.Copies[1].VoidedAt != nil || again.Copies[1].Number != nil {
 		t.Fatalf("second round = %+v %+v", again.Rounds, again.Copies)
 	}
 	wantProblem(t, "vote in the closed round", e.vote(t, "head", again, 1, item, e.headA, "for"), 409, "governance.poll_not_open")
 	back = wantVoted(t, e.returnPoll(t, again), http.StatusOK)
 
-	// The number stays changeable, and the void PDFs keep the old one theirs.
-	renumbered := wantVoted(t, e.call(t, "head", "PUT", e.protocolPath(p.ID)+"/number",
-		map[string]any{"protocol_revision": back.Revision, "number": *p.Number + 10}), 200)
-	q := e.newNumbered(t)
-	wantProblem(t, "the voided number", e.setNumber(t, "head", q, *p.Number), 409, "governance.protocol_number_taken")
-
 	// An item voted on in an earlier round stays.
-	two := e.addPageItem(t, renumbered.pageProtocol)
+	two := e.addPageItem(t, back.pageProtocol)
 	wantProblem(t, "delete a voted item", e.call(t, "head", "DELETE",
 		fmt.Sprintf("%s?protocol_revision=%d", e.itemPath(two, 0), two.Revision), nil), 409, "governance.transition_not_allowed")
 }
@@ -436,7 +432,7 @@ func TestCastPollVote(t *testing.T) {
 		}
 	})
 	p, _ := e.readyToVote(t)
-	other := e.newNumbered(t)
+	other := e.draft(t)
 	foreignItem := e.readProtocol(t, other.ID).Items[0].ID
 	item := p.Items[0].ID
 	wantProblem(t, "vote in чернетка", e.vote(t, "head", p, 1, item, e.headA, "for"), 404, "")
@@ -568,46 +564,6 @@ func TestVoteWhileReturning(t *testing.T) {
 	}
 }
 
-// AC-100: a чернетка made before numbers were given takes one with its PDF, two at once different ones.
-func TestStartPollRoundNumbersAnOldDraft(t *testing.T) {
-	e := newPollEnv(t)
-	first, _ := e.readyToVote(t)
-	second, _ := e.readyToVote(t)
-	e.sql(t, `UPDATE protocols SET number = NULL`)
-	var (
-		waiting sync.WaitGroup
-		uploads atomic.Int32
-	)
-	waiting.Add(2)
-	e.files.onUpload = func() {
-		if uploads.Add(1) <= 2 {
-			waiting.Done()
-			waiting.Wait()
-		}
-	}
-	drafts := [2]voted{first, second}
-	var got [2]caseResp
-	var wg sync.WaitGroup
-	for i := range drafts {
-		wg.Go(func() { got[i] = e.startPoll(t, drafts[i]) })
-	}
-	wg.Wait()
-	var numbers []int
-	for i, r := range got {
-		if r.status == 409 && r.code() == "governance.draft_revision_conflict" {
-			r = e.startPoll(t, drafts[i])
-		}
-		p := wantVoted(t, r, http.StatusCreated)
-		if p.Number == nil || p.Copies[0].Number != *p.Number {
-			t.Fatalf("number %v, copy %+v", p.Number, p.Copies)
-		}
-		numbers = append(numbers, *p.Number)
-	}
-	if numbers[0] == numbers[1] || e.files.stored() != 4 {
-		t.Errorf("numbers %v, %d files", numbers, e.files.stored())
-	}
-}
-
 // Another association sees none of it.
 func TestPollIsIsolatedBetweenAssociations(t *testing.T) {
 	e := newPollEnv(t)
@@ -642,17 +598,40 @@ func TestPollLogsNoPersonalData(t *testing.T) {
 	e.files.badRevision, e.files.removeErr = false, nil
 	p = wantVoted(t, e.startPoll(t, p), http.StatusCreated)
 	e.vote(t, "head", p, 1, p.Items[0].ID, e.headA, "for")
-	wantVoted(t, e.returnPoll(t, p), 200)
+	e.files.badRevision, e.files.removeErr = true, context.DeadlineExceeded
+	if got := e.finishPoll(t, "head", p, 1); got.status != 500 {
+		t.Fatalf("%d %s", got.status, got.body)
+	}
+	e.files.badRevision, e.files.removeErr = false, nil
+	p = wantVoted(t, e.finishPoll(t, "head", p, 1), 200)
+	p = wantVoted(t, e.setNumber(t, "head", p, 40), 200)
+	p = wantVoted(t, e.setDate(t, "head", p, pageDay(6, 6)), 200)
+	wantProblem(t, "renumber", e.accept(t, "head", e.renumberingList(t)), 200, "")
+	wantVoted(t, e.returnPoll(t, e.get(t, p.ID)), 200)
 	log := logs.String()
 	if !strings.Contains(log, "protocol pdf made") {
 		t.Fatalf("no line of the PDF: %s", log)
 	}
 	for _, s := range []string{
 		"SECRET", "Зразкова", pollCode + " ", pollAddress, pollPhone, pollEmail, pollIBAN, pollBank, pollSubject,
-		libSupplier, "Протокол №", "12 600", "Оплатити", caseHeadEmail,
+		libSupplier, "Протокол №", "Протокол від", "Проєкт протоколу", "12 600", "Оплатити", caseHeadEmail,
 	} {
 		if strings.Contains(log, s) {
 			t.Errorf("the log carries %q: %s", s, log)
 		}
 	}
+}
+
+func (e *caseEnv) draft(t *testing.T) voted {
+	t.Helper()
+	return wantVoted(t, e.call(t, "head", "POST", protocolsPath(e.a), map[string]any{"meeting_date": pageDay(1, 12)}), http.StatusCreated)
+}
+
+func dotted(t *testing.T, date string) string {
+	t.Helper()
+	d, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.Format("02.01.2006")
 }

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { getGetAssociationSettingsQueryKey, useGetAssociationSettings, useSaveAssociationSettings } from '@/api/gen/endpoints/governance/governance';
+import { getGetAssociationSettingsQueryKey, getGetProtocolRenumberingQueryKey, useGetAssociationSettings, useSaveAssociationSettings } from '@/api/gen/endpoints/governance/governance';
 import type { AssociationSettings } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
@@ -129,6 +129,8 @@ function Fields({
       {
         onSuccess: (response) => {
           queryClient.setQueryData(getGetAssociationSettingsQueryKey(associationId), response);
+          // A renumbering starts from the first number.
+          void queryClient.invalidateQueries({ queryKey: getGetProtocolRenumberingQueryKey(associationId) });
           // What was sent is saved now; what was typed while it was being sent stays.
           setEdits((v) => Object.fromEntries(Object.entries(v).filter(([name, value]) => value !== values[name as Name])));
           setDone(true);

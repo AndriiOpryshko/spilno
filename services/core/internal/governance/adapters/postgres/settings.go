@@ -101,5 +101,5 @@ func (Settings) NumberTaken(ctx context.Context, association, protocol uuid.UUID
 	taken, err := q.ProtocolNumberTaken(ctx, sqlcgen.ProtocolNumberTakenParams{
 		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol), Number: int32(number), //nolint:gosec // the contract caps it
 	})
-	return taken.Bool, err
+	return taken, err
 }

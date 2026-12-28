@@ -17,7 +17,7 @@ type ProtocolRecord struct {
 	ID, MeetingID        uuid.UUID
 	State                string
 	Revision             int
-	Number               *int // given at creation; nil on a draft older than that (ADR-0024)
+	Number               *int // given when the vote is finished, nil before (ADR-0024)
 	CopiedFromProtocolID *uuid.UUID
 	CreatedByMemberID    uuid.UUID
 	CreatedAt            time.Time
@@ -41,22 +41,41 @@ type PollRoundRecord struct {
 // PrintCopyRecord is one PDF made of a protocol.
 type PrintCopyRecord struct {
 	ID                  uuid.UUID
-	Revision, Number    int
+	Revision            int
+	Number              *int // nil for the preview the board votes on
 	File                StoredDocumentFile
 	RequestedByMemberID uuid.UUID
 	CreatedAt           time.Time
 	VoidedAt            *time.Time
 }
 
-// NewPollRound is a PDF just stored and the round it opens: the files, print_copies and poll_rounds rows.
+// NewPrintCopy is a PDF just stored: the files and print_copies rows. A nil Number is a preview.
+type NewPrintCopy struct {
+	ProtocolID     uuid.UUID
+	Revision       int
+	Number         *int
+	CopyID, FileID uuid.UUID
+	ByMemberID     uuid.UUID
+	Stored         StoredFile
+	FileName       string
+}
+
+// NewPollRound is a preview just stored and the round it opens.
 type NewPollRound struct {
-	ProtocolID              uuid.UUID
-	Revision, Number        int
-	CopyID, FileID, RoundID uuid.UUID
-	ByMemberID              uuid.UUID
-	Stored                  StoredFile
-	FileName                string
-	Frozen                  json.RawMessage // the domain.Printed the PDF was laid out from
+	Copy    NewPrintCopy
+	RoundID uuid.UUID
+	Frozen  json.RawMessage // the domain.Printed the PDF was laid out from
+}
+
+// NumberedProtocol is a protocol holding a number, with what the renumbering orders it by.
+type NumberedProtocol struct {
+	ID         uuid.UUID
+	MeetingID  uuid.UUID
+	State      string
+	Revision   int
+	Number     int
+	HeldAt     time.Time // of the meeting
+	NumberedAt time.Time // the last transition to ready for signing
 }
 
 // TransitionRecord is one state change of a protocol; From is nil for its creation.
@@ -167,6 +186,16 @@ type ProtocolRepository interface {
 	// Lock takes the protocol's row lock; a revision other than the one given is a domain error
 	// governance.draft_revision_conflict.
 	Lock(ctx context.Context, association, id uuid.UUID, revision int) error
+	// Numbered are the association's protocols that hold a number.
+	Numbered(ctx context.Context, association uuid.UUID) ([]NumberedProtocol, error)
+	// ClearNumbers takes the numbers of the protocols away, so that they can swap them in one transaction.
+	ClearNumbers(ctx context.Context, association uuid.UUID, protocols []uuid.UUID) error
+	// Frozen is the content of the protocol's last round as it was voted on.
+	Frozen(ctx context.Context, association, protocol uuid.UUID) (json.RawMessage, error)
+	// AddFinalCopy writes p over the protocol in state from, as Save does, closes the open round in the name of the
+	// copy's member, voids the current PDF and stores the copy.
+	AddFinalCopy(ctx context.Context, association uuid.UUID, p ProtocolRecord, expectedRevision int, from string,
+		copy NewPrintCopy) error
 	// Hold keeps the protocol's state until the transaction ends; false when there is no such protocol.
 	Hold(ctx context.Context, association, id uuid.UUID) (bool, error)
 	// AddPollRound stores the rows of a new round. A second PDF of one revision or a second round of one number

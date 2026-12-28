@@ -9,13 +9,14 @@ import { Label, RequiredNote } from '@/components/ui/label';
 import { uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
-import { pointersOf, Refused, useProtocolWrites } from './writes';
+import { isUnknownOutcome } from '../readiness-card';
+import { FinalRefused, pointersOf, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
 
 const codeOf = (error: unknown) => (error as { info?: { code?: string } } | null)?.info?.code;
 
-// The number of a чернетка (AC-101). Mounted only while open.
+// The number of a protocol готовий до підпису (AC-101). Mounted only while open.
 export function NumberDialog({ associationId, protocol, onClose }: { associationId: string; protocol: Protocol; onClose: () => void }) {
   const id = useId();
   const [value, setValue] = useState(protocol.number?.toString() ?? '');
@@ -27,7 +28,7 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
     mutation: {
       ...writes.mutation,
       onError: async (error: unknown) => {
-        if (codeOf(error) !== 'governance.draft_revision_conflict') return writes.mutation.onError(error);
+        if (codeOf(error) !== 'governance.draft_revision_conflict' && !isUnknownOutcome(error)) return writes.mutation.onError(error);
         await writes.reread();
         setRevision(writes.latestRevision(protocol.revision));
       },
@@ -37,6 +38,7 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
   const code = codeOf(update.error);
   const stale = code === 'governance.draft_revision_conflict';
   const taken = code === 'governance.protocol_number_taken';
+  const cut = isUnknownOutcome(update.error);
   const refused = invalid || pointersOf(update.error).includes('number');
   const fieldError = refused ? t.number.invalid : taken ? t.number.taken(update.variables!.data.number) : undefined;
 
@@ -50,12 +52,14 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && !update.isPending && onClose()}>
       <DialogContent>
         <DialogTitleWithHint hint={t.number.hint}>{t.number.title}</DialogTitleWithHint>
         <form noValidate onSubmit={submit} className="grid gap-4">
+          <p className="text-sm">{t.newPdf}</p>
           {stale && <InlineAlert title={t.number.stale(protocol.number)} />}
-          {!stale && !fieldError && <Refused error={update.error} onRetry={update.reset} />}
+          {cut && <InlineAlert title={t.number.cut(protocol.number)} />}
+          {!stale && !cut && !fieldError && <FinalRefused associationId={associationId} error={update.error} onRetry={update.reset} words={t.number.refusal} />}
           <RequiredNote />
           <div className="grid gap-1.5">
             <Label htmlFor={id} required>
@@ -81,7 +85,7 @@ export function NumberDialog({ associationId, protocol, onClose }: { association
             )}
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={update.isPending} onClick={onClose}>
               {t.cancel}
             </Button>
             <Button type="submit" disabled={update.isPending}>

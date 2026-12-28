@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useId, useRef, useState } from 'react';
 
-import { useAddAgendaItem, useCastPollVote, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
+import { useAddAgendaItem, useCastPollVote, useFinishPollRound, useGetProtocol, useStartPollRound } from '@/api/gen/endpoints/governance/governance';
 import type { AgendaItem, Protocol } from '@/api/gen/model';
 import { TopBar } from '@/components/app-shell';
 import { Button } from '@/components/ui/button';
@@ -17,9 +17,11 @@ import { LeaveDialog, useLeaveBlocker } from '../leave-guard';
 import { ProtocolStateBadge } from '../protocol-state-badge';
 import { isUnknownOutcome, ReadinessCard } from '../readiness-card';
 import { Item } from './agenda-item';
+import { DateDialog } from './date-dialog';
 import { MeetingDialog } from './meeting-dialog';
 import { NumberDialog } from './number-dialog';
-import { EarlierPdfs, ReturnToDraft, Voting } from './poll';
+import { EarlierPdfs, FinishVoting, ReturnToDraft, Signing, Voting } from './poll';
+import { OutOfOrder } from './renumber';
 import { Refused, useProtocolWrites } from './writes';
 
 const t = uk.protocolPage;
@@ -108,11 +110,15 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
   const navigate = useNavigate();
   const [changingMeeting, setChangingMeeting] = useState(false);
   const [changingNumber, setChangingNumber] = useState(false);
+  const [changingDate, setChangingDate] = useState(false);
   const { held, setUnsaved, forget, blocker } = useLeaveGuard();
   const writes = useProtocolWrites(associationId, protocol.id);
   const add = useAddAgendaItem({ mutation: writes.mutation });
   const draft = protocol.state === 'draft';
   const voting = protocol.state === 'ready_for_vote';
+  const signing = protocol.state === 'ready_for_signing';
+  // The text is behind the PDF from the start of the vote on.
+  const polled = voting || signing;
   const { canEdit } = useRights(associationId);
   const editable = canEdit && draft;
   // Held here: what they answer outlives the change of the view.
@@ -120,6 +126,16 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
     mutation: { ...writes.mutation, onError: (error: unknown) => (isUnknownOutcome(error) ? writes.reread() : writes.mutation.onError(error)) },
   });
   const vote = useCastPollVote({ mutation: { onError: writes.mutation.onError } });
+  const finish = useFinishPollRound({
+    mutation: {
+      onSuccess: async (response) => {
+        vote.reset();
+        await writes.mutation.onSuccess(response);
+      },
+      // The dialog says why; the next try needs what the server has now.
+      onError: () => void writes.reread(),
+    },
+  });
   const chair = protocol.roster_in_force.find((m) => m.id === protocol.meeting.chair_board_member_id)?.full_name;
   const items = [...protocol.agenda_items].sort((a, b) => a.position - b.position);
   // One list, so an item deleted elsewhere keeps its component and with it what was typed.
@@ -140,14 +156,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <li>{t.meeting(formatDate(protocol.meeting.meeting_date))}</li>
           <li>{chair ? t.presides(chair) : t.noChair}</li>
-          <li className="flex items-center gap-2">
-            {protocol.number !== null ? uk.registry.number(protocol.number) : draft ? t.numberLater : t.noNumber}
-            {editable && (
-              <Button variant="outline" size="sm" aria-label={t.number.changeLabel} onClick={() => setChangingNumber(true)}>
-                {t.number.change}
-              </Button>
-            )}
-          </li>
+          {protocol.number !== null && <li>{uk.registry.number(protocol.number)}</li>}
         </ul>
         <div className="flex flex-wrap items-center gap-2">
           {editable && (
@@ -165,13 +174,25 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
               />
             </>
           )}
-          {voting && canEdit && (
+          {voting && canEdit && <FinishVoting associationId={associationId} protocol={protocol} finish={finish} />}
+          {signing && canEdit && (
+            <>
+              <Button variant="outline" onClick={() => setChangingNumber(true)}>
+                {t.number.change}
+              </Button>
+              <Button variant="outline" onClick={() => setChangingDate(true)}>
+                {t.date.change}
+              </Button>
+            </>
+          )}
+          {polled && canEdit && (
             <ReturnToDraft
               associationId={associationId}
               protocol={protocol}
               onReturned={() => {
                 pdf.reset();
                 vote.reset();
+                finish.reset();
               }}
             />
           )}
@@ -184,7 +205,8 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
           )}
         </div>
         {changingMeeting && editable && <MeetingDialog associationId={associationId} protocol={protocol} onClose={() => setChangingMeeting(false)} />}
-        {changingNumber && editable && <NumberDialog associationId={associationId} protocol={protocol} onClose={() => setChangingNumber(false)} />}
+        {changingNumber && canEdit && signing && <NumberDialog associationId={associationId} protocol={protocol} onClose={() => setChangingNumber(false)} />}
+        {changingDate && canEdit && signing && <DateDialog associationId={associationId} protocol={protocol} onClose={() => setChangingDate(false)} />}
       </header>
 
       <section aria-labelledby={boardId} className="space-y-1">
@@ -204,12 +226,14 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
 
       {voting && isUnknownOutcome(pdf.error) && <InlineAlert title={t.beforePdf.cutVoting} />}
       {!voting && <Refused error={vote.error} onRetry={vote.reset} />}
+      {polled && isUnknownOutcome(finish.error) && <InlineAlert title={voting ? t.finish.cutOpen : t.finish.cutDone} />}
+      {signing && <OutOfOrder associationId={associationId} />}
 
-      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : voting ? 'empty:hidden' : 'max-w-3xl'}>
+      <div className={draft ? 'grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]' : polled ? 'empty:hidden' : 'max-w-3xl'}>
         {/* The same place in every state, so that what was typed survives the start of a vote. */}
         <div className="space-y-4 empty:hidden">
-          {items.length === 0 && !voting && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
-          {shown.filter(({ item }) => !voting || held[item.id]).map(({ item, number, gone }) => (
+          {items.length === 0 && !polled && <p className="text-sm text-muted-foreground">{t.agendaEmpty}</p>}
+          {shown.filter(({ item }) => !polled || held[item.id]).map(({ item, number, gone }) => (
             <Item key={item.id} associationId={associationId} protocol={protocol} item={item} number={number} gone={gone} onUnsaved={setUnsaved} />
           ))}
           {editable && (
@@ -245,6 +269,7 @@ function Page({ associationId, protocol }: { associationId: string; protocol: Pr
       </div>
 
       {voting && <Voting associationId={associationId} protocol={protocol} vote={vote} />}
+      {signing && <Signing associationId={associationId} protocol={protocol} />}
       <EarlierPdfs associationId={associationId} protocol={protocol} />
 
       <LeaveDialog blocker={blocker} />

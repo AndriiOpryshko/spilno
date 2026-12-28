@@ -3,8 +3,8 @@ import { createMemoryHistory, createRouter, RouterProvider } from '@tanstack/rea
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { getDownloadFileUrl, getGetProtocolQueryKey } from '@/api/gen/endpoints/governance/governance';
-import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, PollChoice, PollRound, PrintCopy, Protocol, TextFragment } from '@/api/gen/model';
+import { getDownloadFileUrl, getGetAssociationSettingsQueryKey, getGetProtocolQueryKey, getListProtocolsQueryKey } from '@/api/gen/endpoints/governance/governance';
+import type { AgendaItem, AgendaItemDocument, BeforePdfIssue, BoardMember, DecisionSlot, LibraryDocument, PollChoice, PollRound, PrintCopy, Protocol, ProtocolRenumbering, TextFragment } from '@/api/gen/model';
 import { formatDate, formatUah, uk } from '@/i18n/uk';
 import { routeTree } from '@/routeTree.gen';
 import { starsIn } from '@/test/required-marks';
@@ -105,13 +105,14 @@ const label = 'Попереднє внутрішнє опитування пра
 const copy = (over: Partial<PrintCopy> = {}): PrintCopy => ({
   id: 'c1',
   protocol_revision: 3,
-  number: 34,
-  file: { id: 'pdf1', original_name: 'Протокол № 34.pdf', media_type: 'application/pdf', size_bytes: 4, sha256: 'x', uploaded_by_member_id: chairId, created_at: '2027-01-10T10:00:00Z' },
+  number: null,
+  file: { id: 'pdf1', original_name: 'Проєкт протоколу від 12.01.2027.pdf', media_type: 'application/pdf', size_bytes: 4, sha256: 'x', uploaded_by_member_id: chairId, created_at: '2027-01-10T10:00:00Z' },
   requested_by_member_id: chairId,
   created_at: '2027-01-10T10:00:00Z',
   voided_at: null,
   ...over,
 });
+const finalCopy = () => copy({ id: 'c2', number: 34, file: { ...copy().file, id: 'pdf2', original_name: 'Протокол № 34.pdf' } });
 const vote = (board_member_id: string, choice: PollChoice) => ({ board_member_id, choice, created_at: '2027-01-10T11:00:00Z' });
 const tallied = (agenda_item_id: string, votes: ReturnType<typeof vote>[]) => {
   const count = (choice: PollChoice) => votes.filter((v) => v.choice === choice).length;
@@ -126,6 +127,7 @@ const round = (over: Partial<PollRound> = {}): PollRound => ({
   created_at: '2027-01-10T10:00:00Z',
   closed_at: null,
   closed_by_member_id: null,
+  members_not_voted: 0,
   items: [],
   ...over,
 });
@@ -146,6 +148,9 @@ let writes: { method: string; path: string; body?: Body; revision: number }[];
 let refusals: Record<string, Response>;
 let position: 'head' | 'member' | 'auditor' | null;
 let protocolReads: number;
+// The answers of the renumbering and date-change reads.
+let renumbering: ProtocolRenumbering;
+let dateChange: (date: string) => Response | Promise<Response>;
 
 const patch = (id: string, over: Partial<AgendaItem>) => {
   protocol = { ...protocol, agenda_items: protocol.agenda_items.map((i) => (i.id === id ? { ...i, ...over } : i)) };
@@ -163,13 +168,25 @@ function write(path: string, method: string, url: URL, init?: RequestInit) {
   if (path.endsWith('/number')) {
     protocol = { ...protocol, number: body!.number as number };
   } else if (path.endsWith('/poll-rounds')) {
-    protocol = { ...protocol, state: 'ready_for_vote', number: protocol.number ?? 34, before_pdf: [], print_copies: [copy()], poll_rounds: [round()] };
+    protocol = { ...protocol, state: 'ready_for_vote', before_pdf: [], print_copies: [copy()], poll_rounds: [round()] };
+  } else if (path.endsWith('/finish')) {
+    const at = '2027-01-10T12:00:00Z';
+    protocol = {
+      ...protocol,
+      state: 'ready_for_signing',
+      number: 34,
+      print_copies: [...protocol.print_copies.map((c) => ({ ...c, voided_at: at })), finalCopy()],
+      poll_rounds: protocol.poll_rounds.map((r) => ({ ...r, closed_at: at, closed_by_member_id: chairId, members_not_voted: null })),
+    };
+  } else if (path.endsWith('/date')) {
+    protocol = { ...protocol, meeting: { ...protocol.meeting, meeting_date: body!.meeting_date as string } };
   } else if (path.endsWith('/return-to-draft')) {
     const at = '2027-01-10T12:00:00Z';
     protocol = {
       ...protocol,
       state: 'draft',
-      print_copies: protocol.print_copies.map((c) => ({ ...c, voided_at: at })),
+      number: null,
+      print_copies: protocol.print_copies.map((c) => ({ ...c, voided_at: c.voided_at ?? at })),
       poll_rounds: protocol.poll_rounds.map((r) => ({ ...r, closed_at: at })),
     };
   } else if (path.endsWith('/meeting')) {
@@ -250,6 +267,8 @@ function fakeApi(input: RequestInfo | URL, init?: RequestInit) {
   }
   if (path.startsWith(`${base}/files/`)) return answer(new Response('%PDF', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
   if (path.endsWith('/votes')) return answer(writeVote(path, init));
+  if (path === `${base}/protocols/renumbering`) return answer(json(200, renumbering));
+  if (path === `${protocolPath}/date-change`) return Promise.resolve(dateChange(url.searchParams.get('meeting_date')!));
   if (path.startsWith(protocolPath)) return answer(write(path, method, url, init));
   if (path === `${base}/protocols`) return answer(json(200, { items: [], next_cursor: null }));
   return answer(problem(404, 'governance.not_found'));
@@ -284,6 +303,8 @@ beforeEach(() => {
   cardRefused = undefined;
   position = 'member';
   protocolReads = 0;
+  renumbering = { items: [], out_of_order: false };
+  dateChange = () => json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false });
   vi.stubGlobal('fetch', vi.fn(fakeApi));
 });
 afterEach(() => {
@@ -298,7 +319,8 @@ describe('the header and the board (AC-55, AC-03)', () => {
     expect(screen.getByText(uk.protocol.state.draft)).toBeInTheDocument();
     expect(screen.getByText(t.meeting(formatDate('2027-01-12')))).toBeInTheDocument();
     expect(screen.getByText(t.presides('Тестовий Голова'))).toBeInTheDocument();
-    expect(screen.getByText(t.numberLater)).toBeInTheDocument();
+    // A чернетка has no number: no line about it, no button (AC-100).
+    expect(document.body.textContent).not.toMatch(/номер/i);
     expect(within(screen.getByRole('list', { name: t.board })).getByText('Тестовий Голова')).toBeInTheDocument();
     expect(screen.getAllByRole('article')).toHaveLength(1);
     expect(screen.getByRole('heading', { name: t.item(1) })).toBeInTheDocument();
@@ -782,17 +804,20 @@ describe('«Перед PDF» (AC-04, AC-64, AC-65)', () => {
 
 describe('the number (AC-101)', () => {
   const dialog = async () => {
-    press(t.number.changeLabel);
+    press(t.number.change);
     return screen.findByRole('dialog', { name: t.number.title });
   };
   const field = (d: HTMLElement) => within(d).getByRole('textbox', { name: t.number.title });
 
-  it('changes the number of a чернетка', async () => {
-    protocol = draft({ number: 34 });
+  const signing = () => draft({ state: 'ready_for_signing', number: 34, print_copies: [finalCopy()] });
+
+  it('changes the number of a protocol готовий до підпису after a warning', async () => {
+    protocol = signing();
     open();
     await loaded();
     const d = await dialog();
     expect(d).toHaveTextContent(t.number.hint);
+    expect(d).toHaveTextContent(t.newPdf);
     expect(field(d)).toHaveValue('34');
     expect(field(d)).toHaveAttribute('aria-required', 'true');
     expect(starsIn(d)).toBe(1);
@@ -804,7 +829,32 @@ describe('the number (AC-101)', () => {
     expect(screen.getByText(uk.registry.number(35))).toBeInTheDocument();
   });
 
+  it('stays open while the new number is being saved', async () => {
+    protocol = signing();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    open();
+    await loaded();
+    const d = await dialog();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/number')) await held;
+        return fakeApi(input, init);
+      }),
+    );
+    fireEvent.change(field(d), { target: { value: '35' } });
+    press(t.save, d);
+    await within(d).findByRole('button', { name: t.saving });
+    expect(within(d).getByRole('button', { name: t.cancel })).toBeDisabled();
+    fireEvent.keyDown(d, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answer();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
   it.each(['', '0', '1.5', '1000000'])('refuses «%s» without a request', async (value) => {
+    protocol = signing();
     open();
     await loaded();
     const d = await dialog();
@@ -816,6 +866,7 @@ describe('the number (AC-101)', () => {
 
   it('says at the field that the number is taken and keeps what was typed', async () => {
     refusals = { '/number': problem(409, 'governance.protocol_number_taken') };
+    protocol = signing();
     open();
     await loaded();
     const d = await dialog();
@@ -826,8 +877,43 @@ describe('the number (AC-101)', () => {
     expect(within(d).queryByRole('alert')).toBeNull();
   });
 
+  it.each([
+    [409, 'governance.transition_not_allowed', t.number.refusal['governance.transition_not_allowed']!],
+    [409, 'governance.protocol_locked', t.refusal['governance.protocol_locked']!],
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+  ])('words the refusal %i %s', async (status, code, text) => {
+    refusals = { '/number': problem(status, code) };
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    fireEvent.change(field(d), { target: { value: '12' } });
+    press(t.save, d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it('after a lost connection says what the number is now', async () => {
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith('/number')) return fakeApi(input, init);
+        void fakeApi(input, init);
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }),
+    );
+    fireEvent.change(field(d), { target: { value: '35' } });
+    press(t.save, d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(t.number.cut(35));
+  });
+
   it('after a conflict says what is saved and saves on top', async () => {
-    protocol = draft({ number: 34 });
+    protocol = signing();
     open();
     await loaded();
     const d = await dialog();
@@ -842,15 +928,18 @@ describe('the number (AC-101)', () => {
   });
 
   it.each([
+    ['draft', 'member'],
     ['ready_for_vote', 'member'],
     ['signed', 'member'],
-    ['draft', 'auditor'],
+    ['ready_for_signing', 'auditor'],
+    ['ready_for_signing', null],
   ] as const)('has no button in %s for %s', async (state, who) => {
     position = who;
     protocol = draft({ state, number: 34 });
     open();
     await loaded();
-    expect(screen.queryByRole('button', { name: t.number.changeLabel })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.number.change })).toBeNull();
+    expect(screen.queryByRole('button', { name: t.date.change })).toBeNull();
   });
 });
 
@@ -937,7 +1026,6 @@ describe('the vote (AC-30..AC-32, AC-41, AC-106)', () => {
   const voting = (over: Partial<Protocol> = {}) =>
     draft({
       state: 'ready_for_vote',
-      number: 34,
       roster_in_force: [head, second],
       agenda_items: [item({ subject: 'Покрівля', fragments: [{ text: 'Живий текст' }] })],
       print_copies: [copy()],
@@ -1028,19 +1116,28 @@ describe('the vote (AC-30..AC-32, AC-41, AC-106)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(t.refusal['governance.poll_not_open']!);
   });
 
-  it('returns to forming after a warning: same number, the PDF void, the vote not counted', async () => {
+  it('says behind (i) that the vote is on a проєкт without a number', async () => {
+    protocol = voting();
+    open();
+    await loaded();
+    expect(screen.getByRole('heading', { name: t.poll.draftTitle })).toBeInTheDocument();
+    expect(screen.getByText(t.poll.draftHint)).toBeInTheDocument();
+    expect(screen.queryByText(/№/)).toBeNull();
+  });
+
+  it('returns to forming after a warning: the PDF void, the vote not counted', async () => {
     protocol = voting();
     open();
     await loaded();
     press(t.toDraft.action);
     const d = await screen.findByRole('dialog', { name: t.toDraft.title });
-    expect(d).toHaveTextContent(t.toDraft.text);
+    expect(d).toHaveTextContent(t.toDraft.text(null));
     expect(writes).toEqual([]);
     press(t.toDraft.confirm, d);
     await screen.findByRole('complementary', { name: t.beforePdf.title });
     expect(writes[0]).toMatchObject({ path: `${protocolPath}/return-to-draft`, body: { protocol_revision: 3 } });
-    expect(screen.getByText(uk.registry.number(34))).toBeInTheDocument();
     const old = within(screen.getByRole('list', { name: t.earlier.title })).getByRole('listitem');
+    expect(old).toHaveTextContent('Проєкт');
     expect(old).toHaveTextContent(t.earlier.voided);
     expect(within(old).getByRole('link')).toHaveAttribute('href', getDownloadFileUrl(association, 'pdf1'));
     expect(screen.getByText(t.earlier.round(1))).toBeInTheDocument();
@@ -1119,11 +1216,9 @@ describe('deleting a чернетка (AC-44)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(listPath));
   });
 
-  it('is on for a чернетка with a number that never had a PDF', async () => {
-    protocol = draft({ number: 14 });
+  it('says nothing about numbers', async () => {
     open();
-    await loaded();
-    expect(screen.getByRole('button', { name: remove.action })).not.toHaveAttribute('aria-disabled');
+    expect((await ask()).textContent).not.toMatch(/номер/i);
   });
 
   it.each([
@@ -1136,6 +1231,255 @@ describe('deleting a чернетка (AC-44)', () => {
     const button = screen.getByRole('button', { name: remove.action });
     expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAccessibleDescription(remove.blocked);
+  });
+});
+
+describe('«Завершити голосування» (AC-115, AC-104, AC-106)', () => {
+  const voting = (over: Partial<PollRound> = {}) => draft({ state: 'ready_for_vote', print_copies: [copy()], poll_rounds: [round(over)] });
+  const dialog = async () => {
+    press(t.finish.action);
+    return screen.findByRole('dialog', { name: t.finish.title });
+  };
+
+  it('asks, warns of who has not voted, shows progress, then the number, the final PDF and the closed vote', async () => {
+    protocol = voting({ members_not_voted: 2 });
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    open();
+    await loaded();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/finish')) await held;
+        return fakeApi(input, init);
+      }),
+    );
+    const elsewhere = [getListProtocolsQueryKey(association), getGetAssociationSettingsQueryKey(association)];
+    for (const key of elsewhere) client.setQueryData(key, { data: { items: [] } });
+    const d = await dialog();
+    expect(d).toHaveTextContent(t.finish.text);
+    expect(d).toHaveTextContent(t.finish.notVoted(2));
+    expect(writes).toEqual([]);
+    press(t.finish.confirm, d);
+    const busy = await within(d).findByRole('button', { name: t.finish.pending });
+    expect(busy).toBeDisabled();
+    fireEvent.keyDown(d, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    answer();
+    expect(await screen.findByRole('region', { name: t.signing.pdf })).toBeInTheDocument();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ method: 'POST', path: `${protocolPath}/poll-rounds/1/finish`, body: { protocol_revision: 3 } });
+    expect(screen.getByText(uk.protocol.state.ready_for_signing)).toBeInTheDocument();
+    expect(screen.getByText(uk.registry.number(34))).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: uk.documents.download })).toHaveAttribute('href', getDownloadFileUrl(association, 'pdf2'));
+    expect(screen.getByRole('heading', { name: t.poll.title })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: t.poll.yourVote(1) })).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // The list and the first number of the settings are read again.
+    for (const key of elsewhere) expect(client.getQueryState(key)?.isInvalidated).toBe(true);
+    // The voted round counts; the preview is void.
+    expect(screen.queryByText(t.earlier.round(1))).toBeNull();
+    expect(within(screen.getByRole('list', { name: t.earlier.title })).getByRole('listitem')).toHaveTextContent('Проєкт');
+  });
+
+  it('says nothing about missing votes when everybody voted', async () => {
+    protocol = voting();
+    open();
+    await loaded();
+    expect(await dialog()).not.toHaveTextContent(t.finish.notVoted(0));
+  });
+
+  it.each(['auditor', null] as const)('has no button for %s', async (who) => {
+    position = who;
+    protocol = voting();
+    open();
+    await loaded();
+    expect(screen.queryByRole('button', { name: t.finish.action })).toBeNull();
+  });
+
+  it.each([
+    [409, 'governance.poll_not_open', t.finish.refusal['governance.poll_not_open']!],
+    [409, 'governance.draft_revision_conflict', t.finish.refusal['governance.draft_revision_conflict']!],
+    [409, 'governance.transition_not_allowed', t.finish.refusal['governance.transition_not_allowed']!],
+    [409, 'governance.protocol_locked', t.refusal['governance.protocol_locked']!],
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+  ])('words the refusal %i %s', async (status, code, text) => {
+    refusals = { '/finish': problem(status, code) };
+    protocol = voting();
+    open();
+    await loaded();
+    const d = await dialog();
+    press(t.finish.confirm, d);
+    expect(await within(d).findByRole('alert')).toHaveTextContent(text);
+    expect(document.body).not.toHaveTextContent('SERVER');
+  });
+
+  it.each([
+    ['the vote is still open', false, t.finish.cutOpen],
+    ['it was finished', true, t.finish.cutDone],
+  ])('after a lost connection reads the protocol and says that %s', async (_, made, text) => {
+    protocol = voting();
+    open();
+    await loaded();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (!String(input).endsWith('/finish')) return fakeApi(input, init);
+        if (made) void fakeApi(input, init);
+        return Promise.reject(new TypeError('Failed to fetch'));
+      }),
+    );
+    press(t.finish.confirm, await dialog());
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('готовий до підпису (AC-103, AC-106, AC-116, AC-117)', () => {
+  const signing = () =>
+    draft({
+      state: 'ready_for_signing',
+      number: 34,
+      agenda_items: [item({ subject: 'Покрівля', fragments: [{ text: 'Живий текст' }] })],
+      print_copies: [finalCopy()],
+      poll_rounds: [round({ closed_at: '2027-01-10T12:00:00Z', closed_by_member_id: chairId, members_not_voted: null, items: [tallied(itemId, [vote(chairId, 'for')])] })],
+    });
+  const dialog = async () => {
+    press(t.date.change);
+    return screen.findByRole('dialog', { name: t.date.title });
+  };
+  const choose = (d: HTMLElement, value: string) => fireEvent.change(within(d).getByLabelText(uk.protocols.dialog.date), { target: { value } });
+  const saveButton = (d: HTMLElement) => within(d).getByRole('button', { name: t.save });
+
+  it.each(['auditor', null] as const)('shows the number, the PDF and the vote to %s, without any action', async (who) => {
+    position = who;
+    protocol = signing();
+    open();
+    await loaded();
+    expect(screen.getByText(uk.registry.number(34))).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: t.signing.pdf })).toBeInTheDocument();
+    expect(screen.getByText(t.poll.tally(1, 0, 0))).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent('Живий текст');
+    for (const name of [t.number.change, t.date.change, t.toDraft.action, t.finish.action]) expect(screen.queryByRole('button', { name })).toBeNull();
+  });
+
+  it('returns to forming with a warning that the number is released', async () => {
+    protocol = signing();
+    open();
+    await loaded();
+    press(t.toDraft.action);
+    const d = await screen.findByRole('dialog', { name: t.toDraft.title });
+    expect(d).toHaveTextContent(t.toDraft.text(34));
+    press(t.toDraft.confirm, d);
+    await screen.findByRole('complementary', { name: t.beforePdf.title });
+    expect(screen.queryByText(uk.registry.number(34))).toBeNull();
+  });
+
+  it('saves a new date only after the answer about it, with no warnings that do not apply', async () => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    dateChange = async () => {
+      await held;
+      return json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false });
+    };
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    expect(d).toHaveTextContent(t.date.hint);
+    expect(d).toHaveTextContent(t.newPdf);
+    expect(saveButton(d)).toBeDisabled();
+    expect(saveButton(d)).toHaveAccessibleDescription(t.date.same);
+    choose(d, '2027-01-14');
+    expect(saveButton(d)).toBeDisabled();
+    expect(saveButton(d)).toHaveAccessibleDescription(t.date.checking);
+    answer();
+    await waitFor(() => expect(saveButton(d)).toBeEnabled());
+    for (const warning of [t.date.board, t.date.inText, t.date.typed]) expect(d).not.toHaveTextContent(warning);
+    fireEvent.click(saveButton(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes[0]).toMatchObject({ method: 'PUT', path: `${protocolPath}/date`, body: { protocol_revision: 3, meeting_date: '2027-01-14' } });
+    expect(screen.getByText(t.meeting(formatDate('2027-01-14')))).toBeInTheDocument();
+  });
+
+  it.each(['board_differs', 'date_in_texts', 'typed_date_in_texts'] as const)('shows the warning of %s alone', async (flag) => {
+    const words = { board_differs: t.date.board, date_in_texts: t.date.inText, typed_date_in_texts: t.date.typed };
+    dateChange = () => json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false, [flag]: true });
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    choose(d, '2027-01-14');
+    await waitFor(() => expect(within(d).getByRole('status')).toHaveTextContent(words[flag]));
+    expect(within(d).getByRole('status').textContent).toBe(words[flag]);
+  });
+
+  it('says that the check failed and tries again', async () => {
+    dateChange = () => problem(500, 'system.internal');
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    choose(d, '2027-01-14');
+    expect(await within(d).findByRole('alert')).toHaveTextContent(t.date.checkFailed);
+    expect(saveButton(d)).toBeDisabled();
+    dateChange = () => json(200, { board_differs: false, date_in_texts: false, typed_date_in_texts: false });
+    press(uk.association.retry, d);
+    await waitFor(() => expect(saveButton(d)).toBeEnabled());
+  });
+
+  it('after a conflict says the saved date and saves on top', async () => {
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    choose(d, '2027-01-14');
+    await waitFor(() => expect(saveButton(d)).toBeEnabled());
+    protocol = { ...protocol, revision: 8 };
+    fireEvent.click(saveButton(d));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(t.date.stale(formatDate('2027-01-12')));
+    await waitFor(() => expect(saveButton(d)).toBeEnabled());
+    fireEvent.click(saveButton(d));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes.map((w) => w.revision)).toEqual([3, 8]);
+  });
+
+  it.each([
+    [409, 'governance.transition_not_allowed', t.date.refusal['governance.transition_not_allowed']!],
+    [409, 'governance.drive_not_connected', uk.storage.notConnected],
+    [503, 'governance.storage_unavailable', t.refusal['governance.storage_unavailable']!],
+  ])('words the refusal of a date %i %s', async (status, code, text) => {
+    refusals = { '/date': problem(status, code) };
+    protocol = signing();
+    open();
+    await loaded();
+    const d = await dialog();
+    choose(d, '2027-01-14');
+    await waitFor(() => expect(saveButton(d)).toBeEnabled());
+    fireEvent.click(saveButton(d));
+    expect(await within(d).findByRole('alert')).toHaveTextContent(text);
+  });
+
+  it('advises with a link to the list when the numbers do not follow the dates', async () => {
+    renumbering = { items: [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 33 }], out_of_order: true };
+    protocol = signing();
+    open();
+    await loaded();
+    expect(await screen.findByText(t.renumber.advice)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: t.renumber.toList })).toHaveAttribute('href', listPath);
+  });
+
+  it.each([
+    ['nothing would change', []],
+    ['there is only a gap', [{ protocol_id: protocolId, protocol_revision: 3, meeting_date: '2027-01-12', old_number: 34, new_number: 31 }]],
+  ])('gives no advice when %s', async (_, items) => {
+    renumbering = { items, out_of_order: false };
+    protocol = signing();
+    open();
+    await loaded();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.queryByText(t.renumber.advice)).toBeNull();
   });
 });
 

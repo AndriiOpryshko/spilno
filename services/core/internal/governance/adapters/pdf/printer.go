@@ -15,6 +15,9 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/internal/governance/ports"
 )
 
+// previewMark stands on every page of a PDF without a number: the one the board votes on.
+const previewMark = "ПРОЄКТ ДЛЯ ГОЛОСУВАННЯ, НЕ ДЛЯ ПІДПИСУ"
+
 // Millimetres of an A4 page.
 const (
 	left, top    = 25.0, 20.0
@@ -59,7 +62,11 @@ func (Printer) Print(p domain.Printed) ([]byte, error) {
 	f.AddUTF8FontFromBytes(family, regular, regularTTF)
 	f.AddUTF8FontFromBytes(family, bold, boldTTF)
 	f.SetAutoPageBreak(false, 0)
-	f.SetTitle(fmt.Sprintf("Протокол № %d", p.Number), true)
+	preview, title := p.Number == 0, fmt.Sprintf("Протокол № %d", p.Number)
+	if preview {
+		title = "Проєкт протоколу"
+	}
+	f.SetTitle(title, true)
 	f.SetFont(family, regular, bodySize)
 
 	d := &document{pdf: f, fonts: fonts}
@@ -70,11 +77,15 @@ func (Printer) Print(p domain.Printed) ([]byte, error) {
 	pages := paginate(d.units, top, bottom)
 	for n, page := range pages {
 		f.AddPage()
+		if preview {
+			d.font(bold, bodySize)
+			f.Text(left+(width-f.GetStringWidth(previewMark))/2, 12, previewMark)
+		}
 		f.SetLineWidth(0.2)
 		for _, u := range page {
 			u.draw(u.top)
 		}
-		footer := fmt.Sprintf("Протокол № %d · сторінка %d з %d", p.Number, n+1, len(pages))
+		footer := fmt.Sprintf("%s · сторінка %d з %d", title, n+1, len(pages))
 		d.font(regular, 9)
 		f.Text(left+(width-f.GetStringWidth(footer))/2, 297-10, footer)
 	}
@@ -225,7 +236,11 @@ func (d *document) head(p domain.Printed, date string) {
 	}
 	small(labelled("тел. ", a.Phone), a.Email, account)
 
-	d.add(block{text: fmt.Sprintf("ПРОТОКОЛ № %d", p.Number), style: bold, size: 14, center: true, gap: 5, keep: true})
+	heading := "ПРОТОКОЛ"
+	if p.Number > 0 {
+		heading = fmt.Sprintf("ПРОТОКОЛ № %d", p.Number)
+	}
+	d.add(block{text: heading, style: bold, size: 14, center: true, gap: 5, keep: true})
 	d.add(block{text: "засідання правління", style: bold, center: true})
 	form := strings.TrimSpace(p.MeetingForm)
 	// The setting is often a whole sentence, «Засідання правління в очній формі»: it needs no label.
@@ -330,11 +345,8 @@ func (d *document) table(board []domain.PrintedMember) {
 }
 
 func (d *document) signatures(p domain.Printed) {
-	gap := 9.0
-	if strings.TrimSpace(clean(d.fonts, p.Signers)) != "" {
-		d.add(block{text: "Протокол підписують: " + p.Signers, style: bold, gap: gap, keep: true})
-		gap = 3
-	}
+	d.add(block{text: "Підписи членів правління " + glueTails(clean(d.fonts, p.Association.Name)) + ":", style: bold, gap: 9, keep: true})
+	gap := 3.0
 	const nameAt, noteHeight = 61.0, 4.0
 	for _, m := range p.Board {
 		name := d.lines(regular, bodySize, width-nameAt, m.FullName)

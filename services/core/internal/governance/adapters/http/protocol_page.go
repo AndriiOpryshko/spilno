@@ -53,24 +53,6 @@ func (h *Handler) UpdateProtocolMeeting(ctx context.Context, req gen.UpdateProto
 	return gen.UpdateProtocolMeeting200JSONResponse(p), nil
 }
 
-func (h *Handler) SetProtocolNumber(ctx context.Context, req gen.SetProtocolNumberRequestObject) (gen.SetProtocolNumberResponseObject, error) {
-	v, err := h.drafts.SetNumber(ctx, req.AssociationId, req.ProtocolId, int(req.Body.Number), int(req.Body.ProtocolRevision))
-	r := pageRefusalOf(err, req.ProtocolId, "")
-	switch {
-	case r.notFound != nil:
-		return gen.SetProtocolNumber404ApplicationProblemPlusJSONResponse{NotFoundApplicationProblemPlusJSONResponse: *r.notFound}, nil
-	case r.conflict != nil:
-		return gen.SetProtocolNumber409ApplicationProblemPlusJSONResponse(*r.conflict), nil
-	case err != nil:
-		return nil, err
-	}
-	p, err := protocolToAPI(v)
-	if err != nil {
-		return nil, err
-	}
-	return gen.SetProtocolNumber200JSONResponse(p), nil
-}
-
 func (h *Handler) AddAgendaItem(ctx context.Context, req gen.AddAgendaItemRequestObject) (gen.AddAgendaItemResponseObject, error) {
 	v, err := h.drafts.AddAgendaItem(ctx, req.AssociationId, req.ProtocolId, int(req.Body.ProtocolRevision))
 	r := pageRefusalOf(err, req.ProtocolId, "")

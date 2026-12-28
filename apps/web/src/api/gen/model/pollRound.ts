@@ -23,5 +23,10 @@ export interface PollRound {
   closed_at: string | null;
   /** @nullable */
   closed_by_member_id: string | null;
+  /**
+     * Current board members who lack a vote on at least one item; null for a closed round.
+     * @nullable
+     */
+  members_not_voted: number | null;
   items: PollRoundItem[];
 }

@@ -55,3 +55,9 @@ FROM print_copies c
 JOIN files f ON f.id = c.file_id AND f.association_id = c.association_id
 WHERE c.association_id = sqlc.arg(association_id) AND c.protocol_id = sqlc.arg(protocol_id)
 ORDER BY c.protocol_revision;
+
+-- name: GetLastPollRoundFrozen :one
+SELECT frozen FROM poll_rounds
+WHERE association_id = sqlc.arg(association_id) AND protocol_id = sqlc.arg(protocol_id)
+ORDER BY round_number DESC
+LIMIT 1;

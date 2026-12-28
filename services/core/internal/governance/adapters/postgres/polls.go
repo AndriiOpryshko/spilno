@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -46,28 +47,94 @@ func (Protocols) AddPollRound(ctx context.Context, association uuid.UUID, r port
 	if err != nil {
 		return err
 	}
-	sum, err := hex.DecodeString(r.Stored.SHA256)
+	if err := insertCopy(ctx, q, association, r.Copy); err != nil {
+		return err
+	}
+	return secondRound(q.InsertPollRound(ctx, sqlcgen.InsertPollRoundParams{
+		ID: uuidOf(r.RoundID), AssociationID: uuidOf(association), ProtocolID: uuidOf(r.Copy.ProtocolID),
+		ProtocolRevision: int32(r.Copy.Revision), Frozen: r.Frozen, OpenedByMemberID: uuidOf(r.Copy.ByMemberID), //nolint:gosec
+	}))
+}
+
+// insertCopy stores the files and print_copies rows of a PDF.
+func insertCopy(ctx context.Context, q *sqlcgen.Queries, association uuid.UUID, c ports.NewPrintCopy) error {
+	sum, err := hex.DecodeString(c.Stored.SHA256)
 	if err != nil {
 		return err
 	}
-	a, p, by := uuidOf(association), uuidOf(r.ProtocolID), uuidOf(r.ByMemberID)
+	a, by := uuidOf(association), uuidOf(c.ByMemberID)
 	if err := q.InsertFile(ctx, sqlcgen.InsertFileParams{
-		ID: uuidOf(r.FileID), AssociationID: a, DriveFileID: r.Stored.ID, DriveRevisionID: r.Stored.Revision,
-		Sha256: sum, SizeBytes: r.Stored.Size, MediaType: r.Stored.MediaType, OriginalName: r.FileName,
+		ID: uuidOf(c.FileID), AssociationID: a, DriveFileID: c.Stored.ID, DriveRevisionID: c.Stored.Revision,
+		Sha256: sum, SizeBytes: c.Stored.Size, MediaType: c.Stored.MediaType, OriginalName: c.FileName,
 		UploadedByMemberID: by,
 	}); err != nil {
 		return err
 	}
-	if err := q.InsertPrintCopy(ctx, sqlcgen.InsertPrintCopyParams{
-		ID: uuidOf(r.CopyID), AssociationID: a, ProtocolID: p, ProtocolRevision: int32(r.Revision), //nolint:gosec
-		Number: int32(r.Number), FileID: uuidOf(r.FileID), RequestedByMemberID: by, //nolint:gosec // the contract caps it
-	}); err != nil {
-		return secondRound(err)
-	}
-	return secondRound(q.InsertPollRound(ctx, sqlcgen.InsertPollRoundParams{
-		ID: uuidOf(r.RoundID), AssociationID: a, ProtocolID: p, ProtocolRevision: int32(r.Revision), //nolint:gosec
-		Frozen: r.Frozen, OpenedByMemberID: by,
+	return secondRound(q.InsertPrintCopy(ctx, sqlcgen.InsertPrintCopyParams{
+		ID: uuidOf(c.CopyID), AssociationID: a, ProtocolID: uuidOf(c.ProtocolID), ProtocolRevision: int32(c.Revision), //nolint:gosec
+		Number: int4Of(c.Number), FileID: uuidOf(c.FileID), RequestedByMemberID: by,
 	}))
+}
+
+func (Protocols) AddFinalCopy(ctx context.Context, association uuid.UUID, p ports.ProtocolRecord, expectedRevision int,
+	from string, c ports.NewPrintCopy,
+) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	if err := save(ctx, q, association, p, expectedRevision, from); err != nil {
+		return err
+	}
+	a, id := uuidOf(association), uuidOf(p.ID)
+	if err := q.ClosePollRound(ctx, sqlcgen.ClosePollRoundParams{MemberID: uuidOf(c.ByMemberID), AssociationID: a, ProtocolID: id}); err != nil {
+		return err
+	}
+	if err := q.VoidPrintCopies(ctx, sqlcgen.VoidPrintCopiesParams{AssociationID: a, ProtocolID: id}); err != nil {
+		return err
+	}
+	return insertCopy(ctx, q, association, c)
+}
+
+func (Protocols) Frozen(ctx context.Context, association, protocol uuid.UUID) (json.RawMessage, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return q.GetLastPollRoundFrozen(ctx, sqlcgen.GetLastPollRoundFrozenParams{
+		AssociationID: uuidOf(association), ProtocolID: uuidOf(protocol),
+	})
+}
+
+func (Protocols) Numbered(ctx context.Context, association uuid.UUID) ([]ports.NumberedProtocol, error) {
+	q, err := queries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListNumberedProtocols(ctx, uuidOf(association))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ports.NumberedProtocol, len(rows))
+	for i, r := range rows {
+		out[i] = ports.NumberedProtocol{
+			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
+			Number: int(r.Number), HeldAt: r.HeldAt.Time.UTC(), NumberedAt: r.NumberedAt.Time.UTC(),
+		}
+	}
+	return out, nil
+}
+
+func (Protocols) ClearNumbers(ctx context.Context, association uuid.UUID, protocols []uuid.UUID) error {
+	q, err := queries(ctx)
+	if err != nil {
+		return err
+	}
+	ids := make([]pgtype.UUID, len(protocols))
+	for i, id := range protocols {
+		ids[i] = uuidOf(id)
+	}
+	return q.ClearProtocolNumbers(ctx, sqlcgen.ClearProtocolNumbersParams{AssociationID: uuidOf(association), Ids: ids})
 }
 
 // secondRound turns the second PDF or round of a press that lost the race into its refusal.
@@ -151,7 +218,7 @@ func loadPolls(ctx context.Context, q *sqlcgen.Queries, a, pid pgtype.UUID, p *p
 	}
 	for _, c := range copies {
 		p.PrintCopies = append(p.PrintCopies, ports.PrintCopyRecord{
-			ID: uuid.UUID(c.ID.Bytes), Revision: int(c.ProtocolRevision), Number: int(c.Number),
+			ID: uuid.UUID(c.ID.Bytes), Revision: int(c.ProtocolRevision), Number: intPtr(c.Number),
 			RequestedByMemberID: uuid.UUID(c.RequestedByMemberID.Bytes), CreatedAt: c.CreatedAt.Time.UTC(),
 			VoidedAt: timePtr(c.VoidedAt),
 			File: ports.StoredDocumentFile{

@@ -30,8 +30,8 @@ type SettingsRepository interface {
 	LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error)
 	// SetRegister sets the register's next number, creating the register when missing.
 	SetRegister(ctx context.Context, association uuid.UUID, next int) error
-	// LargestNumber is the largest number a protocol or a PDF of the association carries, 0 when none.
+	// LargestNumber is the largest number a protocol of the association holds, 0 when none.
 	LargestNumber(ctx context.Context, association uuid.UUID) (int, error)
-	// NumberTaken reports whether another protocol has the number or a PDF of another protocol carries it (AC-101).
+	// NumberTaken reports whether another protocol holds the number (AC-101).
 	NumberTaken(ctx context.Context, association, protocol uuid.UUID, number int) (bool, error)
 }

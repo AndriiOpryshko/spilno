@@ -19,6 +19,7 @@ import { ProtocolStateBadge } from '../protocol-state-badge';
 import { StatusGlyph } from '../status-glyph';
 import { isOpen } from './is-open';
 import { NewProtocolDialog } from './new-protocol-dialog';
+import { Renumber } from './renumber';
 
 const t = uk.protocols;
 
@@ -51,6 +52,7 @@ export function ProtocolsScreen() {
           {query.data && !disabled && canEdit && <Button onClick={() => setCreating(true)}>{t.new}</Button>}
         </div>
         {!disabled && <AdminBoardHint associationId={associationId} />}
+        {!disabled && items.length > 0 && <Renumber associationId={associationId} />}
         {creating && (
           <NewProtocolDialog
             associationId={associationId}

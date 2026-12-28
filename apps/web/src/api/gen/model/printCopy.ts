@@ -11,12 +11,16 @@ import type { FileRef } from './fileRef';
 export interface PrintCopy {
   id: string;
   protocol_revision: number;
-  number: number;
+  /**
+     * Null for the preview the board votes on; a number is on a final PDF only.
+     * @nullable
+     */
+  number: number | null;
   file: FileRef;
   requested_by_member_id: string;
   created_at: string;
   /**
-     * Set when an edit voided the copy — it must not be signed (AC-14b).
+     * Set when the copy was voided (finish, new number or date, return to чернетка); it must not be signed.
      * @nullable
      */
   voided_at: string | null;

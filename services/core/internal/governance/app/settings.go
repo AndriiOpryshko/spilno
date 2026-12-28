@@ -39,16 +39,14 @@ func (s *SettingsService) Current(ctx context.Context, association uuid.UUID) (p
 // Save stores in as the new current revision, authored by the signed-in member; by no one when the admin off the
 // board saves. Every invalid or missing
 // setting comes back at once as *domain.CodedFieldsError governance.settings_invalid; a new start number
-// while a protocol or a PDF has a number, or the register moved past the start, is *domain.DomainError governance.register_start_locked
-// (ADR-0017). Either refusal saves nothing.
+// while a protocol holds a number is *domain.DomainError governance.register_start_locked (ADR-0024). Either refusal saves nothing.
 func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in domain.AssociationSettings) (ports.SettingsRecord, error) {
 	if err := in.Validate(); err != nil {
 		return ports.SettingsRecord{}, err
 	}
-	// The register's row lock orders this save after a concurrent numbering, which moves next_number.
+	// The register's row lock orders this save after a concurrent numbering.
 	// The first save creates the register, so concurrent first saves queue on its lock too.
-	next, err := s.repo.LockRegister(ctx, association, in.RegisterStartNumber)
-	if err != nil {
+	if _, err := s.repo.LockRegister(ctx, association, in.RegisterStartNumber); err != nil {
 		return ports.SettingsRecord{}, err
 	}
 	current, hasCurrent, err := s.repo.Current(ctx, association)
@@ -59,14 +57,11 @@ func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in do
 	if err != nil {
 		return ports.SettingsRecord{}, err
 	}
-	issued := hasCurrent && (largest > 0 || next != current.Settings.RegisterStartNumber)
-	switch {
-	case issued && in.RegisterStartNumber != current.Settings.RegisterStartNumber:
+	if hasCurrent && largest > 0 && in.RegisterStartNumber != current.Settings.RegisterStartNumber {
 		return ports.SettingsRecord{}, &domain.DomainError{Code: domain.CodeRegisterStartLocked}
-	case !issued:
-		if err := s.repo.SetRegister(ctx, association, in.RegisterStartNumber); err != nil {
-			return ports.SettingsRecord{}, err
-		}
+	}
+	if err := s.repo.SetRegister(ctx, association, max(in.RegisterStartNumber, largest+1)); err != nil {
+		return ports.SettingsRecord{}, err
 	}
 	// uuid.Nil without a board entry, as for a roster revision; the guard let nobody else write.
 	by, _, err := s.roster.ActorEntryID(ctx, association, kyivday.Today(s.now()))

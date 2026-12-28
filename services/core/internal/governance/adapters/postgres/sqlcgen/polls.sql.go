@@ -27,6 +27,25 @@ func (q *Queries) ClosePollRound(ctx context.Context, arg ClosePollRoundParams) 
 	return err
 }
 
+const getLastPollRoundFrozen = `-- name: GetLastPollRoundFrozen :one
+SELECT frozen FROM poll_rounds
+WHERE association_id = $1 AND protocol_id = $2
+ORDER BY round_number DESC
+LIMIT 1
+`
+
+type GetLastPollRoundFrozenParams struct {
+	AssociationID pgtype.UUID
+	ProtocolID    pgtype.UUID
+}
+
+func (q *Queries) GetLastPollRoundFrozen(ctx context.Context, arg GetLastPollRoundFrozenParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getLastPollRoundFrozen, arg.AssociationID, arg.ProtocolID)
+	var frozen []byte
+	err := row.Scan(&frozen)
+	return frozen, err
+}
+
 const holdProtocol = `-- name: HoldProtocol :many
 
 SELECT id FROM protocols
@@ -129,7 +148,7 @@ type InsertPrintCopyParams struct {
 	AssociationID       pgtype.UUID
 	ProtocolID          pgtype.UUID
 	ProtocolRevision    int32
-	Number              int32
+	Number              pgtype.Int4
 	FileID              pgtype.UUID
 	RequestedByMemberID pgtype.UUID
 }
@@ -264,7 +283,7 @@ type ListPrintCopiesParams struct {
 type ListPrintCopiesRow struct {
 	ID                  pgtype.UUID
 	ProtocolRevision    int32
-	Number              int32
+	Number              pgtype.Int4
 	RequestedByMemberID pgtype.UUID
 	VoidedAt            pgtype.Timestamptz
 	CreatedAt           pgtype.Timestamptz

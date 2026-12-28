@@ -73,7 +73,7 @@ func (h *Handler) StartPollRound(ctx context.Context, req gen.StartPollRoundRequ
 
 func (h *Handler) CastPollVote(ctx context.Context, req gen.CastPollVoteRequestObject) (gen.CastPollVoteResponseObject, error) {
 	b := req.Body
-	rec, round, err := h.polls.Vote(ctx, req.AssociationId, req.ProtocolId, int(req.RoundNumber), b.AgendaItemId,
+	rec, round, notVoted, err := h.polls.Vote(ctx, req.AssociationId, req.ProtocolId, int(req.RoundNumber), b.AgendaItemId,
 		b.BoardMemberId, domain.VoteChoice(b.Choice))
 	var missing string
 	switch {
@@ -106,7 +106,7 @@ func (h *Handler) CastPollVote(ctx context.Context, req gen.CastPollVoteRequestO
 	if err != nil {
 		return nil, err
 	}
-	return gen.CastPollVote200JSONResponse(pollRoundToAPI(round, rec.Items)), nil
+	return gen.CastPollVote200JSONResponse(pollRoundToAPI(round, rec.Items, notVoted)), nil
 }
 
 func (h *Handler) ReturnProtocolToDraft(ctx context.Context, req gen.ReturnProtocolToDraftRequestObject) (gen.ReturnProtocolToDraftResponseObject, error) {
@@ -119,7 +119,7 @@ func (h *Handler) ReturnProtocolToDraft(ctx context.Context, req gen.ReturnProto
 	if de, ok := errors.AsType[*domain.DomainError](err); ok {
 		detail, known := draftConflicts[de.Code]
 		if de.Code == domain.CodeTransitionDenied {
-			detail = "Повернути до формування можна лише протокол, готовий до голосування."
+			detail = "Повернути до формування можна лише протокол, готовий до голосування або до підпису."
 		}
 		if known {
 			return gen.ReturnProtocolToDraft409ApplicationProblemPlusJSONResponse{
@@ -140,8 +140,8 @@ func (h *Handler) ReturnProtocolToDraft(ctx context.Context, req gen.ReturnProto
 }
 
 // pollRoundToAPI shows the round with every agenda item: the latest vote of each member and, while it is open, the
-// counts (AC-31, AC-05d).
-func pollRoundToAPI(r ports.PollRoundRecord, items []ports.AgendaItemRecord) gen.PollRound {
+// counts (AC-31, AC-05d). notVoted is of the open round.
+func pollRoundToAPI(r ports.PollRoundRecord, items []ports.AgendaItemRecord, notVoted *int) gen.PollRound {
 	round := domain.RestorePollRound(r.Number, r.Revision, r.ClosedAt != nil, r.Votes)
 	out := gen.PollRound{
 		Id: r.ID, RoundNumber: int32(r.Number), ProtocolRevision: int32(r.Revision), //nolint:gosec
@@ -149,6 +149,9 @@ func pollRoundToAPI(r ports.PollRoundRecord, items []ports.AgendaItemRecord) gen
 		OpenedByMemberId: r.OpenedByMemberID, CreatedAt: r.OpenedAt,
 		ClosedByMemberId: r.ClosedByMemberID, ClosedAt: r.ClosedAt,
 		Items: make([]gen.PollRoundItem, len(items)),
+	}
+	if r.ClosedAt == nil {
+		out.MembersNotVoted = int32Ptr(notVoted)
 	}
 	for i, it := range items {
 		t := round.Tally(it.ID.String())

@@ -45,7 +45,7 @@ func members(names ...string) []domain.PrintedMember {
 func sample() domain.Printed {
 	board := members("Тестенко Іван Петрович", "Зразкова Олена Іванівна", "Прикладний Олег Максимович", "Умовна Марія Сергіївна")
 	return domain.Printed{
-		Number: 34, MeetingDate: "2026-12-28", MeetingForm: "Засідання правління в очній формі", Signers: "Усі присутні члени правління",
+		Number: 34, MeetingDate: "2026-12-28", MeetingForm: "Засідання правління в очній формі",
 		Association: domain.PrintedAssociation{
 			Name: "ОБ’ЄДНАННЯ СПІВВЛАСНИКІВ БАГАТОКВАРТИРНОГО БУДИНКУ «ЗРАЗКОВА 1»", Code: "00000000",
 			Address: "м. Київ, вул. Зразкова, 1", Phone: "+380 00 000 00 00", Email: "osbb@example.test",
@@ -104,7 +104,7 @@ func TestLayoutHoldsEveryPartInOrder(t *testing.T) {
 		"Голосували: за ______, проти ______, утрималися ______. Рішення ____________________", "не прийнято).",
 		"Вирішили:", "Погодити оплату матеріалів", "4\u00a0910,00\u00a0грн", "Оплату провести з фонду будинку.",
 		"Питання № 2.", "Розгляд:", "Запропонував:", "Результати голосування:", "Вирішили:", "Укласти договір",
-		"Протокол підписують: Усі присутні члени правління",
+		"Підписи членів правління ОБ’ЄДНАННЯ", "«ЗРАЗКОВА\u00a01»:",
 		"______________________ Тестенко Іван Петрович", "(підпис)", "______________________ Умовна Марія Сергіївна", "(підпис)",
 	)
 	for i, page := range byPage {
@@ -128,13 +128,12 @@ func TestLayoutHoldsEveryPartInOrder(t *testing.T) {
 
 func TestEmptyPartsAreLeftOut(t *testing.T) {
 	p := sample()
-	p.Signers = " "
 	p.Association.Phone, p.Association.Email, p.Association.IBAN, p.Association.Bank = "", "", "", ""
 	for i := range p.Items {
 		p.Items[i].Report, p.Items[i].Motion = nil, typed(" \n ")
 	}
 	text, _ := printed(t, p)
-	for _, gone := range []string{"Розгляд", "Запропонував", "Протокол підписують", "тел.", "IBAN", "·  ·"} {
+	for _, gone := range []string{"Розгляд", "Запропонував", "тел.", "IBAN", "·  ·"} {
 		if strings.Contains(text, gone) {
 			t.Errorf("%q is printed", gone)
 		}
@@ -158,7 +157,7 @@ func TestTypedTextPrintsLiterally(t *testing.T) {
 func TestAnyRuneIsDrawn(t *testing.T) {
 	p := sample()
 	odd := "a😀b 𐍈 漢 \x00\x01\u202e\u200d\ufe0f é и\u0306 x\xffy 1\u202f000 \ue000"
-	p.Association.Name, p.Association.Bank, p.MeetingForm, p.Signers = odd, odd, odd, odd
+	p.Association.Name, p.Association.Bank, p.MeetingForm = odd, odd, odd
 	p.Board[1].FullName, p.Chair.FullName = odd, odd
 	p.Items[0].Subject = odd
 	p.Items[0].Report, p.Items[0].Decision = typed(odd), typed(odd)
@@ -224,7 +223,7 @@ func TestLongTextAndBigBoardRunOverPages(t *testing.T) {
 
 // Whatever the length before it, a heading has at least two lines, or rows, of its section under it.
 func TestNoHeadingEndsAPage(t *testing.T) {
-	headings := []string{"Питання №", "Розгляд:", "Запропонував:", "Результати голосування:", "Вирішили:", "Порядок денний:", "Протокол підписують:", "№ Член правління"}
+	headings := []string{"Питання №", "Розгляд:", "Запропонував:", "Результати голосування:", "Вирішили:", "Порядок денний:", "Підписи членів правління", "№ Член правління"}
 	isHeading := func(l string) bool {
 		return slices.ContainsFunc(headings, func(h string) bool { return strings.HasPrefix(l, h) })
 	}
@@ -249,7 +248,7 @@ func TestNoHeadingEndsAPage(t *testing.T) {
 func TestLongWordsStayInside(t *testing.T) {
 	long := strings.Repeat("Ш", 300)
 	p := sample()
-	p.Association.Name, p.Association.Address, p.MeetingForm, p.Signers = long, long, long, long
+	p.Association.Name, p.Association.Address, p.MeetingForm = long, long, long
 	p.Board = members(long, "Друга")
 	p.Chair = p.Board[0]
 	p.Items[0].Subject = long
@@ -272,7 +271,7 @@ func TestLongWordsStayInside(t *testing.T) {
 			}
 		}
 	}
-	// name, address, form, signers, report, decision, the subject twice, the member: list, chair, two tables, signature.
+	// name, address, form, the name over the signatures, report, decision, the subject twice, the member: list, chair, two tables, signature.
 	if want := 300 * 13; letters != want {
 		t.Errorf("%d letters of %d", letters, want)
 	}
@@ -287,6 +286,25 @@ func TestShortTailsStayWithTheWordBefore(t *testing.T) {
 		if got := glueTails(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+// The PDF the board votes on: no number anywhere, and every page says what it is (AC-102). The final one says neither.
+func TestPreviewHasNoNumberAndSaysSoOnEveryPage(t *testing.T) {
+	p := sample()
+	p.Number = 0
+	text, byPage := printed(t, p)
+	if len(byPage) != 2 || strings.Contains(text, "№ 0") || strings.Contains(text, "ПРОТОКОЛ №") {
+		t.Fatalf("%d pages:\n%s", len(byPage), text)
+	}
+	inOrder(t, text, "ПРОТОКОЛ\n", "засідання правління")
+	for i, page := range byPage {
+		if page[0] != previewMark || page[len(page)-1] != fmt.Sprintf("Проєкт протоколу · сторінка %d з %d", i+1, len(byPage)) {
+			t.Errorf("page %d begins %q and ends %q", i+1, page[0], page[len(page)-1])
+		}
+	}
+	if text, _ := printed(t, sample()); strings.Contains(text, "ПРОЄКТ") {
+		t.Errorf("the final PDF calls itself a preview:\n%s", text)
 	}
 }
 

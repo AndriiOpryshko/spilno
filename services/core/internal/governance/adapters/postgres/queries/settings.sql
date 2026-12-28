@@ -36,19 +36,12 @@ VALUES (sqlc.arg(id), sqlc.arg(association_id), sqlc.arg(next_number))
 ON CONFLICT (association_id) DO UPDATE SET next_number = EXCLUDED.next_number;
 
 -- name: LargestProtocolNumber :one
--- The largest number a protocol or a PDF, a void one included, of the association carries; 0 when none.
-SELECT COALESCE(MAX(n.number), 0)::integer AS number FROM (
-    SELECT p.number FROM protocols p WHERE p.association_id = sqlc.arg(association_id)
-    UNION ALL
-    SELECT c.number FROM print_copies c WHERE c.association_id = sqlc.arg(association_id)
-) n;
+-- The largest number a protocol of the association holds; 0 when none.
+SELECT COALESCE(MAX(number), 0)::integer AS number FROM protocols WHERE association_id = sqlc.arg(association_id);
 
 -- name: ProtocolNumberTaken :one
--- Whether another protocol has the number or a PDF of another protocol, a void one included, carries it (AC-101).
+-- Whether another protocol holds the number (AC-101).
 SELECT EXISTS (
     SELECT 1 FROM protocols p
     WHERE p.association_id = sqlc.arg(association_id) AND p.number = sqlc.arg(number)::integer AND p.id <> sqlc.arg(protocol_id)
-) OR EXISTS (
-    SELECT 1 FROM print_copies c
-    WHERE c.association_id = sqlc.arg(association_id) AND c.number = sqlc.arg(number)::integer AND c.protocol_id <> sqlc.arg(protocol_id)
 );

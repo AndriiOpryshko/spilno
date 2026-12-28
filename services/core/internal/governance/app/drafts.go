@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"time"
@@ -48,7 +49,9 @@ type ProtocolView struct {
 	Meeting     domain.Meeting
 	MeetingDate time.Time // midnight UTC of the Europe/Kyiv calendar date of the meeting
 	Roster      []ports.RosterEntry
-	Documents   []ports.CaseDocumentRecord
+	// MembersNotVoted is of the open round; nil when there is none.
+	MembersNotVoted *int
+	Documents       []ports.CaseDocumentRecord
 	// ItemDocuments are the documents each agenda item rests on, by the item's id (ADR-0020).
 	ItemDocuments map[uuid.UUID][]ItemDocument
 	BeforePDF     []domain.PDFIssue // empty outside draft
@@ -97,7 +100,7 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		if err != nil {
 			return ProtocolView{}, err
 		}
-		if err := s.createNumbered(ctx, association, &rec); err != nil {
+		if err := s.protocols.Create(ctx, association, rec); err != nil {
 			return ProtocolView{}, err
 		}
 		return s.Get(ctx, association, rec.ID)
@@ -131,16 +134,6 @@ func (s *DraftService) AddFromCase(ctx context.Context, association, meetingID, 
 		return ProtocolView{}, err
 	}
 	return s.Get(ctx, association, rec.ID)
-}
-
-// createNumbered stores the new draft with the next number (AC-100).
-func (s *DraftService) createNumbered(ctx context.Context, association uuid.UUID, rec *ports.ProtocolRecord) error {
-	number, err := s.takeNumber(ctx, association)
-	if err != nil {
-		return err
-	}
-	rec.Number = &number
-	return s.protocols.Create(ctx, association, *rec)
 }
 
 // edit runs the protocol guard for a content change of rec made by a writer who read it at expectedRevision.
@@ -178,8 +171,7 @@ func (s *DraftService) Get(ctx context.Context, association, id uuid.UUID) (Prot
 
 // Delete removes a чернетка for good (AC-44); its meeting and справи stay. ErrProtocolNotFound when the association
 // has none with the id, *domain.DomainError governance.protocol_not_deletable when it is not a draft or ever had a PDF
-// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision. The last number given
-// is given back.
+// or a poll round, governance.draft_revision_conflict when it changed since expectedRevision.
 func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, expectedRevision int) error {
 	rec, ok, err := s.protocols.Get(ctx, association, id)
 	if err != nil {
@@ -195,40 +187,98 @@ func (s *DraftService) Delete(ctx context.Context, association, id uuid.UUID, ex
 	if err != nil {
 		return err
 	}
-	// The register before the protocol, as everywhere. A number that changed meanwhile raised the revision.
-	_, next, err := s.lockRegister(ctx, association)
-	if err != nil {
-		return err
-	}
 	if err := s.protocols.DeleteDraft(ctx, association, id, expectedRevision); err != nil {
 		return err
-	}
-	if rec.Number != nil && *rec.Number == next-1 {
-		if err := s.settings.repo.SetRegister(ctx, association, next-1); err != nil {
-			return err
-		}
 	}
 	slog.InfoContext(ctx, "protocol draft deleted", "protocol_id", id, "member_id", by)
 	return nil
 }
 
-func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord, meeting domain.Meeting) (ProtocolView, error) {
-	v := ProtocolView{Protocol: rec, Meeting: meeting, MeetingDate: kyivday.Today(meeting.HeldAt)}
-	var after *ports.EntryKey
-	for {
-		page, err := s.roster.ListEntries(ctx, association, &v.MeetingDate, after, MaxPageSize)
-		if err != nil {
-			return ProtocolView{}, err
+// membersNotVoted counts the members of the board in force today, who alone may vote, without a vote on some item of
+// the open round; nil when no round is open.
+func (s *DraftService) membersNotVoted(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord) (*int, error) {
+	i := slices.IndexFunc(rec.PollRounds, func(r ports.PollRoundRecord) bool { return r.ClosedAt == nil })
+	if i < 0 {
+		return nil, nil
+	}
+	board, err := s.board(ctx, association, kyivday.Today(s.now()))
+	if err != nil {
+		return nil, err
+	}
+	voted := map[[2]string]bool{}
+	for _, v := range rec.PollRounds[i].Votes {
+		voted[[2]string{v.MemberID, v.ItemID}] = true
+	}
+	n := 0
+	for _, e := range board {
+		if slices.ContainsFunc(rec.Items, func(it ports.AgendaItemRecord) bool { return !voted[[2]string{e.ID.String(), it.ID.String()}] }) {
+			n++
 		}
-		v.Roster = append(v.Roster, page...)
+	}
+	return &n, nil
+}
+
+// votedBoard is the board as voted, with the names frozen then: a later date or edit of the roster changes neither
+// what the PDF says nor what the page shows (AC-116).
+func (s *DraftService) votedBoard(ctx context.Context, association, protocol uuid.UUID) ([]ports.RosterEntry, error) {
+	raw, err := s.protocols.Frozen(ctx, association, protocol)
+	if err != nil {
+		return nil, fmt.Errorf("protocol %s: frozen content: %w", protocol, err)
+	}
+	var voted domain.Printed
+	if err := json.Unmarshal(raw, &voted); err != nil {
+		return nil, fmt.Errorf("protocol %s: frozen content: %w", protocol, err)
+	}
+	out := make([]ports.RosterEntry, 0, len(voted.Board))
+	for _, m := range voted.Board {
+		e, ok, err := s.roster.Entry(ctx, association, m.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			e.Entry.FullName = m.FullName
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+// board is the board in force on date; the ревізор is on the roster, not on the board.
+func (s *DraftService) board(ctx context.Context, association uuid.UUID, date time.Time) ([]ports.RosterEntry, error) {
+	var (
+		out   []ports.RosterEntry
+		after *ports.EntryKey
+	)
+	for {
+		page, err := s.roster.ListEntries(ctx, association, &date, after, MaxPageSize)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, page...)
 		if len(page) < MaxPageSize {
 			break
 		}
 		last := page[len(page)-1]
 		after = &ports.EntryKey{CreatedAt: last.CreatedAt, ID: last.ID}
 	}
-	// The ревізор is on the roster, not on the board.
-	v.Roster = slices.DeleteFunc(v.Roster, func(e ports.RosterEntry) bool { return e.Entry.Position == domain.PositionAuditor })
+	return slices.DeleteFunc(out, func(e ports.RosterEntry) bool { return e.Entry.Position == domain.PositionAuditor }), nil
+}
+
+func (s *DraftService) view(ctx context.Context, association uuid.UUID, rec ports.ProtocolRecord, meeting domain.Meeting) (ProtocolView, error) {
+	v := ProtocolView{Protocol: rec, Meeting: meeting, MeetingDate: kyivday.Today(meeting.HeldAt)}
+	var err error
+	state := domain.ProtocolState(rec.State)
+	if (state == domain.ProtocolReadyForVote || state == domain.ProtocolReadyForSigning) && len(rec.PollRounds) > 0 {
+		v.Roster, err = s.votedBoard(ctx, association, rec.ID)
+	} else {
+		v.Roster, err = s.board(ctx, association, v.MeetingDate)
+	}
+	if err != nil {
+		return ProtocolView{}, err
+	}
+	if v.MembersNotVoted, err = s.membersNotVoted(ctx, association, rec); err != nil {
+		return ProtocolView{}, err
+	}
 	for _, it := range rec.Items {
 		if it.CaseID == nil {
 			continue

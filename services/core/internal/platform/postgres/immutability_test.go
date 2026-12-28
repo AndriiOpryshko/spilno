@@ -18,7 +18,7 @@ const (
 	snapshot = "00000000-0000-7000-8000-0000000000d1"
 )
 
-// ADR-0007: a signed snapshot is append-only and no protocol but a чернетка is ever deleted,
+// ADR-0007: a signed snapshot is append-only and no protocol but a чернетка without a number is ever deleted,
 // whatever the app does.
 func TestProtocolRecordsAreImmutable(t *testing.T) {
 	ctx := context.Background()
@@ -57,49 +57,34 @@ func TestProtocolRecordsAreImmutable(t *testing.T) {
 	}
 }
 
-// ADR-0007, ADR-0024: a чернетка goes with or without a number, unless it ever had a PDF or a poll round.
-func TestOnlyADraftThatNeverHadAPDFOrAVoteIsDeletable(t *testing.T) {
+// ADR-0007, amended 2026-12-27: the trigger lets a чернетка go only while it has no number.
+func TestOnlyADraftWithoutANumberIsDeletable(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
-	exec := func(q string) {
-		t.Helper()
+	for _, q := range []string{
+		`INSERT INTO board_members (id, association_id) VALUES ('` + member + `', '` + assoc + `')`,
+		`INSERT INTO meetings (id, title, held_at, association_id) VALUES ('` + meeting + `', 'Test meeting', now(), '` + assoc + `')`,
+		`INSERT INTO protocols (id, association_id, meeting_id, state, revision, created_by_member_id)
+			VALUES ('` + protocol + `', '` + assoc + `', '` + meeting + `', 'draft', 1, '` + member + `')`,
+	} {
 		if _, err := pool.Exec(ctx, q); err != nil {
-			t.Fatalf("%v\n%s", err, q)
+			t.Fatalf("seed: %v\n%s", err, q)
 		}
 	}
-	const file = "00000000-0000-7000-8000-0000000000e1"
-	exec(`INSERT INTO board_members (id, association_id) VALUES ('` + member + `', '` + assoc + `')`)
-	exec(`INSERT INTO meetings (id, title, held_at, association_id) VALUES ('` + meeting + `', 'Test meeting', now(), '` + assoc + `')`)
-	exec(`INSERT INTO protocols (id, association_id, meeting_id, state, revision, number, created_by_member_id)
-		VALUES ('` + protocol + `', '` + assoc + `', '` + meeting + `', 'draft', 1, 14, '` + member + `')`)
-	exec(`INSERT INTO files (id, association_id, original_name, media_type, size_bytes, sha256, drive_file_id, drive_revision_id)
-		VALUES ('` + file + `', '` + assoc + `', 'test.pdf', 'application/pdf', 1, '\x00', 'file', 'rev')`)
-
 	remove := `DELETE FROM protocols WHERE id = '` + protocol + `'`
-	refused := func(name, code string) {
-		t.Helper()
+	for _, set := range []string{"state = 'draft', number = 14", "state = 'ready_for_vote', number = NULL", "state = 'withdrawn', number = NULL"} {
+		if _, err := pool.Exec(ctx, `UPDATE protocols SET `+set); err != nil {
+			t.Fatal(err)
+		}
 		var pgErr *pgconn.PgError
-		if _, err := pool.Exec(ctx, remove); !errors.As(err, &pgErr) || pgErr.Code != code {
-			t.Errorf("%s: want %s, got %v", name, code, err)
+		if _, err := pool.Exec(ctx, remove); !errors.As(err, &pgErr) || pgErr.Code != "23001" {
+			t.Errorf("%s: want restrict_violation (23001), got %v", set, err)
 		}
 	}
-	for _, state := range []string{"ready_for_vote", "withdrawn"} {
-		exec(`UPDATE protocols SET state = '` + state + `'`)
-		refused(state, "23001")
+	if _, err := pool.Exec(ctx, `UPDATE protocols SET state = 'draft', number = NULL`); err != nil {
+		t.Fatal(err)
 	}
-	exec(`UPDATE protocols SET state = 'draft'`)
-
-	exec(`INSERT INTO print_copies (id, association_id, protocol_id, protocol_revision, number, file_id, requested_by_member_id)
-		VALUES ('` + snapshot + `', '` + assoc + `', '` + protocol + `', 1, 14, '` + file + `', '` + member + `')`)
-	refused("a draft with a PDF", "23503")
-	exec(`DELETE FROM print_copies`)
-
-	exec(`INSERT INTO poll_rounds (id, association_id, protocol_id, round_number, protocol_revision, frozen, opened_by_member_id)
-		VALUES ('` + snapshot + `', '` + assoc + `', '` + protocol + `', 1, 1, '{}', '` + member + `')`)
-	refused("a draft with a poll round", "23503")
-	exec(`DELETE FROM poll_rounds`)
-
 	if _, err := pool.Exec(ctx, remove); err != nil {
-		t.Errorf("a numbered draft: %v", err)
+		t.Errorf("a draft without a number: %v", err)
 	}
 }

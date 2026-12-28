@@ -100,14 +100,10 @@ func (q *Queries) InsertSettings(ctx context.Context, arg InsertSettingsParams) 
 }
 
 const largestProtocolNumber = `-- name: LargestProtocolNumber :one
-SELECT COALESCE(MAX(n.number), 0)::integer AS number FROM (
-    SELECT p.number FROM protocols p WHERE p.association_id = $1
-    UNION ALL
-    SELECT c.number FROM print_copies c WHERE c.association_id = $1
-) n
+SELECT COALESCE(MAX(number), 0)::integer AS number FROM protocols WHERE association_id = $1
 `
 
-// The largest number a protocol or a PDF, a void one included, of the association carries; 0 when none.
+// The largest number a protocol of the association holds; 0 when none.
 func (q *Queries) LargestProtocolNumber(ctx context.Context, associationID pgtype.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, largestProtocolNumber, associationID)
 	var number int32
@@ -131,9 +127,6 @@ const protocolNumberTaken = `-- name: ProtocolNumberTaken :one
 SELECT EXISTS (
     SELECT 1 FROM protocols p
     WHERE p.association_id = $1 AND p.number = $2::integer AND p.id <> $3
-) OR EXISTS (
-    SELECT 1 FROM print_copies c
-    WHERE c.association_id = $1 AND c.number = $2::integer AND c.protocol_id <> $3
 )
 `
 
@@ -143,12 +136,12 @@ type ProtocolNumberTakenParams struct {
 	ProtocolID    pgtype.UUID
 }
 
-// Whether another protocol has the number or a PDF of another protocol, a void one included, carries it (AC-101).
-func (q *Queries) ProtocolNumberTaken(ctx context.Context, arg ProtocolNumberTakenParams) (pgtype.Bool, error) {
+// Whether another protocol holds the number (AC-101).
+func (q *Queries) ProtocolNumberTaken(ctx context.Context, arg ProtocolNumberTakenParams) (bool, error) {
 	row := q.db.QueryRow(ctx, protocolNumberTaken, arg.AssociationID, arg.Number, arg.ProtocolID)
-	var column_1 pgtype.Bool
-	err := row.Scan(&column_1)
-	return column_1, err
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setProtocolRegister = `-- name: SetProtocolRegister :exec

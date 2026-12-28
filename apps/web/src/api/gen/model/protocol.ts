@@ -30,7 +30,8 @@ export interface Protocol {
   /** @minimum 1 */
   revision: number;
   /**
-     * Taken at creation, changeable in чернетка (ADR-0024). Null only on a чернетка made before that.
+     * Given by `finishPollRound`, so null in чернетка and during the vote (ADR-0024); changeable in готовий до підпису,
+     * released by `returnProtocolToDraft`.
      * @nullable
      */
   number: number | null;
@@ -38,7 +39,7 @@ export interface Protocol {
   copied_from_protocol_id: string | null;
   created_by_member_id: string;
   created_at: string;
-  /** Board members whose term covers the meeting date (AC-03). */
+  /** Board members whose term covers the meeting date (AC-03); in готовий до голосування and готовий до підпису the board as voted, with the names it had then (AC-116). */
   roster_in_force: BoardMember[];
   agenda_items: AgendaItem[];
   /** Document versions of the справи behind older agenda items; it only names the sources of their слоти рішення. The documents of an item are `AgendaItem.documents`. */

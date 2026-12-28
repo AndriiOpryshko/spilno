@@ -190,7 +190,7 @@ func tidy(fragments []Fragment) []Fragment {
 			if n := len(out); n > 0 && out[n-1].isValue() {
 				out = append(out, Fragment{Text: " "})
 			} else if n > 0 {
-				if r, _ := utf8.DecodeLastRuneInString(out[n-1].Text); unicode.IsLetter(r) || unicode.IsDigit(r) {
+				if r, _ := utf8.DecodeLastRuneInString(out[n-1].Text); unicode.IsLetter(r) || unicode.IsDigit(r) || strings.HasSuffix(out[n-1].Text, Unknown) {
 					out[n-1].Text += " "
 				}
 			}
@@ -199,28 +199,11 @@ func tidy(fragments []Fragment) []Fragment {
 			switch r, _ := utf8.DecodeRuneInString(trimmed); {
 			case strings.ContainsRune(",.;:)»", r):
 				f.Text = trimmed
-			case startsWithLetter(f.Text):
+			case startsWithLetter(f.Text) || strings.HasPrefix(f.Text, Unknown):
 				f.Text = " " + f.Text
 			}
 		}
 		out = append(out, f)
 	}
 	return out
-}
-
-// onlyDocument gives the references of p that name no document the only one of the question.
-func onlyDocument(p Piece, label string) Piece {
-	if label == "" {
-		return p
-	}
-	if p.Kind == PieceValue && p.Document == "" {
-		p.Document = label
-	}
-	p.Terms = slices.Clone(p.Terms)
-	for i := range p.Terms {
-		if p.Terms[i].Document == "" {
-			p.Terms[i].Document = label
-		}
-	}
-	return p
 }

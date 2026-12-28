@@ -105,10 +105,9 @@ func TestCheckAnswerTidies(t *testing.T) {
 		// Kinds that need no field.
 		"the date of the meeting": {PartDecision, []Piece{{Kind: "meeting_date"}}, "[date]", nil},
 		"the basis":               {PartDecision, []Piece{{Kind: "basis_number"}, text(" від "), {Kind: "basis_date"}}, "3 від 05.01.2027", []string{"in_template 3", "in_template 05.01.2027"}},
-		// The only document of the question.
-		"a value without a document": {PartDecision, []Piece{cardValue("", "number")}, "[number]", nil},
-		"a term without a document":  {PartDecision, []Piece{pieceSum(false, sumTerm("", "total", "plus"))}, "[total]", nil},
-		"an unknown label stays":     {PartDecision, []Piece{cardValue("D9", "number")}, "___", []string{"bad_reference"}},
+		// References that cannot be filled.
+		"an unknown label":     {PartDecision, []Piece{cardValue("D9", "number")}, "___", []string{"bad_reference"}},
+		"«___» beside a value": {PartDecision, []Piece{text("№ "), {Kind: PieceBroken, Text: "{214}"}, total, {Kind: PieceBroken, Text: "{}"}}, "№ ___ [total] ___", []string{"bad_reference"}},
 	} {
 		got, remarks := checked(t, tc.part, tc.pieces...)
 		if got != tc.want || !slices.Equal(remarks, tc.remarks) {
@@ -141,5 +140,38 @@ func TestWithoutOpening(t *testing.T) {
 	}
 	if got := WithoutOpening([]Piece{pieceText("Доповідач: "), chair}); got == nil || len(got) != 0 {
 		t.Errorf("an opening alone: %#v", got)
+	}
+}
+
+// The value pieces of cases 02 and 08 of the run of 2026-12-28 named neither a document nor a field: every text that
+// lost a reference shows «___» and says so, so that it never looks complete.
+func TestCheckAnswerLostReferences(t *testing.T) {
+	text := pieceText
+	lost := func(s string) Piece { return Piece{Kind: PieceValue, Text: s} }
+	for name, q := range map[string]RawQuestion{
+		"02": {
+			Report:   []Piece{text("Надійшов рахунок № "), lost("214"), text(" від "), lost("2026-12-03"), text(" за обслуговування ліфтів на суму "), total, text(", виконавець: "), lost("ТОВ «Приклад-Ліфт»"), text(".")},
+			Motion:   []Piece{text("Погодити оплату рахунку № "), lost("214"), text(" за обслуговування ліфтів на суму "), total, text(" за рахунок внесків на утримання будинку.")},
+			Decision: []Piece{text("Оплатити з внесків співвласників на утримання будинку рахунок № "), lost("214"), text(" від "), lost("2026-12-03"), text(" за обслуговування ліфтів на суму "), total, text(", виконавець: "), lost("ТОВ «Приклад-Ліфт»"), text(".")},
+		},
+		"08": {
+			Report:   []Piece{text("Надійшов рахунок на оплату № "), lost(" від "), lost(" за дератизацію підвалу на суму "), total, text(", виконавець: "), lost(".")},
+			Motion:   []Piece{text("Здійснити оплату послуг з дератизації підвалу згідно з рахунком № "), lost(" від "), lost(" у сумі "), total, text(".")},
+			Decision: []Piece{text("Оплатити рахунок № "), lost("41"), lost(" від "), lost(" за дератизацію підвалу на суму "), total, text(" (виконавець: "), lost(").")},
+		},
+	} {
+		q.Documents = []string{"D1"}
+		got, err := CheckAnswer(RawAnswer{Questions: []RawQuestion{q}}, proposalSource())
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := got.Questions[0]
+		for part, fragments := range map[string][]Fragment{PartReport: p.Texts.Report, PartMotion: p.Texts.Motion, PartDecision: p.Texts.Decision} {
+			shown := printed(fragments)
+			reported := slices.ContainsFunc(p.Remarks, func(r Remark) bool { return r.Part == part && r.Kind == RemarkBadReference })
+			if !strings.Contains(shown, "№ ___") || !reported || strings.Contains(shown, "___[") {
+				t.Errorf("%s %s: %q, reported %v", name, part, shown, reported)
+			}
+		}
 	}
 }

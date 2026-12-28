@@ -116,7 +116,7 @@ func (r *Reader) Model() string { return r.model }
 
 // Read sends the file inline and returns what the model says is printed in it. Every failure is a *ports.ReadError.
 func (r *Reader) Read(ctx context.Context, mediaType string, data []byte) (ports.Reading, error) {
-	said, err := r.ask(ctx, []*genai.Part{genai.NewPartFromBytes(data, mediaType)}, instruction, schema(), maxOutputTokens)
+	said, err := r.ask(ctx, []*genai.Part{genai.NewPartFromBytes(data, mediaType)}, instruction, schema(), maxOutputTokens, nil)
 	if err != nil {
 		return ports.Reading{}, err
 	}
@@ -134,10 +134,10 @@ func (s said) failed(class ports.ReadErrorClass) *ports.ReadError {
 }
 
 // ask sends the parts, once more after a passing failure, and returns the text of the answer.
-func (r *Reader) ask(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32) (said, error) {
-	response, err := r.generate(ctx, parts, system, answerSchema, maxTokens)
+func (r *Reader) ask(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32, thinking *genai.ThinkingConfig) (said, error) {
+	response, err := r.generate(ctx, parts, system, answerSchema, maxTokens, thinking)
 	if retryable(err) && r.wait(ctx) {
-		response, err = r.generate(ctx, parts, system, answerSchema, maxTokens)
+		response, err = r.generate(ctx, parts, system, answerSchema, maxTokens, thinking)
 	}
 	if err != nil {
 		return said{}, &ports.ReadError{Class: classify(ctx, err)}
@@ -146,7 +146,7 @@ func (r *Reader) ask(ctx context.Context, parts []*genai.Part, system string, an
 }
 
 // generate is one request: no RetryOptions and no continuation, so the SDK sends it once.
-func (r *Reader) generate(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32) (response *genai.GenerateContentResponse, err error) {
+func (r *Reader) generate(ctx context.Context, parts []*genai.Part, system string, answerSchema map[string]any, maxTokens int32, thinking *genai.ThinkingConfig) (response *genai.GenerateContentResponse, err error) {
 	// The SDK panics on a JSON answer of an unexpected shape.
 	defer func() {
 		if recover() != nil {
@@ -161,12 +161,14 @@ func (r *Reader) generate(ctx context.Context, parts []*genai.Part, system strin
 			ResponseJsonSchema:    answerSchema,
 			MaxOutputTokens:       maxTokens,
 			AutomaticContinuation: new(false),
+			ThinkingConfig:        thinking,
 		})
 }
 
 func retryable(err error) bool {
 	api, ok := errors.AsType[genai.APIError](err)
-	return ok && slices.Contains([]int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable}, api.Code)
+	return ok && classifyStatus(api) != ports.ReadTimeout &&
+		slices.Contains([]int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusServiceUnavailable}, api.Code)
 }
 
 // wait pauses before the second request; false when the time left is too short for one.
@@ -203,6 +205,10 @@ func classify(ctx context.Context, err error) ports.ReadErrorClass {
 var fileMessages = []string{"the document has no pages", "unable to process input image"}
 
 func classifyStatus(api genai.APIError) ports.ReadErrorClass {
+	// The SDK sends our deadline as x-server-timeout, so Google ends a slow request a moment before our context does.
+	if api.Code == http.StatusGatewayTimeout || api.Status == "DEADLINE_EXCEEDED" {
+		return ports.ReadTimeout
+	}
 	switch api.Code {
 	case http.StatusBadRequest:
 		badKey := slices.ContainsFunc(api.Details, func(d map[string]any) bool { return d["reason"] == "API_KEY_INVALID" })

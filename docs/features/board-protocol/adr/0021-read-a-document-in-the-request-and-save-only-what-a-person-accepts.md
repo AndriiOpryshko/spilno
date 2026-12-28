@@ -62,7 +62,9 @@ Shape:
 - **Three steps.** (1) A transaction checks the member, the version and the limits, and records a `document_readings` row
   in state `started`. (2) Outside a transaction: download, check the sha256, ask Gemini. (3) A transaction records the
   result. The work continues if the browser goes away, so a paid answer is not lost.
-- **Time and retries.** 60 s for the whole reading; one retry after 429, 500 or 503. A `started` row older than two
+- **Time and retries.** 60 s for the whole reading; one retry after 429, 500 or 503.
+  The SDK sends the time left as `x-server-timeout`, so Google may end a slow request with 504 `DEADLINE_EXCEEDED` a moment before
+  spilno does: that is a time-out too, and it is not retried. A `started` row older than two
   minutes counts as failed (the process stopped); until then a second reading of that version is refused.
 - **Transport.** Always inline: the largest upload is 20 MB. The Files API is not used, so nothing has to be deleted
   there. A photo close to 20 MB is checked against the real API before release; if refused, it is «не вдалося прочитати».
@@ -85,7 +87,8 @@ Shape:
   parameters; error class `request`), is `governance.reading_refused` (503): trying again does not help and the file is
   not blamed. A 400 is `governance.document_unreadable` only when Google's
   message names the file. The two phrases it is recognised by have not been checked against the real API: with another
-  wording a damaged file is shown as a refused request. A limit, an outage and a timeout are
+  wording a damaged file is shown as a refused request. A 504 or the status
+  `DEADLINE_EXCEEDED` is recorded as `timeout`. A limit, an outage and a timeout are
   `governance.reading_unavailable`.
 - **Logs.** Reading id, document id, error class, duration, token counts, model; for a file that cannot be taken from the
   storage, its id in spilno and a fixed reason (`missing`, `digest_mismatch`, `storage_failed`). Never the answer, a file name or an SDK

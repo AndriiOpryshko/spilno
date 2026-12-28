@@ -481,7 +481,7 @@ func propose(ctx context.Context, writer ports.DecisionWriter, number int, c pro
 	if err != nil {
 		return proposeResult{}, "", err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 55*time.Second) // the time the app gives a proposal
 	defer cancel()
 	began := time.Now()
 	written, err := writer.Write(ctx, request)
@@ -516,7 +516,7 @@ func propose(ctx context.Context, writer ports.DecisionWriter, number int, c pro
 		return result, md.String(), nil
 	}
 	// The pieces as the model wrote them, to explain a bad reference.
-	raw, _ := json.Marshal(written.Answer)
+	raw, _ := json.Marshal(wireAnswer{Template: written.Answer.Template, Questions: wireQuestions(written.Answer.Questions), Clarifications: written.Answer.Clarifications})
 	fmt.Fprintf(&md, "\n```json\n%s\n```\n", raw)
 	got, err := domain.CheckAnswer(written.Answer, source)
 	if err != nil {
@@ -662,6 +662,16 @@ func (s *stubWriter) Write(context.Context, ports.WriteRequest) (ports.Written, 
 
 func (*stubWriter) Model() string { return "stub-model" }
 
+// decoded is a recorded answer read the way an answer of the model is.
+func decoded(t *testing.T, data []byte) domain.RawAnswer {
+	t.Helper()
+	answer, err := decodeAnswer(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answer
+}
+
 // recordedProposals are invented good answers, one per case in order.
 func recordedProposals(t *testing.T) []domain.RawAnswer {
 	t.Helper()
@@ -669,9 +679,13 @@ func recordedProposals(t *testing.T) []domain.RawAnswer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var out []domain.RawAnswer
-	if err := json.Unmarshal(data, &out); err != nil {
+	var recorded []json.RawMessage
+	if err := json.Unmarshal(data, &recorded); err != nil {
 		t.Fatal(err)
+	}
+	var out []domain.RawAnswer
+	for _, r := range recorded {
+		out = append(out, decoded(t, r))
 	}
 	return out
 }
@@ -700,19 +714,20 @@ func TestProposeCasesPassWithRecordedAnswers(t *testing.T) {
 }
 
 // The answers of the hand run of 2026-12-27 (gemini-3.5-flash-lite), rebuilt from its printed texts into today's
-// kinds; the raw pieces were not written then. What spilno mends now is in the expected texts.
+// notation; the raw answers were not written then. What spilno mends now is in the expected texts.
 func TestProposeFirstRunAnswers(t *testing.T) {
 	data, err := os.ReadFile("testdata/propose_eval/flash_lite.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var answers map[string]domain.RawAnswer
+	var answers map[string]json.RawMessage
 	if err := json.Unmarshal(data, &answers); err != nil {
 		t.Fatal(err)
 	}
 	cases := proposeCases()
-	for number, answer := range answers {
+	for number, recorded := range answers {
 		n, _ := strconv.Atoi(number)
+		answer := decoded(t, recorded)
 		result, section, err := propose(context.Background(), &stubWriter{answers: []domain.RawAnswer{answer}}, n, cases[n-1])
 		if err != nil {
 			t.Fatal(err)
@@ -723,8 +738,8 @@ func TestProposeFirstRunAnswers(t *testing.T) {
 				t.Errorf("case %s lacks %q", number, line)
 			}
 		}
-		if !strings.Contains(section, `{"kind":`) {
-			t.Errorf("case %s: no raw pieces", number)
+		if !strings.Contains(section, `"decision":"`) || number == "08" && !strings.Contains(section, `"report":"{}{chair}`) {
+			t.Errorf("case %s: the answer is not written in the wire notation", number)
 		}
 		// 03 did not ask who pays; 06, 08 and 10 hold references no code can mend: the instruction's part.
 		want := map[string]string{"03": "references,clarifications", "06": "references", "08": "references", "10": "references,refinement"}[number]

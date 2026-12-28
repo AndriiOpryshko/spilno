@@ -15,6 +15,51 @@ import (
 // maxProposalTokens is twice a reading's: ten questions of three texts, and the thinking counts too.
 const maxProposalTokens = 32768
 
+// proposalThinking: a person waits for the answer within the deadline, and Google names LOW for such work. A reading
+// keeps the model's default, since readings are not measured.
+const proposalThinking = genai.ThinkingLevelLow
+
+// wireAnswer is a proposal as the model writes it, and wireQuestion also as we send the earlier one.
+type wireAnswer struct {
+	Template       string         `json:"template"` // T1; null reads as ""
+	Questions      []wireQuestion `json:"questions"`
+	Clarifications []string       `json:"clarifications"`
+}
+
+type wireQuestion struct {
+	Documents []string `json:"documents"`
+	Name      string   `json:"name,omitempty"`
+	Report    string   `json:"report"`
+	Motion    string   `json:"motion"`
+	Decision  string   `json:"decision"`
+}
+
+func decodeAnswer(data []byte) (domain.RawAnswer, error) {
+	var wire wireAnswer
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return domain.RawAnswer{}, err
+	}
+	out := domain.RawAnswer{Template: wire.Template, Clarifications: wire.Clarifications}
+	for _, q := range wire.Questions {
+		out.Questions = append(out.Questions, domain.RawQuestion{
+			Documents: q.Documents, Name: q.Name,
+			Report: parseText(q.Report), Motion: parseText(q.Motion), Decision: parseText(q.Decision),
+		})
+	}
+	return out, nil
+}
+
+func wireQuestions(questions []domain.RawQuestion) []wireQuestion {
+	out := []wireQuestion{}
+	for _, q := range questions {
+		out = append(out, wireQuestion{
+			Documents: q.Documents, Name: q.Name,
+			Report: formatText(q.Report), Motion: formatText(q.Motion), Decision: formatText(q.Decision),
+		})
+	}
+	return out
+}
+
 var _ ports.DecisionWriter = (*Reader)(nil)
 
 // Write sends the files with their labels and the rest as one JSON text, and returns the answer unchecked. Every
@@ -31,12 +76,13 @@ func (r *Reader) Write(ctx context.Context, request ports.WriteRequest) (ports.W
 	}
 	parts = append(parts, genai.NewPartFromText(string(data)))
 
-	answer, err := r.ask(ctx, parts, writerInstruction, writerSchema(), maxProposalTokens)
+	answer, err := r.ask(ctx, parts, writerInstruction, writerSchema(), maxProposalTokens,
+		&genai.ThinkingConfig{ThinkingLevel: proposalThinking})
 	if err != nil {
 		return ports.Written{}, err
 	}
 	out := ports.Written{InputTokens: answer.in, OutputTokens: answer.out}
-	if err := json.Unmarshal([]byte(answer.text), &out.Answer); err != nil {
+	if out.Answer, err = decodeAnswer([]byte(answer.text)); err != nil {
 		return ports.Written{}, answer.failed(ports.ReadMalformed)
 	}
 	return out, nil
@@ -67,11 +113,11 @@ type sentDocument struct {
 }
 
 type sentItem struct {
-	Name     string         `json:"name"`
-	Comment  string         `json:"comment"`
-	Report   []domain.Piece `json:"report"`
-	Motion   []domain.Piece `json:"motion"`
-	Decision []domain.Piece `json:"decision"`
+	Name     string `json:"name"`
+	Comment  string `json:"comment"`
+	Report   string `json:"report"`
+	Motion   string `json:"motion"`
+	Decision string `json:"decision"`
 }
 
 type sentTemplate struct {
@@ -85,9 +131,9 @@ type sentTemplate struct {
 }
 
 type sentEarlier struct {
-	Template       *string              `json:"template"` // T1, null when it used none or it is not sent
-	Questions      []domain.RawQuestion `json:"questions"`
-	Clarifications []string             `json:"clarifications"`
+	Template       *string        `json:"template"` // T1, null when it used none or it is not sent
+	Questions      []wireQuestion `json:"questions"`
+	Clarifications []string       `json:"clarifications"`
 }
 
 // dataOf picks, field by field, what may leave.
@@ -110,7 +156,7 @@ func dataOf(request ports.WriteRequest) sentData {
 		Documents:   []sentDocument{},
 		Item: sentItem{
 			Name: request.Name, Comment: request.Comment,
-			Report: request.Report, Motion: request.Motion, Decision: request.Decision,
+			Report: formatText(request.Report), Motion: formatText(request.Motion), Decision: formatText(request.Decision),
 		},
 		Templates: []sentTemplate{},
 		Rounds:    request.Rounds,
@@ -131,7 +177,7 @@ func dataOf(request ports.WriteRequest) sentData {
 		})
 	}
 	if e := request.Earlier; e != nil {
-		out.Earlier = &sentEarlier{Questions: e.Questions, Clarifications: e.Clarifications}
+		out.Earlier = &sentEarlier{Questions: wireQuestions(e.Questions), Clarifications: e.Clarifications}
 		if e.Template != "" {
 			out.Earlier.Template = &e.Template
 		}

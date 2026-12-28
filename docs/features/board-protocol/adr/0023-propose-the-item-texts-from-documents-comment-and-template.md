@@ -2,7 +2,7 @@
 status: Accepted
 owner: "Andrii Opryshko"
 reviewers: []
-updated_at: "2026-12-27"
+updated_at: "2026-12-28"
 feature_size: L
 stage: "04-05"
 ticket: ""
@@ -38,7 +38,7 @@ request says what is wanted; saved templates, picked or chosen by the model; the
 
 ## Considered options
 
-1. **Fragments by a schema**: the model answers with text pieces and references; spilno puts in and computes the values.
+1. **Fragments by a schema**: the model answers with its words and references; spilno puts in and computes the values.
 2. **Ready text**, searched for numbers afterwards and compared with the cards.
 3. **Fixed templates with blanks**, no model.
 
@@ -78,14 +78,25 @@ Shape:
   document of this item and a field its card holds; anything else becomes `___` and is reported.
   So does a sum that counts a document's money twice: of each document the terms must come to its net, its VAT or both, with one sign
   (total is both), and no value stands twice. A text a person saved is not checked so.
-  Each text is a list of pieces of one flat shape with a `kind`: `text`, `value` (a card field), `sum` (card sums, plus or minus, `share` or not),
-  `share_percent`, `basis_number` and `basis_date` (of the template's basis document), `meeting_date` and `chair`. The last four need no
-  field, so that a model cannot leave one empty. A value or a term without a document takes the only one the question rests on. A document
-  of the item that a text refers to and the question did not list is added to its documents.
+  A document of the item that a text refers to and the question did not list is added to its documents.
+- **Wire format** (since 2026-12-28). Each text is one string with its references in braces: `{D1.number}` (also `date`, `counterparty`,
+  `counterparty_code`, `net`, `vat`, `total`); card sums added or subtracted, `{D2.total - D1.total}`; the share, `{share(D1.total + D2.total)}`;
+  `{share_percent}`, `{basis_number}` and `{basis_date}` (of the template's basis document), `{meeting_date}` and `{chair}`. The schema holds
+  strings only, all required, no enum. The parser is strict: spaces inside braces pass, another letter case does not. Anything else in
+  braces, an empty or nested pair and a brace without its pair are a bad reference: «___» and a remark, and what stood there reaches
+  no stored text, error or log (the hand run prints it). Only the model's answer is parsed. The texts we send (the item's present ones
+  and `earlier_proposal`) are written in the same notation, a typed brace as a parenthesis; card values, the comment, templates and
+  answers stay data in the JSON as they are.
+
+  Why not a list of pieces, as until then: one flat shape for every kind can require only `kind`, and in 2 of 10 answers of the third run
+  (below) value pieces came without document and field. The first run, on the older schema and instruction, had none; what exactly
+  set it off is not established. The alternative was `anyOf` with required fields per kind. Google's docs support it and advise
+  self-contained branches, but give no numbers for the limits on «total states, branching paths» that make a schema refused, and it
+  keeps the long answers.
 - **Opening and joints** (only in a model's answer, never in a saved text), before the facts are searched. spilno writes
   «Доповідач: » and the chair at the start of the report and cuts what the model wrote of it; `earlier_proposal` carries the report
   without it. A currency typed after an inserted sum is dropped, since the value is printed with it («тис. грн» stays and is reported).
-  Words get a space from a value, punctuation joins it, doubled spaces, «..» and long runs of underscores shrink, a heading word with a
+  Words and «___» get a space from a value, punctuation joins it, doubled spaces, «..» and long runs of underscores shrink, a heading word with a
   colon is cut, and Latin look-alikes inside a Cyrillic word become Cyrillic.
 - **Display.** After a value whose printed words end with a full stop (the initials of the chair or of a company), one full stop typed
   next is not printed; an ellipsis stays. The value can change, so this is a rule of showing, for the screen and the PDF, not of the
@@ -96,7 +107,11 @@ Shape:
   is always «nowhere», whoever wrote the same elsewhere, because there it changes the sum. A name of a
   person without a legal form is not recognised.
 - **Three steps** of ADR-0021: a transaction that checks and records `started`; the request; a transaction that records the result
-  (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake. Readings and proposals share the
+  (`decision_proposals`). The same client, key, model, 60 s, single retry, error classes and fake.
+  A proposal asks for `thinkingLevel` LOW: a person waits, `gemini-3.8-flash` thinks on «medium» by default and Google names «low»
+  for work sensitive to cost and latency ([thinking](https://aistudio.google.com/docs/thinking), read 2026-12-28;
+  `gemini-3.5-flash-lite` takes it too, its default is «minimal»). What it does to the quality is not measured. A reading sends
+  no level and keeps the model's default, since readings are not measured. Readings and proposals share the
   limit of 100 in 24 hours. One proposal of an item runs at a time.
 - **Taking it.** One question: the web puts the texts into the form, «Зберегти» stores them with `proposal_id`. Several: one press applies
   them in one transaction, the first to this item, the others to new items after it, with their documents moved. The name is
@@ -121,12 +136,17 @@ Shape:
 - A company name is inserted as written on the card, never declined, so the texts are built around the nominative.
 - Quality is known only from invented cases until the owner uses it.
 
-**Facts of the hand run**, 2026-12-27, 10 invented cases, the first instruction; all sums were right in both:
+**Facts of the hand run**, 10 invented cases:
 
-| Model | Cases passed | Estimated cost | Time of an answer |
-|---|---|---|---|
-| gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
-| gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
+| Date, instruction | Model | Cases passed | Estimated cost | Time of an answer |
+|---|---|---|---|---|
+| 2026-12-27, first | gemini-3.5-flash-lite | 4 of 10 | $0.0254 | 1.2–3.8 s |
+| 2026-12-27, first | gemini-3.8-flash | 7 of 10 | $0.1198 | 8–26 s |
+| 2026-12-28, second | gemini-3.8-flash | 7 of 10 | $0.1091 | 14–31 s, one time-out |
+
+All sums were right on 2026-12-27. On 2026-12-28 cases 02 and 08 lost references (08 also gave one question instead of two, so
+its sum check failed), and 05 got no answer in 59 s: recorded as `provider`, since Google's 504 was not yet read as a time-out.
+The wire format above and the LOW level have not been run.
 
 **Model** (product owner, 2026-12-27): `gemini-3.8-flash` is the default for readings and proposals, one setting for both.
 On the ten cases it passed 7 against 4, and its three misses were true remarks about numbers no card holds; it costs about

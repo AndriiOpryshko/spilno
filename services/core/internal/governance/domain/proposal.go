@@ -24,39 +24,42 @@ const (
 	PieceBasisDate    PieceKind = "basis_date"
 	PieceMeetingDate  PieceKind = "meeting_date"
 	PieceChair        PieceKind = "chair" // of the meeting
+	// PieceBroken is a reference that could not be read; Text is what stood there. No item can fill it, so it reads as
+	// «___»: its text reaches nothing stored or logged.
+	PieceBroken PieceKind = "broken"
 )
 
 // Piece is one piece of a text as a model writes and reads it: documents are named D1, D2, never by id.
 type Piece struct {
-	Kind     PieceKind   `json:"kind"`
-	Text     string      `json:"text,omitempty"`
-	Document string      `json:"document,omitempty"`
-	Field    string      `json:"field,omitempty"` // of a value
-	Terms    []PieceTerm `json:"terms,omitempty"`
-	Share    bool        `json:"share,omitempty"` // the sum is multiplied by the template's share
+	Kind     PieceKind
+	Text     string
+	Document string
+	Field    string // of a value
+	Terms    []PieceTerm
+	Share    bool // the sum is multiplied by the template's share
 }
 
 // PieceTerm is one card sum of a PieceSum.
 type PieceTerm struct {
-	Document string `json:"document"`
-	Field    string `json:"field"` // net, vat or total
-	Sign     string `json:"sign"`  // plus or minus
+	Document string
+	Field    string // net, vat or total
+	Sign     string // plus or minus
 }
 
 // RawQuestion is one question as a model writes it.
 type RawQuestion struct {
-	Documents []string `json:"documents"`
-	Name      string   `json:"name,omitempty"`
-	Report    []Piece  `json:"report"`
-	Motion    []Piece  `json:"motion"`
-	Decision  []Piece  `json:"decision"`
+	Documents []string
+	Name      string
+	Report    []Piece
+	Motion    []Piece
+	Decision  []Piece
 }
 
 // RawAnswer is a model's answer, not yet checked.
 type RawAnswer struct {
-	Template       string        `json:"template"` // T1, "" for none
-	Questions      []RawQuestion `json:"questions"`
-	Clarifications []string      `json:"clarifications"`
+	Template       string // T1, "" for none
+	Questions      []RawQuestion
+	Clarifications []string
 }
 
 // LabelledDocument is a document of the item under the name a model knows it by.
@@ -180,21 +183,16 @@ func CheckAnswer(raw RawAnswer, src ProposalSource) (Proposal, error) {
 		for _, label := range q.Documents {
 			add(label)
 		}
-		sole := "" // the only document the question rests on
-		if len(docs) == 1 {
-			sole = docs[0].Label
-		}
 		text := func(part string, pieces []Piece) []Fragment {
 			var fragments []Fragment
 			bad := false
 			if part == PartReport {
 				pieces = withoutOpening(pieces, func(p Piece) bool {
-					_, ok := fragmentOf(onlyDocument(p, sole), used, src.document)
+					_, ok := fragmentOf(p, used, src.document)
 					return !ok
 				})
 			}
 			for _, p := range pieces {
-				p = onlyDocument(p, sole)
 				if p.Kind == PieceText {
 					p.Text = cyrillic(clean(p.Text))
 				}

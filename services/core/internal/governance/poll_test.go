@@ -6,12 +6,18 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/exaring/otelpgx"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -23,7 +29,7 @@ import (
 
 const (
 	pollAssociation = "ОСББ «Зразкова 1»"
-	pollCode        = "00000000"
+	pollCode        = "00000009"
 	pollAddress     = "вул. Зразкова, 1"
 	pollPhone       = "+380000000000"
 	pollEmail       = "osbb@example.test"
@@ -406,8 +412,8 @@ func TestReturnToDraft(t *testing.T) {
 		fmt.Sprintf("%s?protocol_revision=%d", e.protocolPath(p.ID), back.Revision), nil), 409, "governance.protocol_not_deletable")
 
 	again := wantVoted(t, e.startPoll(t, back), http.StatusCreated)
-	if len(again.Rounds) != 2 || again.Rounds[1].Number != 2 || len(again.Rounds[1].Items[0].Votes) != 0 ||
-		len(again.Copies) != 2 || again.Copies[1].VoidedAt != nil || again.Copies[1].Number != nil {
+	if len(again.Rounds) != 2 || again.Rounds[0].Number != 2 || len(again.Rounds[0].Items[0].Votes) != 0 ||
+		len(again.Copies) != 2 || again.Copies[0].VoidedAt != nil || again.Copies[0].Number != nil {
 		t.Fatalf("second round = %+v %+v", again.Rounds, again.Copies)
 	}
 	wantProblem(t, "vote in the closed round", e.vote(t, "head", again, 1, item, e.headA, "for"), 409, "governance.poll_not_open")
@@ -585,8 +591,14 @@ func TestPollIsIsolatedBetweenAssociations(t *testing.T) {
 	}
 }
 
+// Neither the log nor a span carries what a protocol holds, with the instrumentation cmd/api uses.
 func TestPollLogsNoPersonalData(t *testing.T) {
-	e := newPollEnv(t)
+	spans := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans))
+	e := newPollEnv(t, func(c *pgxpool.Config) { c.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithTracerProvider(tp)) })
+	srv := httptest.NewServer(otelhttp.NewHandler(e.srv.Config.Handler, "http.server", otelhttp.WithTracerProvider(tp)))
+	t.Cleanup(srv.Close)
+	e.srv = srv
 	logs := captureLog(t)
 	p, _ := e.readyToVote(t)
 	e.files.unavailable = true
@@ -612,12 +624,26 @@ func TestPollLogsNoPersonalData(t *testing.T) {
 	if !strings.Contains(log, "protocol pdf made") {
 		t.Fatalf("no line of the PDF: %s", log)
 	}
+	srv.Close() // waits for the handlers, so every span has ended
+	var traced strings.Builder
+	for _, s := range spans.Ended() {
+		fmt.Fprint(&traced, s.Name(), s.Attributes(), s.Status())
+		for _, ev := range s.Events() {
+			fmt.Fprint(&traced, ev.Name, ev.Attributes)
+		}
+	}
+	if traced.Len() == 0 {
+		t.Fatal("no spans recorded")
+	}
 	for _, s := range []string{
-		"SECRET", "Зразкова", pollCode + " ", pollAddress, pollPhone, pollEmail, pollIBAN, pollBank, pollSubject,
+		"SECRET", "Зразкова", pollCode, "Test User", "Подано рахунок", "Погодити оплату", pollAddress, pollPhone, pollEmail, pollIBAN, pollBank, pollSubject,
 		libSupplier, "Протокол №", "Протокол від", "Проєкт протоколу", "12 600", "Оплатити", caseHeadEmail,
 	} {
 		if strings.Contains(log, s) {
 			t.Errorf("the log carries %q: %s", s, log)
+		}
+		if strings.Contains(traced.String(), s) {
+			t.Errorf("a span carries %q", s)
 		}
 	}
 }

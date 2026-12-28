@@ -54,10 +54,16 @@ func sumWords(kopiyky int64, inWords bool) string {
 // It is false when a value is missing: nothing stands in for one on paper.
 func (it PDFItem) Pieces(fragments []Fragment, meetingDate time.Time, chair string) ([]PrintedPiece, bool) {
 	out := make([]PrintedPiece, 0, len(fragments))
-	for _, f := range fragments {
+	for i, f := range fragments {
 		words := it.words(f, meetingDate, chair)
 		if !f.isValue() {
-			out = append(out, PrintedPiece{Text: f.Text})
+			text := f.Text
+			// The web's shownWords: after a value ending in a full stop («Приклад П. П.») a typed one is not shown.
+			if i > 0 && fragments[i-1].isValue() && strings.HasSuffix(out[i-1].Text, ".") &&
+				strings.HasPrefix(text, ".") && !strings.HasPrefix(text, "..") {
+				text = text[1:]
+			}
+			out = append(out, PrintedPiece{Text: text})
 			continue
 		}
 		if words == "" {

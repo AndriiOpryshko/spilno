@@ -2,6 +2,7 @@ package governance_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -232,12 +233,12 @@ func TestFinishPollRound(t *testing.T) {
 	var held int32
 	e.files.onUpload = func() { held = e.pool.Stat().AcquiredConns() }
 	wantProblem(t, "no such round", e.finishPoll(t, "head", p, 2), 404, "")
-	done := wantVoted(t, e.finishPoll(t, "head", p, 1), http.StatusOK) // second has not voted
+	done := wantVoted(t, e.finishPoll(t, "second", p, 1), http.StatusOK) // head opened it
 	e.files.onUpload = nil
 	round := done.Rounds[0]
 	if held != 0 || done.State != "ready_for_signing" || done.Revision != p.Revision+1 || round.ClosedAt == nil ||
-		*round.ClosedBy != e.headA.String() || round.NotVoted != nil || round.Revision != p.Revision ||
-		done.Copies[0].VoidedAt == nil || done.Copies[0].Number != nil || e.frozen(t) != frozen {
+		*round.ClosedBy != second.String() || round.NotVoted != nil || round.Revision != p.Revision ||
+		done.Copies[1].VoidedAt == nil || done.Copies[1].Number != nil || e.frozen(t) != frozen {
 		t.Fatalf("held %d; finished = %+v", held, done)
 	}
 	// AC-115: the finished round's votes are the counted ones.
@@ -249,9 +250,12 @@ func TestFinishPollRound(t *testing.T) {
 			t.Errorf("the final PDF lacks %q: %s", want, all)
 		}
 	}
-	if strings.Contains(all, "прийнято)") && !strings.Contains(all, "(прийнято / не прийнято)") {
+	// AC-115: the results are written by hand, only the blank line of the template names them.
+	if strings.Contains(strings.ReplaceAll(all, "____ (прийнято / не прийнято).", ""), "прийнято") {
 		t.Errorf("a result is printed: %s", all)
 	}
+	wantProblem(t, "wording after the finish", e.word(t, done.pageProtocol, 0, "Інша тема", text("Інший текст.")),
+		409, "governance.transition_not_allowed")
 	up := e.files.uploaded()
 	if last := up[len(up)-1]; last.Path[1].Key != p.ID || last.Path[1].Name != "Протокол від "+dotted(t, p.Meeting.Date) {
 		t.Errorf("stored in %v", last.Path)
@@ -267,6 +271,11 @@ func TestFinishPollRound(t *testing.T) {
 	wantTally(t, "after a return", returned, 0, 0, 2) // AC-05d
 	done = wantVoted(t, e.finishPoll(t, "head", wantVoted(t, e.startPoll(t, returned), http.StatusCreated), 2), http.StatusOK)
 	wantTally(t, "the returned round after another finish", done, 0, 0, 2)
+	// The contract: rounds and PDFs newest first.
+	if done.Rounds[0].Number != 2 || done.Rounds[1].Number != 1 || done.Copies[0].VoidedAt != nil ||
+		done.Copies[0].Revision < done.Copies[len(done.Copies)-1].Revision {
+		t.Errorf("not newest first: %+v %+v", done.Rounds, done.Copies)
+	}
 	wantProblem(t, "number of a чернетка", e.setNumber(t, "head", draft, 40), 409, "governance.transition_not_allowed")
 	wantProblem(t, "date of a чернетка", e.setDate(t, "head", draft, pageDay(3, 3)), 409, "governance.transition_not_allowed")
 	voting := e.inVote(t, "")
@@ -282,10 +291,73 @@ func TestFinishPollRound(t *testing.T) {
 	wantProblem(t, "signed date", e.setDate(t, "head", done, pageDay(3, 3)), 409, "governance.protocol_locked")
 }
 
+// leaveDuringUpload sends the request and goes away while its first upload is under way.
+func (e *caseEnv) leaveDuringUpload(t *testing.T, method, path string, body any) {
+	t.Helper()
+	uploading, release := make(chan struct{}), make(chan struct{})
+	e.onUploadOnce(func() { close(uploading); <-release })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, e.srv.URL+path, strings.NewReader(libMarshal(t, body)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(e.cookies["head"])
+	gone := make(chan error, 1)
+	go func() {
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+		}
+		gone <- err
+	}()
+	<-uploading
+	cancel()
+	if err := <-gone; !errors.Is(err, context.Canceled) {
+		t.Fatalf("request: %v", err)
+	}
+	time.Sleep(100 * time.Millisecond) // the server notices the closed connection
+	close(release)
+}
+
+// until reads the protocol until it is in state.
+func (e *caseEnv) until(t *testing.T, id, state string) voted {
+	t.Helper()
+	var p voted
+	for range 100 {
+		if p = e.get(t, id); p.State == state {
+			return p
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatalf("still %s, want %s", p.State, state)
+	return p
+}
+
+// A closed page lets the action finish: no file the storage kept is left without its record.
+func TestPDFOutlivesTheClient(t *testing.T) {
+	e := newPollEnv(t)
+	p, _ := e.readyToVote(t)
+	stored, files := e.files.stored(), e.rows(t, "files")
+	kept := func(what string, made int) {
+		t.Helper()
+		if s, r := e.files.stored()-stored, e.rows(t, "files")-files; s != made || r != made {
+			t.Errorf("%s: %d files stored, %d recorded, want %d of each", what, s, r, made)
+		}
+	}
+	e.leaveDuringUpload(t, "POST", e.protocolPath(p.ID)+"/poll-rounds", map[string]any{"protocol_revision": p.Revision})
+	p = e.until(t, p.ID, "ready_for_vote")
+	kept("preview", 1)
+	e.leaveDuringUpload(t, "POST", e.protocolPath(p.ID)+"/poll-rounds/1/finish", map[string]any{"protocol_revision": p.Revision})
+	e.wantNumber(t, e.until(t, p.ID, "ready_for_signing"), 31)
+	kept("final", 2)
+}
+
 // wantTally fails unless the first item of the first round, with votes casts, counts them as given.
 func wantTally(t *testing.T, what string, p voted, inFavour, against, casts int) {
 	t.Helper()
-	item := p.Rounds[0].Items[0]
+	item := p.Rounds[len(p.Rounds)-1].Items[0] // rounds are newest first
 	if tally := item.Tally; tally.For != inFavour || tally.Against != against || tally.Abstain != 0 || len(item.Votes) != casts {
 		t.Errorf("%s: tally %+v, %d votes", what, tally, len(item.Votes))
 	}
@@ -477,11 +549,15 @@ func TestFinalPDFAllOrNothing(t *testing.T) {
 	early, late := e.finished(t, pageDay(5, 5)), e.finished(t, pageDay(2, 2)) // 31 is the later date: they swap
 	voting := e.inVote(t, "")
 	lines := e.renumberingList(t)
-	actions := map[string]func() caseResp{
-		"finish":   func() caseResp { return e.finishPoll(t, "head", voting, 1) },
-		"number":   func() caseResp { return e.setNumber(t, "head", early, 40) },
-		"date":     func() caseResp { return e.setDate(t, "head", early, pageDay(6, 6)) },
-		"renumber": func() caseResp { return e.accept(t, "head", lines) },
+	// In this order each one, repeated after its failures, still has something to change.
+	actions := []struct {
+		name string
+		act  func() caseResp
+	}{
+		{"renumber", func() caseResp { return e.accept(t, "head", lines) }},
+		{"number", func() caseResp { return e.setNumber(t, "head", early, 40) }},
+		{"date", func() caseResp { return e.setDate(t, "head", early, pageDay(6, 6)) }},
+		{"finish", func() caseResp { return e.finishPoll(t, "head", voting, 1) }},
 	}
 	faults := map[string]struct {
 		break_, mend func()
@@ -493,25 +569,32 @@ func TestFinalPDFAllOrNothing(t *testing.T) {
 		"transaction":  {func() { e.files.badRevision = true }, func() { e.files.badRevision = false }, 500, ""},
 	}
 	before := e.state(t, early, late, voting)
-	for name, act := range actions {
-		for fault, f := range faults {
-			f.break_()
-			got := act()
-			f.mend()
-			if got.status != f.status || got.code() != f.code {
-				t.Errorf("%s, %s: %d %s", name, fault, got.status, got.body)
-			}
-			if after := e.state(t, early, late, voting); after != before {
-				t.Fatalf("%s, %s changed something:\n%s\n%s", name, fault, before, after)
-			}
-		}
-	}
 	e.sql(t, `DELETE FROM google_connections WHERE association_id = $1`, e.a)
-	for name, act := range actions {
-		wantProblem(t, name+" not connected", act(), 409, "governance.drive_not_connected")
+	for _, a := range actions {
+		wantProblem(t, a.name+" not connected", a.act(), 409, "governance.drive_not_connected")
 	}
 	if after := e.state(t, early, late, voting); after != before {
 		t.Fatalf("changed without a storage:\n%s\n%s", before, after)
+	}
+	e.connectStorage(t, uuid.MustParse(e.a))
+	for _, a := range actions {
+		early, late = e.get(t, early.ID), e.get(t, late.ID)
+		before = e.state(t, early, late, voting)
+		for fault, f := range faults {
+			f.break_()
+			got := a.act()
+			f.mend()
+			if got.status != f.status || got.code() != f.code {
+				t.Errorf("%s, %s: %d %s", a.name, fault, got.status, got.body)
+			}
+			if after := e.state(t, early, late, voting); after != before {
+				t.Fatalf("%s, %s changed something:\n%s\n%s", a.name, fault, before, after)
+			}
+		}
+		wantProblem(t, a.name+" repeated", a.act(), http.StatusOK, "")
+		if e.state(t, early, late, voting) == before {
+			t.Errorf("%s repeated changed nothing", a.name)
+		}
 	}
 }
 
@@ -649,6 +732,40 @@ func TestRenumberingThirdUploadFails(t *testing.T) {
 	}
 }
 
+// The register is each association's own.
+func TestNumbersAreEachAssociationsOwn(t *testing.T) {
+	e := newPollEnv(t)
+	bid := uuid.MustParse(e.b)
+	first := e.finished(t, "")
+	e.finished(t, "")
+	if got := e.call(t, "bhead", "PUT", settingsPath(e.b), validSettings(31)); got.status != http.StatusOK {
+		t.Fatalf("save B's settings: %d %s", got.status, got.body)
+	}
+	e.seed(t, bid, func(ctx context.Context, tx db.DBTX) {
+		if _, err := tx.Exec(ctx, `UPDATE associations SET name = 'ОСББ «Тест»', edrpou = '00000001', address = 'вул. Тестова, 2' WHERE id = $1`, bid); err != nil {
+			t.Fatal(err)
+		}
+	})
+	p := wantVoted(t, e.call(t, "bhead", "POST", protocolsPath(e.b), map[string]any{"meeting_date": pageDay(1, 12)}), http.StatusCreated)
+	base := protocolsPath(e.b) + "/" + p.ID
+	p = wantVoted(t, e.call(t, "bhead", "PUT", base+"/meeting",
+		map[string]any{"protocol_revision": p.Revision, "meeting_date": pageDay(1, 12), "chair_board_member_id": e.headB}), http.StatusOK)
+	p = wantVoted(t, e.call(t, "bhead", "PUT", base+"/agenda-items/"+p.Items[0].ID+"/wording", map[string]any{
+		"protocol_revision": p.Revision, "subject": "Про двір", "description": nil, "proposal_id": nil,
+		"report_fragments": []any{text("Двір потребує прибирання.")}, "motion_fragments": []any{text("Прибрати.")},
+		"fragments": []any{text("Прибрати двір.")},
+	}), http.StatusOK)
+	p = wantVoted(t, e.call(t, "bhead", "GET", base, nil), http.StatusOK)
+	p = wantVoted(t, e.call(t, "bhead", "POST", base+"/poll-rounds", map[string]any{"protocol_revision": p.Revision}), http.StatusCreated)
+	p = wantVoted(t, e.call(t, "bhead", "POST", base+"/poll-rounds/1/finish", map[string]any{"protocol_revision": p.Revision}), http.StatusOK)
+	if p.Number == nil || *p.Number != *first.Number {
+		t.Errorf("B's number = %v, want the %d A holds too", p.Number, *first.Number)
+	}
+	if n := e.next(t); n != 33 {
+		t.Errorf("A's next = %d, want 33", n)
+	}
+}
+
 // AC-116: a new date keeps the time of day and the voted content; only the heading and inserted dates follow.
 func TestSetProtocolDate(t *testing.T) {
 	e := newPollEnv(t)
@@ -740,6 +857,11 @@ func TestSetProtocolDate(t *testing.T) {
 	if got := onPage(); !slices.Equal(got, voted) {
 		t.Errorf("after a rename roster_in_force = %v, want %v", got, voted)
 	}
+	// A second move still warns of the date typed for the voted one.
+	done = moved
+	if c := change(pageDay(7, 7)); !c.Typed {
+		t.Errorf("a second move: %+v", c)
+	}
 	all := e.wantNumber(t, moved, 31)
 	for _, want := range []string{
 		"Дата засідання: " + dotted(t, newDate), "Почати роботи з " + dotted(t, newDate),
@@ -757,7 +879,7 @@ func TestSetProtocolDate(t *testing.T) {
 	if e.frozen(t) != frozen || *round.ClosedBy != e.headA.String() || round.Revision != p.Revision {
 		t.Error("the voted content or the vote changed")
 	}
-	wantProblem(t, "stale", e.setDate(t, "head", done, pageDay(7, 7)), 409, "governance.draft_revision_conflict")
+	wantProblem(t, "stale", e.setDate(t, "head", same, pageDay(7, 7)), 409, "governance.draft_revision_conflict")
 }
 
 // AC-106: the ревізор only reads; another association sees and changes nothing.
@@ -842,4 +964,12 @@ func TestAdminOffTheBoardOnlyReadsProtocols(t *testing.T) {
 	}
 	wantProblem(t, "the admin reads the date change", e.call(t, "operator", "GET", base+"/date-change?meeting_date="+pageDay(6, 6), nil),
 		409, "governance.transition_not_allowed") // let in, and the protocol is a чернетка
+
+	q, _ := e.readyToVote(t)
+	q = wantVoted(t, e.startPoll(t, q), http.StatusCreated)
+	wantProblem(t, "a vote", e.vote(t, "head", q, 1, q.Items[0].ID, e.headA, "for"), 200, "")
+	read := wantVoted(t, e.call(t, "operator", "GET", e.protocolPath(q.ID), nil), 200)
+	if len(read.Copies) != 1 || len(read.Rounds) != 1 || len(read.Rounds[0].Items[0].Votes) != 1 {
+		t.Errorf("the admin reads %+v %+v", read.Rounds, read.Copies)
+	}
 }

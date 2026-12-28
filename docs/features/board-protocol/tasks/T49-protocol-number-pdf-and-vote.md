@@ -77,14 +77,14 @@ Only what the change of rules left as it was stays ticked.
 - [ ] Each AC above has a test that fails without the change
 - [x] No number in чернетка or voting; two finishes at once get different numbers; a number another protocol holds is refused
 - [x] Two presses at once make one `print_copies` row, one round and one referenced file; a card changed between the layout and the transaction answers 409 and leaves nothing
-- [ ] A failed upload or transaction of any action that makes a PDF changes nothing, and a repeat works
+- [x] A failed upload or transaction of any action that makes a PDF changes nothing, and a repeat works
 - [x] A later change of a card, the requisites, the settings or the board changes neither the PDF nor `poll_rounds.frozen`
 - [x] The text of a PDF made in a test holds every part of the layout, the preview mark on every page, Ukrainian letters and markup typed by a person as plain text; long texts and tables run over pages
 - [x] Sums in words: 0, 1, 2, 5, 11, 21, 1000, 2000, 1 000 000, the largest card sum, kopiykas; the same table passes in Go and the web
 - [x] A vote on behalf, outside the open round, by the ревізор or by the admin off the board is refused
 - [x] Finish, a new number, a new date and renumbering behave as AC-115–AC-118; a return releases the number from both states
-- [ ] A second association sees no protocol, number, PDF or vote; no text, name, requisite or file name in logs, errors, traces or metrics
+- [x] A second association sees no protocol, number, PDF or vote; no text, name, requisite or file name in logs, errors, traces or metrics
 - [ ] The migration runs over a copy of a database with drafts
-- [ ] Stories pass the a11y check; e2e: new protocol → preview → vote → finish → number changed → return → second preview → empty vote
+- [x] Stories pass the a11y check; e2e: new protocol → preview → vote → finish → number changed → return → second preview → empty vote
 - [ ] `mise run lint`, `mise run test`, `mise run e2e` green
 - [ ] Before release, with the owner's permission: one PDF on the real Drive

@@ -70,7 +70,6 @@ type NewPollRound struct {
 // NumberedProtocol is a protocol holding a number, with what the renumbering orders it by.
 type NumberedProtocol struct {
 	ID         uuid.UUID
-	MeetingID  uuid.UUID
 	State      string
 	Revision   int
 	Number     int

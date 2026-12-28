@@ -1,7 +1,10 @@
 package domain
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -96,6 +99,43 @@ func TestBeforePDFBlocksAnUnconfirmedSlot(t *testing.T) {
 		}
 		if !slices.Equal(kinds, c.want) {
 			t.Errorf("%s: %v, want %v", name, kinds, c.want)
+		}
+	}
+}
+
+// The same table holds the web's shownWords.
+func TestFullStops(t *testing.T) {
+	data, err := os.ReadFile("testdata/full_stops.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table []struct {
+		Name      string
+		Fragments []struct{ Text, Value *string }
+		Shown     []string
+	}
+	if err := json.Unmarshal(data, &table); err != nil || len(table) == 0 {
+		t.Fatal(len(table), err)
+	}
+	for _, c := range table {
+		item := PDFItem{Slots: map[string]PDFSlot{}}
+		var fragments []Fragment
+		for i, f := range c.Fragments {
+			if f.Text != nil {
+				fragments = append(fragments, Fragment{Text: *f.Text})
+				continue
+			}
+			slot := strconv.Itoa(i)
+			item.Slots[slot] = PDFSlot{Confirmed: true, Words: *f.Value}
+			fragments = append(fragments, Fragment{Slot: slot})
+		}
+		pieces, ok := item.Pieces(fragments, time.Time{}, "")
+		var got []string
+		for _, p := range pieces {
+			got = append(got, p.Text)
+		}
+		if !ok || !slices.Equal(got, c.Shown) {
+			t.Errorf("%s: %q, want %q", c.Name, got, c.Shown)
 		}
 	}
 }

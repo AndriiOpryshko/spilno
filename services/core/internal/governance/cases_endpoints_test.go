@@ -339,7 +339,7 @@ func buildCaseEnv(t *testing.T, reader governance.DocumentReader, selfHosted boo
 		idm.EnableHosted() // many associations, the variant behind SPILNO_HOSTED
 	}
 	people := map[string]identity.ProviderIdentity{}
-	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail} {
+	for name, email := range map[string]string{"head": caseHeadEmail, "auditor": caseAuditorEmail, "bhead": rosterBOnlyEmail, "operator": rosterOperatorEmail, "second": "second@example.test"} {
 		people[name] = identity.ProviderIdentity{Issuer: "https://accounts.example.test", Subject: "sub-" + name, Email: email, EmailVerified: true}
 	}
 	idm.EnableSignIn(identity.SignInConfig{Provider: rosterProvider{people}, OperatorEmail: rosterOperatorEmail})

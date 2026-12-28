@@ -14,7 +14,7 @@ export interface AssociationSettings {
   /** @maxLength 500 */
   signers: string;
   register_start_number: number;
-  /** protocol_registers.next_number — the number the next first print takes; differs from register_start_number once a number was issued. */
+  /** protocol_registers.next_number — the number the next finished vote gives, the settings' first number or one past the largest a protocol holds (AC-100). */
   next_number: number;
   /**
      * Null when the admin who is not on the board saved this revision.

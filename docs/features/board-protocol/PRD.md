@@ -22,6 +22,8 @@ The association is under two years old and already has a correction on record; t
 
 Committed approach (idea-brief §13): **Approach C, staged**. After the product owner's rescope of 2026-10-25, **Stage 1** is the assistant's draft and the keeping of the document. A член правління describes in a conversation what the protocol should decide and attaches the case documents for the meeting's agenda; the system proposes a protocol with recommended numbers, each linked to the case document it came from and unconfirmed until a person confirms or corrects it (US-12, US-09). Any current член правління reviews and edits the text in spilno. The board may run an informal попереднє голосування on the wording frozen as готовий до голосування, only to see what passes — it is not the meeting's vote and not a substitute for it (AC-41) — and may return the draft to чернетка and restart the poll as a new round. Marking готовий до підпису renders the print copy and reserves the protocol number; the board signs on paper, and a член правління uploads the signed scan with the meeting facts written on the paper, which locks the protocol; a draft that will not be signed is withdrawn as знятий з розгляду with a reason. Stage 1 lifecycle and its ACs: (none) → чернетка AC-26 · чернетка → готовий до голосування AC-30 · готовий до голосування → чернетка AC-05d · чернетка → готовий до підпису AC-14c · готовий до голосування → готовий до підпису AC-33 · готовий до підпису → чернетка AC-14b · готовий до підпису → підписаний AC-14 · чернетка / готовий до голосування / готовий до підпису → знятий з розгляду AC-35 / AC-36 / AC-37; refused: any change after lock AC-17, a poll vote outside готовий до голосування AC-32. **Stage 2** brings the deterministic checks with their overrides (quorum, majority, competence limit, source of every number as a blocking rule, finance cross-checks), charter rules with effective dates, locked шаблони формулювання, попередження and related чинні рішення, reading the signed scan, and the export for the ревізійна комісія (§3).
 
+> **Amended 2026-12-28** by US-18 (AC-100, AC-102, AC-115): the Stage 1 lifecycle above is replaced. The vote starts with a preview PDF without a number; finishing it gives the number, makes the final PDF and moves the protocol to готовий до підпису; no number is reserved before that, and «Повернути до формування» releases it (AC-103).
+
 Traceability and deliberate decisions:
 - Reference module: the existing board-meeting record is the anchor the protocol hangs on; its "report every broken field at once" validation style carries over to drafts, roster and settings.
 - Prototype: slot origin (system / document / human) and status (confirmed / needs review / not found); advisory notices never block, deterministic checks block printing — this PRD keeps that split for Stage 2.
@@ -92,6 +94,8 @@ Traceability and deliberate decisions:
 **As a** член правління
 **I want** to mark the final protocol готовий до підпису to render the print copy with a reserved number, sign it on paper, and upload the signed scan with the meeting facts written on it to lock it
 **So that** the реєстр протоколів holds the legally meaningful copy and the text can no longer change
+
+> **Amended 2026-12-28** by US-18 (AC-102, AC-115): the print copy is made by finishing the vote, which also gives the number; none is reserved.
 
 ### US-07: Find a past decision with its basis  _(Stage 1)_
 **As a** член правління
@@ -757,7 +761,7 @@ Traceability and deliberate decisions:
 ### AC-117 (US-18) — happy path
 **Given** protocols готовий до підпису whose numbers do not follow their meeting dates
 **When** a член правління presses «Перенумерувати за датами», sees the old and new number of each protocol that changes and accepts
-**Then** the new numbers start at the first number of the settings and follow the meeting date, then the time the number was given, then the id; only protocols готовий до підпису change, a signed one keeps its number and the numbering skips it. Numbers and final PDFs change together and the old PDFs are void (assumption, 2026-12-28: the start and the order)
+**Then** the new numbers start at the first number of the settings and follow the meeting date, then the time the number was given, then the id; only protocols готовий до підпису change, a signed one keeps its number and the numbering skips it (provisional: the owner's answer «ні, відмови не буде» about renumbering a signed one is an open point of [T29](./tasks/T29-lock-with-signed-copy.md)). Numbers and final PDFs change together and the old PDFs are void (assumption, 2026-12-28: the start and the order). The page advises it with «Номери йдуть не за датами» only when some number is smaller than that of an earlier meeting date (`out_of_order`), not for a gap alone
 
 ### AC-118 (US-18) — error
 **Given** a list of new numbers on the screen

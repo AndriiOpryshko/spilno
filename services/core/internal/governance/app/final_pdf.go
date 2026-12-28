@@ -29,6 +29,11 @@ const (
 	parallelUploads = 4
 	// finishAttempts bounds how often a finish starts over when another protocol takes the number it laid out.
 	finishAttempts = 3
+	// pdfUploadsTimeout bounds all the uploads of one action, pdfRecordTimeout the transaction that records them.
+	// Both are detached from the request: a client that leaves would otherwise lose the answer about a file the
+	// storage did keep, and nobody would remove it.
+	pdfUploadsTimeout = 3 * time.Minute
+	pdfRecordTimeout  = 30 * time.Second
 )
 
 // finalPDF is one protocol a plan gives a final PDF. It is comparable: a second reading that differs in anything
@@ -48,8 +53,11 @@ type plan func(ctx context.Context) ([]finalPDF, error)
 // issue lays out, uploads and records what the plan says, all or nothing: the plan is read in a short transaction,
 // the files are uploaded outside any, and one transaction takes the locks, reads the plan again and writes when it
 // is the same, answering moved when not. On any error the uploaded files are removed. connected is false while the
-// association has no storage: only an action with something to issue needs one.
-func (s *PollService) issue(ctx context.Context, association uuid.UUID, connected bool, moved error, read plan) error {
+// association has no storage: only an action with something to issue needs one. Once the plan is read a client that
+// leaves stops nothing; the uploads end by uploadBy.
+func (s *PollService) issue(ctx context.Context, association uuid.UUID, connected bool, moved error, uploadBy time.Time,
+	read plan,
+) error {
 	var (
 		planned []finalPDF
 		store   ports.Files
@@ -95,12 +103,15 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 		failed atomic.Bool
 	)
 	g.SetLimit(parallelUploads)
+	detached := context.WithoutCancel(ctx)
+	files, cancel := context.WithDeadline(detached, uploadBy)
+	defer cancel()
 	for i := range copies {
 		g.Go(func() error {
 			if failed.Load() {
 				return nil
 			}
-			stored, err := uploadPDF(ctx, store, copies[i].ProtocolID, dates[i], copies[i].FileName, pdfs[i])
+			stored, err := uploadPDF(files, store, copies[i].ProtocolID, dates[i], copies[i].FileName, pdfs[i])
 			if err != nil {
 				failed.Store(true)
 				return err
@@ -110,12 +121,16 @@ func (s *PollService) issue(ctx context.Context, association uuid.UUID, connecte
 		})
 	}
 	if err = g.Wait(); err == nil {
-		err = s.commit(ctx, association, planned, copies, moved, read)
+		rows, cancelRows := context.WithTimeout(detached, pdfRecordTimeout)
+		defer cancelRows()
+		err = s.commit(rows, association, planned, copies, moved, read)
 	}
 	if err != nil {
+		cleanup, cancelCleanup := context.WithTimeout(detached, storageCleanupTimeout)
+		defer cancelCleanup()
 		for _, c := range copies {
 			if c.Stored.ID != "" {
-				removeOrphan(ctx, store, c.Stored.ID, err)
+				removeOrphanWithin(cleanup, store, c.Stored.ID, err)
 			}
 		}
 	}
@@ -182,16 +197,14 @@ func (s *PollService) commit(ctx context.Context, association uuid.UUID, planned
 					return err
 				}
 			}
-			rec, err := d.record(ctx, association, t.id)
-			if err != nil {
-				return err
+			// What the write reads: no row under the protocol changes, and only a new transition is added.
+			rec := ports.ProtocolRecord{
+				ID: t.id, State: string(domain.ProtocolReadyForSigning), Revision: t.revision + 1, Number: &t.number,
 			}
-			rec.State, rec.Revision, rec.Number = string(domain.ProtocolReadyForSigning), t.revision+1, &t.number
-			rec.Items = nil // no row under the protocol changes
 			if t.state != rec.State {
-				rec.Transitions = append(rec.Transitions, ports.TransitionRecord{
+				rec.Transitions = []ports.TransitionRecord{{
 					ID: newID(), From: &t.state, To: rec.State, Revision: rec.Revision, ActorMemberID: &by, At: d.now().UTC(),
-				})
+				}}
 			}
 			copies[i].ByMemberID = by
 			if err := d.protocols.AddFinalCopy(ctx, association, rec, t.revision, t.state, copies[i]); err != nil {
@@ -275,11 +288,13 @@ func (s *PollService) Finish(ctx context.Context, association, protocolID uuid.U
 		return []finalPDF{t}, nil
 	}
 	var err error
+	uploadBy := time.Now().Add(pdfUploadsTimeout)
 	for range finishAttempts {
 		// Another finish taking the number is an ordinary race: lay out again with the next one.
-		if err = s.issue(ctx, association, connected, moved, read); !errors.Is(err, moved) {
+		if err = s.issue(ctx, association, connected, moved, uploadBy, read); !errors.Is(err, moved) {
 			break
 		}
+		ctx = context.WithoutCancel(ctx) // the plan was read, so the action goes on without the client
 	}
 	if err != nil {
 		return ProtocolView{}, err
@@ -328,7 +343,8 @@ func (s *PollService) SetNumber(ctx context.Context, association, protocolID uui
 		t.number = number
 		return true, nil
 	})
-	if err := s.issue(ctx, association, connected, &domain.DomainError{Code: domain.CodeRevisionConflict}, read); err != nil {
+	if err := s.issue(ctx, association, connected, &domain.DomainError{Code: domain.CodeRevisionConflict},
+		time.Now().Add(pdfUploadsTimeout), read); err != nil {
 		return ProtocolView{}, err
 	}
 	return s.read(ctx, association, protocolID)
@@ -342,7 +358,8 @@ func (s *PollService) SetDate(ctx context.Context, association, protocolID uuid.
 		t.date = date.Format(time.DateOnly)
 		return t.date != t.was, nil
 	})
-	if err := s.issue(ctx, association, connected, &domain.DomainError{Code: domain.CodeRevisionConflict}, read); err != nil {
+	if err := s.issue(ctx, association, connected, &domain.DomainError{Code: domain.CodeRevisionConflict},
+		time.Now().Add(pdfUploadsTimeout), read); err != nil {
 		return ProtocolView{}, err
 	}
 	return s.read(ctx, association, protocolID)
@@ -380,6 +397,15 @@ func (s *PollService) DateChange(ctx context.Context, association, protocolID uu
 	if err != nil {
 		return DateChange{}, err
 	}
+	typed := content.TypesDate(current)
+	// Texts were typed for the voted date, which an earlier move left behind.
+	if content.MeetingDate != date.Format(time.DateOnly) {
+		voted, err := time.Parse(time.DateOnly, content.MeetingDate)
+		if err != nil {
+			return DateChange{}, err
+		}
+		typed = typed || content.TypesDate(voted)
+	}
 	frozen := map[uuid.UUID]bool{}
 	for _, m := range content.Board {
 		frozen[m.ID] = true
@@ -388,7 +414,7 @@ func (s *PollService) DateChange(ctx context.Context, association, protocolID uu
 		BoardDiffers: len(board) != len(frozen) ||
 			slices.ContainsFunc(board, func(e ports.RosterEntry) bool { return !frozen[e.ID] }),
 		DateInTexts:      content.InsertsDate(),
-		TypedDateInTexts: content.TypesDate(current),
+		TypedDateInTexts: typed,
 	}, nil
 }
 
@@ -502,7 +528,7 @@ func (s *PollService) ApplyRenumbering(ctx context.Context, association uuid.UUI
 		applied = items
 		return out, nil
 	}
-	if err := s.issue(ctx, association, connected, changed, read); err != nil {
+	if err := s.issue(ctx, association, connected, changed, time.Now().Add(pdfUploadsTimeout), read); err != nil {
 		return Renumbering{}, err
 	}
 	var after Renumbering

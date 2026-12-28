@@ -3545,7 +3545,7 @@ components:
           - { protocol_id: 0192f6a0-0000-7000-8000-000000000e01, protocol_revision: 9, meeting_date: "2026-11-05", old_number: 15, new_number: 14 }
           - { protocol_id: 0192f6a0-0000-7000-8000-000000000e02, protocol_revision: 4, meeting_date: "2026-11-12", old_number: 14, new_number: 15 }
     RegisterStartLocked:
-      value: { type: about:blank, title: Conflict, status: 409, code: governance.register_start_locked, detail: Номер, з якого продовжується реєстр, не змінюється після видачі першого номера }
+      value: { type: about:blank, title: Conflict, status: 409, code: governance.register_start_locked, detail: "Номер, з якого продовжується реєстр, не змінюється, поки хоч один протокол має номер." }
     RosterEntryInvalid:
       value:
         type: about:blank
@@ -4051,7 +4051,7 @@ components:
       properties:
         meeting_form: { type: string, minLength: 1, maxLength: 500 }
         signers: { type: string, minLength: 1, maxLength: 500 }
-        register_start_number: { type: integer, format: int32, minimum: 1 }
+        register_start_number: { type: integer, format: int32, minimum: 1, maximum: 999999 }
     AssociationSettings:
       type: object
       additionalProperties: false
@@ -4062,7 +4062,7 @@ components:
         signers: { type: string, maxLength: 500 }
         register_start_number: { type: integer, format: int32 }
         next_number:
-          description: protocol_registers.next_number — the number the next first print takes; differs from register_start_number once a number was issued.
+          description: protocol_registers.next_number — the number the next finished vote gives, the settings' first number or one past the largest a protocol holds (AC-100).
           type: integer
           format: int32
         created_by_member_id:

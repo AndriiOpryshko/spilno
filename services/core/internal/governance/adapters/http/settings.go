@@ -37,7 +37,7 @@ func (h *Handler) SaveAssociationSettings(ctx context.Context, req gen.SaveAssoc
 			Title:  "Conflict",
 			Status: http.StatusConflict,
 			Code:   ptr(de.Code),
-			Detail: ptr("Номер, з якого продовжується реєстр, не змінюється після видачі першого номера."),
+			Detail: ptr("Номер, з якого продовжується реєстр, не змінюється, поки хоч один протокол має номер."),
 		}, nil
 	}
 	if err != nil {

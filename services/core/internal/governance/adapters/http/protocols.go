@@ -216,6 +216,9 @@ func protocolToAPI(v app.ProtocolView) (gen.Protocol, error) {
 			RequestedByMemberId: c.RequestedByMemberID, CreatedAt: c.CreatedAt, VoidedAt: c.VoidedAt,
 		}
 	}
+	// The contract lists both newest first.
+	slices.Reverse(out.PollRounds)
+	slices.Reverse(out.PrintCopies)
 	for i, t := range r.Transitions {
 		out.Transitions[i] = gen.ProtocolTransition{
 			ToState: gen.ProtocolState(t.To), Revision: int32(t.Revision), ActorMemberId: t.ActorMemberID, CreatedAt: t.At.UTC(),

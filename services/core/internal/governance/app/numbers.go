@@ -12,13 +12,13 @@ import (
 
 // lockRegister takes the register's lock and returns the first number of the settings.
 func (s *DraftService) lockRegister(ctx context.Context, association uuid.UUID) (int, error) {
-	current, err := s.settings.Current(ctx, association)
-	if err != nil {
+	// A missing register is created at 1; the caller's syncRegister then sets what it should say.
+	if err := s.settings.repo.LockRegister(ctx, association, 1); err != nil {
 		return 0, err
 	}
-	start := current.Settings.RegisterStartNumber
-	_, err = s.settings.repo.LockRegister(ctx, association, start)
-	return start, err
+	// Read under the lock, which saving the settings takes too.
+	current, err := s.settings.Current(ctx, association)
+	return current.Settings.RegisterStartNumber, err
 }
 
 // nextNumber is the number the next protocol takes: the first of the settings, or one past the largest held.

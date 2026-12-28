@@ -27,7 +27,7 @@ status: "todo"
 
 [ADR-0018](../adr/0018-enter-meeting-facts-with-the-signed-scan-and-refuse-lock-without-them.md), [ADR-0007](../adr/0007-lock-protocols-as-fingerprinted-immutable-snapshots.md), [sad §6](../sad.md) Flows 5 and 6; meeting facts never pre-filled from the poll (AC-41).
 
-**Satisfies:** [PRD §5](../PRD.md) AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 · **Blocked by:** [T19](./T19-meeting-facts-snapshot-domain.md), [T28](./T28-ready-for-signing-print.md)
+**Satisfies:** [PRD §5](../PRD.md) AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 · **Blocked by:** [T19](./T19-meeting-facts-snapshot-domain.md), [T49](./T49-protocol-number-pdf-and-vote.md)
 
 ## What
 

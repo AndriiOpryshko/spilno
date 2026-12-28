@@ -478,7 +478,7 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 | `id` | UUID | PK | One row per save; latest per association is current (AC-42) |
 | `meeting_form` | VARCHAR(500) | NOT NULL | The meeting form the charter allows for the board |
 | `signers` | VARCHAR(500) | NOT NULL | Who signs the protocol, as printed on the copy <!-- TBD: free text vs a list of roles — PRD §8 «Which meeting forms … and who signs» is open; free text until it is answered --> |
-| `register_start_number` | INTEGER | NOT NULL | The number the register continues from |
+| `register_start_number` | INTEGER | NOT NULL | The first number of the register, 1–999999 (domain); it changes only while no protocol holds a number (ADR-0024) |
 | `created_by_member_id` | UUID | NULL, FK → `board_members(id)` | NULL: saved by the installation's admin off the board (AC-83) |
 
 #### `protocol_registers`
@@ -486,9 +486,9 @@ A re-election is a **new** `board_members` row, so "the roster in force on a dat
 |---|---|---|---|
 | `id` | UUID | PK | |
 | `association_id` | UUID | NOT NULL, UNIQUE | One counter per association |
-| `next_number` | INTEGER | NOT NULL | Inserted with the first settings save as `register_start_number`; while `next_number` equals the latest start value a start change rewrites it, after the first issue a change gets 409 `governance.register_start_locked` (ADR-0017) |
+| `next_number` | INTEGER | NOT NULL | `max(register_start_number, largest protocols.number + 1)`, set again after every change of a held number (ADR-0024) |
 
-Since ADR-0024 under this row lock: every change of a held number (finishing a vote, a number or date of a numbered protocol, renumbering, a return from готовий до підпису, the first number of the settings) sets `next_number = max(register_start_number, largest protocols.number + 1)`; the number taken at finishing is that value, written to `protocols.number`; a start change while any protocol holds a number gets 409 `governance.register_start_locked`.
+Under this row lock: every change of a held number (finishing a vote, a number or date of a numbered protocol, renumbering, a return from готовий до підпису, the first number of the settings) sets `next_number = max(register_start_number, largest protocols.number + 1)`; the number taken at finishing is that value, written to `protocols.number`; a start change while any protocol holds a number gets 409 `governance.register_start_locked`.
 
 ### governance — meetings (existing, altered)
 
@@ -745,7 +745,7 @@ Join table, composite PK `(assistant_turn_id, case_document_id)`, plus `associat
 | `protocol_revision` | INTEGER | NOT NULL | |
 | `frozen` | JSONB | NOT NULL | Everything printed on the PDF of that revision: requisites, date, form, signers, board, головуючий, texts with their values and card revisions (ADR-0024) — read whole |
 | `opened_by_member_id` | UUID | NOT NULL, FK → `board_members(id)` | |
-| `closed_at` | TIMESTAMPTZ | NULL | Set once on return to чернетка, print or withdrawal |
+| `closed_at` | TIMESTAMPTZ | NULL | Set once on return to чернетка, the end of the vote or withdrawal |
 | `closed_by_member_id` | UUID | NULL, FK → `board_members(id)` | |
 
 #### `poll_votes`

@@ -74,7 +74,7 @@ Shape:
     nor the number changes, and a чернетка changes its date as before (assumption, 2026-12-28);
   - «Перенумерувати за датами»: a preview list, then the same list accepted. Numbers start at the settings' first
     number, ordered by meeting date, then by when the number was given (last transition to готовий до підпису), then id;
-    signed protocols keep theirs and are skipped (assumption, 2026-12-28: start and order). A list that differs from the
+    signed protocols keep theirs and are skipped (provisional for the signed ones: the owner's answer «ні, відмови не буде» is an open point of [T29](../tasks/T29-lock-with-signed-copy.md); start and order are an assumption, 2026-12-28). A list that differs from the
     computed one is refused (`governance.renumbering_changed`). Affected numbers are cleared first, for
     `UNIQUE (association_id, number)`.
 - **One engine for every final PDF** (finish, number, date, renumbering): read and check in a short transaction → lay out
@@ -82,10 +82,16 @@ Shape:
   and writes everything → on any error remove the uploaded files (kept when the commit outcome is unknown). Lock order:
   meeting, register, documents (by id), protocols (by id). Everything that changes or orders numbers, the return from
   готовий до підпису and the save of the first number included, holds the register's lock.
+- **A closed page lets the action finish.** Once the first transaction has read the plan, the rest runs detached from
+  the request: 3 minutes for all the uploads of an action, 30 s for the recording transaction, one 30 s limit for the
+  removal of all its files. On the request's context a client that left (or the server's 60 s read timeout) would lose
+  the answer about a file Drive did store, and a long renumbering would always roll back.
 - **In the request, no worker.** The preview follows the same steps; its transaction locks the protocol at its revision
   and the linked documents, builds the content again and compares it with what was laid out. A difference or a lost race
-  answers 409 and removes the uploaded file. Every action raises `protocols.revision`, so the unique key on protocol and
-  revision keeps a second press from making a second copy; `poll_rounds.protocol_revision` stays the revision voted on.
+  answers 409 and removes the uploaded file. Opening the vote does not raise `protocols.revision`: the state check under
+  the protocol's lock and the unique keys (protocol and revision of a copy, protocol and number of a round) keep a second
+  press from making a second copy. Finishing, the return and each change after the vote raise it;
+  `poll_rounds.protocol_revision` stays the revision voted on.
 - **Frozen content.** `poll_rounds.frozen` holds everything printed: the association's name, code, address, phone, mail
   and account, date, form, board, головуючий, and the three texts of every item with their values, plus the card revision
   behind each value. T29 builds the signed snapshot from it. The contract does not return it: the page shows the PDF.
@@ -110,7 +116,7 @@ Shape:
 **Negative**
 - The layout changes only with a release.
 - One more Go dependency and about 760 KB of fonts in the binary.
-- A process killed between the upload and the transaction leaves an unreferenced PDF in the folder. Nothing in spilno points at it.
+- A process killed between the upload and the transaction leaves an unreferenced PDF in the folder, and so may an upload that runs out of its limit after Drive stored the file. Nothing in spilno points at it.
 - A released number can appear on two PDFs: a void copy of one protocol and the current one of another.
 - PDFs of one protocol can have the same name in Drive; the later one is current.
 

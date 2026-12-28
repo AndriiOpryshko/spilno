@@ -217,7 +217,7 @@ func (q *Queries) InsertProtocolTransition(ctx context.Context, arg InsertProtoc
 }
 
 const listNumberedProtocols = `-- name: ListNumberedProtocols :many
-SELECT p.id, p.meeting_id, p.state, p.revision, p.number::integer AS number, m.held_at,
+SELECT p.id, p.state, p.revision, p.number::integer AS number, m.held_at,
        COALESCE((SELECT MAX(t.created_at) FROM protocol_transitions t
                  WHERE t.protocol_id = p.id AND t.association_id = p.association_id AND t.to_state = 'ready_for_signing'),
                 p.created_at)::timestamptz AS numbered_at
@@ -228,7 +228,6 @@ WHERE p.association_id = $1 AND p.number IS NOT NULL
 
 type ListNumberedProtocolsRow struct {
 	ID         pgtype.UUID
-	MeetingID  pgtype.UUID
 	State      string
 	Revision   int32
 	Number     int32
@@ -248,7 +247,6 @@ func (q *Queries) ListNumberedProtocols(ctx context.Context, associationID pgtyp
 		var i ListNumberedProtocolsRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.MeetingID,
 			&i.State,
 			&i.Revision,
 			&i.Number,

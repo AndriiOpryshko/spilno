@@ -15,10 +15,9 @@ import (
 
 // pdfConflicts are the 409 refusals of «Сформувати PDF і почати голосування», with their text.
 var pdfConflicts = map[string]string{
-	domain.CodeProtocolLocked:    "Протокол уже підписано.",
-	domain.CodeTransitionDenied:  "PDF формують лише для чернетки.",
-	domain.CodeRevisionConflict:  "Протокол, картку документа або реквізити щойно змінили: відкрийте протокол знову і повторіть.",
-	domain.CodeDriveNotConnected: "Спершу підключіть сховище документів ОСББ: це може зробити будь-який член правління.",
+	domain.CodeProtocolLocked:   "Протокол уже підписано.",
+	domain.CodeTransitionDenied: "PDF формують лише для чернетки.",
+	domain.CodeRevisionConflict: "Протокол, картку документа або реквізити щойно змінили: відкрийте протокол знову і повторіть.",
 }
 
 func (h *Handler) StartPollRound(ctx context.Context, req gen.StartPollRoundRequestObject) (gen.StartPollRoundResponseObject, error) {

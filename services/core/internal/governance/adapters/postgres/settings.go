@@ -52,22 +52,22 @@ func (Settings) Insert(ctx context.Context, association, id uuid.UUID, s domain.
 	})
 }
 
-func (Settings) LockRegister(ctx context.Context, association uuid.UUID, start int) (int, error) {
+func (Settings) LockRegister(ctx context.Context, association uuid.UUID, start int) error {
 	q, err := queries(ctx)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return 0, err
+		return err
 	}
 	if err := q.EnsureProtocolRegister(ctx, sqlcgen.EnsureProtocolRegisterParams{
 		ID: uuidOf(id), AssociationID: uuidOf(association), NextNumber: int32(start),
 	}); err != nil {
-		return 0, err
+		return err
 	}
-	n, err := q.LockProtocolRegister(ctx, uuidOf(association))
-	return int(n), err
+	_, err = q.LockProtocolRegister(ctx, uuidOf(association))
+	return err
 }
 
 func (Settings) SetRegister(ctx context.Context, association uuid.UUID, next int) error {

@@ -118,7 +118,7 @@ func (Protocols) Numbered(ctx context.Context, association uuid.UUID) ([]ports.N
 	out := make([]ports.NumberedProtocol, len(rows))
 	for i, r := range rows {
 		out[i] = ports.NumberedProtocol{
-			ID: uuid.UUID(r.ID.Bytes), MeetingID: uuid.UUID(r.MeetingID.Bytes), State: r.State, Revision: int(r.Revision),
+			ID: uuid.UUID(r.ID.Bytes), State: r.State, Revision: int(r.Revision),
 			Number: int(r.Number), HeldAt: r.HeldAt.Time.UTC(), NumberedAt: r.NumberedAt.Time.UTC(),
 		}
 	}

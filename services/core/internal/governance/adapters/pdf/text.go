@@ -81,7 +81,7 @@ func wrap(ws []string, first, rest float64, width func(string) float64) [][]stri
 		if len(line) > 0 && used+space+ww > limit {
 			flush()
 		}
-		for len(line) == 0 && ww > limit && utf8.RuneCountInString(w) > 1 {
+		for len(line) == 0 && ww > limit {
 			n := 0
 			for i, r := range w {
 				if i > 0 && !unicode.IsMark(r) && width(w[:i+utf8.RuneLen(r)]) > limit {
@@ -93,9 +93,10 @@ func wrap(ws []string, first, rest float64, width func(string) float64) [][]stri
 				break
 			}
 			line = []string{w[:n]}
+			// Widths add up (no kerning): the rest is not measured again for every line.
+			ww -= width(w[:n])
 			flush()
 			w = w[n:]
-			ww = width(w)
 		}
 		if len(line) > 0 {
 			used += space

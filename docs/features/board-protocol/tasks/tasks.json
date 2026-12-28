@@ -931,7 +931,7 @@
       "title": "Wire printing and withdrawal: ready for signing, job polling, void warning, withdraw and copy",
       "layer": "ui",
       "deps": [
-        "T40"
+        "T49"
       ],
       "acs": [
         "AC-14c",
@@ -1001,7 +1001,7 @@
       "layer": "tests",
       "deps": [
         "T25",
-        "T28",
+        "T49",
         "T29",
         "T30",
         "T31",

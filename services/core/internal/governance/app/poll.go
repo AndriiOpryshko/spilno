@@ -83,7 +83,11 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 		return ProtocolView{}, err
 	}
 	name := "Проєкт протоколу від " + date.Format("02.01.2006") + ".pdf"
-	stored, err := uploadPDF(ctx, store, protocolID, date, name, pdf)
+	// From here a client that leaves stops nothing (see pdfUploadsTimeout).
+	detached := context.WithoutCancel(ctx)
+	files, cancel := context.WithTimeout(detached, pdfUploadsTimeout)
+	defer cancel()
+	stored, err := uploadPDF(files, store, protocolID, date, name, pdf)
 	if err != nil {
 		return ProtocolView{}, err
 	}
@@ -94,7 +98,9 @@ func (s *PollService) Start(ctx context.Context, association, protocolID uuid.UU
 		},
 		RoundID: newID(),
 	}
-	out, by, err := s.open(ctx, association, round, content)
+	rows, cancelRows := context.WithTimeout(detached, pdfRecordTimeout)
+	defer cancelRows()
+	out, by, err := s.open(rows, association, round, content)
 	if err != nil {
 		removeOrphan(ctx, store, stored.ID, err)
 		return ProtocolView{}, err
@@ -111,7 +117,7 @@ func uploadPDF(ctx context.Context, store ports.Files, protocol uuid.UUID, date 
 		{Key: protocol.String(), Name: "Протокол від " + date.Format("02.01.2006")},
 	}
 	stored, err := store.Upload(ctx, folder, name, "application/pdf", bytes.NewReader(pdf))
-	if errors.Is(err, ports.ErrChecksumMismatch) {
+	if errors.Is(err, ports.ErrChecksumMismatch) || err != nil && ctx.Err() != nil {
 		return ports.StoredFile{}, &domain.DomainError{Code: domain.CodeStorageUnavailable}
 	}
 	return stored, err

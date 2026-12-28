@@ -79,6 +79,7 @@ flowchart LR
     T42["T42 ui: ui-signed-copy-form"]:::ui
     T43["T43 ui: ui-registry"]:::ui
     T44["T44 tests: e2e-draft-to-registry"]:::tst
+    T49["T49 ports: protocol-number-pdf-and-vote"]:::prt
     T01 --> T02
     T02 --> T03
     T03 --> T04
@@ -129,7 +130,7 @@ flowchart LR
     T26 --> T28
     T27 --> T28
     T19 --> T29
-    T28 --> T29
+    T49 --> T29
     T29 --> T30
     T29 --> T31
     T14 --> T32
@@ -142,11 +143,11 @@ flowchart LR
     T37 --> T38
     T38 --> T39
     T39 --> T40
-    T40 --> T41
+    T49 --> T41
     T41 --> T42
     T07 --> T43
     T25 --> T44
-    T28 --> T44
+    T49 --> T44
     T29 --> T44
     T30 --> T44
     T31 --> T44
@@ -175,11 +176,11 @@ flowchart LR
 | 3 | T03, T10, T13, T17, T19, T27, T38 |
 | 4 | T04, T11, T20, T24, T39 |
 | 5 | T05, T14, T21, T40 |
-| 6 | T22, T41 |
-| 7 | T23, T26, T42 |
-| 8 | T25, T28 |
-| 9 | T29 |
-| 10 | T30, T31 |
+| 6 | T22 |
+| 7 | T23, T26 |
+| 8 | T25, T28, T49 |
+| 9 | T29, T41 |
+| 10 | T30, T31, T42 |
 | 11 | T32 |
 | 12 | T44 |
 
@@ -219,7 +220,7 @@ See [tracker.md](./tracker.md) for status. Total 44 tasks, ~31.25 person-days.
 | [T26](./T26-poll-endpoints.md) | Start the попереднє голосування, cast own votes and return to draft | ports | T04, T18, T22 | AC-30, AC-31, AC-41, AC-05d, AC-05e, AC-32 | L |
 | [T27](./T27-gdocs-renderer-adapter.md) | Render the print copy from a pinned Google Docs template, with a fake Renderer | infra | T12 | AC-14c, AC-41, AC-42 | M |
 | [T28](./T28-ready-for-signing-print.md) | Mark ready for signing: reserve the number and render the print copy in a job | ports | T05, T14, T23, T26, T27 | AC-04, AC-21, AC-14c, AC-33, AC-14b, AC-41, AC-42 | L |
-| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, and apply Drive restrictions | ports | T19, T28 | AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 | L |
+| [T29](./T29-lock-with-signed-copy.md) | Lock with the signed scan and meeting facts, and apply Drive restrictions | ports | T19, T49 | AC-14, AC-34, AC-15, AC-40, AC-16, AC-17, AC-41 | L |
 | [T30](./T30-withdraw-and-copy.md) | Withdraw a protocol with a reason and copy a withdrawn draft | ports | T29 | AC-35, AC-36, AC-37, AC-38, AC-39 | M |
 | [T31](./T31-registry-search.md) | Search the реєстр протоколів and open a signed protocol | ports | T29 | AC-18, AC-41, AC-15, AC-19 | L |
 | [T32](./T32-nightly-integrity-check.md) | Run the nightly integrity check of snapshots and clean up orphan files | app | T14, T29, T30 | AC-17 | M |
@@ -232,10 +233,10 @@ See [tracker.md](./tracker.md) for status. Total 44 tasks, ~31.25 person-days.
 | [T38](./T38-ui-text-editor-slot-chips.md) | Build the decision text editor with slot chips and highlighted typed facts | ui | T37 | AC-29, AC-28 | L |
 | [T39](./T39-ui-assistant-panel.md) | Add the помічник протоколу conversation panel with job polling | ui | T38 | AC-26, AC-03c | M |
 | [T40](./T40-ui-live-poll.md) | Make the попереднє голосування live: start, own vote, tally, informal label, return to draft | ui | T39 | AC-30, AC-31, AC-41, AC-05d, AC-05e, AC-32 | M |
-| [T41](./T41-ui-print-withdraw.md) | Wire printing and withdrawal: ready for signing, job polling, void warning, withdraw and copy | ui | T40 | AC-14c, AC-33, AC-14b, AC-04, AC-21, AC-35, AC-36, AC-37, AC-39, AC-38, AC-17 | L |
+| [T41](./T41-ui-print-withdraw.md) | Wire printing and withdrawal: ready for signing, job polling, void warning, withdraw and copy | ui | T49 | AC-14c, AC-33, AC-14b, AC-04, AC-21, AC-35, AC-36, AC-37, AC-39, AC-38, AC-17 | L |
 | [T42](./T42-ui-signed-copy-form.md) | Build the signed-scan upload with the meeting facts form | ui | T41 | AC-14, AC-34, AC-15, AC-40, AC-41 | M |
 | [T43](./T43-ui-registry.md) | Build the реєстр протоколів search and the signed protocol view | ui | T07 | AC-18, AC-41, AC-15, AC-17 | M |
-| [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | T25, T28, T29, T30, T31, T32, T34, T35, T36, T42, T43 | AC-26, AC-30, AC-14c, AC-14, AC-18, AC-19, AC-35 | L |
+| [T44](./T44-e2e-draft-to-registry.md) | Prove the flow end to end: draft to registry through the UI with fake Google and Gemini | tests | T25, T49, T29, T30, T31, T32, T34, T35, T36, T42, T43 | AC-26, AC-30, AC-14c, AC-14, AC-18, AC-19, AC-35 | L |
 
 **AC coverage:** all 34 Stage 1 ACs of PRD §5 are in at least one task's `acs`; the 29 deferred / dropped ACs are Stage 2 by PRD §5 and sad §6 Coverage. T07 and T33 carry no AC (contract merge and the backup NFR).
 

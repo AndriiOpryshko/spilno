@@ -46,7 +46,7 @@ func (s *SettingsService) Save(ctx context.Context, association uuid.UUID, in do
 	}
 	// The register's row lock orders this save after a concurrent numbering.
 	// The first save creates the register, so concurrent first saves queue on its lock too.
-	if _, err := s.repo.LockRegister(ctx, association, in.RegisterStartNumber); err != nil {
+	if err := s.repo.LockRegister(ctx, association, in.RegisterStartNumber); err != nil {
 		return ports.SettingsRecord{}, err
 	}
 	current, hasCurrent, err := s.repo.Current(ctx, association)

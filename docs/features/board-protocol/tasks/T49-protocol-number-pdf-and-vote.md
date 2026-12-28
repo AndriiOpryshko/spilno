@@ -38,7 +38,7 @@ and the order of numbers can be changed afterwards. The first build followed the
 
 ## Order of work
 
-1. **Contract and migration** ([delta](../contracts/openapi.yaml), staged 41 in [data-model.md](../data-model.md), live `00072`), then `mise run gen`.
+1. **Contract and migration** ([delta](../contracts/openapi.yaml), staged 41 in [data-model.md](../data-model.md), live `00074`), then `mise run gen`.
 2. **Number:** none at creation or deletion; the rules and lock order of ADR-0024; `finishPollRound`, `setProtocolNumber`,
    `setProtocolDate`, `getProtocolDateChange`, the renumbering list and its accept; one engine for every final PDF;
    finish, number, date and renumbering are outside-I/O operations of the identity guard.

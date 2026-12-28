@@ -11,7 +11,7 @@ import (
 	"github.com/AndriiOpryshko/spilno/services/core/migrations"
 )
 
-// AC-102: 00072 lets a preview have no number, and its Down keeps one as a void copy.
+// AC-102: 00074 lets a preview have no number, and its Down keeps one as a void copy.
 func TestPrintCopyNumberMigrationKeepsPreviews(t *testing.T) {
 	ctx := context.Background()
 	pool := testdb.New(t)
@@ -40,7 +40,7 @@ func TestPrintCopyNumberMigrationKeepsPreviews(t *testing.T) {
 	exec(`INSERT INTO print_copies (id, association_id, protocol_id, protocol_revision, number, file_id, requested_by_member_id)
 		VALUES ('` + id + `', '` + assoc + `', '` + id + `', 1, NULL, '` + id + `', '` + id + `')`)
 
-	if _, err := provider.DownTo(ctx, 71); err != nil {
+	if _, err := provider.DownTo(ctx, 73); err != nil {
 		t.Fatalf("down with a preview: %v", err)
 	}
 	var number int

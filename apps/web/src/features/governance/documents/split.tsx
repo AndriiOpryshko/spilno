@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label, RequiredNote } from '@/components/ui/label';
 import { AssociationProblemNotice } from '@/features/identity/association/suspended-notice';
 import { RequestFallback } from '@/features/identity/shell/request-fallback';
-import { boardOnlyText } from '@/features/identity/shell/use-rights';
+import { boardOnlyText, useRights } from '@/features/identity/shell/use-rights';
 import { formatUah, uk } from '@/i18n/uk';
 
 import { InlineAlert } from '../inline-alert';
@@ -57,6 +57,7 @@ export function SplitOffer({
 }) {
   const id = useId();
   const queryClient = useQueryClient();
+  const { selfHosted } = useRights(associationId);
   const navigate = useNavigate();
   const router = useRouter();
   const [open, setOpen] = useState(true);
@@ -205,6 +206,7 @@ export function SplitOffer({
                 <p className="text-[13px]">
                   {s.consequence}
                   {(detail.card.revision > 0 || typed) && ` ${s.cardGoes}`}
+                  {selfHosted && ` ${t.historyKeeps}`}
                 </p>
                 <InfoHint>{s.hint}</InfoHint>
               </div>

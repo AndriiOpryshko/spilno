@@ -33,10 +33,10 @@ const answer = (input: RequestInfo | URL) => {
   return json(200, { items: pages[page] ?? [], next_cursor: page + 1 < pages.length ? String(page + 1) : null });
 };
 
-function open() {
+function open(client = new QueryClient()) {
   const root = createRootRoute({
     component: () => (
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <ChangeHistory associationId="a1" />
       </QueryClientProvider>
     ),
@@ -61,21 +61,23 @@ afterEach(() => {
 });
 
 describe('ChangeHistory', () => {
-  it('heads a split, a new version and a deleted document, and a version of the same name is a heading alone', async () => {
+  it('heads a split, a new version and a deleted document, and a version of the same name is headed as new and lists no name', async () => {
     pages = [
       [
         entry({ section: 'document', action: 'deleted', subject: 'scan.pdf', changes: [change('file_name', 'scan.pdf', null), change('split_into', null, 'a.pdf; b.pdf')] }),
         entry({ section: 'document', action: 'created', changes: [change('file_name', 'old.pdf', 'new.pdf')] }),
-        entry({ section: 'document', action: 'created' }),
+        entry({ section: 'document', action: 'created', changes: [change('file_name', 'same.pdf', 'same.pdf')] }),
+        entry({ section: 'document', action: 'created', changes: [change('file_name', null, 'first.pdf')] }),
         entry({ section: 'document', action: 'deleted', changes: [change('number', '14', null)] }),
       ],
     ];
     open();
-    expect(await headings()).toEqual([t.split, t.newVersion, t.headings.document.created, t.headings.document.deleted]);
-    const [split, version, bare, deleted] = screen.getAllByRole('listitem');
+    expect(await headings()).toEqual([t.split, t.newVersion, t.newVersion, t.headings.document.created, t.headings.document.deleted]);
+    const [split, version, same, first, deleted] = screen.getAllByRole('listitem');
     expect(within(split!).getByText('a.pdf; b.pdf')).toBeInTheDocument();
     expect(version!).toHaveTextContent(`${t.old}: old.pdf${t.new}: new.pdf`);
-    expect(bare!.querySelector('dl')).toBeNull();
+    expect(same!.querySelector('dl')).toBeNull();
+    expect([...first!.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['first.pdf']);
     expect([...deleted!.querySelectorAll('dd')].map((d) => d.textContent)).toEqual(['14']);
   });
 
@@ -137,6 +139,59 @@ describe('ChangeHistory', () => {
     expect(await screen.findByText(t.headings.template.changed)).toBeInTheDocument();
     expect(await headings()).toEqual([t.headings.requisites.changed, t.headings.template.changed]);
     expect(screen.queryByRole('button', { name: t.more })).toBeNull();
+  });
+
+  const failSecondPage = (status: number, code?: string) =>
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) =>
+      String(input).includes('cursor=') ? new Response(JSON.stringify({ status, code }), { status }) : answer(input)));
+
+  it('keeps the loaded entries when the next page fails, and reads it again', async () => {
+    pages = [[entry({ section: 'requisites' })], [entry({ section: 'template' })]];
+    open();
+    await headings();
+    failSecondPage(500);
+    fireEvent.click(screen.getByRole('button', { name: t.more }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(uk.association.requestFailed);
+    expect(await headings()).toEqual([t.headings.requisites.changed]);
+    expect(screen.queryByRole('button', { name: t.more })).toBeNull();
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => answer(input)));
+    fireEvent.click(screen.getByRole('button', { name: uk.association.retry }));
+    expect(await screen.findByText(t.headings.template.changed)).toBeInTheDocument();
+    expect(await headings()).toEqual([t.headings.requisites.changed, t.headings.template.changed]);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    [401, 'identity.session_required', '/sign-in'],
+    [403, 'identity.not_current_member', '/no-access'],
+  ])('leaves the list on a %s of the next page', async (status, code, path) => {
+    pages = [[entry({})], [entry({})]];
+    const router = open();
+    await headings();
+    failSecondPage(status, code);
+    fireEvent.click(screen.getByRole('button', { name: t.more }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(path));
+  });
+
+  it('shows nothing when the next page finds the association disabled', async () => {
+    pages = [[entry({})], [entry({})]];
+    open();
+    await headings();
+    failSecondPage(403, 'identity.association_disabled');
+    fireEvent.click(screen.getByRole('button', { name: t.more }));
+    await vi.waitFor(() => expect(screen.queryByRole('heading')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('holds «Показати ще» while the list is read again on opening', async () => {
+    pages = [[entry({})], [entry({})]];
+    const client = new QueryClient();
+    open(client);
+    await headings();
+    cleanup();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
+    open(client);
+    expect(await screen.findByRole('button', { name: t.more })).toBeDisabled();
   });
 
   it('says a failed read and reads again', async () => {

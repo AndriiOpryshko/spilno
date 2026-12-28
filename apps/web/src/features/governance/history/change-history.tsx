@@ -5,6 +5,7 @@ import { getListChangeHistoryQueryKey, listChangeHistory } from '@/api/gen/endpo
 import type { ChangeHistoryEntry, ChangeHistoryField, ChangeHistoryValue } from '@/api/gen/model';
 import { Button } from '@/components/ui/button';
 import { InfoHint } from '@/components/ui/info-hint';
+import { isDisabledProblem } from '@/features/governance/association';
 import { hundredths } from '@/features/governance/protocols/computed';
 import { PageSkeleton, RequestFallback } from '@/features/identity/shell/request-fallback';
 import { formatDate, formatDateTime, formatUah, historyFieldLabels, uk } from '@/i18n/uk';
@@ -52,11 +53,11 @@ export function ChangeHistory({ associationId }: { associationId: string }) {
     refetchOnMount: 'always',
   });
 
-  if (history.error) {
-    const error = history.error as { status?: number; info?: { code?: string } };
-    // The layout owns the suspended notice of a вимкнене ОСББ.
-    if (error.status === 403 && error.info?.code === 'identity.association_disabled') return null;
-    return <RequestFallback error={error} onRetry={() => void history.refetch()} />;
+  // The layout owns the suspended notice of a вимкнене ОСББ.
+  if (isDisabledProblem(history.error)) return null;
+  // A failed next page keeps the list. A later read holds the old error until it answers.
+  if (history.error && !history.isFetchNextPageError && !history.isFetching) {
+    return <RequestFallback error={history.error} onRetry={() => void history.refetch()} />;
   }
   if (!history.data) return <PageSkeleton />;
 
@@ -78,10 +79,16 @@ export function ChangeHistory({ associationId }: { associationId: string }) {
           ))}
         </ol>
       )}
-      {history.hasNextPage && (
-        <Button variant="outline" disabled={history.isFetchingNextPage} onClick={() => void history.fetchNextPage()}>
-          {history.isFetchingNextPage ? t.loadingMore : t.more}
-        </Button>
+      {history.isFetchNextPageError ? (
+        // Takes a 401 and a lost access away from the list itself.
+        <RequestFallback error={history.error} onRetry={() => void history.fetchNextPage()} />
+      ) : (
+        history.hasNextPage && (
+          // Any read in flight: fetchNextPage would cancel the one on opening and hide the newest entries.
+          <Button variant="outline" disabled={history.isFetching} onClick={() => void history.fetchNextPage()}>
+            {history.isFetchingNextPage ? t.loadingMore : t.more}
+          </Button>
+        )
       )}
     </section>
   );
@@ -93,6 +100,8 @@ function Entry({ entry }: { entry: ChangeHistoryEntry }) {
   const newVersion = section === 'document' && action === 'created' && has('file_name', 'old');
   const split = section === 'document' && action === 'deleted' && has('split_into', 'new');
   const heading = newVersion ? t.newVersion : split ? t.split : t.headings[section][action];
+  // A new version under the same file name has no name to tell apart.
+  const shown = newVersion ? changes.filter((c) => c.old !== c.new) : changes;
   const who = [by ?? t.admin, email].filter(Boolean).join(' · ');
 
   const value = ({ field, old, new: next }: ChangeHistoryValue) => {
@@ -123,9 +132,9 @@ function Entry({ entry }: { entry: ChangeHistoryEntry }) {
           <time dateTime={entry.changed_at}>{formatDateTime(entry.changed_at)}</time> · {who}
         </p>
       </div>
-      {changes.length > 0 && (
+      {shown.length > 0 && (
         <dl className="space-y-2">
-          {changes.map((change) => (
+          {shown.map((change) => (
             <div key={change.field} className="whitespace-pre-line">
               <dt className="font-medium">{historyFieldLabels[change.field]}</dt>
               {value(change)}

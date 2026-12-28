@@ -536,6 +536,8 @@ export const uk = {
     deleteLabel: (title: string) => `Видалити «${title}»`,
     deleteTitle: (title: string) => `Видалити «${title}»?`,
     deleteText: 'Документ зникне зі spilno разом з усіма версіями. Файли можна відновити з кошика Google Drive протягом 30 днів.',
+    // Only a self-hosted installation has «Історія».
+    historyKeeps: 'Назва файлу й значення картки лишаться в «Історії» на 3 роки.',
     deleteUsed: (dates: string) => `Документ використовують протоколи від ${dates}. Спершу приберіть його звідти.`,
     deleteRefusal: {
       'governance.document_in_use': 'Документ використовує протокол, раніше записане рішення, шаблон рішень у «Налаштуваннях» або договір з управляючою компанією, тому видалити його не можна.',

@@ -125,6 +125,8 @@ func modelFailed(class ports.ReadErrorClass) error {
 		return &domain.DomainError{Code: domain.CodeReadingRefused}
 	case readStorage:
 		return &domain.DomainError{Code: domain.CodeStorageUnavailable}
+	case ports.ReadTimeout:
+		return &domain.DomainError{Code: domain.CodeReadingTimeout}
 	}
 	return &domain.DomainError{Code: domain.CodeReadingUnavailable}
 }

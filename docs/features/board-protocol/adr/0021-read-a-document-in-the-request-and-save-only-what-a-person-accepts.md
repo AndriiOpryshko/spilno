@@ -88,8 +88,8 @@ Shape:
   not blamed. A 400 is `governance.document_unreadable` only when Google's
   message names the file. The two phrases it is recognised by have not been checked against the real API: with another
   wording a damaged file is shown as a refused request. A 504 or the status
-  `DEADLINE_EXCEEDED` is recorded as `timeout`. A limit, an outage and a timeout are
-  `governance.reading_unavailable`.
+  `DEADLINE_EXCEEDED` is recorded as `timeout`. A timeout is `governance.reading_timeout` (503), so that the person reads that
+  the model did not answer in time and may press again; a limit and an outage are `governance.reading_unavailable`.
 - **Logs.** Reading id, document id, error class, duration, token counts, model; for a file that cannot be taken from the
   storage, its id in spilno and a fixed reason (`missing`, `digest_mismatch`, `storage_failed`). Never the answer, a file name or an SDK
   error text, which may quote the request.

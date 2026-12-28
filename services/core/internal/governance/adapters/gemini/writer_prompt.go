@@ -34,6 +34,7 @@ motion: what was proposed. decision: what was decided. Both in the infinitive ("
 Short, official, close to the wording of the item's present texts when there are any. Never mention the gender of the speaker.
 Never put a case ending on a reference: build the phrase so that the nominative fits, for example "Постачальник: " followed by the counterparty.
 name: a short name of the question, without sums, numbers or dates.
+Only report, motion and decision hold references: never put one in name or clarifications.
 
 On a refinement, change only what the answers and the wish in the last round ask for and keep the rest of earlier_proposal as it is. Keep its template too: earlier_proposal.template is its label, null when it used none or it is not given to you now.
 

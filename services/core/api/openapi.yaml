@@ -1730,7 +1730,8 @@ paths:
               examples: { reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" } }
         "503":
           description: |
-            `governance.reading_unavailable`: reading is off, a limit, an outage or a timeout of the provider (AC-74);
+            `governance.reading_unavailable`: reading is off, a limit or an outage of the provider (AC-74);
+            `governance.reading_timeout`: the model did not answer in time, nothing was changed (AC-74);
             `governance.reading_refused`: the provider does not accept the key, the account has no money, or it refused
             the request itself (schema, model or parameters), so trying again does not help (AC-74);
             `governance.storage_unavailable`: the file could not be taken from the storage.
@@ -1739,6 +1740,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
                 reading_refused: { $ref: "#/components/examples/ReadingRefused" }
                 storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
   /governance/associations/{association_id}/documents/{document_id}/split:
@@ -2191,12 +2193,13 @@ paths:
               schema: { $ref: "#/components/schemas/Problem" }
               examples: { reading_limit_reached: { $ref: "#/components/examples/ReadingLimitReached" } }
         "503":
-          description: "`governance.reading_unavailable`, `governance.reading_refused` or `governance.storage_unavailable`, as for `readDocument`."
+          description: "`governance.reading_unavailable`, `governance.reading_timeout`, `governance.reading_refused` or `governance.storage_unavailable`, as for `readDocument`."
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
               examples:
                 reading_unavailable: { $ref: "#/components/examples/ReadingUnavailable" }
+                reading_timeout: { $ref: "#/components/examples/ReadingTimeout" }
                 reading_refused: { $ref: "#/components/examples/ReadingRefused" }
                 storage_unavailable: { $ref: "#/components/examples/StorageUnavailable" }
   /governance/associations/{association_id}/protocols/{protocol_id}/agenda-items/{agenda_item_id}/proposals/{proposal_id}:
@@ -3402,6 +3405,8 @@ components:
       value: { type: about:blank, title: Too Many Requests, status: 429, code: governance.reading_limit_reached, detail: За добу вичерпано 100 запитів до моделі. Заповніть картку вручну або спробуйте пізніше }
     ReadingUnavailable:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_unavailable, detail: Зараз документ не вдається прочитати. Заповніть картку вручну або спробуйте пізніше }
+    ReadingTimeout:
+      value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_timeout, detail: Модель не встигла прочитати документ. Спробуйте ще раз або заповніть картку вручну }
     ReadingRefused:
       value: { type: about:blank, title: Service Unavailable, status: 503, code: governance.reading_refused, detail: Читання документів зараз не працює, повторна спроба не допоможе. Заповніть картку вручну }
     DocumentUnreadable:

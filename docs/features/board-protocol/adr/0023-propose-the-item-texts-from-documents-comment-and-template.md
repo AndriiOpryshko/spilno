@@ -111,7 +111,8 @@ Shape:
   A proposal asks for `thinkingLevel` LOW: a person waits, `gemini-3.8-flash` thinks on «medium» by default and Google names «low»
   for work sensitive to cost and latency ([thinking](https://aistudio.google.com/docs/thinking), read 2026-12-28;
   `gemini-3.5-flash-lite` takes it too, its default is «minimal»). What it does to the quality is not measured. A reading sends
-  no level and keeps the model's default, since readings are not measured. Readings and proposals share the
+  no level and keeps the model's default, since readings are not measured.
+  `thinkingLevel` limits `GEMINI_MODEL` to models that take it; `gemini-3.8-flash` and `gemini-3.5-flash-lite` do. Readings and proposals share the
   limit of 100 in 24 hours. One proposal of an item runs at a time.
 - **Taking it.** One question: the web puts the texts into the form, «Зберегти» stores them with `proposal_id`. Several: one press applies
   them in one transaction, the first to this item, the others to new items after it, with their documents moved. The name is

@@ -450,7 +450,7 @@ func TestProposalFailures(t *testing.T) {
 		{&ports.ReadError{Class: ports.ReadRequest}, 503, "governance.reading_refused", "request"},
 		{&ports.ReadError{Class: ports.ReadLimit}, 503, "governance.reading_unavailable", "limit"},
 		{&ports.ReadError{Class: ports.ReadProvider}, 503, "governance.reading_unavailable", "provider"},
-		{&ports.ReadError{Class: ports.ReadTimeout}, 503, "governance.reading_unavailable", "timeout"},
+		{&ports.ReadError{Class: ports.ReadTimeout}, 503, "governance.reading_timeout", "timeout"},
 		{&ports.ReadError{Class: ports.ReadNetwork}, 503, "governance.reading_unavailable", "network"},
 		{&ports.ReadError{Class: ports.ReadBlocked}, 503, "governance.reading_unavailable", "blocked"},
 		{errors.New("boom"), 503, "governance.reading_unavailable", "provider"},
@@ -748,7 +748,7 @@ func TestProposalRefinement(t *testing.T) {
 	e.writer.SetHook(func(context.Context, ports.Written) (ports.Written, error) {
 		return ports.Written{}, &ports.ReadError{Class: ports.ReadTimeout}
 	})
-	wantProblem(t, "failed round", e.propose(t, p, 0, refine(second.ID, "ще")), 503, "governance.reading_unavailable")
+	wantProblem(t, "failed round", e.propose(t, p, 0, refine(second.ID, "ще")), 503, "governance.reading_timeout")
 	e.writer.SetHook(nil)
 	if o := e.offerOf(t, p, 0); o.Proposal == nil || o.Proposal.ID != second.ID {
 		t.Fatalf("offered = %+v", o)

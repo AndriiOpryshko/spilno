@@ -319,6 +319,14 @@ describe('asking (AC-26, AC-91, AC-92)', () => {
     expect(document.body).not.toHaveTextContent('SERVER');
   });
 
+  it('says the model did not answer in time (AC-74)', async () => {
+    answer = () => Promise.resolve(problem(503, 'governance.reading_timeout'));
+    open();
+    await loaded();
+    press(t.ask);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Модель не встигла відповісти, нічого не змінено. Натисніть ще раз або напишіть текст самі.');
+  });
+
   it.each([
     ['drive not connected', () => Promise.resolve(problem(409, 'governance.drive_not_connected')), uk.storage.notConnected],
     ['404', () => Promise.resolve(problem(404, 'governance.not_found')), t.notFound],
